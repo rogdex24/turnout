@@ -36,3 +36,8 @@ apps/mobile/modules/*/android/build/
 
 # per-story capture flows written by apps/mobile/.maestro/ci/device-run.sh
 apps/mobile/.maestro/visual-run/
+
+# screenshots: attach to the PR, never commit (history was rewritten on 2026-12-03 to remove 84 MB of them)
+shots/
+docs/screenshots/
+docs/review/**/*.png
