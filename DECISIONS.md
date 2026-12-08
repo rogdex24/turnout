@@ -1031,3 +1031,17 @@ took 15 to 150 minutes a run and often hit their timeouts, so they moved unchang
 started by hand. `mobile-canary.yml` lost its weekly schedule for the same reason. The two expo-doctor steps in
 `mobile-health` report without failing the gate until the SDK 58.1 upgrade (about 2026-12-16). Device behaviour is checked by
 hand on the Mac simulator or a phone before a release, or by starting `mobile-device`.
+
+## 2026-12-08: Expo SDK 58 patch set moved to 58.0.26
+
+Decision. `expo` goes from 58.0.22 to 58.0.26 and the app's Expo modules to the versions in that release's
+`bundledNativeModules.json`, plus `@sentry/react-native` 8.28.1 and `react-native-safe-area-context` 5.11.1. Every new
+version is older than 14 days. The latest patch, 58.1.1 (2026-12-02), and the modules released with it on 2026-11-26 and
+2026-12-02 are younger than `minimumReleaseAge`, so `expo install --check` and `expo-doctor` still list 10 packages
+(down from 20). Move to 58.1.1 once it is 14 days old, about 2026-12-16; that clears both checks.
+
+`expo-modules-core` 58.1.0 pulls `expo-modules-jsi` 58.0.23, which still has the Swift 6.2 data race in
+`withEncodedValue`. The `bun patch` moves to `patches/expo-modules-jsi@58.0.23.patch` with the same edit, and the 58.0.21
+patch is removed. `jest-expo` stays at 58.0.11 and excluded, as before.
+
+These are native modules, so the change needs a new development build and a run on a phone before a release.
