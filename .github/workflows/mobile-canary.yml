@@ -1,12 +1,11 @@
 name: mobile-canary
 
-# Weekly cold builds. ci.yml reuses native builds by fingerprint, so a build that no longer works from scratch (a moved
+# Cold builds. mobile-device.yml reuses native builds by fingerprint, so a build that no longer works from scratch (a moved
 # toolchain, a yanked dependency, a runner image change) would go unseen until a cache miss. This builds both e2e apps with no
 # native cache and runs expo-doctor. It reads no secrets and does not use EXPO_TOKEN. A red run is a signal to look, not a gate.
 
+# The weekly schedule was dropped on 2026-12-08 (25 to 30 minutes a run); start it by hand before a release.
 on:
-  schedule:
-    - cron: "0 3 * * 1" # Mondays 03:00 UTC
   workflow_dispatch:
 
 permissions:
