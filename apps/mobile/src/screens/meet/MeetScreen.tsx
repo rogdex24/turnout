@@ -88,6 +88,8 @@ export function MeetScreen({
       if (before) queryClient.setQueryData(key, markCheckedIn(before));
       return { before };
     },
+    // The buzz is the server's acknowledgement: not a tap that is queued offline or turned down (outside_window).
+    onSuccess: () => moments.imHere(),
     onError: (_error, _variables, saved) => {
       if (saved?.before) queryClient.setQueryData(queryKeys.group(groupId), saved.before);
     },
@@ -137,7 +139,6 @@ export function MeetScreen({
   });
 
   const onHere = () => {
-    moments.imHere();
     if (plan) telemetry(prefs).track("im_here_tapped", { plan_id: plan.planId });
     checkin.mutate(replayable({ groupId }));
   };

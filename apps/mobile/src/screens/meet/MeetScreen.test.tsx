@@ -161,12 +161,12 @@ describe("MeetScreen", () => {
       const checkedIn = groupFixture({ members: MEMBERS.map((member) => (member.isYou ? { ...member, checkedIn: true } : member)) });
       const app = await open({ "GET /groups/g1": [json(200, groupFixture()), json(200, checkedIn)] });
       await fireEvent.press(await screen.findByTestId("meet-here"));
-      expect(imHere).toHaveBeenCalledTimes(1);
       expect(mockTrack).toHaveBeenCalledWith("im_here_tapped", { plan_id: MEET_CONTEXT.planId });
       await waitFor(() => expect(app.transport.callsTo("POST /groups/g1/checkin")).toHaveLength(1));
       const [call] = app.transport.callsTo("POST /groups/g1/checkin") as unknown as { body: string }[];
       expect(JSON.parse(call?.body ?? "")).toEqual({});
       expect(await screen.findByText(copy.here.done)).toBeOnTheScreen();
+      expect(imHere).toHaveBeenCalledTimes(1);
     });
 
     it("saves the check-in with no signal and sends it when the phone is back online", async () => {
@@ -174,11 +174,13 @@ describe("MeetScreen", () => {
       await screen.findByTestId("meet-here");
       await act(async () => app.deps.connectivity.report(false));
       await fireEvent.press(screen.getByTestId("meet-here"));
-      expect(imHere).toHaveBeenCalledTimes(1);
       expect(await screen.findByText(copy.here.queued)).toBeOnTheScreen();
       expect(app.transport.callsTo("POST /groups/g1/checkin")).toHaveLength(0);
+      // Nothing is confirmed yet, so no success buzz.
+      expect(imHere).not.toHaveBeenCalled();
       await act(async () => app.deps.connectivity.report(true));
       await waitFor(() => expect(app.transport.callsTo("POST /groups/g1/checkin")).toHaveLength(1));
+      await waitFor(() => expect(imHere).toHaveBeenCalledTimes(1));
     });
 
     it("goes back to not checked in, with a way to try again, when the server turns it down", async () => {
@@ -186,6 +188,17 @@ describe("MeetScreen", () => {
       await fireEvent.press(await screen.findByTestId("meet-here"));
       expect(await screen.findByText(copy.here.failed)).toBeOnTheScreen();
       expect(screen.getByTestId("meet-here").props.accessibilityState.disabled).not.toBe(true);
+      expect(imHere).not.toHaveBeenCalled();
+    });
+
+    it("plays no success moment and reloads the group when the server says the window is closed", async () => {
+      const app = await open({
+        "POST /groups/g1/checkin": json(409, { error: { code: "outside_window", message: "Check-in is not open." } }),
+      });
+      await fireEvent.press(await screen.findByTestId("meet-here"));
+      expect(await screen.findByText(copy.here.failed)).toBeOnTheScreen();
+      expect(imHere).not.toHaveBeenCalled();
+      await waitFor(() => expect(app.transport.callsTo("GET /groups/g1").length).toBeGreaterThan(1));
     });
   });
 
