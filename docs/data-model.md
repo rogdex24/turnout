@@ -198,7 +198,7 @@ product for these, because they are already discoverable.
 | District (Zomato) | JSON endpoints behind the web app | 4x daily | Insider.in folded into District; do not build a separate Insider adapter without checking it still serves distinct inventory. |
 | BookMyShow | JSON endpoints behind the web app, events vertical only | 4x daily | Skip the movies vertical entirely in Phase 1. Cinema listings are enormous, low value for the ICP, and would drown everything else. |
 | AllEvents.in | HTML, Hyderabad city page | 2x daily | High spam rate. Needs an aggressive junk filter, see 6.1. |
-| Townscript | HTML plus JSON, Hyderabad filter | 2x daily | Strong for workshops and marathons. |
+| Townscript | None | None | Shut down in December 2026; the adapter is removed (`DECISIONS.md`, 2026-12-08). |
 | MeraEvents | HTML | daily | Locally strong, dated markup. |
 | Luma (lu.ma) | Public discover pages | 2x daily | Best single source for tech and startup meetups. |
 | Meetup | Official API | daily | Low volume in India, but the API is free and stable. |

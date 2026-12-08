@@ -109,7 +109,7 @@ async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
   if (command !== "sync" && command !== "serve" && command !== "mute" && command !== "geocode" && command !== "admin") {
     console.error(
-      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,townscript,meraevents,bookmyshow,growezy] [--run-id <uuid>] [--no-ticker]",
+      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy] [--run-id <uuid>] [--no-ticker]",
     );
     console.error(`       mute list | mute add <${MUTE_FIELDS.join("|")}> <value> [--note <text>] | mute remove <field> <value>`);
     process.exitCode = 1;

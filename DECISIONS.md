@@ -1009,3 +1009,16 @@ Found on the way, not changed here:
 - `bun run doctor` in `apps/mobile` calls `expo-doctor`, which is not installed; CI runs `bunx expo-doctor@1.21.5`.
 - On a 2-core machine the map bundle tests and the ticket upload limit test pass alone but take over 15 s under the
   parallel `check` (tuned on 4 cores, see "CI and hook speed").
+
+## 2026-12-08: Townscript retired; BookMyShow blocks the dev box
+
+Decision. The Townscript adapter is removed. Townscript and Townhall are discontinued: `POST /listings/event/radar` answers
+`405` and every page shows a shutdown notice. The adapter, its test and its two fixtures go; the registry and the
+`--sources` usage line lose it. Rows already stored stay as they are (a source that stops running never delists, see
+Invariants) and leave the listings once their dates pass. `townscript` keeps its trust tier in `catalog/listability.ts`
+so those rows still dedupe the same way. Other tests that use `"townscript"` as a sample source name are unchanged.
+
+Not changed: BookMyShow. On 2026-12-08 the sync on the AWS dev box got `403` from QUICKBOOK, and so did the home page and
+`robots.txt`: Cloudflare's "Attention Required" page for the whole address, not for the adapter's request. No code
+change fixes that, and the project does not work around a site's bot protection. Whether production can reach
+BookMyShow depends on where it runs; check the source health page after a deploy.
