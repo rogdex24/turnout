@@ -8,7 +8,6 @@ import * as district from "./district.js";
 import * as growezy from "./growezy.js";
 import * as luma from "./luma.js";
 import * as meraEvents from "./meraEvents.js";
-import * as townscript from "./townscript.js";
 import type { FetchContext, FetchedItem, SourceAdapter } from "./types.js";
 
 /** Wraps a source module's (fetchAllEvents, explode) pair as an adapter. */
@@ -41,7 +40,6 @@ export const SOURCE_ADAPTERS: SourceAdapter[] = [
   adapter(district.SOURCE_NAME, district.fetchAllEvents, one(district.toOccurrence)),
   adapter(allEvents.SOURCE_NAME, allEvents.fetchAllEvents, one(allEvents.toOccurrence)),
   adapter(luma.SOURCE_NAME, luma.fetchAllEvents, one(luma.toOccurrence)),
-  adapter(townscript.SOURCE_NAME, townscript.fetchAllEvents, one(townscript.toOccurrence)),
   adapter(meraEvents.SOURCE_NAME, meraEvents.fetchAllEvents, one(meraEvents.toOccurrence)),
   adapter(bookmyshow.SOURCE_NAME, bookmyshow.fetchAllEvents, bookmyshow.toOccurrences),
   adapter(growezy.SOURCE_NAME, growezy.fetchAllEvents, growezy.toOccurrences),

@@ -16,6 +16,7 @@ export function hasRealVenue(name: string | null): boolean {
 }
 
 const SOURCE_TIERS = [
+  // Townscript shut down in December 2026; its rows stay until they pass, so it keeps its tier.
   ["communitie", "luma", "meraevents", "townscript"],
   ["district", "allevents", "bookmyshow", "growezy"],
 ];

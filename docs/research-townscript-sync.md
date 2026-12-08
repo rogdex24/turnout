@@ -1,5 +1,8 @@
 # Research: Townscript Hyderabad sync
 
+**Retired 2026-12-08.** Townscript and Townhall are discontinued: the radar endpoint answers `405` and the site shows a
+shutdown notice. The adapter is removed (`DECISIONS.md`, 2026-12-08). The notes below are history.
+
 Updated: 2026-09-08 IST
 
 ## Decision
