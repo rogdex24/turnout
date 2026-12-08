@@ -3,30 +3,12 @@
 # Skip once with LEFTHOOK=0 only when you know why; CI will run the same checks.
 
 pre-commit:
-  # check-server: types (six projects), lint, DESIGN.md lint, unit tests, dependency rules, run side by side (package.json).
-  # check-mobile: the app's ESLint (React Compiler and Expo env rules) and Jest. It runs only when a file under apps/mobile or packages, or the root package.json, is staged.
+  # Fast jobs only. The full check (`bun run check`) and the browser tests (`bun run e2e`) run in CI on every pull
+  # request; run them locally when you want to.
   jobs:
     - name: format staged files
       glob: "*.{ts,tsx,js,json,css}"
       run: bunx biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
       stage_fixed: true
-    # The format job runs first and alone, because it rewrites and restages files the checks read. The checks then run
-    # side by side: each is a separate process, and the commit waits for the slowest one instead of the sum.
-    - group:
-        parallel: true
-        jobs:
-          - name: check-server
-            run: bun run check:server
-          - name: check-mobile
-            glob:
-              - "apps/mobile/**"
-              - "packages/**"
-              - "package.json"
-            run: bun run check:mobile
-          - name: gitleaks-staged
-            run: gitleaks git --staged --redact --no-banner
-
-pre-push:
-  jobs:
-    - name: browser tests
-      run: bun run e2e
+    - name: gitleaks-staged
+      run: gitleaks git --staged --redact --no-banner

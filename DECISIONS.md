@@ -976,3 +976,9 @@ Tried and not taken:
 - Sharding the flows over two devices: flows share seeded members (104 and 105) and three move the clock, so they cannot
   run at the same time on one server.
 - A docs-only skip of `check`: `check` is 2.2 minutes, it lints DESIGN.md, and tests read docs and flows.
+
+## 2026-12-08: git hooks keep only the fast jobs
+
+Decision. Pre-commit runs the formatter and the gitleaks scan, and there is no pre-push hook. The full check took 4 to 7
+minutes per commit and the browser tests ran on every push, which on a 2-core machine stopped work for most of an hour.
+CI already runs `check`, `e2e-web` and the device jobs on every pull request, so they still gate a merge.
