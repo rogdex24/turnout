@@ -43,7 +43,7 @@ export function BackBar({ onBack, title, trailing }: BackBarProps) {
     <View>
       <View className="min-h-14 flex-row items-center justify-between px-2" onLayout={width(setBar)}>
         <View onLayout={width(setLeading)}>
-          <IconButton icon={CaretLeft} label={common.back} onPress={onBack} testID="back" />
+          <IconButton icon={CaretLeft} label={common.back} onPress={onBack} floating testID="back" />
         </View>
         {title && centred ? (
           <View

@@ -1,20 +1,15 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { groupsEnabled } from "@/api/features";
-import { plansListQuery } from "@/api/plans";
 import { areasQuery, showsListQuery } from "@/api/shows";
 import { pendingRead } from "@/model/apiError";
-import { activePlan } from "@/model/plan";
-import { planStatus } from "@/model/planStatus";
-import { istShort } from "@/model/planTime";
 import { dayGroups, listItems, mergePages } from "@/model/showList";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
-import { statusText } from "@/screens/plans/statusLine";
+import { glassBuilt } from "@/ui/glass";
 import type { ProfileCheckStripProps } from "@/ui/ProfileCheckStrip";
+import { useActivePlanBar } from "./activePlanBar";
 import { type HomeList, HomeView } from "./HomeView";
-import type { PlanBarProps } from "./PlanBar";
 
 const CLOCK_EVERY_MS = 60_000;
 
@@ -39,7 +34,6 @@ export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScree
   const me = useMe().data;
   const areas = useQuery(areasQuery(api));
   const shows = useInfiniteQuery(showsListQuery(api, area));
-  const plans = useQuery({ ...plansListQuery(api), enabled: groupsEnabled() });
 
   const list: HomeList = shows.data
     ? { status: "ready", items: listItems(dayGroups(mergePages(shows.data.pages), now)) }
@@ -49,20 +43,8 @@ export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScree
   if (me?.handle.state === "pending") strip = { state: "pending" };
   if (me?.handle.state === "rejected") strip = { state: "rejected", reason: me.handle.rejectReason, onChange: onChangeHandle };
 
-  let bar: PlanBarProps | null = null;
-  const active = plans.data ? activePlan(plans.data.plans) : null;
-  if (active) {
-    const status = planStatus(active);
-    bar = {
-      title: active.show.title,
-      // A plan carries no category, so the bar uses the plain tone.
-      category: "other",
-      when: istShort(active.show.startsAt),
-      status: statusText(status),
-      live: status.tone === "live",
-      onPress: () => onOpenPlan(active.id),
-    };
-  }
+  // On iOS 26 the plan rides in the tab bar's accessory (the tabs layout), so Home docks it only elsewhere.
+  const bar = useActivePlanBar(onOpenPlan);
 
   return (
     <HomeView
@@ -71,7 +53,7 @@ export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScree
       selectedArea={area}
       onSelectArea={setArea}
       strip={strip}
-      plan={bar}
+      plan={glassBuilt() ? null : bar}
       offline={offline}
       refreshing={shows.isRefetching && !shows.isFetchingNextPage}
       onRefresh={() => void shows.refetch()}

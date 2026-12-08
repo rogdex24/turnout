@@ -2,22 +2,29 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { typography } from "@turnout/design-tokens";
+import { useRouter } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { groupsEnabled } from "@/api/features";
 import { plansListQuery } from "@/api/plans";
 import { nav } from "@/copy/nav";
 import { badgeCount } from "@/model/plan";
 import { useApi } from "@/providers/hooks";
+import { useActivePlanBar } from "@/screens/home/activePlanBar";
+import { PlanAccessory } from "@/screens/home/PlanAccessory";
+import { glassBuilt } from "@/ui/glass";
 import { useColors } from "@/ui/theme";
 
 /**
  * Three native tabs: Shows, Plans, You. They are the system's own tab bar, so they take SF Symbols on iOS and Material symbols on
  * Android, not the Phosphor icons used inside screens. The Plans tab carries a count of the plans that are waiting on the person.
+ * On iOS 26 the active plan sits in the tab bar's accessory, glass like the bar; elsewhere Home docks it (DESIGN.md, Liquid Glass).
  */
 export default function TabsLayout() {
   const colors = useColors();
   const api = useApi();
+  const router = useRouter();
   const waiting = badgeCount(useQuery({ ...plansListQuery(api), enabled: groupsEnabled() }).data?.plans ?? []);
+  const plan = useActivePlanBar((planId) => router.push({ pathname: "/plans/[planId]", params: { planId } }));
   return (
     <NativeTabs
       backgroundColor={colors.surface}
@@ -29,6 +36,11 @@ export default function TabsLayout() {
       }}
       indicatorColor={colors.surfaceRaised}
     >
+      {glassBuilt() && plan ? (
+        <NativeTabs.BottomAccessory>
+          <PlanAccessory {...plan} />
+        </NativeTabs.BottomAccessory>
+      ) : null}
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: "ticket", selected: "ticket.fill" }} md="confirmation_number" />
         <NativeTabs.Trigger.Label>{nav.tabs.shows}</NativeTabs.Trigger.Label>

@@ -44,3 +44,9 @@ jest.mock("expo-screen-capture", () => ({
   preventScreenCaptureAsync: jest.fn(async () => undefined),
   allowScreenCaptureAsync: jest.fn(async () => undefined),
 }));
+
+// Jest has no Liquid Glass: the app takes its solid look, as on Android and before iOS 26. glass.test.tsx switches it on.
+jest.mock("expo-glass-effect", () => {
+  const { View } = require("react-native");
+  return { GlassView: View, isLiquidGlassAvailable: () => false, isGlassEffectAPIAvailable: () => false };
+});
