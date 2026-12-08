@@ -59,3 +59,4 @@ Fill in at release time. One row per owner step, with the date, the commit and w
 | 15 (scan line) | | | | |
 | 16 (audit result) | 2026-10-29 | branch `vorflux/deps-audit` | 1 high left (`zod` 3 in build tools, accepted above), 1 low | agent |
 | 16 (audit result) | 2026-11-01 | `vorflux/app-m4` at d5d5a33 | Same as above: 1 high, `zod` 3.25.76, now only under `shadcn` (the root and `@hookform/resolvers` resolve `zod` 4.6.6, and the app does not import the resolvers) | agent |
+| 16 (audit result) | 2026-12-08 | branch `deps/react-19.3.1-audit` | `main` had 2 critical, 5 high. After: 1 high accepted (`zod` 3 under `shadcn` and `@google/design.md`), 1 critical and 2 high held (`cross-spawn` 7.0.6, Windows only, build tools only, every fixed release younger than 14 days; see DECISIONS.md 2026-12-08), 5 moderate | agent |

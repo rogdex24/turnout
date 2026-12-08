@@ -86,7 +86,6 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "jest": "30.5.2",
     "jest-expo": "58.0.11",
-    "react-server-dom-webpack": "19.3.0",
     "storybook": "10.6.5"
   },
   "expo": {
