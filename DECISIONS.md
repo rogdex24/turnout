@@ -1022,3 +1022,12 @@ Not changed: BookMyShow. On 2026-12-08 the sync on the AWS dev box got `403` fro
 `robots.txt`: Cloudflare's "Attention Required" page for the whole address, not for the adapter's request. No code
 change fixes that, and the project does not work around a site's bot protection. Whether production can reach
 BookMyShow depends on where it runs; check the source health page after a deploy.
+
+## 2026-12-08: CI keeps only the jobs that finish in about 5 minutes
+
+Decision. `ci.yml` runs `changes`, `check`, `secrets`, `e2e-web` and `mobile-health` on every pull request and push to main;
+each took 0.2 to 5 minutes over the last runs. The native builds and the four device jobs (Maestro flows and visual capture)
+took 15 to 150 minutes a run and often hit their timeouts, so they moved unchanged to `mobile-device.yml`, which runs only when
+started by hand. `mobile-canary.yml` lost its weekly schedule for the same reason. The two expo-doctor steps in
+`mobile-health` report without failing the gate until the SDK 58.1 upgrade (about 2026-12-16). Device behaviour is checked by
+hand on the Mac simulator or a phone before a release, or by starting `mobile-device`.

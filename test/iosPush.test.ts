@@ -24,8 +24,8 @@ describe("the iOS push check", () => {
   });
 
   test("ios-device runs the script after the flows, on one target", async () => {
-    const ci = await Bun.file(`${import.meta.dir}/../.github/workflows/ci.yml`).text();
-    const job = ci.slice(ci.indexOf("\n  ios-device:"), ci.indexOf("\n  ci-gate:"));
+    const workflow = await Bun.file(`${import.meta.dir}/../.github/workflows/mobile-device.yml`).text();
+    const job = workflow.slice(workflow.indexOf("\n  ios-device:"));
     const flows = job.indexOf("apps/mobile/.maestro/ci/device-run.sh");
     const push = job.indexOf("apps/mobile/.maestro/ci/ios-push-check.sh");
     expect(flows).toBeGreaterThan(-1);
