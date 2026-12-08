@@ -976,3 +976,36 @@ Tried and not taken:
 - Sharding the flows over two devices: flows share seeded members (104 and 105) and three move the clock, so they cannot
   run at the same time on one server.
 - A docs-only skip of `check`: `check` is 2.2 minutes, it lints DESIGN.md, and tests read docs and flows.
+
+## 2026-12-08: git hooks keep only the fast jobs
+
+Decision. Pre-commit runs the formatter and the gitleaks scan, and there is no pre-push hook. The full check took 4 to 7
+minutes per commit and the browser tests ran on every push, which on a 2-core machine stopped work for most of an hour.
+CI already runs `check`, `e2e-web` and the device jobs on every pull request, so they still gate a merge.
+
+## 2026-12-08: audit fixes, react-server-dom-webpack removed, cross-spawn held back
+
+Decision. `bun audit` on `main` showed 2 critical and 5 high findings. This change leaves the accepted high (`zod` 3 in
+build tools, release gate item 16) and the three Windows-only `cross-spawn` advisories (1 critical, 2 high), which wait
+for the release-age rule.
+
+- **`react-server-dom-webpack` is removed from `apps/mobile`.** It was a dev dependency pinned at 19.3.0, which has the
+  React Server Components remote code execution advisory (GHSA-xqc2-xf4c-x3h3). Nothing in the app imports it, and
+  `expo-router`, `jest-expo` and `@expo/router-server` list it as an optional peer, used only for server components,
+  which the app does not use. The fixed 19.3.1 needs `react` ^19.3.1, while SDK 58 pins `react` at exactly 19.3.0, so
+  removing it beats bumping React past the SDK. If the app ever turns on server components, add it back at a fixed
+  version.
+- **`bun audit fix` moved `ws` (7.5.14, 8.23.0), `node-forge` 1.4.4, `hono` 4.13.16, `@hono/node-server` 2.1.6 and
+  `terser` 5.51.3** inside their ranges. All are older than 14 days.
+- **`cross-spawn` stays at 7.0.6.** `bun audit fix` also took it to 7.1.1, which ignores `minimumReleaseAge`: every
+  7.1.x release came out on 2026-11-28 or 29. The three advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  GHSA-w3gc-668g-rf8f) are command injection on Windows only, and `cross-spawn` runs only in build and dev tools here
+  (Expo CLI, Jest, Storybook, Sentry's bundler plugin), on Linux and macOS. Renovate picks up 7.1.x after 2026-12-13.
+
+Found on the way, not changed here:
+- `bunx expo-doctor@1.21.5` fails on "packages match the SDK": 20 packages are behind the latest SDK 58 patch (`expo`
+  58.1.1 and the `expo-*` modules). That is drift on `main` as Expo shipped patches, not this change. The update
+  changes native code, so it needs a new development build and a phone run. `expo` 58.1.1 is also younger than 14 days.
+- `bun run doctor` in `apps/mobile` calls `expo-doctor`, which is not installed; CI runs `bunx expo-doctor@1.21.5`.
+- On a 2-core machine the map bundle tests and the ticket upload limit test pass alone but take over 15 s under the
+  parallel `check` (tuned on 4 cores, see "CI and hook speed").
