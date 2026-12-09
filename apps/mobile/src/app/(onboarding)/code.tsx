@@ -4,8 +4,15 @@ import { CodeScreen } from "@/screens/signin/CodeScreen";
 import { useSignInFlow } from "@/screens/signin/SignInFlow";
 
 export default function Code() {
-  const { challenge } = useSignInFlow();
+  const { challenge, forget } = useSignInFlow();
   // A cold start on this route has no code to enter, so go to the phone step.
   if (!challenge) return <Redirect href="/sign-in" />;
-  return <CodeScreen onChangeNumber={() => router.back()} />;
+  return (
+    <CodeScreen
+      onChangeNumber={() => {
+        forget();
+        router.back();
+      }}
+    />
+  );
 }

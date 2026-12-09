@@ -4,6 +4,7 @@ import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testi
 import type { RawResponse } from "@/api/client";
 import { queryKeys } from "@/api/keys";
 import { holdIfGated } from "@/api/pendingLink";
+import { SECRET_KEYS } from "@/api/secureStorage";
 import { areasBody, eventPage, SHOWS, showDetailFixture } from "@/api/showFixtures";
 import { json } from "@/api/testing";
 import { common } from "@/copy/common";
@@ -89,6 +90,25 @@ describe("signed out", () => {
     await act(() => router.back());
     await on("sign-in");
     expect(screen).toHavePathname("/sign-in");
+  });
+
+  test("a code asked for before the app was closed reopens the code screen, and Change number forgets it", async () => {
+    const routes = { "GET /config": json(200, SAMPLE_CONFIG), "GET /auth/otp/c-1": json(200, { deliveryStatus: "sent" }) };
+    mockApp = await createTestApp({ welcomeSeen: true, acceptedNotice: NOTICE_VERSION, routes });
+    const sentAt = Date.now();
+    const challenge = {
+      phone: `+91${["98", "765", "43210"].join("")}`,
+      challengeId: "c-1",
+      sentAt,
+      resendOpensAt: sentAt,
+      expiresAt: sentAt + 600_000,
+    };
+    await mockApp.secure.set(SECRET_KEYS.otpChallenge, JSON.stringify(challenge));
+    await renderRouter("./src/app", { initialUrl: "/" });
+    await on("code");
+    await fireEvent.press(screen.getByTestId("change-number"));
+    await on("sign-in");
+    await waitFor(() => expect(mockApp.secure.dump()[SECRET_KEYS.otpChallenge]).toBeUndefined());
   });
 
   test("a cold start on the code screen goes to the phone screen", async () => {

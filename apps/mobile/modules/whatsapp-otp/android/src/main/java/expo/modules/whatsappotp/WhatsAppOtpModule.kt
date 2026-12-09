@@ -33,11 +33,11 @@ class WhatsAppOtpModule : Module() {
 
     // Sends the handshake to both WhatsApp apps and remembers its id, so only a code that comes back with it is accepted.
     Function("startHandshake") {
-      OtpHandshake.begin(handler.sendOtpIntentToWhatsApp(context).toString())
+      OtpHandshake.begin(context, handler.sendOtpIntentToWhatsApp(context).toString())
     }
 
     Function("cancelHandshake") {
-      OtpHandshake.cancel()
+      OtpHandshake.cancel(context)
     }
 
     // A code that arrived while nothing was listening.

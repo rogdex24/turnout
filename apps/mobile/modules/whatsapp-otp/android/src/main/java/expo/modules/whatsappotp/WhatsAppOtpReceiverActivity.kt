@@ -25,12 +25,12 @@ class WhatsAppOtpReceiverActivity : Activity() {
   }
 
   private fun accept(intent: Intent?) {
-    val expected = OtpHandshake.expected() ?: return
+    val expected = OtpHandshake.expected(this) ?: return
     if (intent == null) return
     WhatsAppOtpIncomingIntentHandler().processOtpCode(
       intent,
       expected,
-      { code -> OtpHandshake.accept(code) },
+      { code -> OtpHandshake.accept(this, code) },
       { _, _ -> },
     )
   }
