@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { clearTestClients, json } from "@/api/testing";
+import { common } from "@/copy/common";
 import { settings } from "@/copy/settings";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
@@ -34,5 +35,21 @@ describe("BlockedScreen", () => {
   it("offers to try again when the list did not load", async () => {
     await open(json(500, { error: { code: "server_error", message: "No." } }));
     expect(await screen.findByText("Try again")).toBeOnTheScreen();
+  });
+
+  it("says it is offline, not loading forever, when the first read cannot reach the network", async () => {
+    const app = await createTestApp({
+      me: meFixture(),
+      welcomeSeen: true,
+      routes: { "GET /me/blocked": new Error("network down") },
+    });
+    app.queryClient.setQueryDefaults(["blocked"], { retryDelay: 0 });
+    await act(async () => app.deps.connectivity.report(false));
+    await render(
+      <AppProviders deps={app.deps}>
+        <BlockedScreen onBack={() => undefined} />
+      </AppProviders>,
+    );
+    expect(await screen.findByText(common.errorOffline)).toBeOnTheScreen();
   });
 });
