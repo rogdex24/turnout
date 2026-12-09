@@ -1,13 +1,12 @@
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Linking, Pressable, View } from "react-native";
+import { ActivityIndicator, Linking, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { reels } from "@/copy/reels";
 import { safeWebUrl } from "@/model/externalLink";
 import { useColors } from "@/ui/theme";
 
 export interface InstagramEmbedProps {
   shortcode: string;
-  /** On screen: it may play. Off screen it is paused, so two reels never play at once. */
+  /** Plays while true: the reel is on screen and not paused by a tap. Otherwise it is paused, so two reels never play at once. */
   active: boolean;
   /** Within one page of the screen: the embed is loaded, so the next swipe starts at once. Further away nothing is loaded. */
   near: boolean;
@@ -16,22 +15,39 @@ export interface InstagramEmbedProps {
 const embedUrl = (shortcode: string) => `https://www.instagram.com/reel/${shortcode}/embed/`;
 
 /**
- * Runs once the embed page has loaded. It keeps only the video, centred on the stage, and defines `__reelApply`, which plays or
- * pauses the video as `__reelWant` says. Instagram adds the video after its own script runs, so it retries until the video exists.
+ * Runs once the embed page has loaded. It lays the video over the whole page, cropped to cover it, which also hides
+ * Instagram's header, play button and end card under it, and defines `__reelApply`, which plays or pauses the video as
+ * `__reelWant` says. Instagram adds the video after its own script runs, so it retries until the video exists. A reel that is
+ * not on screen plays once, muted, and stops on its first frame: the video is then buffered, so the swipe to it starts at once.
  */
 const setup = (stage: string) => `(function () {
   var css = document.createElement('style');
-  css.textContent = 'html, body, .Embed { background: ${stage} !important; margin: 0; }'
-    + '.Header, .HoverCard, .Feedback, .SocialProof, .Footer, .Caption { display: none !important; }'
-    + '.Embed { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; border: 0 !important; }';
+  css.textContent = 'html, body { background: ${stage} !important; margin: 0; overflow: hidden !important; }'
+    + 'video { position: fixed !important; top: 0 !important; left: 0 !important; width: 100vw !important; height: 100vh !important;'
+    + ' object-fit: cover !important; z-index: 2147483647 !important; background: ${stage} !important; }';
   document.head.appendChild(css);
   window.__reelWant = window.__reelWant || 'pause';
   window.__reelApply = function () {
     var video = document.querySelector('video');
     if (!video) return false;
-    // A reel loops, so Instagram's "Watch again" end card never covers it.
+    // A reel loops, so Instagram's "Watch again" end card never comes up.
     video.loop = true;
-    if (window.__reelWant === 'play') video.play().catch(function () {}); else video.pause();
+    if (window.__reelWant === 'play') {
+      // A reel that has played is buffered: pausing it later keeps its place.
+      window.__reelPrimed = true;
+      video.play().catch(function () {});
+    } else if (!window.__reelPrimed) {
+      window.__reelPrimed = true;
+      var muted = video.muted;
+      video.muted = true;
+      video.preload = 'auto';
+      video.play().then(function () {
+        if (window.__reelWant !== 'play') { video.pause(); video.currentTime = 0; }
+        video.muted = muted;
+      }, function () { video.muted = muted; });
+    } else {
+      video.pause();
+    }
     return true;
   };
   var tries = 0;
@@ -39,12 +55,10 @@ const setup = (stage: string) => `(function () {
 })(); true;`;
 
 const want = (state: "play" | "pause") => `window.__reelWant = '${state}'; if (window.__reelApply) window.__reelApply(); true;`;
-const TOGGLE = "window.__reelWant = window.__reelWant === 'play' ? 'pause' : 'play'; if (window.__reelApply) window.__reelApply(); true;";
 
 /**
- * One reel through Instagram's own embed page. The video stays on Instagram: the app keeps only the shortcode. A clear layer over
- * the page takes every touch, so a swipe always moves the reels (Android's WebView would keep a sideways swipe) and a tap plays or
- * pauses, as in other reel apps.
+ * One reel through Instagram's own embed page. The video stays on Instagram: the app keeps only the shortcode. The page takes no
+ * touch: the reel page lays a clear layer over it, so a swipe always moves the reels (Android's WebView would keep a sideways swipe).
  */
 export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps) {
   const colors = useColors();
@@ -58,7 +72,7 @@ export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps)
 
   if (!near) return <View className="flex-1" />;
   return (
-    <View className="flex-1">
+    <View className="flex-1" pointerEvents="none">
       <WebView<object>
         ref={web}
         source={{ uri: url }}
@@ -87,14 +101,6 @@ export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps)
           return false;
         }}
         testID="reel-embed"
-      />
-      <Pressable
-        className="absolute inset-0"
-        accessibilityRole="button"
-        accessibilityLabel={reels.video}
-        accessibilityHint={reels.playPause}
-        onPress={() => web.current?.injectJavaScript(TOGGLE)}
-        testID="reel-video"
       />
     </View>
   );

@@ -71,6 +71,36 @@ describe("ReelsScreen", () => {
     expect(await screen.findByLabelText(copy.save)).toBeOnTheScreen();
   });
 
+  const tap = { nativeEvent: { locationX: 100, locationY: 300 } };
+
+  test("a double tap on the video saves the reel and pops a heart", async () => {
+    const app = await open({
+      "GET /reels": json(200, { reels: [reel(1)], next: null }),
+      "PUT /reels/reel-1/save": { status: 204, text: "", retryAfter: null },
+    });
+    const [video] = await screen.findAllByTestId("reel-video");
+    if (!video) throw new Error("no video layer");
+    await fireEvent.press(video, tap);
+    await fireEvent.press(video, tap);
+    expect(await screen.findByLabelText(copy.saved)).toBeOnTheScreen();
+    expect(screen.getByTestId("reel-heart-burst", { includeHiddenElements: true })).toBeTruthy();
+    await waitFor(() => expect(app.transport.callsTo("PUT /reels/reel-1/save").length).toBe(1));
+  });
+
+  test("a single tap does not save, and a double tap never removes a save", async () => {
+    const app = await open({ "GET /reels": json(200, { reels: [reel(1, true), reel(2)], next: null }) });
+    const [first, second] = await screen.findAllByTestId("reel-video");
+    if (!first || !second) throw new Error("no video layers");
+    await fireEvent.press(first, tap);
+    await fireEvent.press(first, tap);
+    await fireEvent.press(second, tap);
+    // Past the double-tap window, so the lone tap has played or paused and is done.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 300)));
+    expect(screen.getAllByLabelText(copy.saved)).toHaveLength(1);
+    expect(app.transport.callsTo("PUT /reels/reel-1/save")).toHaveLength(0);
+    expect(app.transport.callsTo("PUT /reels/reel-2/save")).toHaveLength(0);
+  });
+
   test("says so when there are no reels", async () => {
     await open({ "GET /reels": json(200, { reels: [], next: null }) });
     expect(await screen.findByText(copy.empty.title)).toBeOnTheScreen();

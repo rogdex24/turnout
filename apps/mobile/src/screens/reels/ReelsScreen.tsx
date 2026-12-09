@@ -11,6 +11,8 @@ import { type ReelsList, ReelsView } from "./ReelsView";
 export interface ReelsScreenProps {
   /** The show's page for the swipe to the left, with a way back to the reel. */
   ShowPage: ComponentType<ShowPageProps>;
+  /** False while another tab or screen is in front: no reel plays. */
+  playing?: boolean;
 }
 
 type Feed = InfiniteData<ReelFeedResponse, string | null>;
@@ -22,7 +24,7 @@ const withSaved = (feed: Feed | undefined, reelId: string, saved: boolean): Feed
   };
 
 /** The Reels tab on live data: the feed from GET /reels, and the heart, which saves at once and puts it back if the server refuses. */
-export function ReelsScreen({ ShowPage }: ReelsScreenProps) {
+export function ReelsScreen({ ShowPage, playing = true }: ReelsScreenProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const feed = useInfiniteQuery(reelsQuery(api));
@@ -47,6 +49,7 @@ export function ReelsScreen({ ShowPage }: ReelsScreenProps) {
       onRetry={() => void feed.refetch()}
       onToggleSave={(reel: Reel) => save.mutate({ reelId: reel.id, saved: !reel.saved })}
       ShowPage={ShowPage}
+      playing={playing}
     />
   );
 }

@@ -1,8 +1,8 @@
 import { FlashList } from "@shopify/flash-list";
 import type { Reel } from "@turnout/contract/app/reels";
 import { FilmSlate } from "phosphor-react-native";
-import { type ComponentType, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { type ComponentType, useEffect, useState } from "react";
+import { ActivityIndicator, AppState, View } from "react-native";
 import { reels as copy } from "@/copy/reels";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
@@ -21,16 +21,24 @@ export interface ReelsViewProps {
   onRetry: () => void;
   onToggleSave: (reel: Reel) => void;
   ShowPage: ComponentType<ShowPageProps>;
+  /** False while another tab or screen is in front. */
+  playing: boolean;
 }
 
 /**
- * The Reels tab: one reel per screen, swiped up to the next. Only the reel on screen plays; the reels next to it are loaded so a
- * swipe starts at once, and the rest load nothing. The page is dark in both themes, a stage for the video.
+ * The Reels tab: one reel per screen, swiped up to the next. Only the reel that covers most of the screen plays; the reels next to
+ * it are loaded and buffered so a swipe starts at once, and the rest load nothing. The page is dark in both themes, a stage for the video.
  */
-export function ReelsView({ list, onEndReached, onRetry, onToggleSave, ShowPage }: ReelsViewProps) {
+export function ReelsView({ list, onEndReached, onRetry, onToggleSave, ShowPage, playing }: ReelsViewProps) {
   const colors = useColors();
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [active, setActive] = useState(0);
+  // A reel stops when the app leaves the screen, as in other reel apps; iOS would otherwise keep it in the Dynamic Island.
+  const [foreground, setForeground] = useState(AppState.currentState !== "background");
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => setForeground(state === "active"));
+    return () => subscription.remove();
+  }, []);
 
   if (list.status !== "ready" || list.reels.length === 0) {
     return (
@@ -65,7 +73,9 @@ export function ReelsView({ list, onEndReached, onRetry, onToggleSave, ShowPage 
           showsVerticalScrollIndicator={false}
           // The feed only grows at the bottom; keeping a row in place on a data change would move the page under the finger.
           maintainVisibleContentPosition={{ disabled: true }}
-          onMomentumScrollEnd={(event) => setActive(Math.round(event.nativeEvent.contentOffset.y / size.height))}
+          // The next reel takes over as soon as it covers half the screen, so it is already playing when the swipe settles.
+          onScroll={(event) => setActive(Math.round(event.nativeEvent.contentOffset.y / size.height))}
+          scrollEventThrottle={16}
           onEndReached={onEndReached}
           onEndReachedThreshold={2}
           renderItem={({ item, index }) => (
@@ -73,7 +83,7 @@ export function ReelsView({ list, onEndReached, onRetry, onToggleSave, ShowPage 
               reel={item}
               width={size.width}
               height={size.height}
-              active={index === active}
+              active={playing && foreground && index === active}
               near={Math.abs(index - active) <= 1}
               onToggleSave={onToggleSave}
               ShowPage={ShowPage}
