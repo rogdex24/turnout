@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 import { PLAN_REASONS, PLAN_STATES } from "@turnout/contract/app/plans";
 import { TICKET_REJECT_REASONS } from "@turnout/contract/ticket";
-import { hasColumn } from "../utils/db.js";
+import { hasColumn, replaceIfChanged } from "../utils/db.js";
 
 export const MEMBER_STATUSES = ["active", "suspended", "stopped", "banned", "deleted"] as const;
 export const OTP_PURPOSES = ["sign_in", "delete_account"] as const;
@@ -435,7 +435,6 @@ ${REELS_SQL}`;
  */
 function eligibleShowSql(): string {
   return `
-DROP VIEW IF EXISTS eligible_show;
 CREATE VIEW eligible_show AS
 SELECT e.*,
   v.lat AS venue_lat,
@@ -452,5 +451,5 @@ LEFT JOIN start_override o ON o.event_id = e.id;
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
   if (!hasColumn(db, "notice", "retry_at")) db.exec("ALTER TABLE notice ADD COLUMN retry_at TEXT");
-  db.exec(eligibleShowSql());
+  replaceIfChanged(db, "view", "eligible_show", eligibleShowSql());
 }
