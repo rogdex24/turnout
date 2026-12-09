@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { runHotShow } from "../bench/hot-show.js";
 import { migrate } from "../src/migrate.js";
 import { registerDevice } from "../src/social/devices.js";
 import { submitHandle } from "../src/social/handles.js";
@@ -10,6 +11,21 @@ import { createMember } from "../src/social/members.js";
 import { openDb } from "../src/utils/openDb.js";
 import { PHONES } from "./appHelpers.js";
 import { seedSession } from "./helpers/socialFixture.js";
+
+// The file goes to RAM where there is some, as in bench.test.ts: every commit syncs, and the disk is not what this checks.
+const tmpRoot = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
+
+test("a popular show at reduced scale: everyone is grouped or waiting for a reason, and no request fails with a 500", async () => {
+  const result = await runHotShow({ members: 60, rounds: 8, networkTimeoutMs: 100, tmpRoot });
+  expect(result.violations).toEqual([]);
+  expect(result.serverErrors).toBe(0);
+  expect(result.failedFlows).toEqual({});
+  expect(result.grouped + result.waiting).toBe(60);
+  expect(result.grouped).toBeGreaterThan(50);
+  // The push service never answers, so the notices are still waiting for it.
+  expect(result.pushTimeouts).toBeGreaterThan(0);
+  expect(result.pushBacklog).toBeGreaterThan(0);
+}, 30_000);
 
 /**
  * A handle whose first statement after `BEGIN` is a read, with another process committing a write before the write. A deferred
