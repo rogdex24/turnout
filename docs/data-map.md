@@ -38,6 +38,7 @@ other people in a group.
 | `auth_session.revoked_at` | Sign-out or reuse revocation time | Stops the session at once | Server | Same |
 | `auth_session.replaced_by` | The session that took over on rotation | Recognises reuse of an old token | Server | Same |
 | `auth_session.replaced_at` | When it was rotated | Reuse detection and the sweep | Server | Same |
+| `auth_session.used_at` | First time an access token from the session was accepted | Closes the refresh grace once the new pair is in use | Server | Same |
 
 ### `otp_challenge`
 

@@ -29,8 +29,9 @@ export async function openSession(app: AppContext, memberId: string, now: Date):
  * one, so it signs the member out everywhere. The 30 days start again at each refresh.
  *
  * One exception: a phone that lost the response to a refresh sends the same token again. Inside a short grace window, while the
- * replacement it never saw is still unused, that repeat rotates the chain once more (the replacement is revoked and a fresh pair
- * is issued) instead of signing everyone out. Outside the window, or once the replacement was used, it is reuse as before.
+ * replacement it never saw is still unused (neither refreshed nor its access token accepted), that repeat rotates the chain once
+ * more (the replacement is revoked and a fresh pair is issued) instead of signing everyone out. Outside the window, or once the
+ * replacement was used, it is reuse as before: a phone that used the new pair never sends the old token, so only a copy can.
  */
 export async function refreshSession(app: AppContext, refreshToken: string, now: Date): Promise<TokenPair> {
   const presented = getSessionByRefreshHash(app.db, hashRefreshToken(refreshToken));
@@ -40,7 +41,13 @@ export async function refreshSession(app: AppContext, refreshToken: string, now:
     const replacement = presented.replaced_by === null ? null : getSession(app.db, presented.replaced_by);
     const graceMs = app.config.tunables.session.refreshGraceSeconds * 1000;
     const inGrace = now.getTime() - new Date(presented.replaced_at).getTime() < graceMs;
-    if (replacement === null || !inGrace || replacement.replaced_at !== null || replacement.revoked_at !== null) {
+    if (
+      replacement === null ||
+      !inGrace ||
+      replacement.replaced_at !== null ||
+      replacement.revoked_at !== null ||
+      replacement.used_at !== null
+    ) {
       revokeAllSessions(app.db, presented.member_id, now);
       throw unauthorized();
     }

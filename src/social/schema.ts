@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 import { PLAN_REASONS, PLAN_STATES } from "@turnout/contract/app/plans";
 import { TICKET_REJECT_REASONS } from "@turnout/contract/ticket";
+import { hasColumn } from "../utils/db.js";
 
 export const MEMBER_STATUSES = ["active", "suspended", "stopped", "banned", "deleted"] as const;
 export const OTP_PURPOSES = ["sign_in", "delete_account"] as const;
@@ -338,7 +339,9 @@ CREATE TABLE IF NOT EXISTS auth_session (
   revoked_at TEXT,
   -- Set when this row's refresh token was exchanged for a new one. Presenting it again is reuse.
   replaced_by TEXT REFERENCES auth_session(id) ON DELETE SET NULL,
-  replaced_at TEXT
+  replaced_at TEXT,
+  -- Set once, the first time an access token from this session is accepted. A used replacement closes the refresh grace.
+  used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_auth_session_member ON auth_session(member_id);
 CREATE INDEX IF NOT EXISTS idx_auth_session_expires ON auth_session(expires_at);
@@ -440,5 +443,6 @@ LEFT JOIN start_override o ON o.event_id = e.id;
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
+  if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
   db.exec(eligibleShowSql());
 }

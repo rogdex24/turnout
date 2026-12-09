@@ -472,6 +472,17 @@ describe("sessions", () => {
       expect(openSessions(t)).toBe(0);
       expect((await refresh(t, otherDevice.refreshToken)).status).toBe(401);
     });
+    test("a repeat inside the window is reuse once the replacement's access token has been used", async () => {
+      const t = await testApp();
+      const first = await t.signIn(PHONES[0] as string);
+      const second = tokenPairSchema.parse(await (await refresh(t, first.refreshToken)).json());
+      t.clock.advance(2 * 1000);
+      // The phone got the new pair and is using it: the old refresh token is now only in a copy someone else holds.
+      expect((await t.call("GET", "/me", { token: second.accessToken })).status).toBe(200);
+      t.clock.advance(2 * 1000);
+      expect(await errorOf(await refresh(t, first.refreshToken))).toEqual({ status: 401, code: "unauthorized" });
+      expect(openSessions(t)).toBe(0);
+    });
   });
 
   test("an unknown, expired or malformed refresh token is 401 or 400", async () => {
