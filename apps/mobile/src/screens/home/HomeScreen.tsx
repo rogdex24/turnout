@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
 import { areasQuery, showsListQuery } from "@/api/shows";
 import { pendingRead } from "@/model/apiError";
@@ -33,7 +33,8 @@ export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScree
   const [area, setArea] = useState<string | null>(null);
   const me = useMe().data;
   const areas = useQuery(areasQuery(api));
-  const shows = useInfiniteQuery(showsListQuery(api, area));
+  // The last area's list stays up while a new one loads, so the list and the pill row are not swapped for the loading view and reset.
+  const shows = useInfiniteQuery({ ...showsListQuery(api, area), placeholderData: keepPreviousData });
 
   const list: HomeList = shows.data
     ? { status: "ready", items: listItems(dayGroups(mergePages(shows.data.pages), now)) }

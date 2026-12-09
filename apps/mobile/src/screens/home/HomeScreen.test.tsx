@@ -99,6 +99,27 @@ describe("HomeScreen", () => {
     await waitFor(() => expect(eventCalls(app).filter((p) => !p.has("area")).length).toBeGreaterThan(0));
   });
 
+  it("keeps the list up while a new area loads, so the screen does not reset", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await open({
+      "GET /api/events": [
+        json(200, eventPage(SHOWS)),
+        async () => {
+          await held;
+          return json(200, eventPage(SHOWS));
+        },
+      ],
+    });
+    await screen.findByTestId("show-card-monsoon-theory");
+    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+    expect(screen.queryByTestId("home-loading")).toBeNull();
+    expect(screen.getByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    await act(async () => release());
+  });
+
   it("opens a show with its public id", async () => {
     const { onOpenShow } = await open();
     await fireEvent.press(await screen.findByTestId("show-card-telugu-standup"));
