@@ -8,7 +8,7 @@ import { registerCheckin } from "../api/groups";
 import { removeDeviceOnSignOut } from "../api/notifications";
 import { cacheBuster, createCachePersister } from "../api/persister";
 import type { KeyValueStore } from "../api/prefs";
-import { createAppQueryClient, followConnectivity } from "../api/queryClient";
+import { createAppQueryClient, followConnectivity, type NetworkSource } from "../api/queryClient";
 import { registerReport } from "../api/reports";
 import type { SecretStore } from "../api/secureStorage";
 import { createLocalWipe, type LocalWipe } from "../api/signOut";
@@ -44,6 +44,8 @@ export interface DepParts {
   /** The native handshake on Android. Left out, a stub does nothing and the code is typed or pasted. */
   whatsappOtp?: WhatsAppOtp;
   queryClient?: QueryClient;
+  /** The device's network events. Tests leave it out, and only API answers move the online state. */
+  network?: NetworkSource;
   now?: () => number;
   /** Empties the image cache at sign-out. Tests leave it out. */
   clearImages?: () => Promise<void>;
@@ -70,6 +72,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
     origin,
     transport,
     now: parts.now,
+    connectivity,
     // The phone's push device goes first, and the server ends the session's devices too. Both run in the background after the local
     // wipe, so the device is read now: the wipe empties the stored facts.
     startRevoke: () => {
@@ -103,7 +106,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   registerReport(queryClient, api);
   registerFeedback(queryClient, api);
   await session.load();
-  followConnectivity(connectivity, queryClient);
+  followConnectivity(connectivity, queryClient, parts.network);
 
   return {
     session,

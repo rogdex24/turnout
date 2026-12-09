@@ -10,6 +10,7 @@ import { z } from "zod";
 import { ApiError, isApiError, offlineError } from "../model/apiError";
 import { jwtSubject } from "../model/jwt";
 import { type ApiClient, buildUrl, type SessionPort, type Transport } from "./client";
+import type { Connectivity } from "./connectivity";
 import { type KeyValueStore, PREF_KEYS } from "./prefs";
 import { SECRET_KEYS, type SecretStore } from "./secureStorage";
 
@@ -40,6 +41,8 @@ export interface SessionDeps {
   origin: string;
   transport: Transport;
   now?: () => number;
+  /** Told whether each refresh got an answer, like every other call, so a dead network at refresh shows and pauses as offline. */
+  connectivity?: Connectivity;
   /**
    * Called when sign-out starts, before anything is wiped, so it can take what it needs from the phone. It returns the call that
    * tells the server to end the session; that call runs in the background once this phone is signed out, with a token that works.
@@ -52,7 +55,7 @@ const REFRESH_MARGIN_MS = 30_000;
 
 type RefreshOutcome = { kind: "ok"; pair: TokenPair } | { kind: "rejected" } | { kind: "unreachable" };
 
-export function createSession({ secure, prefs, origin, transport, now = Date.now, startRevoke }: SessionDeps): Session {
+export function createSession({ secure, prefs, origin, transport, now = Date.now, connectivity, startRevoke }: SessionDeps): Session {
   let state: SessionState = { status: "loading", userId: null };
   let accessToken: string | null = null;
   let accessExpiresAt = 0;
@@ -80,13 +83,20 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
   }
 
   async function postRefresh(token: string): Promise<RefreshOutcome> {
+    let response: Awaited<ReturnType<Transport>>;
     try {
-      const response = await transport({
+      response = await transport({
         method: "POST",
         url: buildUrl(origin, "app", "/auth/refresh"),
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ refreshToken: token }),
       });
+    } catch {
+      connectivity?.report(false);
+      return { kind: "unreachable" };
+    }
+    connectivity?.report(true);
+    try {
       if (response.status === 401 || response.status === 400) return { kind: "rejected" };
       if (response.status !== 200) return { kind: "unreachable" };
       const parsed = tokenPairSchema.safeParse(JSON.parse(response.text));

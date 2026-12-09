@@ -22,9 +22,9 @@ export function useLocalFlags() {
 
 /** The signed-in member. Waits for the disk cache first, so an offline start has an answer. */
 export function useMe() {
-  const { api } = useDeps();
+  const { api, connectivity } = useDeps();
   const { status } = useSessionState();
-  return useQuery({ ...meQuery(api), enabled: status === "signed_in", refetchInterval: meRefetchInterval });
+  return useQuery({ ...meQuery(api, connectivity), enabled: status === "signed_in", refetchInterval: meRefetchInterval });
 }
 
 /** Where the router sends a person, from the keychain, the flags on this phone and `me`. */

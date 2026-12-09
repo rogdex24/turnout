@@ -60,3 +60,51 @@ describe("followConnectivity", () => {
     stop();
   });
 });
+
+describe("followNetwork", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  function fakeNetwork() {
+    let emit: (connected: boolean) => void = () => {};
+    return {
+      network: {
+        current: async () => true,
+        subscribe(listener: (connected: boolean) => void) {
+          emit = listener;
+          return () => {
+            emit = () => {};
+          };
+        },
+      },
+      emit: (connected: boolean) => emit(connected),
+    };
+  }
+
+  // M1: with only API replies driving it, a person who got signal back on a screen with fresh data kept paused writes until a read.
+  it("goes back online when the device reconnects, with no request in between", async () => {
+    const connectivity = createConnectivity();
+    const { network, emit } = fakeNetwork();
+    const stop = followConnectivity(connectivity, testQueryClient(), network);
+    connectivity.report(false);
+    expect(onlineManager.isOnline()).toBe(false);
+    emit(false);
+    emit(true);
+    expect(onlineManager.isOnline()).toBe(true);
+    // The offline bar still follows the API: only an answer clears it.
+    expect(connectivity.isOffline()).toBe(true);
+    // A call that still finds no server pauses the writes again.
+    connectivity.report(false);
+    expect(onlineManager.isOnline()).toBe(false);
+    stop();
+  });
+
+  it("stays offline while the device has no network, whatever the API last said", () => {
+    const connectivity = createConnectivity();
+    const { network, emit } = fakeNetwork();
+    const stop = followConnectivity(connectivity, testQueryClient(), network);
+    emit(false);
+    connectivity.report(true);
+    expect(onlineManager.isOnline()).toBe(false);
+    stop();
+  });
+});

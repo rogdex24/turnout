@@ -1,5 +1,6 @@
 import { isApiError } from "../model/apiError";
 import { createSession } from "./auth";
+import { createConnectivity } from "./connectivity";
 import { memoryKv, PREF_KEYS } from "./prefs";
 import { memorySecretStore, SECRET_KEYS } from "./secureStorage";
 import { json, scriptedTransport, tokenPairBody } from "./testing";
@@ -109,6 +110,19 @@ test("no network during a refresh is offline, not a sign-out", async () => {
   expect(isApiError(error) && error.kind).toBe("offline");
   expect(session.getState().status).toBe("signed_in");
   expect(await secure.get(SECRET_KEYS.refreshToken)).toBe("refresh-old-0123456789abcdef");
+});
+
+test("a refresh tells connectivity whether the server answered", async () => {
+  const pair = tokenPairBody("01USER", "n1", 900_000, NOW);
+  const { transport } = scriptedTransport([new TypeError("Network request failed"), json(200, pair)]);
+  const connectivity = createConnectivity();
+  const secure = memorySecretStore({ [SECRET_KEYS.refreshToken]: "refresh-old-0123456789abcdef" });
+  const session = createSession({ secure, prefs: memoryKv(), origin: "https://api.example.com", transport, now: () => NOW, connectivity });
+  await session.load();
+  await session.accessToken().catch(() => null);
+  expect(connectivity.isOffline()).toBe(true);
+  expect(await session.accessToken()).toBe(pair.accessToken);
+  expect(connectivity.isOffline()).toBe(false);
 });
 
 test("a server error during a refresh keeps the session", async () => {
