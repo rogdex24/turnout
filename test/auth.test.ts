@@ -609,7 +609,7 @@ describe("secrets stay out of logs", () => {
     for (const entry of t.logs)
       expect(Object.keys(entry).sort()).toEqual(
         Object.keys(entry)
-          .filter((k) => ["at", "method", "route", "status", "ms", "member", "error"].includes(k))
+          .filter((k) => ["at", "requestId", "method", "route", "status", "ms", "member", "error", "code"].includes(k))
           .sort(),
       );
   });
