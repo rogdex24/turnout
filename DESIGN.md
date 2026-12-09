@@ -1086,8 +1086,32 @@ app shows Instagram's own embed and the server keeps only the link.
 - Swipe up for the next reel. Swipe left, or tap the show's line, and the show's page slides in beside the reel, the same
   page as from the list. Its back button, or a swipe right, returns to the reel.
 - Only the reel on screen plays, and it starts by itself as soon as it covers half the screen, before the swipe settles.
-  The reels either side are loaded and their video is buffered, paused on the first frame, so the next swipe starts at
-  once; the rest load nothing. Nothing plays while another tab or screen is in front or the app is in the background.
+  The next reel is loaded; once the reel on screen has played for 3 seconds the next one's video is buffered too, paused
+  on its first frame, so the next swipe starts at once. The reel above and the rest load nothing. While another tab or
+  screen is in front or the app is in the background nothing is loaded at all, and the feed comes back on the same reel.
+- The feed keeps the reel on screen when reels are added or expire ahead of it. When the next reels are loading or would
+  not load, the feed ends on one more page, the stage with `app-on-photo` text: a spinner, or "We couldn't load more
+  reels." and Try again.
+- Loading, empty and error states sit on `app-bg` like any other tab, so the status icons follow the theme there and turn
+  light only once reels are on the stage. Scrolls the app makes (back from the show, a recycled page) jump instead of slide with Reduce
+  Motion.
+
+Broken reels. A reel can fail to play: a login wall, a removed post, too many requests, or a renderer the system killed.
+
+- The app mounts the embed again after a dead renderer, twice per reel at most.
+- When the reel on screen shows no frame within 8 seconds, or the embed reports an error, the stage shows a short line in
+  `app-on-photo` ("This reel won't play here."), Try again (a fresh embed) and View on Instagram, centred over the video
+  area above the foot. Nothing opens Instagram or the browser except that button and the credit below.
+
+Credit and privacy.
+
+- Every reel credits its source: under the show line, a text button with the Instagram glyph, "View on Instagram", opens
+  the reel on Instagram. The crop still hides the creator's name in the embed; whether that meets Meta's embed terms is
+  the owner's call (docs/review/codebase-review-2026-12-09.md, R12).
+- The embed keeps no third-party cookies and shares no cookies with the app. It contacts Instagram as soon as the tab
+  is open, before a tap, which the privacy notice must say (S7).
+- Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or
+  paused. Opening the show moves focus to its title; Android Back from the show returns to the reel.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 

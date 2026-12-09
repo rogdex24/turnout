@@ -20,12 +20,11 @@ function ReelShow({ publicId, onBack }: ShowPageProps) {
 
 /** No board step: the Reels tab is an exploration that came after the design board (DESIGN.md, Reels). */
 export default function Reels() {
-  // Native tabs keep this tab mounted in the background, so the reel plays only while the tab is in front. The reels sit on a
-  // dark stage in both themes, so the status bar is light meanwhile.
+  // Native tabs keep this tab mounted in the background, so the reel plays only while the tab is in front. The feed turns the
+  // status bar light while reels are on their dark stage; leaving the tab hands it back to the theme.
   const [focused, setFocused] = useState(false);
   useFocusEffect(() => {
     setFocused(true);
-    setStatusBarStyle("light");
     return () => {
       setFocused(false);
       setStatusBarStyle("auto");

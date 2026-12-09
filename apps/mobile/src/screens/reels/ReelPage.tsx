@@ -1,15 +1,29 @@
 import type { Reel } from "@turnout/contract/app/reels";
-import { CaretLeft, Heart } from "phosphor-react-native";
-import { type ComponentType, useEffect, useRef, useState } from "react";
-import { type GestureResponderEvent, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { CaretLeft, Heart, InstagramLogo } from "phosphor-react-native";
+import { type ComponentRef, type ComponentType, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  type GestureResponderEvent,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
 import { reels } from "@/copy/reels";
 import { istWhen } from "@/model/planTime";
+import { reelInstagramUrl } from "@/model/reelEmbed";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { dimOnPress } from "@/ui/primitives/press";
 import { Text } from "@/ui/primitives/Text";
+import { TextButton } from "@/ui/primitives/TextButton";
+import { useReduceMotion } from "@/ui/reduceMotion";
 import { useColors } from "@/ui/theme";
 import { HeartBurst } from "./HeartBurst";
 import { InstagramEmbed } from "./InstagramEmbed";
@@ -25,8 +39,10 @@ export interface ReelPageProps {
   height: number;
   /** The reel on screen. */
   active: boolean;
-  /** Within one reel of the screen. */
+  /** Loaded: the reel on screen and the next one, while the tab is in front. */
   near: boolean;
+  /** Buffer the video while it is not on screen (the next reel, once the one on screen has played a while). */
+  prime: boolean;
   onToggleSave: (reel: Reel) => void;
   /** The show's page, drawn beside the reel: swiping left brings it in. It gets a way back to the reel. */
   ShowPage: ComponentType<ShowPageProps>;
@@ -44,17 +60,39 @@ const topFade = (scrim: string) => `linear-gradient(to bottom, ${scrim} 0%, tran
 /** A second tap within this long makes a double tap, so a single tap waits this long before it plays or pauses. */
 const DOUBLE_TAP_MS = 250;
 
+/** How often a reel's embed is mounted again after its renderer died before the reel shows the fallback (DESIGN.md, Reels). */
+const MAX_RESTARTS = 2;
+
+/** The embed's health for one reel: `mount` keys the embed, so a retry or a restart is a fresh page. */
+interface EmbedHealth {
+  reelId: string;
+  mount: number;
+  restarts: number;
+  failed: boolean;
+}
+
+const healthy = (reelId: string): EmbedHealth => ({ reelId, mount: 0, restarts: 0, failed: false });
+
+const openOnInstagram = (shortcode: string) => void Linking.openURL(reelInstagramUrl(shortcode)).catch(() => undefined);
+
 /**
  * One reel, one screen tall, the video filling it with the show's line on a scrim at the foot, with the show it is about one swipe to the left. The reel and the show's page are two pages of a
  * sideways pager, so the swipe follows the finger and a swipe right (or the show's back button) returns to the reel.
  */
-export function ReelPage({ reel, width, height, active, near, onToggleSave, ShowPage }: ReelPageProps) {
+export function ReelPage({ reel, width, height, active, near, prime, onToggleSave, ShowPage }: ReelPageProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
   const pager = useRef<ScrollViewInstance>(null);
+  const showHeading = useRef<ComponentRef<typeof View>>(null);
   // Which reel the show is open for: a recycled page that now holds another reel reads as closed without a reset.
   const [openFor, setOpenFor] = useState<string | null>(null);
   const showOpen = openFor === reel.id;
+  // The show's page is mounted once the member starts towards it, so a reel that is only watched fetches and logs nothing.
+  const [showFor, setShowFor] = useState<string | null>(null);
+  const [embed, setEmbed] = useState(() => healthy(reel.id));
+  if (embed.reelId !== reel.id) setEmbed(healthy(reel.id));
+  const embedFailed = embed.reelId === reel.id && embed.failed;
   // The heart a double tap popped, keyed so a second double tap starts a fresh one.
   const [burst, setBurst] = useState<{ key: number; x: number; y: number } | null>(null);
   // A tap pauses the reel; leaving it, by a swipe or another tab, forgets that, so it plays again on return.
@@ -96,15 +134,40 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
   }, [reel.id]);
 
   const back = () => {
-    pager.current?.scrollTo({ x: 0, animated: true });
+    pager.current?.scrollTo({ x: 0, animated: !reduceMotion });
     setOpenFor(null);
   };
 
   // A tap on the show's line does what the swipe left does.
   const openShow = () => {
-    pager.current?.scrollTo({ x: width, animated: true });
+    setShowFor(reel.id);
+    pager.current?.scrollTo({ x: width, animated: !reduceMotion });
     setOpenFor(reel.id);
   };
+
+  // Android Back from the show returns to the reel, as the show's own back button does, instead of leaving the tab.
+  const onBackPress = useEffectEvent(() => {
+    back();
+    return true;
+  });
+  useEffect(() => {
+    if (!active || !showOpen) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+    return () => subscription.remove();
+  }, [active, showOpen]);
+
+  // A screen reader lands on the show's title when the show slides in.
+  useEffect(() => {
+    if (showOpen && showHeading.current) AccessibilityInfo.sendAccessibilityEvent(showHeading.current, "focus");
+  }, [showOpen]);
+
+  const onEmbedFail = () => setEmbed((was) => ({ ...was, failed: true }));
+  const onEmbedGone = () =>
+    setEmbed((was) =>
+      was.restarts >= MAX_RESTARTS ? { ...was, failed: true } : { ...was, mount: was.mount + 1, restarts: was.restarts + 1 },
+    );
+  const retryEmbed = () => setEmbed((was) => ({ ...was, mount: was.mount + 1, restarts: 0, failed: false }));
+  const playing = active && !showOpen && !paused;
 
   return (
     <ScrollView
@@ -113,16 +176,31 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
       pagingEnabled
       bounces={false}
       showsHorizontalScrollIndicator={false}
+      onScrollBeginDrag={() => setShowFor(reel.id)}
       onMomentumScrollEnd={(event) => setOpenFor(event.nativeEvent.contentOffset.x > width / 2 ? reel.id : null)}
       style={{ width, height }}
       testID="reel-page"
     >
-      <View style={{ width, height }} className="bg-marquee">
+      <View
+        style={{ width, height }}
+        className="bg-marquee"
+        accessibilityElementsHidden={showOpen}
+        importantForAccessibility={showOpen ? "no-hide-descendants" : "auto"}
+      >
         {/* Native tabs run content under the bar on iOS; the reel takes the bar's inset, so the video ends at its top and the stage
             behind the bar stays dark, which is what turns iOS 26's glass bar dark. Android already ends the screen above its bar. */}
         <TabSafeArea edges={{ bottom: Platform.OS === "ios" }} style={{ flex: 1 }}>
           <View className="flex-1">
-            <InstagramEmbed shortcode={reel.shortcode} active={active && !showOpen && !paused} near={near} />
+            {near && !embedFailed ? (
+              <InstagramEmbed
+                key={`${reel.id}:${embed.mount}`}
+                shortcode={reel.shortcode}
+                active={playing}
+                prime={prime}
+                onFail={onEmbedFail}
+                onGone={onEmbedGone}
+              />
+            ) : null}
             <View
               pointerEvents="none"
               className="absolute inset-x-0 top-0"
@@ -132,57 +210,93 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
             {/* The clear layer above the show's line takes every touch on the video: a swipe always moves the reels, and a tap plays
                 or pauses. */}
             <View style={StyleSheet.absoluteFill}>
-              <Pressable
-                className="flex-1"
-                accessibilityRole="button"
-                accessibilityLabel={reels.video}
-                accessibilityHint={reels.playPause}
-                onPress={onTap}
-                testID="reel-video"
-              />
+              {embedFailed ? (
+                <View className="flex-1 items-center justify-center gap-2 px-8" testID="reel-fallback">
+                  <Text variant="body" className="text-center text-on-photo">
+                    {reels.broken}
+                  </Text>
+                  <TextButton title={reels.retry} onPhoto onPress={retryEmbed} testID="reel-retry" />
+                  <TextButton title={reels.viewOnInstagram} onPhoto link onPress={() => openOnInstagram(reel.shortcode)} />
+                </View>
+              ) : (
+                <Pressable
+                  className="flex-1"
+                  accessibilityRole="button"
+                  accessibilityLabel={playing ? reels.video.playing : reels.video.paused}
+                  accessibilityHint={reels.playPause}
+                  onPress={onTap}
+                  testID="reel-video"
+                />
+              )}
               <View
-                className="flex-row items-end gap-3 px-4 pb-4"
+                className="gap-1 px-4 pb-4"
                 style={{ paddingTop: FADE, backgroundImage: footFade(colors.scrim, colors.marquee) }}
                 testID="reel-foot"
               >
-                <Pressable
-                  className="min-w-0 flex-1"
-                  accessibilityRole="button"
-                  accessibilityLabel={reels.about(reel.showTitle, when)}
-                  accessibilityHint={reels.openShow}
-                  onPress={openShow}
-                  style={dimOnPress}
-                  testID="reel-show-line"
-                >
-                  <Text variant="title" className="text-on-photo" numberOfLines={2}>
-                    {reel.showTitle}
-                  </Text>
-                  <Text variant="meta" tabular className="text-on-photo">
-                    {when}
-                  </Text>
-                  <View className="flex-row items-center gap-1 pt-1" importantForAccessibility="no-hide-descendants">
-                    <Icon icon={CaretLeft} size="sm" tone="onPhoto" />
-                    <Text variant="label" className="text-on-photo">
-                      {reels.swipeHint}
+                <View className="flex-row items-end gap-3">
+                  <Pressable
+                    className="min-w-0 flex-1"
+                    accessibilityRole="button"
+                    accessibilityLabel={reels.about(reel.showTitle, when)}
+                    accessibilityHint={reels.openShow}
+                    onPress={openShow}
+                    style={dimOnPress}
+                    testID="reel-show-line"
+                  >
+                    <Text variant="title" className="text-on-photo" numberOfLines={2}>
+                      {reel.showTitle}
                     </Text>
-                  </View>
-                </Pressable>
-                <IconButton
-                  icon={Heart}
-                  weight={reel.saved ? "fill" : "regular"}
-                  label={reel.saved ? reels.saved : reels.save}
-                  accessibilityState={{ selected: reel.saved }}
+                    <Text variant="meta" tabular className="text-on-photo">
+                      {when}
+                    </Text>
+                    <View className="flex-row items-center gap-1 pt-1" importantForAccessibility="no-hide-descendants">
+                      <Icon icon={CaretLeft} size="sm" tone="onPhoto" />
+                      <Text variant="label" className="text-on-photo">
+                        {reels.swipeHint}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <IconButton
+                    icon={Heart}
+                    weight={reel.saved ? "fill" : "regular"}
+                    label={reel.saved ? reels.saved : reels.save}
+                    accessibilityState={{ selected: reel.saved }}
+                    onPhoto
+                    onPress={() => onToggleSave(reel)}
+                    testID="reel-save"
+                  />
+                </View>
+                <TextButton
+                  title={reels.viewOnInstagram}
+                  icon={InstagramLogo}
                   onPhoto
-                  onPress={() => onToggleSave(reel)}
-                  testID="reel-save"
+                  link
+                  onPress={() => openOnInstagram(reel.shortcode)}
+                  className="self-start px-0"
+                  testID="reel-credit"
                 />
               </View>
             </View>
           </View>
         </TabSafeArea>
       </View>
-      <View style={{ width, height }} className="bg-bg" testID="reel-show">
-        {active || showOpen ? <ShowPage publicId={reel.showId} onBack={back} /> : null}
+      <View
+        style={{ width, height }}
+        className="bg-bg"
+        accessibilityElementsHidden={!showOpen}
+        importantForAccessibility={showOpen ? "auto" : "no-hide-descendants"}
+        testID="reel-show"
+      >
+        {/* Where a screen reader lands when the show slides in: the show's own page starts with a poster, not its title. */}
+        <View
+          ref={showHeading}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={reel.showTitle}
+          className="absolute left-0 top-0"
+          style={{ width: 1, height: 1 }}
+        />
+        {showFor === reel.id || showOpen ? <ShowPage publicId={reel.showId} onBack={back} /> : null}
       </View>
     </ScrollView>
   );

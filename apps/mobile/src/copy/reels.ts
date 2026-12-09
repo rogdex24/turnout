@@ -8,6 +8,12 @@ export const reels = {
   openShow: "Opens the show",
   loading: "Loading reels",
   empty: { title: "No reels yet", body: "Reels from upcoming shows will show here." },
-  video: "Reel from Instagram",
+  video: { playing: "Reel from Instagram, playing", paused: "Reel from Instagram, paused" },
   playPause: "Plays or pauses the video",
+  /** The credit on every reel and the way out of a broken one: the reel on Instagram itself. */
+  viewOnInstagram: "View on Instagram",
+  /** Over a reel whose embed would not play (a login wall, a removed post, too many requests). */
+  broken: "This reel won't play here.",
+  retry: "Try again",
+  more: { loading: "Loading more reels", failed: "We couldn't load more reels.", retry: "Try again" },
 } as const;
