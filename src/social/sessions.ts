@@ -11,6 +11,7 @@ export interface SessionRow {
   revoked_at: string | null;
   replaced_by: string | null;
   replaced_at: string | null;
+  used_at: string | null;
 }
 
 export function getSession(db: Database, id: string): SessionRow | null {
@@ -61,6 +62,11 @@ export function rotateSession(
     db.query("UPDATE device SET session_id = ? WHERE session_id = ?").run(input.id, input.oldId);
     return true;
   })();
+}
+
+/** The first accepted access token of a session. Written once, so every later request only reads. */
+export function markSessionUsed(db: Database, id: string, now: Date): void {
+  db.query("UPDATE auth_session SET used_at = ? WHERE id = ? AND used_at IS NULL").run(now.toISOString(), id);
 }
 
 /** Signs one device out. */

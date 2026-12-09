@@ -62,13 +62,15 @@ wrong.
 - Sign-in codes: `OTP_SENDER`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
   `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `OTP_DAILY_CAP`,
   `OPERATOR_ALERT_WEBHOOK_URL`. Steps are in `docs/meta-setup.md`.
-- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` (production only).
+- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` (production only, all
+  three or none; the login is refused after `REVIEWER_UNTIL`, a date such as `2027-01-31`, so set it just past the review).
 - Staging only: `STAGING_TEST_TOKEN` (at least 32 characters), `TEST_PHONE_ALLOWLIST`, `FAKE_UNDELIVERABLE_PHONES`.
 - Files: `OBJECT_STORE`, `FILES_DIR`, `S3_*`.
 - Push: `PUSH_SENDER` (`expo` or `fake`; production always uses `expo` and refuses `fake`), `EXPO_ACCESS_TOKEN` (optional, needed
   only with Expo's enhanced push security), `PUSH_PLATFORMS` (Android only until the Apple account exists).
 - Behaviour: `MIN_APP_VERSION`,
-  `TRUST_PROXY_HEADER` (set to the proxy's header name only when a proxy you control sets it).
+  `TRUST_PROXY_HEADER` (set to the proxy's header name only when a proxy you control sets it; the header is read only from a
+  loopback peer or one listed in `TRUSTED_PROXIES`, comma separated addresses).
 - App links (serve `/.well-known/assetlinks.json`; the route is a 404 until the package and a fingerprint are set): `APP_LINKS_ANDROID_PACKAGE`,
   `APP_LINKS_ANDROID_SHA256` (comma-separated SHA-256 fingerprints), `APP_LINKS_IOS_APP_IDS` (later, with the Apple account).
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)

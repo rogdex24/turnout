@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 import { PLAN_REASONS, PLAN_STATES } from "@turnout/contract/app/plans";
 import { TICKET_REJECT_REASONS } from "@turnout/contract/ticket";
+import { hasColumn } from "../utils/db.js";
 
 export const MEMBER_STATUSES = ["active", "suspended", "stopped", "banned", "deleted"] as const;
 export const OTP_PURPOSES = ["sign_in", "delete_account"] as const;
@@ -224,6 +225,11 @@ CREATE TABLE IF NOT EXISTS device (
 );
 CREATE INDEX IF NOT EXISTS idx_device_member ON device(member_id);
 CREATE INDEX IF NOT EXISTS idx_device_session ON device(session_id);
+-- A session that is deleted (the sweep, an erase) takes its device with it, so no push token outlives the sign-in it came from.
+CREATE TRIGGER IF NOT EXISTS device_goes_with_session BEFORE DELETE ON auth_session
+BEGIN
+  DELETE FROM device WHERE session_id = OLD.id;
+END;
 
 -- Ids are ULIDs, so id order is time order and GET /notices?after= pages on it.
 CREATE TABLE IF NOT EXISTS notice (
@@ -338,7 +344,9 @@ CREATE TABLE IF NOT EXISTS auth_session (
   revoked_at TEXT,
   -- Set when this row's refresh token was exchanged for a new one. Presenting it again is reuse.
   replaced_by TEXT REFERENCES auth_session(id) ON DELETE SET NULL,
-  replaced_at TEXT
+  replaced_at TEXT,
+  -- Set once, the first time an access token from this session is accepted. A used replacement closes the refresh grace.
+  used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_auth_session_member ON auth_session(member_id);
 CREATE INDEX IF NOT EXISTS idx_auth_session_expires ON auth_session(expires_at);
@@ -362,6 +370,15 @@ CREATE TABLE IF NOT EXISTS otp_challenge (
 CREATE INDEX IF NOT EXISTS idx_otp_challenge_phone ON otp_challenge(phone_hash, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_otp_challenge_wamid ON otp_challenge(wamid) WHERE wamid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_otp_challenge_expires ON otp_challenge(expires_at);
+
+-- A delivery status that came before the send's answer named its message. Applied and deleted when the message id is recorded;
+-- one nobody claims is dropped after a day.
+CREATE TABLE IF NOT EXISTS otp_early_status (
+  wamid TEXT PRIMARY KEY,
+  delivery_status TEXT NOT NULL CHECK (delivery_status IN ('sent', 'delivered', 'read', 'failed', 'undeliverable')),
+  delivery_error_code TEXT,
+  received_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS profile (
   member_id TEXT PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE,
@@ -440,5 +457,8 @@ LEFT JOIN start_override o ON o.event_id = e.id;
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
+  if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
+  // Devices left without a session before the trigger above existed can never be pushed to again.
+  db.exec("DELETE FROM device WHERE session_id IS NULL");
   db.exec(eligibleShowSql());
 }

@@ -1,5 +1,5 @@
 import { getMember } from "../social/members.js";
-import { getSession } from "../social/sessions.js";
+import { getSession, markSessionUsed } from "../social/sessions.js";
 import type { AuthedMember, RequestContext } from "./context.js";
 import { AppError, unauthorized } from "./errors.js";
 import { verifyAccessToken } from "./tokens.js";
@@ -30,6 +30,7 @@ export async function requireMember(
     return { member, sessionId: session.id };
   }
   if (session.revoked_at !== null) throw unauthorized();
+  if (session.used_at === null) markSessionUsed(context.app.db, session.id, context.now);
   return { member, sessionId: session.id };
 }
 

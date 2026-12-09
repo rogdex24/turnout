@@ -118,6 +118,28 @@ test("a member on iOS only gets the notice in the list and no send", () => {
   expect(listNotices(db, memberId, undefined)).toHaveLength(1);
 });
 
+test("a device whose session expired, was revoked or was deleted gets no push", () => {
+  const { db, memberId, sessionId } = setup();
+  registerDevice(db, { memberId, sessionId, expoToken: token(1), platform: "android", now: NOW });
+  const revoked = seedSession(db, memberId, NOW);
+  registerDevice(db, { memberId, sessionId: revoked, expoToken: token(2), platform: "android", now: NOW });
+  db.query("UPDATE auth_session SET revoked_at = ? WHERE id = ?").run(NOW.toISOString(), revoked);
+  const deleted = seedSession(db, memberId, NOW);
+  const orphan = registerDevice(db, { memberId, sessionId: deleted, expoToken: token(3), platform: "android", now: NOW });
+  // The sweep deletes a session long past its use; its device goes with it instead of staying with no session.
+  db.query("DELETE FROM auth_session WHERE id = ?").run(deleted);
+  expect(getDevice(db, orphan.id)).toBeNull();
+
+  const first = notice(db, memberId, "a");
+  const job = planPushes(db, after(MIN), ["android"], LEASE).jobs[0];
+  expect(job?.devices.map((d) => d.expo_token)).toEqual([token(1)]);
+  recordPushResults(db, first, [{ deviceId: job?.devices[0]?.id as string, ticketId: "t1", errorCode: null, gone: false }], after(MIN));
+  // 31 days on, the only live session has run out too.
+  const late = new Date(NOW.getTime() + 31 * 24 * 60 * MIN);
+  const id = notice(db, memberId, "b", "ticket_approved", late);
+  expect(planPushes(db, late, ["android"], LEASE).skipped).toEqual([{ noticeId: id, state: "no_device" }]);
+});
+
 test("a member with no device is closed as no_device", () => {
   const { db, memberId } = setup();
   const id = notice(db, memberId, "a");
