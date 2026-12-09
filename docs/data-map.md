@@ -52,10 +52,19 @@ other people in a group.
 | `otp_challenge.created_at` | Request time | Expiry and rate limits | Server | 1 day |
 | `otp_challenge.expires_at` | Ten minutes after creation | Codes are short lived | Server | 1 day |
 | `otp_challenge.consumed_at` | When a code was used | A code works once | Server | 1 day |
-| `otp_challenge.voided_at` | When a newer request replaced it, or attempts ran out | Only the latest code works | Server | 1 day |
+| `otp_challenge.voided_at` | When a newer code was sent, "I did not request this" was pressed, or attempts ran out | Only the latest code works | Server | 1 day |
 | `otp_challenge.wamid` | WhatsApp message id | Matches the delivery webhook to the challenge | Server, Meta | 1 day |
 | `otp_challenge.delivery_status` | Where the message got to | Shows the person whether the code arrived | The requester (mapped), operator | 1 day |
 | `otp_challenge.delivery_error_code` | Meta error code on failure | Spend and delivery alerts | Operator | 1 day |
+
+### `otp_early_status`
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `otp_early_status.wamid` | WhatsApp message id a status came in for before the send answer named it | Applies the status once the challenge has its message id | Server, Meta | Until claimed, at most 1 day |
+| `otp_early_status.delivery_status` | Furthest status reported so far | Same | Server | Same |
+| `otp_early_status.delivery_error_code` | Meta error code, if any | Same | Server | Same |
+| `otp_early_status.received_at` | When it came in | Drops an unclaimed row after a day | Server | Same |
 
 ### `profile`
 

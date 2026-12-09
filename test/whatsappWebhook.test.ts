@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHmac } from "node:crypto";
+import { rateKey } from "../src/app-api/rateLimit.js";
 import { DID_NOT_REQUEST_PAYLOAD } from "../src/app-api/routes/whatsappWebhook.js";
 import { PHONES, type TestApp, testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
@@ -84,7 +85,18 @@ describe("webhook signature", () => {
     expect((await post(t, "not json")).status).toBe(200);
     expect((await post(t, {})).status).toBe(200);
     expect((await post(t, { entry: [{ changes: [{ value: { statuses: [{ id: 5 }, null] } }] }] })).status).toBe(200);
+    expect((await post(t, { entry: [null, { changes: [null, { value: { messages: [null, 7] } }] }] })).status).toBe(200);
     expect((await post(t, statusPayload("wamid.unknown", "delivered"))).status).toBe(200);
+  });
+
+  test("an update that could not be stored is a 500, so Meta sends it again", async () => {
+    const t = await testApp();
+    const { wamid } = await challengeStatus(t, PHONES[0] as string);
+    t.db.exec("CREATE TRIGGER stuck BEFORE UPDATE ON otp_challenge BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+    expect((await post(t, statusPayload(wamid, "delivered"))).status).toBe(500);
+    t.db.exec("DROP TRIGGER stuck");
+    expect((await post(t, statusPayload(wamid, "delivered"))).status).toBe(200);
+    expect(statusOf(t, wamid).delivery_status).toBe("delivered");
   });
 });
 
@@ -98,6 +110,17 @@ describe("delivery status", () => {
     expect(statusOf(t, wamid).delivery_status).toBe("delivered");
     await post(t, statusPayload(wamid, "read"));
     expect(statusOf(t, wamid).delivery_status).toBe("read");
+  });
+
+  test("a status that arrives before the send answer is kept and applied when the message id is recorded", async () => {
+    const t = await testApp();
+    // The fake sender numbers its messages, so the first one will be wamid.fake.1.
+    expect((await post(t, statusPayload("wamid.fake.1", "delivered"))).status).toBe(200);
+    const { wamid, status } = await challengeStatus(t, PHONES[0] as string);
+    expect(wamid).toBe("wamid.fake.1");
+    expect(status).toBe("delivered");
+    // Applied once, then gone: nothing is left to apply to a later row.
+    expect(t.db.query("SELECT COUNT(*) AS n FROM otp_early_status").get()).toEqual({ n: 0 });
   });
 
   test("a failure records its error code", async () => {
@@ -135,18 +158,43 @@ describe("delivery status", () => {
 });
 
 describe("didn't request this code", () => {
-  const buttonPayload = (digits: string, payload = DID_NOT_REQUEST_PAYLOAD) => ({
+  let inbound = 0;
+  /** The button reply as Meta sends it: its own message id, and in `context` the id of the code message the button was on. */
+  const buttonPayload = (digits: string, contextId: string | null, payload = DID_NOT_REQUEST_PAYLOAD, id = `wamid.in.${++inbound}`) => ({
     entry: [
-      { changes: [{ value: { messages: [{ from: digits, type: "button", button: { payload, text: "I did not request this" } }] } }] },
+      {
+        changes: [
+          {
+            value: {
+              messages: [
+                {
+                  from: digits,
+                  id,
+                  type: "button",
+                  ...(contextId === null ? {} : { context: { id: contextId } }),
+                  button: { payload, text: "I did not request this" },
+                },
+              ],
+            },
+          },
+        ],
+      },
     ],
   });
+  const lastWamid = (t: TestApp) => t.sender.sent.at(-1)?.wamid as string;
+  const blocked = async (t: TestApp, phone: string) => {
+    const before = t.sender.sent.length;
+    t.clock.advance(31 * 1000);
+    await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } });
+    return t.sender.sent.length === before;
+  };
 
   test("the button voids the open code and blocks the number for 24 hours", async () => {
     const t = await testApp();
     const phone = PHONES[0] as string;
-    const { id } = await challengeStatus(t, phone);
+    const { id, wamid } = await challengeStatus(t, phone);
     const code = t.sender.lastCode(phone) as string;
-    expect((await post(t, buttonPayload(phone.slice(1)))).status).toBe(200);
+    expect((await post(t, buttonPayload(phone.slice(1), wamid))).status).toBe(200);
     const voided = t.db.query("SELECT voided_at FROM otp_challenge WHERE id = ?").get(id) as { voided_at: string | null };
     expect(voided.voided_at).not.toBeNull();
     const verify = await t.call("POST", "/auth/otp/verify", { body: { challengeId: id, phone, code, noticeVersion: "2026-10-26" } });
@@ -171,13 +219,13 @@ describe("didn't request this code", () => {
       t.db.query("SELECT COUNT(*) AS n FROM auth_session WHERE member_id = ? AND revoked_at IS NULL").get(id) as { n: number };
     // A sign-in code that was not requested leaves the sessions alone.
     await t.call("POST", "/auth/otp", { body: { phone: other.phone, purpose: "sign_in" } });
-    await post(t, buttonPayload(other.phone.slice(1)));
+    await post(t, buttonPayload(other.phone.slice(1), lastWamid(t)));
     expect(open(other.memberId).n).toBeGreaterThan(0);
     expect((await t.call("GET", "/me", { token: other.token })).status).toBe(200);
     // A delete code that was not requested means the session is not the owner's: sign it out.
     expect((await t.call("POST", "/me/delete-code", { token: who.token })).status).toBe(200);
     expect(open(who.memberId).n).toBeGreaterThan(0);
-    await post(t, buttonPayload(who.phone.slice(1)));
+    await post(t, buttonPayload(who.phone.slice(1), lastWamid(t)));
     expect(open(who.memberId).n).toBe(0);
     expect((await t.call("GET", "/me", { token: who.token })).status).toBe(401);
   });
@@ -185,8 +233,42 @@ describe("didn't request this code", () => {
   test("other buttons and odd senders are ignored", async () => {
     const t = await testApp();
     const phone = PHONES[0] as string;
-    await post(t, buttonPayload(phone.slice(1), "SOMETHING_ELSE"));
-    await post(t, buttonPayload("abc"));
-    expect((await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } })).status).toBe(200);
+    await challengeStatus(t, phone);
+    await post(t, buttonPayload(phone.slice(1), lastWamid(t), "SOMETHING_ELSE"));
+    await post(t, buttonPayload("abc", lastWamid(t)));
+    expect(await blocked(t, phone)).toBe(false);
+  });
+
+  test("a button must answer this number's own code message: no context, another number's message or an unknown one is ignored", async () => {
+    const t = await testApp();
+    const phone = PHONES[0] as string;
+    const { wamid: mine } = await challengeStatus(t, phone);
+    const { wamid: theirs } = await challengeStatus(t, PHONES[1] as string);
+    for (const context of [null, theirs, "wamid.unknown"]) await post(t, buttonPayload(phone.slice(1), context));
+    expect(await blocked(t, phone)).toBe(false);
+    await post(t, buttonPayload(phone.slice(1), mine));
+    expect(await blocked(t, phone)).toBe(true);
+  });
+
+  test("a button on a code sent more than a day ago is stale and ignored", async () => {
+    const t = await testApp();
+    const phone = PHONES[0] as string;
+    const { wamid } = await challengeStatus(t, phone);
+    t.clock.advance(t.app.config.tunables.otp.notRequestedBlockHours * 60 * 60 * 1000 + 1000);
+    await post(t, buttonPayload(phone.slice(1), wamid));
+    expect(await blocked(t, phone)).toBe(false);
+  });
+
+  test("the same button event delivered twice acts once", async () => {
+    const t = await testApp();
+    const phone = PHONES[0] as string;
+    const { wamid } = await challengeStatus(t, phone);
+    const event = buttonPayload(phone.slice(1), wamid, DID_NOT_REQUEST_PAYLOAD, "wamid.in.once");
+    await post(t, event);
+    expect(await blocked(t, phone)).toBe(true);
+    // The operator lifts the block; Meta then delivers the same event again, which must not put it back.
+    t.db.query("DELETE FROM rate_bucket WHERE bucket_key = ?").run(rateKey(t.app.config.otpPepper, "notrequested", phone));
+    expect((await post(t, event)).status).toBe(200);
+    expect(await blocked(t, phone)).toBe(false);
   });
 });

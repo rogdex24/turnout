@@ -9,6 +9,7 @@ import type { RateRule } from "../social/model/tunables.js";
 import {
   type ChallengeRow,
   getChallenge,
+  getChallengeByWamid,
   insertChallenge,
   latestOpenChallenge,
   recordSendFailed,
@@ -22,7 +23,7 @@ import type { AppContext } from "./context.js";
 import type { AppConfig } from "./env.js";
 import { AppError } from "./errors.js";
 import { retryAfter } from "./http.js";
-import { addUse, blockPhone, consumeAll, isPhoneBlocked, type LimitEntry, rateKey, usedNow, windowFor } from "./rateLimit.js";
+import { addUse, blockPhone, consumeAll, isPhoneBlocked, type LimitEntry, markOnce, rateKey, usedNow, windowFor } from "./rateLimit.js";
 import { startSession, tokenPair } from "./sessions.js";
 
 /** The answer for every refusal that must not tell the caller why (a banned number, a recent "I did not ask for this"). */
@@ -312,17 +313,34 @@ export async function verifyOtp(app: AppContext, input: OtpVerifyRequest, now: D
   return tokenPair(app, session.memberId, session.id, session.refreshToken, now);
 }
 
+/** A reply to a code message, from the WhatsApp webhook. */
+export interface NotRequestedReply {
+  /** The reply's own message id, so a delivery Meta repeats acts once. */
+  messageId: string;
+  phone: string;
+  /** The id of the code message the button was on. */
+  contextId: string;
+}
+
 /**
- * "I did not request this code" (the WhatsApp button): the number gets no code for 24 hours and any open code stops working. When the
- * latest open code was a delete code, someone holding the member's session asked for it, so the member is signed out everywhere.
+ * "I did not request this code" (the WhatsApp button). It counts only as an answer to this number's own code message sent within
+ * the block window, and once per reply; anything else (no such message, another number's, a stale one, a repeat) is ignored. Then
+ * the number gets no code for 24 hours and any open code stops working. When the code was a delete code, someone holding the
+ * member's session asked for it, so the member is signed out everywhere. Returns whether it acted.
  */
-export function handleNotRequested(app: AppContext, e164: string, now: Date): void {
-  const hash = phoneHash(app.config, e164);
-  const latest = latestOpenChallenge(app.db, hash);
-  blockPhone(app.db, app.config.otpPepper, e164, now, app.config.tunables.otp.notRequestedBlockHours);
-  voidOpenChallenges(app.db, hash, now);
-  if (latest?.purpose === "delete_account") {
-    const member = getMemberByPhone(app.db, e164);
-    if (member !== null) revokeAllSessions(app.db, member.id, now);
+export function handleNotRequested(app: AppContext, reply: NotRequestedReply, now: Date): boolean {
+  const { config, db } = app;
+  const hours = config.tunables.otp.notRequestedBlockHours;
+  const hash = phoneHash(config, reply.phone);
+  const challenge = getChallengeByWamid(db, reply.contextId);
+  if (challenge === null || !sameHash(challenge.phone_hash, hash)) return false;
+  if (now.getTime() - new Date(challenge.created_at).getTime() >= hours * 60 * 60 * 1000) return false;
+  if (!markOnce(db, rateKey(config.otpPepper, "whatsapp:reply", reply.messageId), now, hours * 60 * 60)) return false;
+  blockPhone(db, config.otpPepper, reply.phone, now, hours);
+  voidOpenChallenges(db, hash, now);
+  if (challenge.purpose === "delete_account") {
+    const member = getMemberByPhone(db, reply.phone);
+    if (member !== null) revokeAllSessions(db, member.id, now);
   }
+  return true;
 }

@@ -371,6 +371,15 @@ CREATE INDEX IF NOT EXISTS idx_otp_challenge_phone ON otp_challenge(phone_hash, 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_otp_challenge_wamid ON otp_challenge(wamid) WHERE wamid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_otp_challenge_expires ON otp_challenge(expires_at);
 
+-- A delivery status that came before the send's answer named its message. Applied and deleted when the message id is recorded;
+-- one nobody claims is dropped after a day.
+CREATE TABLE IF NOT EXISTS otp_early_status (
+  wamid TEXT PRIMARY KEY,
+  delivery_status TEXT NOT NULL CHECK (delivery_status IN ('sent', 'delivered', 'read', 'failed', 'undeliverable')),
+  delivery_error_code TEXT,
+  received_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS profile (
   member_id TEXT PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE,
   first_name TEXT CHECK (first_name IS NULL OR length(first_name) BETWEEN 1 AND 40),

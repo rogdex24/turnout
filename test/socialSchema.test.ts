@@ -11,6 +11,7 @@ const SOCIAL_TABLES = [
   "member",
   "auth_session",
   "otp_challenge",
+  "otp_early_status",
   "profile",
   "social_handle",
   "consent_record",

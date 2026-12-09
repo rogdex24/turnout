@@ -86,6 +86,17 @@ export function blockPhone(db: Database, pepper: string, phone: string, now: Dat
   ).run(rateKey(pepper, "notrequested", phone), epoch, hours * 3600);
 }
 
+/** Records `key` for `seconds` and says whether it is new. A key still inside its window is a repeat, and false. */
+export function markOnce(db: Database, key: string, now: Date, seconds: number): boolean {
+  const epoch = Math.floor(now.getTime() / 1000);
+  if (db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start + window_seconds > ?").get(key, epoch) !== null)
+    return false;
+  db.query(
+    "INSERT INTO rate_bucket (bucket_key, window_start, window_seconds, count) VALUES (?, ?, ?, 1) ON CONFLICT (bucket_key, window_start) DO NOTHING",
+  ).run(key, epoch, seconds);
+  return true;
+}
+
 export function isPhoneBlocked(db: Database, pepper: string, phone: string, now: Date): boolean {
   const epoch = Math.floor(now.getTime() / 1000);
   return (
