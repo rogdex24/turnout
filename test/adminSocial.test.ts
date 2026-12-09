@@ -209,6 +209,10 @@ describe("ticket queue", () => {
     expect(download.status).toBe(200);
     expect(download.headers.get("content-disposition")).toBe("attachment");
     expect(download.headers.get("content-type")).toBe("application/octet-stream");
+    // A PDF never runs as a page in the admin origin: it downloads, is not sniffed, and would be sandboxed if a browser opened it.
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(download.headers.get("content-security-policy")).toBe("sandbox");
+    expect(shown.headers.get("content-security-policy")).toBe("sandbox");
     expect(await download.text()).toBe("%PDF-1.4 test");
   });
 
