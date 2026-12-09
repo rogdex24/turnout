@@ -1,18 +1,9 @@
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { phoneFieldText } from "@/model/otpFlow";
 import { useDeps } from "@/providers/AppProviders";
-import { forgetChallenge, loadChallenge, saveChallenge } from "./savedChallenge";
+import { type Challenge, forgetChallenge, loadChallenge, saveChallenge } from "./savedChallenge";
 
-/** One code that was asked for: who it went to and when the next one may be asked for. */
-export interface Challenge {
-  /** The full phone number, +91 and ten digits. */
-  phone: string;
-  challengeId: string;
-  sentAt: number;
-  resendOpensAt: number;
-  /** When the server stops taking a code for it. */
-  expiresAt: number;
-}
+export type { Challenge } from "./savedChallenge";
 
 interface SignInFlow {
   /** What is typed in the phone field, kept so Change number comes back to it. */

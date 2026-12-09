@@ -1,5 +1,15 @@
 import { SECRET_KEYS, type SecretStore } from "@/api/secureStorage";
-import type { Challenge } from "./SignInFlow";
+
+/** One code that was asked for: who it went to and when the next one may be asked for. */
+export interface Challenge {
+  /** The full phone number, +91 and ten digits. */
+  phone: string;
+  challengeId: string;
+  sentAt: number;
+  resendOpensAt: number;
+  /** When the server stops taking a code for it. */
+  expiresAt: number;
+}
 
 const PHONE = /^\+\d{8,15}$/;
 
