@@ -1063,6 +1063,16 @@ rows, the meet card, sheets and fields stay solid, so every pair in the contrast
   same scrim is the sheet backdrop and the round buttons on a photo.
 - The marquee band is dark in both themes; its text is `app-ink-dark`.
 
+Reels. The Reels tab is a feed of short videos, one per screen, each about one show. The videos stay on Instagram: the
+app shows Instagram's own embed and the server keeps only the link.
+
+- The reel page is `app-marquee` in both themes: a dark stage, the way video apps hold one. Its text is `app-on-photo`.
+- Nothing is drawn over the embed. Under it sit the show's title and day and the save button, a round button on a photo
+  (so glass on iOS 26). A save is a filled heart. The line "Swipe left for the show" carries a caret pointing left.
+- Swipe up for the next reel. Swipe left and the show's page slides in beside the reel, the same page as from the list. Its
+  back button, or a swipe right, returns to the reel.
+- Only the reel on screen plays. The reels either side are loaded so the next swipe starts at once; the rest load nothing.
+
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
 | Pair | Light | Dark | Needed |

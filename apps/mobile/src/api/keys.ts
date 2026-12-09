@@ -20,6 +20,7 @@ export const queryKeys = {
   thread: (groupId: string) => ["thread", groupId] as const,
   after: (groupId: string) => ["after", groupId] as const,
   blocked: () => ["blocked"] as const,
+  reels: () => ["reels"] as const,
 };
 
 /** How long an answer is fresh, by key prefix. Poll intervals are set by the screen that wants them (me 60 s while the handle check is pending, plan detail 60 s). */
@@ -36,6 +37,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["thread"], staleTime: 0 },
   { prefix: ["after"], staleTime: 5 * MINUTE },
   { prefix: ["blocked"], staleTime: 5 * MINUTE },
+  { prefix: ["reels"], staleTime: 5 * MINUTE },
 ];
 
 /**

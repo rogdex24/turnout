@@ -15,7 +15,7 @@ import { glassBuilt } from "@/ui/glass";
 import { useColors } from "@/ui/theme";
 
 /**
- * Three native tabs: Shows, Plans, You. They are the system's own tab bar, so they take SF Symbols on iOS and Material symbols on
+ * Four native tabs: Shows, Reels, Plans, You. They are the system's own tab bar, so they take SF Symbols on iOS and Material symbols on
  * Android, not the Phosphor icons used inside screens. The Plans tab carries a count of the plans that are waiting on the person.
  * On iOS 26 the active plan sits in the tab bar's accessory, glass like the bar; elsewhere Home docks it (DESIGN.md, Liquid Glass).
  */
@@ -44,6 +44,10 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: "ticket", selected: "ticket.fill" }} md="confirmation_number" />
         <NativeTabs.Trigger.Label>{nav.tabs.shows}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reels">
+        <NativeTabs.Trigger.Icon sf={{ default: "play.rectangle", selected: "play.rectangle.fill" }} md="smart_display" />
+        <NativeTabs.Trigger.Label>{nav.tabs.reels}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="plans">
         <NativeTabs.Trigger.Icon sf={{ default: "calendar.badge.checkmark", selected: "calendar.badge.checkmark" }} md="event_available" />
