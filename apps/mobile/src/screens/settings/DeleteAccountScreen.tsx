@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { DeleteCodeResponse } from "@turnout/contract/app/me";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { BackHandler } from "react-native";
 import { deleteAccount as deleteAccountCall, requestDeleteCode } from "@/api/me";
 import { plansListQuery } from "@/api/plans";
 import { endAfterDeletion } from "@/api/signOut";
@@ -100,6 +101,19 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
     else if (step === "confirm") setStep("explain");
     else onBack();
   };
+
+  // Android Back steps back through the flow like the on-screen back, instead of leaving it from the code step. From the first step
+  // the navigator handles it and closes the screen.
+  const onHardwareBack = useEffectEvent(() => {
+    back();
+    return true;
+  });
+  const inner = step !== "explain";
+  useEffect(() => {
+    if (!inner) return undefined;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", onHardwareBack);
+    return () => subscription.remove();
+  }, [inner]);
 
   return (
     <DeleteAccountView

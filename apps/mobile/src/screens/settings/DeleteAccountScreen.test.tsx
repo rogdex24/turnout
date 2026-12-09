@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { BackHandler } from "react-native";
 import { PREF_KEYS } from "@/api/prefs";
 import { SECRET_KEYS } from "@/api/secureStorage";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
@@ -56,6 +57,25 @@ describe("DeleteAccountScreen", () => {
     await screen.findByTestId("delete-code");
     expect(app.transport.callsTo("POST /me/delete-code")).toHaveLength(1);
     expect(app.transport.callsTo("DELETE /me")).toHaveLength(0);
+  });
+
+  it("Android Back steps back through the flow, and leaves only from the first step", async () => {
+    const handlers = new Set<() => boolean | null | undefined>();
+    jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
+      handlers.add(handler);
+      return { remove: () => void handlers.delete(handler) };
+    });
+    // The newest listener runs first; false hands Back to the navigator, which leaves the screen.
+    const pressBack = () => act(() => [...handlers].reverse().some((handler) => handler() === true));
+    const app = await open();
+    await toCode();
+    expect(await pressBack()).toBe(true);
+    expect(screen.getByTestId("delete-confirm")).toBeOnTheScreen();
+    expect(await pressBack()).toBe(true);
+    expect(screen.getByTestId("delete-explain")).toBeOnTheScreen();
+    expect(await pressBack()).toBe(false);
+    expect(app.onBack).not.toHaveBeenCalled();
+    jest.restoreAllMocks();
   });
 
   it("keeping the account leaves with nothing sent", async () => {
