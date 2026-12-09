@@ -77,9 +77,13 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
         });
       if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
       // identity: the inner response is already decoded, so a copied content-encoding would corrupt it.
-      const inner = await fetch(new URL(url.pathname + url.search, shell.url), {
+      // A path like "//host/x" would resolve to another origin: only ever ask the shell.
+      const target = new URL(url.pathname + url.search, shell.url);
+      if (target.origin !== shell.url.origin) return new Response("Not found", { status: 404 });
+      const inner = await fetch(target, {
         method: request.method,
         headers: { "accept-encoding": "identity" },
+        redirect: "manual",
       });
       if (!inner.headers.get("content-type")?.includes("text/html")) return inner;
       const headers = new Headers(inner.headers);
