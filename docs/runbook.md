@@ -63,13 +63,15 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
 - Admin: `ssh -L 3001:127.0.0.1:3001 <user>@<host>`, then open `http://localhost:3001`.
 - Roll back: `sudo ln -sfn /srv/turnout/releases/<older sha> /srv/turnout/current && sudo systemctl restart turnout@production turnout-admin`.
   The five newest releases are kept.
-- Backups: `sudo litestream ltx -config /etc/litestream.yml /data/production.db` lists what the bucket holds.
-  To restore by hand, stop `litestream` and `turnout@production`, move the database away, and start
-  `turnout@production`; `deploy/prestart.sh` restores it. Then start `litestream`.
+- Backups: `sudo litestream ltx -config /etc/litestream.yml /data/production/production.db` lists what the bucket holds.
+  To restore, follow the recovery drill in `docs/deploy.md`: a restore signs every member out and sends
+  back what points at a lost file.
 
 ## Photos and files
 
-Photos and ticket files are not in the Litestream backup. A lost disk means members upload again.
+Photos and ticket files are not in the Litestream backup. A lost disk means members upload again: after
+a restore the app clears every photo whose file is gone (the member is unmatchable until they add one)
+and sends back every pending ticket whose file is gone as unreadable.
 A nightly sweep deletes files that no row points to. To check the sweep, look for its marker row
 `sweep:files` in `rate_bucket` (its window start is the last run).
 
