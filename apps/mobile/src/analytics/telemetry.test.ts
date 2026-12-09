@@ -4,7 +4,7 @@ import { type AnalyticsClient, createTelemetry, type SentryHandle, telemetryConf
 function harness(config: { posthogKey?: string; sentryDsn?: string } = { posthogKey: "phc_test", sentryDsn: "https://k@o.example.com/1" }) {
   const prefs = memoryKv();
   const client = { capture: jest.fn(), optIn: jest.fn(async () => {}), optOut: jest.fn(async () => {}) } satisfies AnalyticsClient;
-  const sentry: SentryHandle = { stop: jest.fn(async () => {}) };
+  const sentry: SentryHandle = { stop: jest.fn(async () => {}), captureException: jest.fn() };
   const makeClient = jest.fn(() => client);
   const makeSentry = jest.fn(() => sentry);
   const telemetry = createTelemetry({ config, prefs, makeClient, makeSentry });
@@ -119,5 +119,20 @@ describe("telemetryConfig", () => {
       sentryDsn: "https://k@o.example.com/1",
       posthogHost: "https://eu.i.posthog.com",
     });
+  });
+});
+
+describe("reportError", () => {
+  it("sends a caught error to Sentry only while sharing is on", () => {
+    const h = harness();
+    const error = new Error("render failed");
+    h.telemetry.reportError(error);
+    expect(h.makeSentry).not.toHaveBeenCalled();
+    h.telemetry.setConsent(true);
+    h.telemetry.reportError(error);
+    expect(h.sentry.captureException).toHaveBeenCalledWith(error);
+    h.telemetry.setConsent(false);
+    h.telemetry.reportError(error);
+    expect(h.sentry.captureException).toHaveBeenCalledTimes(1);
   });
 });

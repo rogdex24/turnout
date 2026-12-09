@@ -39,9 +39,12 @@ describe("sentryOptions", () => {
 
 describe("startSentry", () => {
   it("inits once with the options and closes on stop", async () => {
-    const sdk = { init: jest.fn(), close: jest.fn(async () => true) };
+    const sdk = { init: jest.fn(), close: jest.fn(async () => true), captureException: jest.fn(() => "event-id") };
     const handle = startSentry({ dsn: "https://k@o.example.com/1", environment: "e2e" }, sdk);
     expect(sdk.init).toHaveBeenCalledWith(expect.objectContaining({ dsn: "https://k@o.example.com/1", sendDefaultPii: false }));
+    const error = new Error("render failed");
+    handle.captureException(error);
+    expect(sdk.captureException).toHaveBeenCalledWith(error);
     await handle.stop();
     expect(sdk.close).toHaveBeenCalled();
   });

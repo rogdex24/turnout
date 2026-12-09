@@ -1,14 +1,17 @@
 // Board: B16.1
 import "../global.css";
 import { useQuery } from "@tanstack/react-query";
+import * as Application from "expo-application";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { configQuery } from "@/api/config";
 import { configuredVariant } from "@/api/variant";
 import { settings } from "@/copy/settings";
 import { isApiError } from "@/model/apiError";
+import { storeLink, updateRequired } from "@/model/appVersion";
 import type { OnboardingStep } from "@/model/gates";
 import { grievanceNotSet } from "@/model/grievance";
 import { AppProviders, useDeps } from "@/providers/AppProviders";
@@ -18,9 +21,13 @@ import { StepContext } from "@/providers/step";
 import { useBoot } from "@/providers/useBoot";
 import { useLinkGate } from "@/providers/useHeldLink";
 import { StartFailed } from "@/screens/boot/StartFailed";
+import { UpdateRequired } from "@/screens/boot/UpdateRequired";
 import { useColors } from "@/ui/theme";
 
 holdSplash();
+
+// A screen that throws while drawing shows a retry and a way Home instead of a blank app.
+export { RouteError as ErrorBoundary } from "@/screens/boot/RouteError";
 
 export default function RootLayout() {
   const { boot, retry } = useBoot();
@@ -46,12 +53,30 @@ function BootFailed({ onRetry }: { onRetry: () => void }) {
 }
 
 /**
- * The production build does not start while the server's grievance officer is a placeholder. A config that cannot be read (offline,
- * a server error) never blocks: the check stops only on details that were read and found unset.
+ * The production build does not start while the server's grievance officer is a placeholder, or while this build is older than the
+ * server's `minAppVersion`. A config that cannot be read (offline, a server error) never blocks: each check stops only on details that
+ * were read. Other variants skip both, so a staging server's minimum never locks out a development or test build.
  */
 function ReleaseCheck({ children }: { children: ReactNode }) {
   const variant = configuredVariant();
-  return variant === "production" ? <GrievanceGate>{children}</GrievanceGate> : children;
+  return variant === "production" ? (
+    <VersionGate>
+      <GrievanceGate>{children}</GrievanceGate>
+    </VersionGate>
+  ) : (
+    children
+  );
+}
+
+function VersionGate({ children }: { children: ReactNode }) {
+  const api = useApi();
+  const config = useQuery(configQuery(api));
+  const blocked = updateRequired(Application.nativeApplicationVersion, config.data?.minAppVersion);
+  useEffect(() => {
+    if (blocked) releaseSplash();
+  }, [blocked]);
+  if (blocked) return <UpdateRequired storeUrl={storeLink(Platform.OS, Application.applicationId)} />;
+  return children;
 }
 
 function GrievanceGate({ children }: { children: ReactNode }) {
