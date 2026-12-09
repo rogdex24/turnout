@@ -1129,7 +1129,10 @@ and the phone field hid its +91. A poster title takes the largest `display-poste
 directions: at most three lines (four on the show hero) across, and above the category line, which scales, down. The meet time
 stays on one line: where the hour has two digits and the phone is narrow, it shrinks to fit and never wraps. At a text size
 of 1.3 or more the layout takes its large-text form: the countdown goes on its own row under the meet time, so the time keeps
-its width, and the plan steps stack in a column, each bar beside its label, so no label breaks inside a word. Radii (14 fields and
+its width, the plan steps stack in a column, each bar beside its label, so no label breaks inside a word, and on the code
+screen Paste goes on its own row under "Not there yet? Send again", which wraps rather than running into it. The chat field grows
+with its text to four lines but never past a fifth of the window's height, so on a small phone with the keyboard open the
+messages and the send button stay in view. Radii (14 fields and
 faces, 16 cards, 20 the featured card, 24 sheet top, pill), spacing in
 dp, hit areas (44 minimum, 56 primary button, 48 secondary), the springs and the pressed feedback are in `native.ts` too.
 

@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { displayFaces, fontScaling, spacing } from "@turnout/design-tokens";
-import { PixelRatio, StyleSheet } from "react-native";
+import { Dimensions, PixelRatio, StyleSheet } from "react-native";
 import { Loaded } from "@/screens/home/HomeView.stories";
 import { Early } from "@/screens/meet/MeetView.stories";
 import { GroupConfirmed } from "@/screens/plan/PlanView.stories";
 import { NobodyPicked } from "@/screens/report/ReportView.stories";
+import { SendAgainWait } from "@/screens/signin/CodeView.stories";
 import { Empty as PhoneEmpty } from "@/screens/signin/PhoneView.stories";
 import { Conversation } from "@/screens/thread/ThreadView.stories";
 import { BackBar } from "./BackBar";
@@ -62,6 +63,41 @@ describe("rows grow with the largest text size", () => {
     for (const subtitle of subtitles) {
       expect(subtitle.props.maxFontSizeMultiplier).toBe(1.6);
       expect(subtitle.props.className).toContain("text-center");
+    }
+  });
+
+  it("the code screen puts Paste on its own row under a resend prompt that wraps", async () => {
+    const Story = SendAgainWait.render as () => React.ReactElement;
+    await render(
+      <TextScaleContext value={LARGEST_TEXT_SCALE}>
+        <Story />
+      </TextScaleContext>,
+    );
+    const rows = screen.getAllByTestId("code-actions");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.props.className).toContain("flex-col");
+      expect(row.props.className).not.toContain("flex-row");
+    }
+    for (const prompt of screen.getAllByTestId("code-ask-again")) expect(prompt.props.className).toContain("flex-wrap");
+  });
+
+  it("the chat field never grows past a fifth of a small window's height", async () => {
+    const saved = { window: Dimensions.get("window"), screen: Dimensions.get("screen") };
+    const small = { width: 360, height: 640, scale: 2, fontScale: LARGEST_TEXT_SCALE };
+    Dimensions.set({ window: small, screen: small });
+    try {
+      const Story = Conversation.render as () => React.ReactElement;
+      await render(
+        <TextScaleContext value={LARGEST_TEXT_SCALE}>
+          <Story />
+        </TextScaleContext>,
+      );
+      const inputs = screen.getAllByTestId("thread-input");
+      expect(inputs.length).toBeGreaterThan(0);
+      for (const input of inputs) expect(StyleSheet.flatten(input.props.style).maxHeight).toBeLessThanOrEqual(640 / 5);
+    } finally {
+      Dimensions.set(saved);
     }
   });
 
