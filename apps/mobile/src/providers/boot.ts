@@ -3,6 +3,7 @@ import { telemetry } from "../analytics";
 import { apiBaseUrl } from "../api/baseUrl";
 import { clearImageCache } from "../api/imageCache";
 import { openCacheStore, openInstallMark, openPrefs } from "../api/mmkvStore";
+import { nativeNetwork } from "../api/networkNative";
 import { clearPickedFiles } from "../api/pickedFiles";
 import { clearDeliveredNotifications } from "../api/pushNative";
 import { forgetSecretsFromAnOldInstall, secureStore } from "../api/secureStorage";
@@ -34,6 +35,7 @@ async function start(): Promise<AppDeps> {
     cacheStore,
     origin: apiBaseUrl(),
     appVersion: Constants.expoConfig?.version ?? "0.0.0",
+    network: nativeNetwork,
     clearImages: clearImageCache,
     clearPickedFiles,
     clearNotifications: clearDeliveredNotifications,

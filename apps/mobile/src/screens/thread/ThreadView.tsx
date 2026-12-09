@@ -32,6 +32,8 @@ export interface ThreadReady {
   items: ThreadItem[];
   /** Photos by member ref, from the group. A member with none shows an initial. */
   photos: Record<string, string | null>;
+  /** Scopes the photos' memory cache keys to this group. */
+  groupId: string;
   readOnly: boolean;
 }
 
@@ -76,11 +78,13 @@ function messageType(item: ThreadItem): string {
 function Message({
   item,
   photoUrl,
+  memoryCacheKey,
   onResend,
   onHold,
 }: {
   item: ThreadItem;
   photoUrl: string | null;
+  memoryCacheKey: string | undefined;
   onResend: () => void;
   onHold: () => void;
 }) {
@@ -102,7 +106,7 @@ function Message({
     <View className={item.isYou ? "items-end" : "flex-row items-start gap-2.5"} style={{ marginTop: item.startsRun ? 14 : 4 }}>
       {item.isYou ? null : (
         <View className="w-7" importantForAccessibility="no-hide-descendants">
-          {item.startsRun ? <PersonAvatar name={item.firstName} photoUrl={photoUrl} size="xs" /> : null}
+          {item.startsRun ? <PersonAvatar name={item.firstName} photoUrl={photoUrl} size="xs" memoryCacheKey={memoryCacheKey} /> : null}
         </View>
       )}
       <Pressable
@@ -278,6 +282,7 @@ function Messages({
         <Message
           item={item}
           photoUrl={ready.photos[item.memberRef ?? ""] ?? null}
+          memoryCacheKey={item.memberRef === null ? undefined : `${ready.groupId}:${item.memberRef}`}
           onResend={() => item.clientId && onResend(item.clientId)}
           onHold={() => onHold(item)}
         />

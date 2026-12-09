@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { useState } from "react";
 import { View } from "react-native";
 import { cn } from "./cn";
 import { Text } from "./primitives/Text";
@@ -21,13 +22,16 @@ export interface PersonAvatarProps {
   ring?: boolean;
   /**
    * Keep the photo in the image memory cache only, never on disk, under this key. The key stays the same when the signed link
-   * changes, so the photo is not fetched again each time the link is renewed.
+   * changes, so the photo is not fetched again each time the link is renewed. Another group member's photo always passes one
+   * (`<groupId>:<memberRef>`).
    */
   memoryCacheKey?: string;
 }
 
-/** A person's photo tile, or their initial on a raised surface when there is no photo. */
+/** A person's photo tile, or their initial on a raised surface when there is no photo or it does not load. */
 export function PersonAvatar({ name, photoUrl = null, size = "face", ring = false, memoryCacheKey }: PersonAvatarProps) {
+  // The link that failed, so a renewed link is tried again.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <View
       accessible
@@ -39,10 +43,12 @@ export function PersonAvatar({ name, photoUrl = null, size = "face", ring = fals
       )}
       style={BOX[size]}
     >
-      {photoUrl ? (
+      {photoUrl && photoUrl !== failedUrl ? (
         <Image
           source={{ uri: photoUrl, cacheKey: memoryCacheKey }}
           cachePolicy={memoryCacheKey ? "memory" : undefined}
+          recyclingKey={memoryCacheKey}
+          onError={() => setFailedUrl(photoUrl)}
           contentFit="cover"
           style={BOX[size]}
           accessible={false}

@@ -30,7 +30,19 @@ describe("dehydrate allowlist", () => {
     expect(snapshot(client).clientState.queries.map((query) => query.queryKey[0])).toEqual(["thread"]);
   });
 
-  it("does not keep a query that failed", async () => {
+  // M3: a failed refresh left the query in error with its last data, and the next write dropped the meet card and the chat.
+  it("keeps the last good data of a query whose refresh failed, written as that good answer", async () => {
+    const client = testQueryClient();
+    client.setQueryData(queryKeys.thread("g1"), { messages: [], thread: "open", complete: true });
+    await client
+      .fetchQuery({ queryKey: queryKeys.thread("g1"), queryFn: () => Promise.reject(new Error("no")), retry: false, staleTime: 0 })
+      .catch(() => {});
+    expect(client.getQueryState(queryKeys.thread("g1"))?.status).toBe("error");
+    const [kept] = trimForDisk(snapshot(client)).clientState.queries;
+    expect(kept?.state).toMatchObject({ status: "success", error: null, data: { thread: "open" } });
+  });
+
+  it("does not keep a query that failed with nothing to show", async () => {
     const client = testQueryClient();
     await client.prefetchQuery({ queryKey: queryKeys.config(), queryFn: () => Promise.reject(new Error("no")), retry: false });
     expect(snapshot(client).clientState.queries).toHaveLength(0);

@@ -47,6 +47,7 @@ const ready: ThreadReady = {
   closesAt: "Sun 7:00 PM",
   items,
   photos: Object.fromEntries(MEMBERS.map((member) => [member.memberRef, member.photoUrl])),
+  groupId: "g1",
   readOnly: false,
 };
 

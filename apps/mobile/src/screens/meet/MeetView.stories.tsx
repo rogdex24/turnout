@@ -19,6 +19,7 @@ const card: MeetCardData = {
   cafe: group.cafe,
   venue: { name: "Shilpa Kala Vedika", lat: 17.4525, lng: 78.3811 },
   members: MEMBERS,
+  groupId: "g1",
   belowPlan: false,
 };
 

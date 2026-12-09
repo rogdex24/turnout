@@ -13,9 +13,9 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 }
 
 /**
- * A query sends its first request even while the client says offline, and only its retries wait for the network. The online
- * state comes only from the API client's last answer, so a query that never sent would never tell the app it is back. Screens
- * still see `paused` after that first failure. Mutations wait for an answer.
+ * A query sends its first request even while the client says offline, and only its retries wait for the network, so a refresh can
+ * still find the server when the device's network state lags behind. Screens still see `paused` after that first failure. Mutations
+ * wait for an answer.
  */
 export function createAppQueryClient(): QueryClient {
   const client = new QueryClient({
@@ -28,11 +28,35 @@ export function createAppQueryClient(): QueryClient {
   return client;
 }
 
-/** The client's own view of the network follows the API client's: a failed call pauses mutations, any answer resumes them. */
-export function followConnectivity(connectivity: Connectivity, queryClient: QueryClient): () => void {
+/** The device's own view of its network: whether it has one now, and a feed of changes. `api/networkNative.ts` reads expo-network. */
+export interface NetworkSource {
+  current(): Promise<boolean>;
+  subscribe(listener: (connected: boolean) => void): () => void;
+}
+
+/**
+ * The client's view of the network. A failed call pauses retries and writes, an answer resumes them, and the device's own network
+ * events do too, so signal coming back resumes paused writes without waiting for another read. A device with no network is offline
+ * whatever the API last said. The offline bar still reads `connectivity`, which only an API answer clears.
+ */
+export function followConnectivity(connectivity: Connectivity, queryClient: QueryClient, network?: NetworkSource): () => void {
+  let device = true;
+  let stopped = false;
   onlineManager.setOnline(!connectivity.isOffline());
-  return connectivity.subscribe(() => {
-    onlineManager.setOnline(!connectivity.isOffline());
-    if (!connectivity.isOffline()) void queryClient.resumePausedMutations();
+  const stopApi = connectivity.subscribe(() => {
+    onlineManager.setOnline(device && !connectivity.isOffline());
+    if (device && !connectivity.isOffline()) void queryClient.resumePausedMutations();
   });
+  const onDevice = (connected: boolean) => {
+    if (stopped || connected === device) return;
+    device = connected;
+    onlineManager.setOnline(connected);
+  };
+  const stopDevice = network?.subscribe(onDevice);
+  void network?.current().then(onDevice, () => {});
+  return () => {
+    stopped = true;
+    stopApi();
+    stopDevice?.();
+  };
 }

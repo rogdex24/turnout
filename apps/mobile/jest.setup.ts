@@ -18,6 +18,7 @@ jest.mock("@/api/pushNative", () => ({
     setUpChannels: async () => undefined,
     onTap: () => () => undefined,
     setForegroundHandler: () => undefined,
+    onTokenChange: () => () => undefined,
   },
 }));
 

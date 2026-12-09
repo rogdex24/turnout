@@ -1,3 +1,4 @@
+import { waitFor } from "@testing-library/react-native";
 import { createTestApp, meFixture } from "../providers/testing";
 import { fetchMe } from "./me";
 import { CACHE_STORE_KEY } from "./persister";
@@ -156,6 +157,23 @@ describe("through the app wiring", () => {
     expect(app.prefs.getString(PREF_KEYS.userId)).toBeUndefined();
     expect(app.prefs.getString(PREF_KEYS.acceptedNotice)).toBeUndefined();
     expect(app.cacheStore.getString(CACHE_STORE_KEY)).toBeUndefined();
+  });
+
+  // S6: the server call was dropped when it failed, and the session stayed alive on the server.
+  it("a sign-out the server did not hear is sent again once the network answers", async () => {
+    const app = await createTestApp({
+      me: meFixture(),
+      welcomeSeen: true,
+      routes: { "POST /auth/sign-out": [new TypeError("Network request failed"), { status: 204, text: "", retryAfter: null }] },
+    });
+    await fetchMe(app.deps.api);
+    await app.deps.session.signOut();
+    await settle();
+    expect(await app.secure.get(SECRET_KEYS.pendingRevoke)).not.toBeNull();
+    app.deps.connectivity.report(false);
+    app.deps.connectivity.report(true);
+    await waitFor(async () => expect(await app.secure.get(SECRET_KEYS.pendingRevoke)).toBeNull());
+    expect(app.transport.callsTo("POST /auth/sign-out")).toHaveLength(2);
   });
 
   it("sign out starts with the phone's own wipe, so the server calls cannot hold it", async () => {
