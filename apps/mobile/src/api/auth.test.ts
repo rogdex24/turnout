@@ -14,7 +14,15 @@ function setup(replies: Parameters<typeof scriptedTransport>[0], options: { stor
   const clock = options.clock ?? { now: NOW };
   const revoke = jest.fn(async (_accessToken: string) => {});
   const startRevoke = jest.fn(() => revoke);
-  const session = createSession({ secure, prefs, origin: "https://api.example.com", transport, now: () => clock.now, startRevoke });
+  const session = createSession({
+    secure,
+    prefs,
+    origin: "https://api.example.com",
+    transport,
+    now: () => clock.now,
+    startRevoke,
+    retryRevoke: revoke,
+  });
   return { session, secure, prefs, calls, clock, revoke, startRevoke };
 }
 
@@ -139,11 +147,13 @@ test("sign out clears the phone first, then tells the server with the token it h
   await session.signIn(pair);
   await session.signOut();
   expect(startRevoke).toHaveBeenCalledTimes(1);
-  expect(secure.dump()).toEqual({});
+  expect(secure.dump()).not.toHaveProperty(SECRET_KEYS.refreshToken);
   expect(prefs.getString(PREF_KEYS.userId)).toBeUndefined();
   expect(session.getState().status).toBe("signed_out");
   await settle();
   expect(revoke).toHaveBeenCalledWith(pair.accessToken);
+  // The server confirmed, so nothing is left to send again.
+  expect(secure.dump()).toEqual({});
 });
 
 test("sign out does not wait for the server", async () => {
@@ -155,7 +165,8 @@ test("sign out does not wait for the server", async () => {
   await session.signOut();
   await settle();
   expect(revoke).toHaveBeenCalled();
-  expect(secure.dump()).toEqual({});
+  // Only the token kept to end the session on the server later; nothing that signs anyone in.
+  expect(secure.dump()).toEqual({ [SECRET_KEYS.pendingRevoke]: pair.refreshToken });
   expect(session.getState().status).toBe("signed_out");
 });
 
@@ -167,8 +178,36 @@ test("sign out with no network still clears the phone", async () => {
   await session.signIn(pair);
   await expect(session.signOut()).resolves.toBeUndefined();
   await settle();
-  expect(secure.dump()).toEqual({});
+  expect(secure.dump()).toEqual({ [SECRET_KEYS.pendingRevoke]: pair.refreshToken });
   expect(session.getState().status).toBe("signed_out");
+});
+
+// S6: a sign-out with no network dropped the server call, and the refresh session stayed alive on the server.
+test("a revoke the server never confirmed is kept apart from the session and sent again on the next start", async () => {
+  const pair = tokenPairBody("01USER", "n1", 900_000, NOW);
+  const fresh = tokenPairBody("01USER", "n2", 900_000, NOW);
+  const { session, secure, revoke, calls } = setup([json(200, fresh)]);
+  revoke.mockRejectedValueOnce(new TypeError("Network request failed"));
+  await session.load();
+  await session.signIn(pair);
+  await session.signOut();
+  await settle();
+  await session.load();
+  expect(session.getState().status).toBe("signed_out");
+  await session.retryPendingRevoke();
+  expect(JSON.parse(calls[0]?.body as string)).toEqual({ refreshToken: pair.refreshToken });
+  expect(revoke).toHaveBeenLastCalledWith(fresh.accessToken);
+  expect(secure.dump()).toEqual({});
+});
+
+test("a kept revoke stays while the server is out of reach, and is dropped once the server has ended the session", async () => {
+  const { session, secure, revoke } = setup([new TypeError("Network request failed"), json(401, {})]);
+  await secure.set(SECRET_KEYS.pendingRevoke, "refresh-old-0123456789abcdef");
+  await session.retryPendingRevoke();
+  expect(secure.dump()).toEqual({ [SECRET_KEYS.pendingRevoke]: "refresh-old-0123456789abcdef" });
+  await session.retryPendingRevoke();
+  expect(secure.dump()).toEqual({});
+  expect(revoke).not.toHaveBeenCalled();
 });
 
 test("a callback that throws does not keep the keychain, the member id or the state from ending", async () => {
@@ -183,7 +222,7 @@ test("a callback that throws does not keep the keychain, the member id or the st
   await session.signIn(pair);
   await expect(session.signOut()).resolves.toBeUndefined();
   expect(second).toHaveBeenCalledTimes(1);
-  expect(secure.dump()).toEqual({});
+  expect(secure.dump()).not.toHaveProperty(SECRET_KEYS.refreshToken);
   expect(prefs.getString(PREF_KEYS.userId)).toBeUndefined();
   expect(session.getState()).toEqual({ status: "signed_out", userId: null });
 });
@@ -219,7 +258,7 @@ test("sign out with no access token yet gets one from a refresh before it tells 
   await session.load();
   await session.signOut();
   expect(session.getState().status).toBe("signed_out");
-  expect(secure.dump()).toEqual({});
+  expect(secure.dump()).not.toHaveProperty(SECRET_KEYS.refreshToken);
   await settle();
   expect(JSON.parse(calls[0]?.body as string)).toEqual({ refreshToken: "refresh-old-0123456789abcdef" });
   expect(revoke).toHaveBeenCalledWith(pair.accessToken);

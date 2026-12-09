@@ -10,6 +10,8 @@ export interface SecretStore {
 
 export const SECRET_KEYS = {
   refreshToken: "turnout.refreshToken",
+  /** The refresh token of a session signed out on this phone that the server has not yet confirmed it ended. Never signs anyone in. */
+  pendingRevoke: "turnout.pendingRevoke",
   cacheKey: "turnout.cacheKey",
 } as const;
 

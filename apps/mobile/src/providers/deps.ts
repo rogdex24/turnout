@@ -82,6 +82,8 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
         await revokeOnServer(api)(accessToken);
       };
     },
+    // A sign-out the server never confirmed is sent again; ending the session ends its devices on the server too.
+    retryRevoke: (accessToken) => revokeOnServer(api)(accessToken),
   });
   api = createApiClient({ origin, session, connectivity, transport });
 
@@ -107,6 +109,10 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   registerFeedback(queryClient, api);
   await session.load();
   followConnectivity(connectivity, queryClient, parts.network);
+  void session.retryPendingRevoke();
+  connectivity.subscribe(() => {
+    if (!connectivity.isOffline()) void session.retryPendingRevoke();
+  });
 
   return {
     session,
