@@ -100,7 +100,8 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
       (init.headers as Record<string, string>)["content-type"] = "application/json";
     }
     if (token) (init.headers as Record<string, string>).authorization = `Bearer ${token}`;
-    return appResponse(app, new Request(`http://localhost${BASE}${path}`, init)).then(async (response) => {
+    // The caller stands in for the proxy on loopback, so the header's address is the one the limits see.
+    return appResponse(app, new Request(`http://localhost${BASE}${path}`, init), "127.0.0.1").then(async (response) => {
       // Every error the server sends is in the contract's list.
       if (response.status >= 400 && response.headers.get("content-type")?.includes("json")) {
         const { error } = (await response.clone().json()) as { error: { code: string } };

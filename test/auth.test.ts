@@ -650,19 +650,31 @@ describe("clientIp", () => {
     new Request("http://x.test/", value === undefined ? {} : { headers: { "x-forwarded-for": value } });
 
   test("with no proxy header configured, the header is ignored and the socket address is used", () => {
-    expect(clientIp(request("203.0.113.9"), null, "198.51.100.1")).toBe("198.51.100.1");
+    expect(clientIp(request("203.0.113.9"), null, "127.0.0.1")).toBe("127.0.0.1");
     expect(clientIp(request(), null, null)).toBe("unknown");
   });
 
-  test("behind a proxy the last entry counts, so a client cannot choose its own address", () => {
-    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", "198.51.100.1")).toBe("203.0.113.9");
-    expect(clientIp(request("6.6.6.6, 203.0.113.9"), "x-forwarded-for", "198.51.100.1")).toBe("203.0.113.9");
-    expect(clientIp(request("6.6.6.6,203.0.113.9 "), "x-forwarded-for", null)).toBe("203.0.113.9");
+  test("behind a loopback proxy the last entry counts, so a client cannot choose its own address", () => {
+    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", "127.0.0.1")).toBe("203.0.113.9");
+    expect(clientIp(request("6.6.6.6, 203.0.113.9"), "x-forwarded-for", "::1")).toBe("203.0.113.9");
+    expect(clientIp(request("6.6.6.6,203.0.113.9 "), "x-forwarded-for", "::ffff:127.0.0.1")).toBe("203.0.113.9");
+  });
+
+  test("a peer that is not our proxy has its header ignored, unless it is in the trusted list", () => {
+    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", "198.51.100.1")).toBe("198.51.100.1");
+    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", null)).toBe("unknown");
+    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", "128.0.0.1")).toBe("128.0.0.1");
+    expect(clientIp(request("203.0.113.9"), "x-forwarded-for", "198.51.100.1", ["198.51.100.1"])).toBe("203.0.113.9");
   });
 
   test("a missing or empty header falls back to the socket address", () => {
-    expect(clientIp(request(), "x-forwarded-for", "198.51.100.1")).toBe("198.51.100.1");
-    expect(clientIp(request(""), "x-forwarded-for", "198.51.100.1")).toBe("198.51.100.1");
-    expect(clientIp(request(" , "), "x-forwarded-for", null)).toBe("unknown");
+    expect(clientIp(request(), "x-forwarded-for", "127.0.0.1")).toBe("127.0.0.1");
+    expect(clientIp(request(""), "x-forwarded-for", "127.0.0.1")).toBe("127.0.0.1");
+    expect(clientIp(request(" , "), "x-forwarded-for", "127.0.0.1")).toBe("127.0.0.1");
+  });
+
+  test("the app API reads the trusted list from TRUSTED_PROXIES", async () => {
+    const t = await testApp({ env: { TRUSTED_PROXIES: "198.51.100.1, 198.51.100.2" } });
+    expect(t.app.config.trustedProxies).toEqual(["198.51.100.1", "198.51.100.2"]);
   });
 });

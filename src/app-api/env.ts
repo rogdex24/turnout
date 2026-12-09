@@ -39,6 +39,8 @@ export interface AppConfig {
   fakeUndeliverable: readonly string[];
   /** The request header that carries the client address behind the proxy, lower case; null means use the socket's address. */
   trustProxyHeader: string | null;
+  /** Peer addresses besides loopback whose proxy header is believed. */
+  trustedProxies: readonly string[];
   minAppVersion: string;
   support: { email: string };
   grievance: { name: string; address: string; email: string; phone: string };
@@ -284,6 +286,10 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     reviewer,
     fakeUndeliverable,
     trustProxyHeader: clean(env.TRUST_PROXY_HEADER)?.toLowerCase() ?? null,
+    trustedProxies: (clean(env.TRUSTED_PROXIES) ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean),
     minAppVersion,
     support: { email: supportEmail },
     grievance,

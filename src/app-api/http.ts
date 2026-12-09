@@ -123,12 +123,17 @@ export function parseQuery<S extends z.ZodType>(url: URL, schema: S): z.output<S
   return parsed.data;
 }
 
+/** 127.0.0.0/8 and ::1, also as an IPv4-mapped IPv6 address. */
+const LOOPBACK_PEER = /^(::ffff:)?127(\.\d{1,3}){3}$|^::1$/i;
+
 /**
- * The caller's address for the limits. Behind a proxy the configured header holds it (`x-forwarded-for` can list several, and the
- * last entry is the one our own proxy added); without one, the socket's address.
+ * The caller's address for the limits. The configured header holds it only when the socket's peer is our own proxy (loopback, or an
+ * address in `trustedPeers`); `x-forwarded-for` can list several, and the last entry is the one that proxy added. Any other peer
+ * could write the header itself, so its own address is used.
  */
-export function clientIp(request: Request, header: string | null, peerIp: string | null): string {
-  if (header !== null) {
+export function clientIp(request: Request, header: string | null, peerIp: string | null, trustedPeers: readonly string[] = []): string {
+  const fromProxy = peerIp !== null && (LOOPBACK_PEER.test(peerIp) || trustedPeers.includes(peerIp));
+  if (header !== null && fromProxy) {
     const value = request.headers.get(header);
     if (value) {
       const last = value.split(",").at(-1)?.trim();
@@ -211,7 +216,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       request,
       url,
       params: found.params,
-      ip: clientIp(request, app.config.trustProxyHeader, peerIp),
+      ip: clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies),
       member: null,
       now,
     };
