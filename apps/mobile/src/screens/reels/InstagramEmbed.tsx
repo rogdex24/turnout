@@ -65,6 +65,8 @@ export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps)
         style={{ flex: 1, backgroundColor: colors.marquee }}
         containerStyle={{ backgroundColor: colors.marquee }}
         injectedJavaScript={setup(colors.marquee)}
+        // iOS runs `injectedJavaScript` only while messaging is on, and an `onMessage` handler is what turns it on.
+        onMessage={() => undefined}
         allowsInlineMediaPlayback
         mediaPlaybackRequiresUserAction={false}
         allowsFullscreenVideo={false}
