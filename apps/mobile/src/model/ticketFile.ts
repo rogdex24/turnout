@@ -78,7 +78,7 @@ export function canSend(state: {
 }
 
 /** What can go wrong on the ticket page: a file problem, or the call itself. */
-export type TicketProblem = TicketFileIssue | "offline" | "server" | "plan_closed";
+export type TicketProblem = TicketFileIssue | "offline" | "server" | "plan_closed" | "picker_failed";
 
 /** Turns a failed upload into the problem to show. A refusal of the file keeps the file, so the person can choose another. */
 export function problemFromError(error: ApiError): TicketProblem {

@@ -11,7 +11,7 @@ import { newMember, SAMPLE_PICKED } from "./fixtures";
 import { ProfileScreen } from "./ProfileScreen";
 import { choosePhoto, readPhoto } from "./photoFile";
 
-jest.mock("./photoFile", () => ({ choosePhoto: jest.fn(), readPhoto: jest.fn() }));
+jest.mock("./photoFile", () => ({ choosePhoto: jest.fn(), readPhoto: jest.fn(), preparePhoto: jest.fn() }));
 jest.mock("@/api/pickedFiles", () => ({ deletePickedFile: jest.fn() }));
 const deleteFile = jest.mocked(deletePickedFile);
 const choose = jest.mocked(choosePhoto);

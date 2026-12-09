@@ -104,7 +104,10 @@ export function TicketView({
   onNotNow,
 }: TicketViewProps) {
   const percent = Math.round(progress * 100);
-  const fileIssue = problem !== null && problem !== "offline" && problem !== "server" && problem !== "plan_closed" ? problem : null;
+  const fileIssue =
+    problem !== null && problem !== "offline" && problem !== "server" && problem !== "plan_closed" && problem !== "picker_failed"
+      ? problem
+      : null;
   const sendable = canSend({ file, issue: fileIssue, uploading, offline });
   const chooseTitle = phase === "rejected" ? copy.rejected.choose : proofKind === "screenshot" ? copy.add.choose : copy.add.choosePdf;
 
