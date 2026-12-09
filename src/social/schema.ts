@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 import { PLAN_REASONS, PLAN_STATES } from "@turnout/contract/app/plans";
 import { TICKET_REJECT_REASONS } from "@turnout/contract/ticket";
+import { hasColumn } from "../utils/db.js";
 
 export const MEMBER_STATUSES = ["active", "suspended", "stopped", "banned", "deleted"] as const;
 export const OTP_PURPOSES = ["sign_in", "delete_account"] as const;
@@ -239,8 +240,11 @@ CREATE TABLE IF NOT EXISTS notice (
   -- After this instant the notice is listed but no longer pushed.
   stale_after TEXT NOT NULL,
   push_state TEXT NOT NULL DEFAULT 'pending' CHECK (push_state IN (${list(NOTICE_PUSH_STATES)})),
+  -- Also the claim's token: a pass records or releases only the claim it made.
   claimed_at TEXT,
-  pushed_at TEXT
+  pushed_at TEXT,
+  -- A push that got no ticket waits until then before the next try.
+  retry_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_notice_member ON notice(member_id, id);
 CREATE INDEX IF NOT EXISTS idx_notice_push ON notice(push_state, created_at);
@@ -278,6 +282,13 @@ CREATE TABLE IF NOT EXISTS scheduler_lease (
   holder TEXT NOT NULL,
   expires_at TEXT NOT NULL,
   last_tick_at TEXT
+);
+
+-- When each ticker step last succeeded and last failed, for the health check.
+CREATE TABLE IF NOT EXISTS ticker_step (
+  step TEXT PRIMARY KEY,
+  ok_at TEXT,
+  failed_at TEXT
 );
 
 -- An operator alert that has been sent, so a milestone alerts once however many ticks see it.
@@ -440,5 +451,6 @@ LEFT JOIN start_override o ON o.event_id = e.id;
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
+  if (!hasColumn(db, "notice", "retry_at")) db.exec("ALTER TABLE notice ADD COLUMN retry_at TEXT");
   db.exec(eligibleShowSql());
 }

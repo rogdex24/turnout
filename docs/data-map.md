@@ -213,8 +213,9 @@ An in-app notice. The push, if any, carries only the kind and two ids.
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
 | `notice.stale_after` | When a push for it stops being useful | Past it the notice is listed but not pushed | Server | 30 days |
 | `notice.push_state` | `pending`, `sending`, `sent`, `stale`, `no_device` or `not_sent` | Sends each push once | Server, operator | 30 days |
-| `notice.claimed_at` | When a ticker pass took the notice to send it | Stops a second pass sending it again while the first is still at it | Server | 30 days |
+| `notice.claimed_at` | When a ticker pass took the notice to send it; also the claim's token | Stops a second pass sending it again while the first is still at it, and a late answer from changing a newer claim | Server | 30 days |
 | `notice.pushed_at` | When the push was handed to Expo | Audit | Server | 30 days |
+| `notice.retry_at` | When a push that got no ticket may be tried again | Backs off a failing send | Server | 30 days |
 
 ### `push_delivery`
 
@@ -265,6 +266,16 @@ Which process runs the ticker.
 | `scheduler_lease.holder` | Process that holds it | Only one process ticks | Server | Overwritten each tick |
 | `scheduler_lease.expires_at` | When the lease lapses | Another process can take over after it | Server, `/health` | Overwritten each tick |
 | `scheduler_lease.last_tick_at` | When a pass last finished | `/health` shows the age | Server, `/health` | Overwritten each tick |
+
+### `ticker_step`
+
+When each ticker step last succeeded and last failed. Holds no member data.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `ticker_step.step` | Step name (`tick`, `push`, `housekeeping` and the others) | One row per step | Server, `/health` | Overwritten each tick |
+| `ticker_step.ok_at` | When the step last succeeded | `/health` fails when the `tick` step has not succeeded lately | Server, `/health` | Overwritten each tick |
+| `ticker_step.failed_at` | When the step last failed | `/health` shows it | Server, `/health` | Overwritten each tick |
 
 ### `alert_sent`
 

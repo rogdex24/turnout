@@ -184,6 +184,77 @@ describe("pushes", () => {
     expect(t.push.sent).toHaveLength(1);
   });
 
+  test("a pass stalled past the lease cannot release or finish the claim a newer pass made on the same notice", async () => {
+    const t = await testApp();
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    const id = notice(t, a);
+    const gates: { resolve: () => void; reject: (e: Error) => void }[] = [];
+    const real = t.app.push.send.bind(t.app.push);
+    t.app.push.send = async (messages) => {
+      await new Promise<void>((resolve, reject) => gates.push({ resolve, reject }));
+      return real(messages);
+    };
+    const first = runTickerPass(t.app, "holder-one");
+    await Bun.sleep(20);
+    const oldClaim = claimedAt(t, id);
+    // The claim ages past the lease; a second holder takes the lease and the notice.
+    t.clock.advance(61_000);
+    const second = runTickerPass(t.app, "holder-two");
+    await Bun.sleep(20);
+    const newClaim = claimedAt(t, id);
+    expect(newClaim).not.toBe(oldClaim);
+    expect(gates).toHaveLength(2);
+    gates[0]?.reject(new Error("first send failed late"));
+    await first;
+    expect(pushState(t, id)).toBe("sending");
+    expect(claimedAt(t, id)).toBe(newClaim);
+    gates[1]?.resolve();
+    await second;
+    expect(pushState(t, id)).toBe("sent");
+    expect(t.push.sent).toHaveLength(1);
+  });
+
+  test("a send that never answers is cut off, the pass goes on, and a late answer is still recorded against its claim", async () => {
+    const t = await testApp();
+    t.app.config.tunables.ticker.networkTimeoutSeconds = 0.05;
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    const id = notice(t, a);
+    let answer: () => void = () => {};
+    const real = t.app.push.send.bind(t.app.push);
+    t.app.push.send = async (messages) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      return real(messages);
+    };
+    expect((await pass(t)).ran).toBe(true);
+    expect(t.logs.some((l) => l.method === "TICK" && l.route === "push" && l.status === 500)).toBe(true);
+    expect(t.logs.some((l) => l.method === "TICK" && l.route === "housekeeping" && l.status === 200)).toBe(true);
+    expect(pushState(t, id)).toBe("sending");
+    answer();
+    await Bun.sleep(10);
+    expect(pushState(t, id)).toBe("sent");
+  });
+
+  test("a pass that lost the lease during a step stops before the next one", async () => {
+    const t = await testApp();
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    notice(t, a);
+    const real = t.app.push.send.bind(t.app.push);
+    t.app.push.send = async (messages) => {
+      t.clock.advance(61_000);
+      expect(acquireLease(t.db, TICK_LEASE, "other-process", t.clock(), 60)).toBe(true);
+      return real(messages);
+    };
+    await pass(t);
+    const steps = (t.db.query("SELECT step FROM ticker_step ORDER BY step").all() as { step: string }[]).map((r) => r.step);
+    expect(steps).toEqual(["feedback", "push", "tick"]);
+    expect(leaseStatus(t.db)?.holder).toBe("other-process");
+  });
+
   test("DeviceNotRegistered switches the device off, and a notice whose only device is gone is no_device", async () => {
     const t = await testApp();
     const a = await memberSession(t, 0);
@@ -349,13 +420,55 @@ describe("the lease", () => {
 
   test("/health shows no tick before the first pass and its age after it", async () => {
     const t = await testApp();
-    const first = (await (await t.call("GET", "/health")).json()) as { status: string; ticker: { lastTickAgeSeconds: number | null } };
-    expect(first).toEqual({ status: "ok", ticker: { lastTickAgeSeconds: null } });
+    const first = (await (await t.call("GET", "/health")).json()) as {
+      status: string;
+      ticker: { lastTickAgeSeconds: number | null; steps: object };
+    };
+    expect(first).toEqual({ status: "ok", ticker: { lastTickAgeSeconds: null, steps: {} } });
     await pass(t);
     t.clock.advance(45_000);
     const later = (await (await t.call("GET", "/health")).json()) as { ticker: { lastTickAgeSeconds: number | null } };
     expect(later.ticker.lastTickAgeSeconds).toBe(45);
     expect(leaseStatus(t.db)?.lastTickAt).not.toBeNull();
+  });
+
+  test("/health fails while the ticker runs but its clock step keeps failing, and shows each step's ages", async () => {
+    const t = await testApp();
+    t.app.tickerStartedAt = t.clock();
+    const health = async () => {
+      const response = await t.call("GET", "/health");
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    };
+    await pass(t);
+    expect((await health()).status).toBe(200);
+    // From here the grouping step throws on every pass, while passes still finish.
+    t.db.exec("ALTER TABLE show_group RENAME TO show_group_gone");
+    for (let i = 0; i < 11; i += 1) {
+      t.clock.advance(30_000);
+      await pass(t);
+    }
+    const stale = await health();
+    expect(stale.status).toBe(503);
+    expect(leaseStatus(t.db)?.lastTickAt).toBe(t.clock().toISOString());
+    t.db.exec("ALTER TABLE show_group_gone RENAME TO show_group");
+    t.clock.advance(30_000);
+    await pass(t);
+    const back = await health();
+    expect(back.status).toBe(200);
+    expect(back.body.ticker).toMatchObject({
+      steps: { tick: { okAgeSeconds: 0, failedAgeSeconds: 30 }, push: { failedAgeSeconds: null } },
+    });
+  });
+
+  test("/health is not failed by a stalled ticker in a process that does not run one, nor right after the ticker starts", async () => {
+    const t = await testApp();
+    t.clock.advance(60 * MINUTE);
+    expect((await t.call("GET", "/health")).status).toBe(200);
+    t.app.tickerStartedAt = t.clock();
+    t.clock.advance(4 * MINUTE);
+    expect((await t.call("GET", "/health")).status).toBe(200);
+    t.clock.advance(2 * MINUTE);
+    expect((await t.call("GET", "/health")).status).toBe(503);
   });
 });
 

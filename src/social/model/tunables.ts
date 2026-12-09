@@ -96,6 +96,13 @@ export interface Tunables {
     leaseSeconds: number;
     /** Expo push receipts are read this many minutes after the send. */
     receiptDelayMinutes: number;
+    /** A push that got no ticket is tried again after this many seconds, doubling each time up to `pushRetryMaxSeconds`. */
+    pushRetryBaseSeconds: number;
+    pushRetryMaxSeconds: number;
+    /** One network call of a pass (a push send, a receipt read, a file delete) is given up after this many seconds. */
+    networkTimeoutSeconds: number;
+    /** Health fails when the clock-driven step (grouping, the lock, the reveal) has not succeeded for this many seconds. */
+    healthStaleSeconds: number;
   };
   /** A notice older than this many minutes is listed but no longer pushed. */
   noticeStaleMinutes: Readonly<Record<NoticeKind, number>>;
@@ -158,7 +165,15 @@ export const DEFAULT_TUNABLES: Tunables = {
     handleAlertHours: 12,
     cafeAlertHoursBefore: 6,
   },
-  ticker: { intervalSeconds: 30, leaseSeconds: 60, receiptDelayMinutes: 15 },
+  ticker: {
+    intervalSeconds: 30,
+    leaseSeconds: 60,
+    receiptDelayMinutes: 15,
+    pushRetryBaseSeconds: 30,
+    pushRetryMaxSeconds: 10 * 60,
+    networkTimeoutSeconds: 20,
+    healthStaleSeconds: 5 * 60,
+  },
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
     ticket_rejected: 6 * 60,
