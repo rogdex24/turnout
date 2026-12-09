@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { registerDeviceResponseSchema } from "@turnout/contract/app/devices";
 import { NOTICE_PUSH_TEXT, pushPayloadSchema } from "@turnout/contract/app/notices";
+import { createAlerts } from "../src/app-api/alerts.js";
 import { appResponse, createAppContext, runTickerPass } from "../src/app-api/index.js";
 import { addNotice } from "../src/social/notices.js";
 import { acquireLease, finishLease, leaseStatus, TICK_LEASE } from "../src/social/tick.js";
@@ -253,14 +254,45 @@ describe("receipts", () => {
 });
 
 describe("operator alerts", () => {
+  test("an alert the webhook refuses after the pass moved on is not recorded as sent, and goes out on the next pass", async () => {
+    const t = await testApp();
+    seedShow(t.db, { id: "show-a" });
+    waitingPlan(t.db, seedMember(t.db, t.clock(), { handle: "pending" }), "show-a", t.clock());
+    t.clock.set(new Date(Date.parse(SHOW_START) - 36 * HOUR));
+    let status = 500;
+    const posted: string[] = [];
+    t.app.alerts = createAlerts({
+      now: t.clock,
+      webhookUrl: "https://hooks.example.com/alert",
+      write: () => {},
+      fetch: async (_url, init) => {
+        await Bun.sleep(5);
+        posted.push(String(init?.body));
+        return new Response("", { status });
+      },
+    });
+    const sent = () => t.db.query("SELECT COUNT(*) AS n FROM alert_sent").get() as { n: number };
+    await pass(t);
+    expect(posted).toHaveLength(1);
+    expect(sent().n).toBe(0);
+    status = 200;
+    t.clock.advance(30_000);
+    await pass(t);
+    expect(posted).toHaveLength(2);
+    expect(sent().n).toBe(1);
+    t.clock.advance(30_000);
+    await pass(t);
+    expect(posted).toHaveLength(2);
+  });
+
   test("an alert whose delivery failed is sent again on the next pass, and once it went out never again", async () => {
     const t = await testApp();
     seedShow(t.db, { id: "show-a" });
     waitingPlan(t.db, seedMember(t.db, t.clock(), { handle: "pending" }), "show-a", t.clock());
     t.clock.set(new Date(Date.parse(SHOW_START) - 36 * HOUR));
-    const real = t.app.alerts.notify.bind(t.app.alerts);
+    const real = t.app.alerts.deliver.bind(t.app.alerts);
     let failing = true;
-    t.app.alerts.notify = async (kind, text) => {
+    t.app.alerts.deliver = async (kind, text) => {
       if (failing) throw new Error("alert client down");
       return real(kind, text);
     };

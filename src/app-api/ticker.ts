@@ -116,7 +116,7 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
       "tick",
       async () => {
         for (const alert of tick(app.db, app.now(), t).alerts) {
-          await app.alerts.notify(alert.kind, alert.text);
+          await app.alerts.deliver(alert.kind, alert.text);
           markAlertSent(app.db, alert.key, app.now());
         }
       },
