@@ -99,7 +99,7 @@ describe("POST /reports", () => {
     const requested = await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } });
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const verified = await s.t.call("POST", "/auth/otp/verify", {
-      body: { challengeId, phone: b.phone, code: s.t.sender.lastCode(b.phone), noticeVersion: "2026-10-26" },
+      body: { challengeId, phone: b.phone, code: s.t.sender.lastCode(b.phone), noticeVersion: "2026-12-09" },
     });
     expect(verified.status).toBe(403);
     expect((await errorOf(verified)).code).toBe("account_suspended");

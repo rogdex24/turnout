@@ -68,7 +68,7 @@ describe("ban list", () => {
     const { challengeId } = (await response.json()) as { challengeId: string };
     expect(t.sender.sent).toHaveLength(0);
     for (const code of ["000000", "123456", "999999"]) {
-      const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-10-26" } });
+      const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" } });
       expect(verified.status).toBe(400);
     }
   });
@@ -80,7 +80,7 @@ describe("ban list", () => {
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const code = t.sender.lastCode(phone);
     writeBan(t.db, pepper, phone, "operator", t.clock());
-    const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-10-26" } });
+    const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" } });
     expect(verified.status).toBe(403);
     expect(((await verified.json()) as { error: { code: string } }).error.code).toBe("sign_in_unavailable");
     expect(getMemberByPhone(t.db, phone)).toBeNull();

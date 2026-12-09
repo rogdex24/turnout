@@ -48,7 +48,7 @@ describe("CodeScreen", () => {
       challengeId: "c-1",
       phone: TEST_PHONE,
       code: "482913",
-      noticeVersion: "2026-10-26",
+      noticeVersion: "2026-12-09",
     });
     expect(await secure.get(SECRET_KEYS.refreshToken)).not.toBeNull();
   });

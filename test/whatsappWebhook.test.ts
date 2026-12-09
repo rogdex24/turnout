@@ -197,7 +197,7 @@ describe("didn't request this code", () => {
     expect((await post(t, buttonPayload(phone.slice(1), wamid))).status).toBe(200);
     const voided = t.db.query("SELECT voided_at FROM otp_challenge WHERE id = ?").get(id) as { voided_at: string | null };
     expect(voided.voided_at).not.toBeNull();
-    const verify = await t.call("POST", "/auth/otp/verify", { body: { challengeId: id, phone, code, noticeVersion: "2026-10-26" } });
+    const verify = await t.call("POST", "/auth/otp/verify", { body: { challengeId: id, phone, code, noticeVersion: "2026-12-09" } });
     expect(verify.status).toBe(400);
     const sent = t.sender.sent.length;
     // The blocked number gets the usual answer and no message.

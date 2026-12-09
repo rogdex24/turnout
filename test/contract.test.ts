@@ -211,7 +211,7 @@ describe("app contract: errors, config and the notice", () => {
   });
 
   test("the notice has a date version, readable text, and none of the banned wording", () => {
-    expect(NOTICE_VERSION).toBe("2026-10-26");
+    expect(NOTICE_VERSION).toBe("2026-12-09");
     expect(NOTICE_TEXT).toBe(NOTICE_PARAGRAPHS.join("\n\n"));
     for (const word of [/\bverified\b/i, /ID.?check/i, /\bKYC\b/i, /—/]) expect(NOTICE_TEXT).not.toMatch(word);
   });

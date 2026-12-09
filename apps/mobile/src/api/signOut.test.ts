@@ -15,7 +15,7 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 function parts() {
   const prefs = memoryKv();
   prefs.set(PREF_KEYS.welcomeSeen, "1");
-  prefs.set(PREF_KEYS.acceptedNotice, "2026-10-26");
+  prefs.set(PREF_KEYS.acceptedNotice, "2026-12-09");
   prefs.set(PREF_KEYS.analyticsConsent, "1");
   prefs.set("confirmedPlayed:plan-1", "1");
   const order: string[] = [];
@@ -83,7 +83,7 @@ describe("through the app wiring", () => {
     const app = await createTestApp({
       me: meFixture(),
       welcomeSeen: true,
-      acceptedNotice: "2026-10-26",
+      acceptedNotice: "2026-12-09",
       routes: { "POST /auth/sign-out": { status: 204, text: "", retryAfter: null } },
       clearImages,
       clearPickedFiles,
@@ -116,7 +116,7 @@ describe("through the app wiring", () => {
     const app = await createTestApp({
       me: meFixture(),
       welcomeSeen: true,
-      acceptedNotice: "2026-10-26",
+      acceptedNotice: "2026-12-09",
       routes: { "POST /auth/refresh": json(401, { error: "invalid_refresh_token" }) },
       clearImages: wiped.images,
       clearPickedFiles: wiped.files,
@@ -145,7 +145,7 @@ describe("through the app wiring", () => {
     const app = await createTestApp({
       me: meFixture(),
       welcomeSeen: true,
-      acceptedNotice: "2026-10-26",
+      acceptedNotice: "2026-12-09",
       routes: { "POST /auth/sign-out": new TypeError("Network request failed") },
     });
     await fetchMe(app.deps.api);
@@ -224,7 +224,7 @@ describe("through the app wiring", () => {
   });
 
   it("after deletion the session ends on the phone only and the phone starts at Welcome", async () => {
-    const app = await createTestApp({ me: meFixture(), welcomeSeen: true, acceptedNotice: "2026-10-26" });
+    const app = await createTestApp({ me: meFixture(), welcomeSeen: true, acceptedNotice: "2026-12-09" });
     await endAfterDeletion(app.deps.session, app.deps.wipe);
     expect(app.transport.callsTo("POST /auth/sign-out")).toHaveLength(0);
     expect(app.deps.session.getState().status).toBe("signed_out");
