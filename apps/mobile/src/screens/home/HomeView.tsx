@@ -1,7 +1,8 @@
 import { FlashList } from "@shopify/flash-list";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { CalendarBlank, MapPin } from "phosphor-react-native";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
+import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
 import { home } from "@/copy/home";
 import type { ListItem } from "@/model/showList";
 import { formatShowDay } from "@/model/showTime";
@@ -89,6 +90,9 @@ export function HomeView(props: HomeViewProps) {
         <FlashList<ListItem>
           data={list.items}
           contentInsetAdjustmentBehavior="automatic"
+          // FlashList keeps the first visible row in place when the data changes, which made a new area's list jump down. This feed only
+          // grows at the bottom, so it does not need that.
+          maintainVisibleContentPosition={{ disabled: true }}
           keyExtractor={(item) => item.key}
           getItemType={(item) => item.kind}
           ListHeaderComponent={header}
@@ -156,7 +160,13 @@ export function HomeView(props: HomeViewProps) {
           )}
         </View>
       )}
-      {plan ? <PlanBar {...plan} /> : null}
+      {plan ? (
+        // On iOS native tabs inset only the first scroll view for the tab bar, so the docked bar takes the tab bar's inset itself to sit
+        // on top of it. Android already lifts the whole screen above its bar.
+        <TabSafeArea edges={{ bottom: Platform.OS === "ios" }}>
+          <PlanBar {...plan} />
+        </TabSafeArea>
+      ) : null}
     </SafeAreaView>
   );
 }
