@@ -1,4 +1,4 @@
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { type InfiniteData, infiniteQueryOptions, type QueryClient } from "@tanstack/react-query";
 import { type ApiEventDetail, type EventListResponse, eventDetailSchema, eventListResponseSchema } from "@turnout/contract/events";
 import { z } from "zod";
 import type { ApiClient } from "./client";
@@ -36,6 +36,19 @@ export const showsListQuery = (api: ApiClient, area: string | null) =>
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
   });
+
+/**
+ * A pull to refresh (or a retry) reads the first page again and drops the rest. Refetching the infinite query would read every page
+ * the person scrolled through, one after another. `maxPages` cannot bound it: the server's cursor only goes forward.
+ */
+export async function refreshShowsList(queryClient: QueryClient, area: string | null): Promise<void> {
+  const queryKey = queryKeys.showsList(area);
+  queryClient.setQueryData<InfiniteData<EventListResponse, string | null>>(
+    queryKey,
+    (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+  );
+  await queryClient.refetchQueries({ queryKey, exact: true });
+}
 
 export function fetchShow(api: ApiClient, publicId: string): Promise<ApiEventDetail> {
   return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(publicId)}`, schema: eventDetailSchema, auth: false });
