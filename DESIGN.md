@@ -1044,6 +1044,19 @@ and a single orange that only ever means something is live. The app follows the 
   falls to 4.97 on `app-bg`, below the 5.1 target, so light uses 8%.
 - `app-pressed` (ink at 8%) and `app-skeleton` (the `app-surface-raised` tone) are not in the mockups; they are derived from
   its ink and raised surface.
+
+Liquid Glass (iOS 26 and later). Glass is for chrome that floats over content, never for content itself: cards, posters,
+rows, the meet card, sheets and fields stay solid, so every pair in the contrast table keeps its surface.
+
+- The tab bar is the system's own glass (native tabs). On iOS 26 the active plan rides in the tab bar's bottom accessory,
+  so it is glass too and follows the tab bar when it shrinks on scroll; on Android and older iOS it stays the solid strip
+  docked on top of the tab bar.
+- A round icon button that floats is interactive glass: the back button of a pushed screen and the round buttons on a
+  photo. The back button is regular glass with the `app-ink` icon. On a photo the glass is held dark (dark scheme, tinted
+  `app-scrim`) so the `app-on-photo` icon reads over a white photo, the same worst case as the scrim disc it replaces.
+- No glass when Reduce Transparency is on, before iOS 26 or on Android: those keep the solid look (the scrim disc, the plain
+  round button, the docked strip).
+- Glass is never faded: no opacity animation on a glass view or its parents.
 - Text on a poster or photo is `app-on-photo`; the placeholder poster tones are `app-poster-comedy`, `-music` and `-theatre`.
   A real photo can be any colour, so the caption sits on `app-scrim` and the pair is held to 4.5 over a white photo, the
   worst case. That is why the light scrim is 65% ink: at the 45% the first mockups use it fell to 2.53 over white. The

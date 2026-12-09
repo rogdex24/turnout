@@ -26,4 +26,14 @@ describe("PlanBar", () => {
     await render(<PlanBar {...props} onPress={jest.fn()} />);
     expect(screen.getByText(props.status).props.className).toContain("text-muted");
   });
+
+  it("in the tab bar accessory stays clear of the solid strip and keeps one line inline", async () => {
+    await render(<PlanBar {...props} placement="regular" onPress={jest.fn()} />);
+    expect(screen.getByTestId("plan-bar").props.className).not.toContain("bg-surface-raised");
+    expect(screen.getByText(props.status)).toBeTruthy();
+    await screen.unmount();
+    await render(<PlanBar {...props} placement="inline" onPress={jest.fn()} />);
+    expect(screen.queryByText(props.status)).toBeNull();
+    expect(screen.getByText(props.title).props.numberOfLines).toBe(1);
+  });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { queryKeys } from "@/api/keys";
 import { goExplained } from "@/api/prefs";
@@ -124,6 +124,28 @@ describe("GoScreen", () => {
     expect(app.onClose).toHaveBeenCalled();
     expect(app.transport.callsTo("POST /plans")).toHaveLength(0);
   });
+
+  it.each(["go-not-now", "sheet-scrim"])(
+    "does not move on to the ticket when %s closes the sheet while the plan is being made",
+    async (closer) => {
+      const plan = planFixture();
+      let release: (reply: ReturnType<typeof json>) => void = () => undefined;
+      const reply = new Promise<ReturnType<typeof json>>((resolve) => {
+        release = resolve;
+      });
+      const app = await open(meFixture(), { "POST /plans": () => reply });
+      const invalidate = jest.spyOn(app.queryClient, "invalidateQueries");
+      await fireEvent.press(screen.getByTestId("go-next"));
+      await waitFor(() => expect(app.transport.callsTo("POST /plans")).toHaveLength(1));
+      await fireEvent.press(screen.getByTestId(closer));
+      expect(app.onClose).toHaveBeenCalledTimes(1);
+      await act(async () => release(json(201, plan)));
+      // The write still lands: the plan is cached and the Plans list is refreshed. Only the move to the ticket is dropped.
+      await waitFor(() => expect(app.queryClient.getQueryData(queryKeys.planDetail("plan-1"))).toEqual(plan));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.plansList() });
+      expect(app.onPlan).not.toHaveBeenCalled();
+    },
+  );
 
   it("tells a stopped member that grouping has stopped, instead of offering Go", async () => {
     const stopped = meFixture({ status: "stopped" });
