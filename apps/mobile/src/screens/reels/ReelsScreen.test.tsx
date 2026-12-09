@@ -101,6 +101,14 @@ describe("ReelsScreen", () => {
     expect(app.transport.callsTo("PUT /reels/reel-2/save")).toHaveLength(0);
   });
 
+  test("tapping the show's line opens the show, as the swipe left does", async () => {
+    await open({ "GET /reels": json(200, { reels: [reel(1)], next: null }) });
+    const line = await screen.findByTestId("reel-show-line");
+    expect(line.props.accessibilityHint).toBe(copy.openShow);
+    await fireEvent.press(line);
+    expect(screen.getByText("show page show-1")).toBeOnTheScreen();
+  });
+
   test("says so when there are no reels", async () => {
     await open({ "GET /reels": json(200, { reels: [], next: null }) });
     expect(await screen.findByText(copy.empty.title)).toBeOnTheScreen();

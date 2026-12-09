@@ -8,6 +8,7 @@ import { reels } from "@/copy/reels";
 import { istWhen } from "@/model/planTime";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
+import { dimOnPress } from "@/ui/primitives/press";
 import { Text } from "@/ui/primitives/Text";
 import { useColors } from "@/ui/theme";
 import { HeartBurst } from "./HeartBurst";
@@ -99,6 +100,12 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
     setOpenFor(null);
   };
 
+  // A tap on the show's line does what the swipe left does.
+  const openShow = () => {
+    pager.current?.scrollTo({ x: width, animated: true });
+    setOpenFor(reel.id);
+  };
+
   return (
     <ScrollView
       ref={pager}
@@ -138,7 +145,15 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
                 style={{ paddingTop: FADE, backgroundImage: footFade(colors.scrim, colors.marquee) }}
                 testID="reel-foot"
               >
-                <View className="min-w-0 flex-1" accessible accessibilityLabel={reels.about(reel.showTitle, when)}>
+                <Pressable
+                  className="min-w-0 flex-1"
+                  accessibilityRole="button"
+                  accessibilityLabel={reels.about(reel.showTitle, when)}
+                  accessibilityHint={reels.openShow}
+                  onPress={openShow}
+                  style={dimOnPress}
+                  testID="reel-show-line"
+                >
                   <Text variant="title" className="text-on-photo" numberOfLines={2}>
                     {reel.showTitle}
                   </Text>
@@ -151,7 +166,7 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
                       {reels.swipeHint}
                     </Text>
                   </View>
-                </View>
+                </Pressable>
                 <IconButton
                   icon={Heart}
                   weight={reel.saved ? "fill" : "regular"}

@@ -1083,8 +1083,8 @@ app shows Instagram's own embed and the server keeps only the link.
 - A tap plays or pauses. A double tap saves (it never removes a save) and a filled heart, twice the hit size (88), pops
   where the finger was with the `snappy` spring, holds for `base` and fades out over `base`. With Reduce Motion it does not
   pop, it only fades.
-- Swipe up for the next reel. Swipe left and the show's page slides in beside the reel, the same page as from the list. Its
-  back button, or a swipe right, returns to the reel.
+- Swipe up for the next reel. Swipe left, or tap the show's line, and the show's page slides in beside the reel, the same
+  page as from the list. Its back button, or a swipe right, returns to the reel.
 - Only the reel on screen plays, and it starts by itself as soon as it covers half the screen, before the swipe settles.
   The reels either side are loaded and their video is buffered, paused on the first frame, so the next swipe starts at
   once; the rest load nothing. Nothing plays while another tab or screen is in front or the app is in the background.
