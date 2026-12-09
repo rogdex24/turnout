@@ -291,6 +291,26 @@ CREATE TABLE IF NOT EXISTS alert_sent (
  * The people tables. All times are ISO UTC text. Foreign keys are enforced (openDb turns them on), so a row can
  * never point at a member that is gone: erasing a member reduces `member` to a tombstone and deletes the rest.
  */
+const REELS_SQL = `-- Reels: short videos that already live on Instagram, each about one show. The server keeps only the link's shortcode, never a video.
+CREATE TABLE IF NOT EXISTS reel (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES event(id),
+  source TEXT NOT NULL CHECK (source IN ('instagram')),
+  shortcode TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (source, shortcode)
+);
+CREATE INDEX IF NOT EXISTS idx_reel_event ON reel(event_id);
+
+-- A member's like on a reel, kept as a save.
+CREATE TABLE IF NOT EXISTS reel_save (
+  member_id TEXT NOT NULL REFERENCES member(id) ON DELETE CASCADE,
+  reel_id TEXT NOT NULL REFERENCES reel(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (member_id, reel_id)
+) WITHOUT ROWID;
+`;
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS member (
   id TEXT PRIMARY KEY,
@@ -392,7 +412,8 @@ CREATE TABLE IF NOT EXISTS rate_bucket (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_rate_bucket_window ON rate_bucket(window_start);
 ${M3_SQL}
-${M4_SQL}`;
+${M4_SQL}
+${REELS_SQL}`;
 
 /**
  * The catalog side of "a show a group can be made for": `listable_event` with the operator's start time applied and the venue's

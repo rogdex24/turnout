@@ -44,6 +44,7 @@ import {
   TERMINAL_PLAN_STATES,
   WITHDRAWN_REASONS,
 } from "@turnout/contract/app/plans";
+import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
 
 describe("women-only rule", () => {
   test("women-only is open to women and non-binary people, not men", () => {
@@ -362,5 +363,21 @@ describe("ticket reject reasons and push tokens", () => {
     expect(EXPO_PUSH_TOKEN.test("ExponentPushToken[abcdefghijklmnop]")).toBe(true);
     expect(EXPO_PUSH_TOKEN.test("ExpoPushToken[abcdefghijklmnop]")).toBe(true);
     expect(EXPO_PUSH_TOKEN.test("abcdefghijklmnop")).toBe(false);
+  });
+});
+
+describe("app contract: reels", () => {
+  test("takes the shortcode from reel and post links and refuses anything else", () => {
+    expect(instagramShortcode("https://www.instagram.com/reel/DKtoudRzedf/")).toBe("DKtoudRzedf");
+    expect(instagramShortcode("https://instagram.com/somevenue/reel/C_ScmAcPM99/?igsh=abc")).toBe("C_ScmAcPM99");
+    expect(instagramShortcode("https://www.instagram.com/p/DCle2G_Nwt7")).toBe("DCle2G_Nwt7");
+    expect(instagramShortcode("http://www.instagram.com/reel/DKtoudRzedf/")).toBeNull();
+    expect(instagramShortcode("https://evil.example/instagram.com/reel/DKtoudRzedf/")).toBeNull();
+    expect(instagramShortcode("https://www.instagram.com/somevenue/")).toBeNull();
+  });
+
+  test("the feed query is strict", () => {
+    expect(reelFeedQuerySchema.safeParse({ after: "01abc" }).success).toBe(true);
+    expect(reelFeedQuerySchema.safeParse({ limit: "5" }).success).toBe(false);
   });
 });
