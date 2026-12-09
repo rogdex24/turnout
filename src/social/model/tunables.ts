@@ -31,6 +31,8 @@ export interface Tunables {
   thread: {
     /** A new message sends a notice only to a member who has not read the thread for this many minutes. */
     awayMinutes: number;
+    /** A read does not write presence again within this many seconds of the last one; far below `awayMinutes`, so the notice rule is unchanged. */
+    presenceWriteSeconds: number;
     /** At most one `thread_message` notice per plan in this many minutes. */
     noticeEveryMinutes: number;
   };
@@ -139,7 +141,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   morningAfterHourIst: 10,
   feedbackWindowHours: 72,
   stopRule: { voters: 3, shows: 3 },
-  thread: { awayMinutes: 10, noticeEveryMinutes: 5 },
+  thread: { awayMinutes: 10, presenceWriteSeconds: 30, noticeEveryMinutes: 5 },
   report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365 },
   otp: {
     digits: 6,
