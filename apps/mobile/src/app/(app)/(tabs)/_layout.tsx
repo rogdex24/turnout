@@ -35,6 +35,8 @@ export default function TabsLayout() {
         selected: { color: colors.ink, fontSize: typography.label.fontSize },
       }}
       indicatorColor={colors.surfaceRaised}
+      // Android labels only the selected tab once there are four; every tab keeps its name.
+      labelVisibilityMode="labeled"
     >
       {glassBuilt() && plan ? (
         <NativeTabs.BottomAccessory>

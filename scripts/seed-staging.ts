@@ -268,15 +268,12 @@ function seedShows(db: Database, now: Date): SeededShow[] {
  */
 export const SEED_REELS: readonly { showId: string; shortcode: string }[] = [
   { showId: SEED_SHOW_IDS.in2Days, shortcode: "DAAbb2hvF0e" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DKtoudRzedf" },
   { showId: SEED_SHOW_IDS.in2Days, shortcode: "C_ScmAcPM99" },
   { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DLW4KDoyUaS" },
   { showId: SEED_SHOW_IDS.in2Hours, shortcode: "DHnx26Lt8QB" },
   { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCle2G_Nwt7" },
   { showId: SEED_SHOW_IDS.meetLive, shortcode: "DDmY1TFzmSV" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DHWawxUT1Vz" },
   { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCBu1bjPoLG" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DFuabV4IZyh" },
 ];
 
 /** Puts one member back in their state: the member row, the profile and photo, the handle, consent, and no sessions. */

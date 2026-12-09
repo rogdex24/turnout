@@ -8,4 +8,5 @@ export const reels = {
   loading: "Loading reels",
   empty: { title: "No reels yet", body: "Reels from upcoming shows will show here." },
   video: "Reel from Instagram",
+  playPause: "Plays or pauses the video",
 } as const;

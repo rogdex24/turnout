@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ActivityIndicator, Linking, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { reels } from "@/copy/reels";
 import { safeWebUrl } from "@/model/externalLink";
@@ -15,13 +15,36 @@ export interface InstagramEmbedProps {
 
 const embedUrl = (shortcode: string) => `https://www.instagram.com/reel/${shortcode}/embed/`;
 
-// Instagram draws the player in the page; these only start or stop the video it already has.
-const PLAY = "document.querySelectorAll('video').forEach(function (v) { v.play().catch(function () {}); }); true;";
-const PAUSE = "document.querySelectorAll('video').forEach(function (v) { v.pause(); }); true;";
+/**
+ * Runs once the embed page has loaded. It keeps only the video, centred on the stage, and defines `__reelApply`, which plays or
+ * pauses the video as `__reelWant` says. Instagram adds the video after its own script runs, so it retries until the video exists.
+ */
+const setup = (stage: string) => `(function () {
+  var css = document.createElement('style');
+  css.textContent = 'html, body, .Embed { background: ${stage} !important; margin: 0; }'
+    + '.Header, .HoverCard, .Feedback, .SocialProof, .Footer, .Caption { display: none !important; }'
+    + '.Embed { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; border: 0 !important; }';
+  document.head.appendChild(css);
+  window.__reelWant = window.__reelWant || 'pause';
+  window.__reelApply = function () {
+    var video = document.querySelector('video');
+    if (!video) return false;
+    // A reel loops, so Instagram's "Watch again" end card never covers it.
+    video.loop = true;
+    if (window.__reelWant === 'play') video.play().catch(function () {}); else video.pause();
+    return true;
+  };
+  var tries = 0;
+  var timer = setInterval(function () { if (window.__reelApply() || ++tries > 40) clearInterval(timer); }, 250);
+})(); true;`;
+
+const want = (state: "play" | "pause") => `window.__reelWant = '${state}'; if (window.__reelApply) window.__reelApply(); true;`;
+const TOGGLE = "window.__reelWant = window.__reelWant === 'play' ? 'pause' : 'play'; if (window.__reelApply) window.__reelApply(); true;";
 
 /**
- * One reel through Instagram's own embed page. The video stays on Instagram: the app keeps only the shortcode. A tap that leaves the
- * embed (the account, "View on Instagram") opens outside the app instead of inside this frame.
+ * One reel through Instagram's own embed page. The video stays on Instagram: the app keeps only the shortcode. A clear layer over
+ * the page takes every touch, so a swipe always moves the reels (Android's WebView would keep a sideways swipe) and a tap plays or
+ * pauses, as in other reel apps.
  */
 export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps) {
   const colors = useColors();
@@ -30,37 +53,47 @@ export function InstagramEmbed({ shortcode, active, near }: InstagramEmbedProps)
   const url = embedUrl(shortcode);
 
   useEffect(() => {
-    web.current?.injectJavaScript(active ? PLAY : PAUSE);
+    web.current?.injectJavaScript(want(active ? "play" : "pause"));
   }, [active]);
 
   if (!near) return <View className="flex-1" />;
   return (
-    <WebView<object>
-      ref={web}
-      source={{ uri: url }}
-      accessibilityLabel={reels.video}
-      style={{ flex: 1, backgroundColor: "transparent" }}
-      containerStyle={{ backgroundColor: "transparent" }}
-      allowsInlineMediaPlayback
-      mediaPlaybackRequiresUserAction={false}
-      allowsFullscreenVideo={false}
-      scrollEnabled={false}
-      bounces={false}
-      setSupportMultipleWindows={false}
-      startInLoadingState
-      renderLoading={() => (
-        <View className="absolute inset-0 items-center justify-center">
-          <ActivityIndicator color={colors.onPhoto} />
-        </View>
-      )}
-      onLoadEnd={() => web.current?.injectJavaScript(active ? PLAY : PAUSE)}
-      onShouldStartLoadWithRequest={(request) => {
-        if (request.url.startsWith(url) || request.url === "about:blank" || !request.isTopFrame) return true;
-        const safe = safeWebUrl(request.url);
-        if (safe) void Linking.openURL(safe).catch(() => undefined);
-        return false;
-      }}
-      testID="reel-embed"
-    />
+    <View className="flex-1">
+      <WebView<object>
+        ref={web}
+        source={{ uri: url }}
+        style={{ flex: 1, backgroundColor: colors.marquee }}
+        containerStyle={{ backgroundColor: colors.marquee }}
+        injectedJavaScript={setup(colors.marquee)}
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction={false}
+        allowsFullscreenVideo={false}
+        scrollEnabled={false}
+        bounces={false}
+        setSupportMultipleWindows={false}
+        startInLoadingState
+        renderLoading={() => (
+          <View className="absolute inset-0 items-center justify-center bg-marquee">
+            <ActivityIndicator color={colors.onPhoto} />
+          </View>
+        )}
+        onLoadEnd={() => web.current?.injectJavaScript(want(active ? "play" : "pause"))}
+        onShouldStartLoadWithRequest={(request) => {
+          if (request.url.startsWith(url) || request.url === "about:blank" || !request.isTopFrame) return true;
+          const safe = safeWebUrl(request.url);
+          if (safe) void Linking.openURL(safe).catch(() => undefined);
+          return false;
+        }}
+        testID="reel-embed"
+      />
+      <Pressable
+        className="absolute inset-0"
+        accessibilityRole="button"
+        accessibilityLabel={reels.video}
+        accessibilityHint={reels.playPause}
+        onPress={() => web.current?.injectJavaScript(TOGGLE)}
+        testID="reel-video"
+      />
+    </View>
   );
 }

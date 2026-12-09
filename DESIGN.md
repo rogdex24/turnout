@@ -1067,11 +1067,13 @@ Reels. The Reels tab is a feed of short videos, one per screen, each about one s
 app shows Instagram's own embed and the server keeps only the link.
 
 - The reel page is `app-marquee` in both themes: a dark stage, the way video apps hold one. Its text is `app-on-photo`.
-- Nothing is drawn over the embed. Under it sit the show's title and day and the save button, a round button on a photo
+- The embed shows only the video, centred on the stage: the app hides Instagram's header, likes and comment row. Nothing is
+  drawn over the video, but a clear layer takes every touch, so a swipe always moves the reels and a tap plays or pauses.
+  Under it sit the show's title and day and the save button, a round button on a photo
   (so glass on iOS 26). A save is a filled heart. The line "Swipe left for the show" carries a caret pointing left.
 - Swipe up for the next reel. Swipe left and the show's page slides in beside the reel, the same page as from the list. Its
   back button, or a swipe right, returns to the reel.
-- Only the reel on screen plays. The reels either side are loaded so the next swipe starts at once; the rest load nothing.
+- Only the reel on screen plays, and it starts by itself. The reels either side are loaded so the next swipe starts at once; the rest load nothing.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
