@@ -33,7 +33,8 @@ Owner steps for this to be true (listed in `docs/release-gate.md` as the "review
 
 1. Create the reviewer account on **production**, not staging, with a phone number the owner controls.
 2. Set the reviewer phone and fixed code on the production server through its environment (`REVIEWER_PHONE` and `REVIEWER_OTP`, production only, listed in
-   `docs/deploy.md`; do not put the values in the repo). Confirm sign-in works from a clean install of the release build.
+   `docs/deploy.md`; do not put the values in the repo), with `REVIEWER_UNTIL` set to just past the review window. The server refuses to start with a
+   reviewer phone and no end date, and refuses the login after it, so renew it before each review. Confirm sign-in works from a clean install of the release build.
 3. Give the reviewer a first name, one photo, and a handle. **A person on the team must approve the handle and the
    ticket in the operator tool first**, because the app holds a new member at "waiting for approval" until then. Without
    this the reviewer sees a waiting screen and rejects the build.
