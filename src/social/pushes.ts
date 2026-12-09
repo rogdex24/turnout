@@ -17,7 +17,7 @@ export interface PushPlan {
 
 /**
  * Works out which pending notices to push now, and claims them. A notice past its `stale_after` is closed as `stale` (it stays in
- * the list). One whose member has no device is `no_device`; one whose devices are all on a platform that is not sending is
+ * the list). One whose member has no device with an open, unexpired session is `no_device`; one whose devices are all on a platform that is not sending is
  * `not_sent`. The rest are jobs, marked `sending` with `claimed_at` in the same immediate transaction that read them, so a second
  * pass cannot pick them up while the first is on the network. A claim older than `leaseSeconds` is taken again: the pass that
  * made it died or is stuck, and a repeated push is better than a lost one.
@@ -39,9 +39,14 @@ export function planPushes(db: Database, now: Date, platforms: readonly string[]
           plan.skipped.push({ noticeId: notice.id, state: "stale" });
           continue;
         }
+        // Only a phone still signed in: its session is open and has not run out.
         const devices = db
-          .query("SELECT * FROM device WHERE member_id = ? AND disabled_at IS NULL ORDER BY created_at, id")
-          .all(notice.member_id) as DeviceRow[];
+          .query(
+            `SELECT d.* FROM device d JOIN auth_session s ON s.id = d.session_id
+             WHERE d.member_id = ? AND d.disabled_at IS NULL AND s.revoked_at IS NULL AND s.expires_at > ?
+             ORDER BY d.created_at, d.id`,
+          )
+          .all(notice.member_id, at) as DeviceRow[];
         const sendable = devices.filter((d) => platforms.includes(d.platform));
         if (sendable.length === 0) {
           const state = devices.length === 0 ? "no_device" : "not_sent";

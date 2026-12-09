@@ -225,6 +225,11 @@ CREATE TABLE IF NOT EXISTS device (
 );
 CREATE INDEX IF NOT EXISTS idx_device_member ON device(member_id);
 CREATE INDEX IF NOT EXISTS idx_device_session ON device(session_id);
+-- A session that is deleted (the sweep, an erase) takes its device with it, so no push token outlives the sign-in it came from.
+CREATE TRIGGER IF NOT EXISTS device_goes_with_session BEFORE DELETE ON auth_session
+BEGIN
+  DELETE FROM device WHERE session_id = OLD.id;
+END;
 
 -- Ids are ULIDs, so id order is time order and GET /notices?after= pages on it.
 CREATE TABLE IF NOT EXISTS notice (
@@ -444,5 +449,7 @@ LEFT JOIN start_override o ON o.event_id = e.id;
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
   if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
+  // Devices left without a session before the trigger above existed can never be pushed to again.
+  db.exec("DELETE FROM device WHERE session_id IS NULL");
   db.exec(eligibleShowSql());
 }
