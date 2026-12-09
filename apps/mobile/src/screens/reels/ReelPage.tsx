@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
 import { reels } from "@/copy/reels";
-import { istWhen } from "@/model/planTime";
+import { istDay, istWhen } from "@/model/planTime";
 import { reelInstagramUrl } from "@/model/reelEmbed";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
@@ -126,7 +126,8 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
       setPaused((was) => !was);
     }, DOUBLE_TAP_MS);
   };
-  const when = istWhen(reel.startsAt);
+  // A date-only show's startsAt is IST midnight, a date anchor, not a time.
+  const when = reel.isAllDay ? istDay(reel.startsAt) : istWhen(reel.startsAt);
 
   // The list recycles pages: a page that now holds another reel starts on the video again.
   useEffect(() => {

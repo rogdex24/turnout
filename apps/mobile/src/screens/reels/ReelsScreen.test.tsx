@@ -95,6 +95,13 @@ describe("ReelsScreen", () => {
     );
   });
 
+  test("a show with only a date shows the day, never a made-up midnight time", async () => {
+    const allDay = { ...reel(1), startsAt: "2026-12-11T18:30:00.000Z", isAllDay: true };
+    await open({ "GET /reels": json(200, { reels: [allDay], next: null }) });
+    expect(await screen.findByText("Sat 12 Dec")).toBeOnTheScreen();
+    expect(screen.queryByText(/12:00 AM/)).toBeNull();
+  });
+
   test("the heart saves at once and sends the save", async () => {
     const app = await open({
       "GET /reels": json(200, { reels: [reel(1)], next: null }),

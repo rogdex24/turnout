@@ -73,7 +73,7 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
   }, [activeIndex, size.height]);
 
   // The next reel buffers only after the one on screen has played a while, so a quick flick through does not download every video.
-  // shortcut: a timer, not the network type (no network module is installed); prime at once on Wi-Fi if one is added.
+  // shortcut: the same delay on Wi-Fi and on mobile data; read expo-network's type to prime at once on Wi-Fi if swipes feel slow there.
   const [primedAfter, setPrimedAfter] = useState<string | null>(null);
   useEffect(() => {
     if (!live || activeId === null) return;
