@@ -25,6 +25,8 @@ export interface Assignment {
   created: { groupType: GroupType; memberIds: string[] }[];
   /** Everyone in the pool who was not placed, in the pool's order. */
   waiting: string[];
+  /** The exact search ran out of steps and the greedy fill decided instead, so the ticker can report a pool that is too big. */
+  searchCapped: boolean;
 }
 
 /** The key a never-pair set holds for two members, in either order. */
@@ -214,7 +216,12 @@ function place(chosen: PoolMember[], quota: number[][], never: ReadonlySet<strin
  * pair cannot keep a group from forming. The whole call is capped at `SEARCH_STEPS`: past that (a big or awkward pool) the
  * groups come from `greedyGroups` instead, which may place fewer people than the best answer but never nobody when someone fits.
  */
-function newGroups(left: PoolMember[], groupType: GroupType, never: ReadonlySet<string>, t: Tunables): PoolMember[][] {
+function newGroups(
+  left: PoolMember[],
+  groupType: GroupType,
+  never: ReadonlySet<string>,
+  t: Tunables,
+): { groups: PoolMember[][]; capped: boolean } {
   const { min, max } = t.groupSize;
   const budget = { steps: SEARCH_STEPS };
   for (let total = left.length; total >= min; total--) {
@@ -250,12 +257,12 @@ function newGroups(left: PoolMember[], groupType: GroupType, never: ReadonlySet<
         return search(from + 1);
       };
       const slots = search(0);
-      if (slots !== null) return slots;
-      if (budget.steps <= 0) return greedyGroups(left, groupType, never, t);
+      if (slots !== null) return { groups: slots, capped: false };
+      if (budget.steps <= 0) return { groups: greedyGroups(left, groupType, never, t), capped: true };
     }
-    if (budget.steps <= 0) return greedyGroups(left, groupType, never, t);
+    if (budget.steps <= 0) return { groups: greedyGroups(left, groupType, never, t), capped: true };
   }
-  return [];
+  return { groups: [], capped: false };
 }
 
 /**
@@ -331,6 +338,7 @@ export function assign(
   const joins: Assignment["joins"] = [];
   const created: Assignment["created"] = [];
   const placedIds = new Set<string>();
+  let searchCapped = false;
 
   for (const groupType of ["open", "women_only"] as const) {
     const candidates = ordered.filter(
@@ -344,12 +352,14 @@ export function assign(
       joins.push({ groupId: slot.groupId, memberId: who.memberId });
       placedIds.add(who.memberId);
     });
-    for (const members of newGroups(left, groupType, neverPairs, t)) {
+    const made = newGroups(left, groupType, neverPairs, t);
+    searchCapped ||= made.capped;
+    for (const members of made.groups) {
       const memberIds = members.map((m) => m.memberId).sort((a, b) => (rank.get(a) as number) - (rank.get(b) as number));
       created.push({ groupType, memberIds });
       for (const id of memberIds) placedIds.add(id);
     }
   }
 
-  return { joins, created, waiting: ordered.filter((m) => !placedIds.has(m.memberId)).map((m) => m.memberId) };
+  return { joins, created, waiting: ordered.filter((m) => !placedIds.has(m.memberId)).map((m) => m.memberId), searchCapped };
 }

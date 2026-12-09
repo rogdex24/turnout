@@ -265,6 +265,7 @@ describe("a large pool", () => {
     const started = performance.now();
     const a = assign(people, [], pairs, T);
     expect(performance.now() - started).toBeLessThan(1000);
+    expect(a.searchCapped).toBe(true);
     const gender = new Map(people.map((p) => [p.memberId, p.gender]));
     // 200 women, three men each at most: 200 groups of 4 is the most the caps allow.
     expect(placed(a)).toBe(800);

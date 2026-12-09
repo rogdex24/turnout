@@ -150,6 +150,8 @@ function addToGroup(db: Database, group: Pick<GroupRow, "id">, plan: PlanRow, no
 export interface GroupingResult {
   created: number;
   joined: number;
+  /** The pool was too big for the exact search: logged by the ticker as a sign of load. */
+  searchCapped: boolean;
 }
 
 interface PoolSnapshot {
@@ -240,14 +242,14 @@ function decide(snapshot: PoolSnapshot, now: Date, t: Tunables): Assignment | nu
 export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tunables = DEFAULT_TUNABLES): GroupingResult {
   const before = readPool(db, eventId);
   const early = decide(before, now, t);
-  if (early === null) return { created: 0, joined: 0 };
+  if (early === null) return { created: 0, joined: 0, searchCapped: false };
   const seen = JSON.stringify(before);
   return db
     .transaction((): GroupingResult => {
       const current = readPool(db, eventId);
       const result = JSON.stringify(current) === seen ? early : decide(current, now, t);
       const first = current.plans[0];
-      if (result === null || first === undefined) return { created: 0, joined: 0 };
+      if (result === null || first === undefined) return { created: 0, joined: 0, searchCapped: false };
       const byMember = new Map(current.plans.map((plan) => [plan.member_id, plan]));
       const at = now.toISOString();
       for (const join of result.joins) addToGroup(db, { id: join.groupId }, byMember.get(join.memberId) as PlanRow, now, t);
@@ -258,7 +260,7 @@ export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tun
         ).run(id, eventId, first.show_starts_at, made.groupType, meetAt(first.show_starts_at, t), at, at);
         for (const memberId of made.memberIds) addToGroup(db, { id }, byMember.get(memberId) as PlanRow, now, t);
       }
-      return { created: result.created.length, joined: result.joins.length };
+      return { created: result.created.length, joined: result.joins.length, searchCapped: result.searchCapped };
     })
     .immediate();
 }

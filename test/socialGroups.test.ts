@@ -50,10 +50,10 @@ const onlyGroup = (db: Database) =>
 test("four waiting people make a group, three do not", () => {
   const db = setup();
   const three = wait(db, 3);
-  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0 });
+  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0, searchCapped: false });
   expect(states(db, three)).toEqual(["finding_group", "finding_group", "finding_group"]);
   const [fourth] = wait(db, 1, "show-a", 3);
-  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 1, joined: 0 });
+  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 1, joined: 0, searchCapped: false });
   const group = onlyGroup(db);
   expect(group).toMatchObject({ state: "confirmed", starts_at: SHOW_START, meet_at: new Date(START - HOUR).toISOString() });
   expect(states(db, [...three, fourth as Waiting])).toEqual(Array(4).fill("group_confirmed"));
@@ -65,7 +65,7 @@ test("running the pass again at the same instant changes nothing", () => {
   const db = setup();
   wait(db, 4);
   runGroupingPass(db, "show-a", NOW);
-  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0 });
+  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0, searchCapped: false });
   expect((db.query("SELECT COUNT(*) AS n FROM show_group").get() as { n: number }).n).toBe(1);
   expect((db.query("SELECT COUNT(*) AS n FROM notice WHERE kind = 'group_confirmed'").get() as { n: number }).n).toBe(4);
 });
@@ -75,7 +75,7 @@ test("a person whose handle is still pending waits outside the pool until it is 
   wait(db, 3);
   const pending = seedMember(db, NOW, { handle: "pending", gender: "man" });
   const plan = waitingPlan(db, pending, "show-a", NOW);
-  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0 });
+  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 0, searchCapped: false });
   expect(getPlan(db, plan.id)?.state).toBe("finding_group");
   expect(approveHandle(db, pending, NOW)).toEqual({ ok: true });
   expect(getPlan(db, plan.id)?.state).toBe("group_confirmed");
@@ -109,7 +109,7 @@ test("a late arrival joins a confirmed group that has room", () => {
   wait(db, 4);
   runGroupingPass(db, "show-a", NOW);
   const [late] = wait(db, 1, "show-a", 4);
-  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 1 });
+  expect(runGroupingPass(db, "show-a", NOW)).toEqual({ created: 0, joined: 1, searchCapped: false });
   expect(getPlan(db, (late as Waiting).planId)?.state).toBe("group_confirmed");
   expect(groupSize(db, onlyGroup(db).id)).toBe(5);
 });
@@ -117,7 +117,7 @@ test("a late arrival joins a confirmed group that has room", () => {
 test("the pass does nothing from the lock on", () => {
   const db = setup();
   wait(db, 4);
-  expect(runGroupingPass(db, "show-a", new Date(START - 24 * HOUR))).toEqual({ created: 0, joined: 0 });
+  expect(runGroupingPass(db, "show-a", new Date(START - 24 * HOUR))).toEqual({ created: 0, joined: 0, searchCapped: false });
 });
 
 test("before the lock, a group of five that loses one stays and the others are told only that it got smaller", () => {
@@ -294,7 +294,7 @@ test("a show that gets a new canonical listing keeps one pool, one live plan per
 
   const after = wait(db, 2, "show-a2", 2);
   expect(getPlan(db, (after[0] as Waiting).planId)?.show_starts_at).toBe("2026-11-10T15:00:00.000Z");
-  expect(runGroupingPass(db, "show-a2", NOW)).toEqual({ created: 1, joined: 0 });
+  expect(runGroupingPass(db, "show-a2", NOW)).toEqual({ created: 1, joined: 0, searchCapped: false });
   expect(states(db, [...before, ...after])).toEqual(Array(4).fill("group_confirmed"));
 
   // A later start time reaches the plans made on either listing.

@@ -35,6 +35,8 @@ export interface TickResult {
   locked: number;
   lapsed: number;
   grouped: number;
+  /** Shows whose pool was too big for the exact grouping search this pass. */
+  searchCapped: number;
   revealed: number;
   headOver: number;
   finished: number;
@@ -168,14 +170,16 @@ export function tick(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): T
   const locked = lockGroups(db, now, t);
   const lapsed = lapsePlans(db, now, t);
   let grouped = 0;
+  let searchCapped = 0;
   for (const eventId of showsWithWaiting(db)) {
     const r = runGroupingPass(db, eventId, now, t);
     grouped += r.created + r.joined;
+    if (r.searchCapped) searchCapped += 1;
   }
   const revealed = revealGroups(db, now, t);
   const headOver = headOverNotices(db, now, t);
   const finished = finishShows(db, now, t);
-  return { withdrawn, locked, lapsed, grouped, revealed, headOver, finished, alerts: operatorAlerts(db, now, t) };
+  return { withdrawn, locked, lapsed, grouped, searchCapped, revealed, headOver, finished, alerts: operatorAlerts(db, now, t) };
 }
 
 export const TICK_LEASE = "ticker";
