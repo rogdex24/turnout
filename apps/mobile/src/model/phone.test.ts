@@ -50,3 +50,22 @@ test("formatIndianMobile groups as 5 and 5", () => {
   expect(formatIndianMobile(NUMBER)).toBe(`+91 ${FIRST} ${SECOND}`);
   expect(formatIndianMobile(FIRST)).toBe(`+91 ${FIRST}`);
 });
+
+describe("digits typed in another script", () => {
+  // Devanagari and Telugu keyboards type their own digits; the number they mean is the same.
+  const devanagari = (ascii: string) => [...ascii].map((d) => String.fromCharCode(0x966 + Number(d))).join("");
+  const telugu = (ascii: string) => [...ascii].map((d) => String.fromCharCode(0xc66 + Number(d))).join("");
+
+  test("become ASCII digits, and other characters are still dropped", () => {
+    expect(digitsOnly(`${devanagari(FIRST)} ${telugu(SECOND)}`)).toBe(NUMBER);
+    expect(digitsOnly("٣ ۴ ０ x")).toBe("340");
+  });
+
+  test("make a valid number", () => {
+    expect(parsePhoneInput(`+91 ${devanagari(FIRST)} ${telugu(SECOND)}`)).toEqual({ ok: true, phone: `+91${NUMBER}`, national: NUMBER });
+  });
+
+  test("a letter from another script is still refused", () => {
+    expect(parsePhoneInput(`${NUMBER}क`)).toEqual({ ok: false });
+  });
+});
