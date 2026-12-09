@@ -250,7 +250,8 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       failure = error instanceof Error ? error.name : "unknown";
       code = sqliteCode(error);
       response =
-        code === "SQLITE_BUSY" || code === "SQLITE_LOCKED"
+        // The extended codes count too: SQLITE_BUSY_SNAPSHOT is a read-then-write transaction another connection overtook.
+        code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code)
           ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
           : errorResponse(new AppError(500, "server_error", "something went wrong"));
     }

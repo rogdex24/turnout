@@ -48,6 +48,8 @@ export interface TestAppOptions {
   fetch?: FetchLike;
   extraRoutes?: Route[];
   start?: string;
+  /** A database to use instead of a fresh in-memory one (the hot-show bench passes a temp file), already migrated. */
+  db?: Database;
 }
 
 let ipCounter = 0;
@@ -55,7 +57,7 @@ let ipCounter = 0;
 export const freshIp = (): string => `10.0.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
 
 export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const db = memoryDb();
+  const db = options.db ?? memoryDb();
   const clock = fixedClock(options.start ?? "2026-10-27T06:00:00Z");
   const sender = fakeOtpSender();
   const push = fakePushSender();

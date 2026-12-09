@@ -138,6 +138,15 @@ describe("request ids and a busy database", () => {
         throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY" });
       },
     };
+    // A read-then-write transaction whose snapshot another connection made stale fails with SQLite's extended code.
+    const stale: Route = {
+      method: "GET",
+      pattern: "/stale",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY_SNAPSHOT" });
+      },
+    };
     const broken: Route = {
       method: "GET",
       pattern: "/broken",
@@ -146,14 +155,16 @@ describe("request ids and a busy database", () => {
         throw Object.assign(new Error("no such table: secret_4242"), { name: "SQLiteError", code: "SQLITE_ERROR" });
       },
     };
-    const t = await testApp({ extraRoutes: [busy, broken] });
+    const t = await testApp({ extraRoutes: [busy, stale, broken] });
     const response = await t.call("GET", "/busy");
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("2");
     expect((await errorOf(response)).code).toBe("server_error");
+    expect((await t.call("GET", "/stale")).status).toBe(503);
     expect((await t.call("GET", "/broken")).status).toBe(500);
     expect(t.logs.map((l) => [l.status, l.error, l.code])).toEqual([
       [503, "SQLiteError", "SQLITE_BUSY"],
+      [503, "SQLiteError", "SQLITE_BUSY_SNAPSHOT"],
       [500, "SQLiteError", "SQLITE_ERROR"],
     ]);
     expect(JSON.stringify(t.logs)).not.toContain("4242");
