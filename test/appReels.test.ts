@@ -19,11 +19,11 @@ async function reelWorld() {
   const ids: string[] = ["AAAAA1", "AAAAA2", "AAAAA3"].map((code, index) =>
     addReel(t.db, "ev-soon", code, new Date(now.getTime() + index)),
   );
-  addReel(t.db, "ev-gone", "GONE01", now);
+  const goneId = addReel(t.db, "ev-gone", "GONE01", now);
   const me = await memberSession(t, 0);
   const feed = async (query = "") =>
     reelFeedResponseSchema.parse(await (await t.call("GET", `/reels${query}`, { token: me.token })).json());
-  return { t, me, ids, feed };
+  return { t, me, ids, goneId, feed };
 }
 
 describe("reels", () => {
@@ -60,6 +60,35 @@ describe("reels", () => {
     const { t, me } = await reelWorld();
     expect((await t.call("GET", "/reels")).status).toBe(401);
     expect((await t.call("GET", "/reels?limit=5", { token: me.token })).status).toBe(400);
+  });
+
+  test("a save needs a reel the feed shows, an unsave does not", async () => {
+    const { t, me, goneId } = await reelWorld();
+    t.db.query("INSERT INTO reel_save (member_id, reel_id, created_at) VALUES (?, ?, ?)").run(me.memberId, goneId, t.clock().toISOString());
+    expect((await t.call("PUT", `/reels/${goneId}/save`, { token: me.token })).status).toBe(404);
+    expect((await t.call("DELETE", `/reels/${goneId}/save`, { token: me.token })).status).toBe(204);
+    expect(t.db.query("SELECT COUNT(*) AS n FROM reel_save").get()).toEqual({ n: 0 });
+  });
+
+  test("save and unsave refuse a query or a body", async () => {
+    const { t, me, ids } = await reelWorld();
+    const path = `/reels/${ids[0]}/save`;
+    expect((await t.call("PUT", `${path}?saved=1`, { token: me.token })).status).toBe(400);
+    expect((await t.call("PUT", path, { token: me.token, body: { saved: true } })).status).toBe(400);
+    expect((await t.call("DELETE", path, { token: me.token, body: { x: 1 } })).status).toBe(400);
+    expect((await t.call("PUT", path, { token: me.token, body: {} })).status).toBe(204);
+  });
+
+  test("a date-only show stays in the feed until its IST day ends, flagged all day", async () => {
+    const { t, me, feed } = await reelWorld();
+    // The clock reads 11:30 IST on 2026-10-27; the show is stored at that day's IST midnight.
+    seedShow(t.db, { id: "ev-day", title: "Day show", startsAt: "2026-10-26T18:30:00.000Z", timeKind: "date-only" });
+    addReel(t.db, "ev-day", "DAYDAY", t.clock());
+    const today = (await feed()).reels.find((r) => r.shortcode === "DAYDAY");
+    expect(today).toMatchObject({ showId: "ev-day", isAllDay: true });
+    expect((await feed()).reels.find((r) => r.shortcode === "AAAAA1")?.isAllDay).toBe(false);
+    t.clock.advance(13 * HOUR); // 00:30 IST on the 28th
+    expect(listReels(t.db, me.memberId, undefined, t.clock()).reels.find((r) => r.shortcode === "DAYDAY")).toBeUndefined();
   });
 
   test("erasing a member removes their saves", async () => {

@@ -1,14 +1,16 @@
-import { type ReelFeedResponse, reelFeedQuerySchema } from "@turnout/contract/app/reels";
+import { type ReelFeedResponse, reelFeedQuerySchema, reelSaveRequestSchema } from "@turnout/contract/app/reels";
 import { listReels, setReelSaved } from "../../social/reels.js";
 import { authed } from "../auth.js";
 import type { RequestContext, Route } from "../context.js";
 import { notFound } from "../errors.js";
-import { ok, parseQuery } from "../http.js";
+import { ok, parseEmptyBody, parseQuery } from "../http.js";
 
 const save =
   (saved: boolean) =>
-  ({ app, params, member, now }: RequestContext): Response => {
+  async ({ app, params, member, now, url, request }: RequestContext): Promise<Response> => {
     const { member: row } = authed(member);
+    parseQuery(url, reelSaveRequestSchema);
+    await parseEmptyBody(request, reelSaveRequestSchema);
     if (!setReelSaved(app.db, row.id, params.reelId as string, saved, now)) throw notFound();
     return new Response(null, { status: 204 });
   };
