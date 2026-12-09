@@ -83,40 +83,44 @@ export function reviewTicket(
   input: { ticketId: string; decision: TicketDecision; reviewer: string; now: Date },
   t: Tunables = DEFAULT_TUNABLES,
 ): ReviewResult {
-  return db.transaction((): ReviewResult => {
-    const ticket = getTicket(db, input.ticketId);
-    if (ticket === null) return { ok: false, error: "not_found" };
-    const plan = db.query("SELECT * FROM plan WHERE id = ?").get(ticket.plan_id) as PlanRow;
-    if (ticket.status !== "pending" || plan.state !== "checking_ticket") return { ok: false, error: "not_pending" };
-    if (input.now.getTime() >= Date.parse(planLockAt(plan, t))) return { ok: false, error: "too_late" };
-    const at = input.now.toISOString();
-    const approve = input.decision.kind === "approve";
-    const changed = db
-      .query("UPDATE ticket_proof SET status = ?, reject_reason = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ? AND status = 'pending'")
-      .run(
-        approve ? "approved" : "rejected",
-        input.decision.kind === "reject" ? input.decision.reason : null,
-        at,
-        input.reviewer,
-        ticket.id,
-      ).changes;
-    if (changed !== 1) return { ok: false, error: "not_pending" };
-    const moved = movePlan(db, plan, { type: approve ? "ticket_approved" : "ticket_rejected" }, input.now);
-    if (moved === null) throw new Error("the plan moved while its ticket was reviewed");
-    addNotice(
-      db,
-      {
-        memberId: plan.member_id,
-        kind: approve ? "ticket_approved" : "ticket_rejected",
-        planId: plan.id,
-        groupId: null,
-        dedupeKey: `${approve ? "ticket_approved" : "ticket_rejected"}:${ticket.id}`,
-        now: input.now,
-      },
-      t,
-    );
-    return { ok: true, ticket: getTicket(db, ticket.id) as TicketRow, plan: moved, eventId: plan.event_id };
-  })();
+  return db
+    .transaction((): ReviewResult => {
+      const ticket = getTicket(db, input.ticketId);
+      if (ticket === null) return { ok: false, error: "not_found" };
+      const plan = db.query("SELECT * FROM plan WHERE id = ?").get(ticket.plan_id) as PlanRow;
+      if (ticket.status !== "pending" || plan.state !== "checking_ticket") return { ok: false, error: "not_pending" };
+      if (input.now.getTime() >= Date.parse(planLockAt(plan, t))) return { ok: false, error: "too_late" };
+      const at = input.now.toISOString();
+      const approve = input.decision.kind === "approve";
+      const changed = db
+        .query(
+          "UPDATE ticket_proof SET status = ?, reject_reason = ?, reviewed_at = ?, reviewed_by = ? WHERE id = ? AND status = 'pending'",
+        )
+        .run(
+          approve ? "approved" : "rejected",
+          input.decision.kind === "reject" ? input.decision.reason : null,
+          at,
+          input.reviewer,
+          ticket.id,
+        ).changes;
+      if (changed !== 1) return { ok: false, error: "not_pending" };
+      const moved = movePlan(db, plan, { type: approve ? "ticket_approved" : "ticket_rejected" }, input.now);
+      if (moved === null) throw new Error("the plan moved while its ticket was reviewed");
+      addNotice(
+        db,
+        {
+          memberId: plan.member_id,
+          kind: approve ? "ticket_approved" : "ticket_rejected",
+          planId: plan.id,
+          groupId: null,
+          dedupeKey: `${approve ? "ticket_approved" : "ticket_rejected"}:${ticket.id}`,
+          now: input.now,
+        },
+        t,
+      );
+      return { ok: true, ticket: getTicket(db, ticket.id) as TicketRow, plan: moved, eventId: plan.event_id };
+    })
+    .immediate();
 }
 
 export interface QueueItem {
