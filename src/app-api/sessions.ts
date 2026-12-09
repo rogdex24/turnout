@@ -6,7 +6,7 @@ import type { AppContext } from "./context.js";
 import { unauthorized } from "./errors.js";
 import { hashRefreshToken, newRefreshToken, refreshExpiry, signAccessToken } from "./tokens.js";
 
-async function tokenPair(app: AppContext, memberId: string, sessionId: string, refreshToken: string, now: Date): Promise<TokenPair> {
+export async function tokenPair(app: AppContext, memberId: string, sessionId: string, refreshToken: string, now: Date): Promise<TokenPair> {
   const access = await signAccessToken(app.config, { memberId, sessionId }, now);
   return {
     accessToken: access.token,
@@ -16,12 +16,12 @@ async function tokenPair(app: AppContext, memberId: string, sessionId: string, r
   };
 }
 
-/** Starts a session for a member who just proved their phone. */
-export async function openSession(app: AppContext, memberId: string, now: Date): Promise<TokenPair> {
+/** Starts a session for a member who just proved their phone. Synchronous, so it can share the caller's transaction; `tokenPair` signs it. */
+export function startSession(app: AppContext, memberId: string, now: Date): { id: string; refreshToken: string } {
   const refresh = newRefreshToken();
   const id = ulid(now);
   insertSession(app.db, { id, memberId, refreshHash: refresh.hash, now, refreshDays: app.config.tunables.session.refreshDays });
-  return tokenPair(app, memberId, id, refresh.token, now);
+  return { id, refreshToken: refresh.token };
 }
 
 /**

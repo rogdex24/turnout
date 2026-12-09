@@ -129,7 +129,10 @@ describe("POST /me/delete-code and DELETE /me", () => {
     const t = await testApp();
     const who = await memberSession(t, 0);
     const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) statuses.push((await t.call("POST", "/me/delete-code", { token: who.token })).status);
+    for (let i = 0; i < 8; i++) {
+      statuses.push((await t.call("POST", "/me/delete-code", { token: who.token })).status);
+      t.clock.advance(31 * 1000);
+    }
     expect(statuses).toContain(429);
   });
 
@@ -239,9 +242,11 @@ describe("eraseMember with a ban", () => {
     expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
     expect(isPhoneRefused(t.db, t.app.config.banPepper, who.phone)).toBe(true);
     expect(getMember(t.db, who.memberId)).toMatchObject({ status: "deleted", status_reason: "ban", phone_e164: null });
+    // The number gets the answer anyone gets, but no message and no code that could ever verify.
+    const sent = t.sender.sent.length;
     const refused = await t.call("POST", "/auth/otp", { body: { phone: who.phone, purpose: "sign_in" } });
-    expect(refused.status).toBe(403);
-    expect((await errorOf(refused)).code).toBe("sign_in_unavailable");
+    expect(refused.status).toBe(200);
+    expect(t.sender.sent).toHaveLength(sent);
   });
 
   test("a second erase of the same member changes nothing", async () => {

@@ -62,7 +62,8 @@ wrong.
 - Sign-in codes: `OTP_SENDER`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
   `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `OTP_DAILY_CAP`,
   `OPERATOR_ALERT_WEBHOOK_URL`. Steps are in `docs/meta-setup.md`.
-- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` (production only).
+- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` (production only, all
+  three or none; the login is refused after `REVIEWER_UNTIL`, a date such as `2027-01-31`, so set it just past the review).
 - Staging only: `STAGING_TEST_TOKEN` (at least 32 characters), `TEST_PHONE_ALLOWLIST`, `FAKE_UNDELIVERABLE_PHONES`.
 - Files: `OBJECT_STORE`, `FILES_DIR`, `S3_*`.
 - Push: `PUSH_SENDER` (`expo` or `fake`; production always uses `expo` and refuses `fake`), `EXPO_ACCESS_TOKEN` (optional, needed

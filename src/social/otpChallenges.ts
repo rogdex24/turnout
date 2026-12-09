@@ -30,11 +30,11 @@ export function latestOpenChallenge(db: Database, phoneHash: string): ChallengeR
     .get(phoneHash) as ChallengeRow | null;
 }
 
-/** Earlier codes for this number stop working the moment a new one is asked for. */
-export function voidOpenChallenges(db: Database, phoneHash: string, now: Date): number {
+/** Open codes for this number stop working: every one, or every one but `keepId` (the code that was just sent). */
+export function voidOpenChallenges(db: Database, phoneHash: string, now: Date, keepId: string | null = null): number {
   return db
-    .query("UPDATE otp_challenge SET voided_at = ? WHERE phone_hash = ? AND consumed_at IS NULL AND voided_at IS NULL")
-    .run(now.toISOString(), phoneHash).changes;
+    .query("UPDATE otp_challenge SET voided_at = ? WHERE phone_hash = ? AND id IS NOT ? AND consumed_at IS NULL AND voided_at IS NULL")
+    .run(now.toISOString(), phoneHash, keepId).changes;
 }
 
 export function insertChallenge(

@@ -107,13 +107,14 @@ describe("delivery status", () => {
     expect(statusOf(t, wamid)).toEqual({ delivery_status: "failed", delivery_error_code: "131000" });
   });
 
-  test("131026 becomes undeliverable, which the status route reports", async () => {
+  test("131026 becomes undeliverable, which the status route reports as failed", async () => {
     const t = await testApp();
     const { id, wamid } = await challengeStatus(t, PHONES[0] as string);
     await post(t, statusPayload(wamid, "failed", 131026));
     expect(statusOf(t, wamid)).toEqual({ delivery_status: "undeliverable", delivery_error_code: "131026" });
     const response = await t.call("GET", `/auth/otp/${id}`);
-    expect(((await response.json()) as { deliveryStatus: string }).deliveryStatus).toBe("undeliverable");
+    // The poll says only failed: which numbers have WhatsApp is not the caller's to learn.
+    expect(((await response.json()) as { deliveryStatus: string }).deliveryStatus).toBe("failed");
     expect(t.alerts.sent).toHaveLength(0);
   });
 
@@ -151,14 +152,15 @@ describe("didn't request this code", () => {
     const verify = await t.call("POST", "/auth/otp/verify", { body: { challengeId: id, phone, code, noticeVersion: "2026-10-26" } });
     expect(verify.status).toBe(400);
     const sent = t.sender.sent.length;
-    const refused = await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } });
-    expect(refused.status).toBe(403);
-    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("sign_in_unavailable");
+    // The blocked number gets the usual answer and no message.
+    t.clock.advance(31 * 1000);
+    expect((await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } })).status).toBe(200);
     expect(t.sender.sent).toHaveLength(sent);
     // Other numbers are fine, and the block ends after 24 hours.
     expect((await t.call("POST", "/auth/otp", { body: { phone: PHONES[1], purpose: "sign_in" } })).status).toBe(200);
     t.clock.advance(24 * 60 * 60 * 1000 + 1000);
     expect((await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } })).status).toBe(200);
+    expect(t.sender.sent).toHaveLength(sent + 2);
   });
 
   test("the button on a delete code signs the member out everywhere; on a sign-in code it does not", async () => {

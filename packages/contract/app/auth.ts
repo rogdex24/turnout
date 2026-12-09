@@ -21,7 +21,10 @@ export const otpChallengeResponseSchema = z.object({
 });
 export type OtpChallengeResponse = z.infer<typeof otpChallengeResponseSchema>;
 
-/** What the app is told about the message. The server's `pending` shows as `sent` and `reviewer` as `delivered`. */
+/**
+ * What the app is told about the message. The server sends only `sent` or `failed` (delivery detail and "not on WhatsApp" stay on the
+ * server); the other values stay in the enum so an older app still parses the answer.
+ */
 export const OTP_DELIVERY_STATUSES = ["sent", "delivered", "read", "failed", "undeliverable"] as const;
 export const otpDeliveryStatusSchema = z.enum(OTP_DELIVERY_STATUSES);
 export type OtpDeliveryStatus = z.infer<typeof otpDeliveryStatusSchema>;

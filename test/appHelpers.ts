@@ -81,6 +81,7 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
       TEST_PHONE_ALLOWLIST: PHONES.join(","),
       REVIEWER_PHONE,
       REVIEWER_OTP: REVIEWER_CODE,
+      REVIEWER_UNTIL: "2027-12-31",
       TRUST_PROXY_HEADER: "x-forwarded-for",
       STAGING_TEST_TOKEN: TEST_TOKEN,
       WHATSAPP_ACCESS_TOKEN: "test-access-token",

@@ -311,7 +311,10 @@ describe("admin accounts", () => {
     expect(await s.files.store.get(`photos/${b.memberId}.jpg`)).toBeNull();
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
     expect(actions(s.t, "member_ban")).toMatchObject([{ subject_type: "member", subject_id: b.memberId }]);
-    expect((await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } })).status).toBe(403);
+    // The banned number gets the usual answer, but no message.
+    const sent = s.t.sender.sent.length;
+    expect((await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } })).status).toBe(200);
+    expect(s.t.sender.sent).toHaveLength(sent);
     expect((await s.call("POST", `/api/accounts/${b.memberId}/ban`)).status).toBe(404);
   });
 
@@ -415,7 +418,10 @@ describe("admin ban list", () => {
     const s = await rig();
     const b = s.members[1] as Session;
     await s.call("POST", `/api/accounts/${b.memberId}/ban`);
-    expect((await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } })).status).toBe(403);
+    const sent = s.t.sender.sent.length;
+    expect((await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } })).status).toBe(200);
+    expect(s.t.sender.sent).toHaveLength(sent);
+    s.t.clock.advance(31 * 1000);
     const response = await s.call("POST", "/api/bans/lift", { phone: b.phone });
     expect(response.status).toBe(200);
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });

@@ -53,8 +53,12 @@ export interface Tunables {
     reviewerFailCapPerDay: number;
     /** After "I didn't request a code", this number gets no code for this many hours. */
     notRequestedBlockHours: number;
-    /** Sends per IST day across everyone. The `OTP_DAILY_CAP` env var overrides it. */
+    /** Delivered sends per IST day across everyone. The `OTP_DAILY_CAP` env var overrides it. A failed send does not count. */
     dailyCap: number;
+    /** Send attempts per IST day, failed or not, are capped at `dailyCap` times this, so failing sends cannot run up without end. */
+    attemptCapFactor: number;
+    /** A second request for the same number inside this many seconds gets the challenge already made (a lost answer retried). */
+    resendCooldownSeconds: number;
     /** What one WhatsApp authentication message costs (INR, with GST), for the spend alerts. */
     priceInr: number;
     /** Monthly spend (INR) at which the operator is alerted. */
@@ -142,6 +146,9 @@ export const DEFAULT_TUNABLES: Tunables = {
     reviewerFailCapPerDay: 20,
     notRequestedBlockHours: 24,
     dailyCap: 200,
+    attemptCapFactor: 5,
+    // The app's resend button opens after 30 s, so its resend is past the cooldown and gets a new code.
+    resendCooldownSeconds: 30,
     priceInr: 0.136,
     spendAlertsInr: [500, 1000, 1500],
   },
@@ -179,8 +186,9 @@ export const DEFAULT_TUNABLES: Tunables = {
   rate: {
     otpPerPhoneShort: { limit: 3, window: { seconds: 15 * 60 } },
     otpPerPhoneDay: { limit: 10, window: "ist_day" },
-    otpPerIpMinute: { limit: 5, window: { seconds: 60 } },
-    otpPerIpDay: { limit: 30, window: "ist_day" },
+    // One venue's Wi-Fi or a carrier's NAT puts many people behind one address, so these are wide; the per number limits do the work.
+    otpPerIpMinute: { limit: 30, window: { seconds: 60 } },
+    otpPerIpDay: { limit: 300, window: "ist_day" },
     ticketAttemptPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
     deviceRegisterPerMemberHour: { limit: 20, window: { seconds: 60 * 60 } },
     ticketUploadPerPlanHour: { limit: 5, window: { seconds: 60 * 60 } },

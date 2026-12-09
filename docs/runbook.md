@@ -30,8 +30,8 @@ a month for everything. To stop spend at once, set `OTP_DAILY_CAP` to a small nu
 
 ## Sign-in codes: not arriving
 
-1. Check the challenge status the app reports (`sent`, `delivered`, `read`, `failed`,
-   `undeliverable`). `undeliverable` usually means the number is not on WhatsApp.
+1. Check the challenge's `delivery_status` in the database (`sent`, `delivered`, `read`, `failed`,
+   `undeliverable`); the app is told only `sent` or `failed`. `undeliverable` usually means the number is not on WhatsApp.
 2. Check the Meta business portfolio for a quality or messaging-limit warning, and the prepaid
    balance (https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/prepaid-billing/).
 3. Check the webhook is registered and the signature secret matches `WHATSAPP_APP_SECRET`. A wrong

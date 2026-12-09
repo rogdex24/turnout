@@ -417,9 +417,11 @@ describe("closeReport and markContacted", () => {
     expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", phone_e164: null });
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM profile WHERE member_id = ?").get(b.memberId)).toEqual({ n: 0 });
     expect(reportRows(s.t)[0]).toMatchObject({ status: "closed", outcome: "upheld", close_note: "confirmed", subject_id: b.memberId });
+    // Refused without saying so: the usual answer, and no message.
+    const sent = s.t.sender.sent.length;
     const refused = await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } });
-    expect(refused.status).toBe(403);
-    expect((await errorOf(refused)).code).toBe("sign_in_unavailable");
+    expect(refused.status).toBe(200);
+    expect(s.t.sender.sent).toHaveLength(sent);
   });
 
   test("the action rows hold the outcome code and never the note", async () => {
