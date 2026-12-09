@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { banReason, isPhoneRefused } from "../src/social/bans.js";
-import { eraseMember } from "../src/social/deletion.js";
+import { eraseMember, purgeErasedConsent } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
@@ -299,5 +299,31 @@ describe("a suspended member's own deletion", () => {
     expect((await confirm(s.t, b, issued.challengeId, issued.code)).status).toBe(204);
     expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", phone_e164: null });
     expect(s.t.db.query("SELECT status FROM report WHERE subject_id = ?").all(b.memberId)).toEqual([{ status: "open" }]);
+  });
+});
+
+describe("consent after an erase", () => {
+  test("a tombstone's consent is kept a year after the erase, then purged; a live member's is never touched", async () => {
+    const t = await testApp();
+    const gone = await memberSession(t, 0);
+    const later = await memberSession(t, 1);
+    const live = await memberSession(t, 2);
+    const consent = (memberId: string) =>
+      (t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(memberId) as { n: number }).n;
+    const day = 24 * 60 * 60 * 1000;
+
+    expect(eraseMember(t.db, gone.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
+    t.clock.advance(30 * day);
+    expect(eraseMember(t.db, later.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
+
+    t.clock.advance(335 * day - 1000);
+    expect(purgeErasedConsent(t.db, t.clock())).toBe(0);
+    t.clock.advance(2000);
+    expect(purgeErasedConsent(t.db, t.clock())).toBe(1);
+    expect([consent(gone.memberId), consent(later.memberId), consent(live.memberId)]).toEqual([0, 1, 1]);
+
+    t.clock.advance(400 * day);
+    expect(purgeErasedConsent(t.db, t.clock())).toBe(1);
+    expect([consent(later.memberId), consent(live.memberId)]).toEqual([0, 1]);
   });
 });
