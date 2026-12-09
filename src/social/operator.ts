@@ -16,6 +16,7 @@ import { addNotice } from "./notices.js";
 import { createPlan, movePlan, type PlanRow } from "./plans.js";
 import { addReel } from "./reels.js";
 import { getReport, type ReportRow, removeFromGroups } from "./reports.js";
+import { SAME_SHOW_SQL } from "./shows.js";
 import { latestTicket, type ReviewResult, reviewTicket } from "./tickets.js";
 
 /**
@@ -83,7 +84,12 @@ export function setStartTime(db: Database, eventId: string, startsAt: string, no
       if (event === null) return { ok: false, error: "not_found" };
       const at = new Date(startsAt).toISOString();
       if (now.getTime() >= Date.parse(joinUntil(at, t))) return { ok: false, error: "too_late" };
-      if (db.query("SELECT 1 FROM show_group WHERE event_id = ? AND state IN ('locked', 'live', 'done') LIMIT 1").get(eventId) !== null) {
+      // Every listing of the show: plans and groups made on another one take the same time.
+      if (
+        db
+          .query(`SELECT 1 FROM show_group WHERE event_id IN (${SAME_SHOW_SQL}) AND state IN ('locked', 'live', 'done') LIMIT 1`)
+          .get(eventId) !== null
+      ) {
         return { ok: false, error: "group_locked" };
       }
       const nowIso = now.toISOString();
@@ -92,14 +98,12 @@ export function setStartTime(db: Database, eventId: string, startsAt: string, no
          ON CONFLICT(event_id) DO UPDATE SET starts_at = excluded.starts_at, set_by = excluded.set_by, set_at = excluded.set_at`,
       ).run(eventId, at, OPERATOR, nowIso);
       db.query(
-        "UPDATE plan SET show_starts_at = ?, updated_at = ? WHERE event_id = ? AND state IN ('needs_ticket', 'checking_ticket', 'ticket_rejected', 'finding_group', 'group_confirmed')",
-      ).run(at, nowIso, eventId);
-      db.query("UPDATE show_group SET starts_at = ?, meet_at = ?, updated_at = ? WHERE event_id = ? AND state = 'confirmed'").run(
-        at,
-        meetAt(at, t),
-        nowIso,
-        eventId,
-      );
+        `UPDATE plan SET show_starts_at = ?2, updated_at = ?3 WHERE event_id IN (${SAME_SHOW_SQL})
+           AND state IN ('needs_ticket', 'checking_ticket', 'ticket_rejected', 'finding_group', 'group_confirmed')`,
+      ).run(eventId, at, nowIso);
+      db.query(
+        `UPDATE show_group SET starts_at = ?2, meet_at = ?3, updated_at = ?4 WHERE event_id IN (${SAME_SHOW_SQL}) AND state = 'confirmed'`,
+      ).run(eventId, at, meetAt(at, t), nowIso);
       recordAction(db, { action: "set_start_time", subjectType: "event", subjectId: eventId, detail: { startsAt: at }, now });
       return { ok: true, startsAt: at };
     })

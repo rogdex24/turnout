@@ -13,6 +13,7 @@ import { neverPairsAmong } from "./neverPairs.js";
 import { addNotice } from "./notices.js";
 import { getPlan, movePlan, type PlanRow, planLockAt } from "./plans.js";
 import { getProfile } from "./profiles.js";
+import { SAME_SHOW_SQL } from "./shows.js";
 
 export type GroupRowState = "confirmed" | "locked" | "live" | "done" | "called_off" | "dissolved";
 
@@ -162,8 +163,9 @@ export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tun
   return db
     .transaction((): GroupingResult => {
       const none = { created: 0, joined: 0 };
+      // The pool is the show, not the row: plans made before and after a sync changed the canonical listing wait together.
       const plans = db
-        .query("SELECT * FROM plan WHERE event_id = ? AND state = 'finding_group' ORDER BY created_at, id")
+        .query(`SELECT * FROM plan WHERE event_id IN (${SAME_SHOW_SQL}) AND state = 'finding_group' ORDER BY created_at, id`)
         .all(eventId) as PlanRow[];
       const first = plans[0];
       if (first === undefined || now.getTime() >= Date.parse(planLockAt(first, t))) return none;
@@ -186,7 +188,9 @@ export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tun
       if (pool.length === 0) return none;
 
       const groups = (
-        db.query("SELECT * FROM show_group WHERE event_id = ? AND state = 'confirmed' ORDER BY id").all(eventId) as GroupRow[]
+        db
+          .query(`SELECT * FROM show_group WHERE event_id IN (${SAME_SHOW_SQL}) AND state = 'confirmed' ORDER BY id`)
+          .all(eventId) as GroupRow[]
       ).map((g) => ({
         groupId: g.id,
         groupType: g.group_type,
@@ -212,10 +216,15 @@ export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tun
     .immediate();
 }
 
-/** The shows that have someone waiting, for the ticker's grouping passes. */
+/** The shows that have someone waiting, one event id per show (its listings share a pool), for the ticker's grouping passes. */
 export function showsWithWaiting(db: Database): string[] {
   return (
-    db.query("SELECT DISTINCT event_id FROM plan WHERE state = 'finding_group' ORDER BY event_id").all() as { event_id: string }[]
+    db
+      .query(
+        `SELECT MIN(p.event_id) AS event_id FROM plan p JOIN event e ON e.id = p.event_id
+         WHERE p.state = 'finding_group' GROUP BY COALESCE(e.dedupe_group_id, e.id) ORDER BY 1`,
+      )
+      .all() as { event_id: string }[]
   ).map((r) => r.event_id);
 }
 

@@ -39,6 +39,25 @@ interface ShowQueryRow {
   dedupe_key: string;
 }
 
+/**
+ * The catalog rows that are the same show as the event bound to `?1`: the event and every listing in its current dedupe group. A sync
+ * can make another listing canonical (a higher-priority source), so a show's plans, groups and start time may sit on several rows; the
+ * pool, the plan rule and the start override go by this set, never by one row id.
+ */
+export const SAME_SHOW_SQL = `SELECT x.id FROM event x
+  WHERE x.id = ?1 OR x.dedupe_group_id = (SELECT d.dedupe_group_id FROM event d WHERE d.id = ?1)`;
+
+/**
+ * The show's durable plan key: the key of its earliest plan on any listing of it, else `current` (the dedupe group or the row id).
+ * A re-canonicalised show keeps the key its first plan took, so one live plan per member still holds across the change.
+ */
+export function showKey(db: Database, eventId: string, current: string): string {
+  const row = db.query(`SELECT dedupe_key FROM plan WHERE event_id IN (${SAME_SHOW_SQL}) ORDER BY created_at, id LIMIT 1`).get(eventId) as {
+    dedupe_key: string;
+  } | null;
+  return row?.dedupe_key ?? current;
+}
+
 /** The show for this public id when a group can be made for it at `now`, else null (missing, unlisted, free, closed, no placed venue). */
 export function getEligibleShow(db: Database, eventId: string, now: Date, t: Tunables = DEFAULT_TUNABLES): ShowRow | null {
   const row = db
@@ -76,7 +95,7 @@ export function getEligibleShow(db: Database, eventId: string, now: Date, t: Tun
     venueLng: row.venue_lng,
     startsAt: verdict.startsAt,
     joinUntil: verdict.joinUntil,
-    dedupeKey: row.dedupe_key,
+    dedupeKey: showKey(db, row.id, row.dedupe_key),
   };
 }
 

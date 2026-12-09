@@ -14,7 +14,7 @@ import {
 } from "../src/social/groups.js";
 import { listNotices } from "../src/social/notices.js";
 import { approveHandle, rejectHandle, setCafe, setStartTime } from "../src/social/operator.js";
-import { getPlan } from "../src/social/plans.js";
+import { createPlan, getPlan } from "../src/social/plans.js";
 import { SHOW_START, seedMember, seedShow, waitingPlan } from "./helpers/socialFixture.js";
 import { memoryDb } from "./helpers.js";
 
@@ -271,4 +271,35 @@ test("a start-time change moves the plans, the groups and the meet time, until a
   expect(setStartTime(db, "show-a", new Date(NOW.getTime() + 2 * HOUR).toISOString(), NOW)).toEqual({ ok: false, error: "too_late" });
   db.query("UPDATE show_group SET state = 'locked'").run();
   expect(setStartTime(db, "show-a", SHOW_START, NOW)).toEqual({ ok: false, error: "group_locked" });
+});
+
+/**
+ * A later sync finds a higher-priority listing of the same show: it becomes canonical and the first listing joins its dedupe group
+ * as a duplicate. What the sync writes is copied here: the new row is canonical with its own id as the group, the old one points at it.
+ */
+function recanonicalise(db: Database, oldId: string, newId: string): void {
+  seedShow(db, { id: newId, dedupeGroupId: newId });
+  db.query("UPDATE event SET dedupe_group_id = ?, is_canonical = 0 WHERE id = ?").run(newId, oldId);
+}
+
+test("a show that gets a new canonical listing keeps one pool, one live plan per member and its start override", () => {
+  const db = setup();
+  const before = wait(db, 2);
+  expect(setStartTime(db, "show-a", "2026-11-10T15:00:00.000Z", NOW).ok).toBe(true);
+  recanonicalise(db, "show-a", "show-a2");
+
+  const [first] = before as [Waiting];
+  const again = createPlan(db, { memberId: first.memberId, eventId: "show-a2", groupType: "open", now: NOW });
+  expect(again).toMatchObject({ ok: false, error: "plan_exists", planId: first.planId });
+
+  const after = wait(db, 2, "show-a2", 2);
+  expect(getPlan(db, (after[0] as Waiting).planId)?.show_starts_at).toBe("2026-11-10T15:00:00.000Z");
+  expect(runGroupingPass(db, "show-a2", NOW)).toEqual({ created: 1, joined: 0 });
+  expect(states(db, [...before, ...after])).toEqual(Array(4).fill("group_confirmed"));
+
+  // A later start time reaches the plans made on either listing.
+  const fifth = wait(db, 1, "show-a2", 4);
+  expect(setStartTime(db, "show-a2", "2026-11-10T16:00:00.000Z", NOW).ok).toBe(true);
+  for (const w of [...before, ...after, ...fifth]) expect(getPlan(db, w.planId)?.show_starts_at).toBe("2026-11-10T16:00:00.000Z");
+  expect(onlyGroup(db).starts_at).toBe("2026-11-10T16:00:00.000Z");
 });

@@ -436,7 +436,12 @@ SELECT e.*,
   COALESCE(o.starts_at, e.starts_at) AS effective_starts_at
 FROM listable_event e
 LEFT JOIN venue v ON v.id = e.venue_id
-LEFT JOIN start_override o ON o.event_id = e.id;
+-- The operator's time may sit on another listing of the same show (a sync made a new one canonical): the newest one counts.
+LEFT JOIN start_override o ON o.event_id = (
+  SELECT so.event_id FROM start_override so JOIN event x ON x.id = so.event_id
+  WHERE x.id = e.id OR x.dedupe_group_id = e.dedupe_group_id
+  ORDER BY so.set_at DESC, so.event_id LIMIT 1
+);
 `;
 }
 
