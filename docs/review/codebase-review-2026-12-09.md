@@ -116,7 +116,7 @@ Research that shaped the fixes:
 |---|---|---|
 | X1 | Rights-cleared video: organiser clips on our CDN for full-screen autoplay, Instagram as link-outs | decision |
 | X2 | Multi-host design: one writer or a network database before a second server | decision |
-| X3 | Load test of a hot show (grouping, uploads, chat polling, a stalled provider) | open |
+| X3 | Load test of a hot show (grouping, uploads, chat polling, a stalled provider) | fixed (be7527f): `bench/hot-show.ts`, 1,000 members, 0 errors; found and fixed busy writes (4f1f3e4, reviewTicket) and moved to `synchronous = NORMAL` |
 | X4 | Release-build performance baseline on a 3-4 GB Android and a recent iPhone | open |
 | X5 | Certificate pinning and device integrity: documented omissions in `docs/security/masvs-app.md` | decision |
 | X6 | Locale layer for Hindi and Telugu | decision |
