@@ -140,7 +140,12 @@ test("a device whose session expired, was revoked or was deleted gets no push", 
   const first = notice(db, memberId, "a");
   const job = planPushes(db, after(MIN), ["android"], LEASE).jobs[0];
   expect(job?.devices.map((d) => d.expo_token)).toEqual([token(1)]);
-  recordPushResults(db, first, [{ deviceId: job?.devices[0]?.id as string, ticketId: "t1", errorCode: null, gone: false }], after(MIN));
+  recordPushResults(
+    db,
+    claimOf(db, first),
+    [{ deviceId: job?.devices[0]?.id as string, ticketId: "t1", errorCode: null, gone: false }],
+    after(MIN),
+  );
   // 31 days on, the only live session has run out too.
   const late = new Date(NOW.getTime() + 31 * 24 * 60 * MIN);
   const id = notice(db, memberId, "b", "ticket_approved", late);

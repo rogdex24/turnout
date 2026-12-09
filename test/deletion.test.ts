@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { housekeeping } from "../src/app-api/housekeeping.js";
 import { banReason, isPhoneRefused } from "../src/social/bans.js";
 import { eraseMember, purgeErasedConsent } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
@@ -327,8 +328,9 @@ describe("consent after an erase", () => {
     expect(purgeErasedConsent(t.db, t.clock())).toBe(1);
     expect([consent(gone.memberId), consent(later.memberId), consent(live.memberId)]).toEqual([0, 1, 1]);
 
+    // The ticker's housekeeping runs the same purge.
     t.clock.advance(400 * day);
-    expect(purgeErasedConsent(t.db, t.clock())).toBe(1);
+    await housekeeping(t.app);
     expect([consent(later.memberId), consent(live.memberId)]).toEqual([0, 1]);
   });
 });
