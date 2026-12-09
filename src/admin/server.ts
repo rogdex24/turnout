@@ -180,7 +180,11 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PUT", /^\/api\/groups\/([^/]+)\/cafe$/, async (c, r, _u, [id]) => json(putCafe(c.write, id, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/handles$/, (c, _r, url) => json(listHandles(c.read, c.files ?? null, url.searchParams, clock(c)()))],
   ["GET", /^\/api\/handles\/([^/]+)\/photo$/, (c, _r, _u, [id]) => fileResponse(c.files, handlePhotoKey(c.read, id), "image/jpeg")],
-  ["POST", /^\/api\/handles\/([^/]+)\/approve$/, (c, _r, _u, [id]) => json(approveHandleAction(c.write, id, clock(c)()))],
+  [
+    "POST",
+    /^\/api\/handles\/([^/]+)\/approve$/,
+    async (c, r, _u, [id]) => json(approveHandleAction(c.write, id, await readJson(r), clock(c)())),
+  ],
   [
     "POST",
     /^\/api\/handles\/([^/]+)\/reject$/,

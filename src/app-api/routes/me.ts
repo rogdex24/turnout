@@ -8,11 +8,11 @@ import {
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { handleInputSchema, profilePatchSchema } from "@turnout/contract/profile";
 import { eraseMember } from "../../social/deletion.js";
-import { getHandle, isInLockedGroup, resetApprovedHandle, submitHandle } from "../../social/handles.js";
+import { getHandle, isInLockedGroup, submitHandle } from "../../social/handles.js";
 import { isPhoneBanned, latestConsent, type MemberRow, recordConsent } from "../../social/members.js";
 import { missingItems } from "../../social/model/matchable.js";
 import { phoneLast4 } from "../../social/model/phone.js";
-import { getProfile, setPhotoKey, updateProfile } from "../../social/profiles.js";
+import { getProfile, replacePhoto, updateProfile } from "../../social/profiles.js";
 import { nextIstMidnight } from "../../utils/time.js";
 import { ulid } from "../../utils/ulid.js";
 import { authed } from "../auth.js";
@@ -117,10 +117,19 @@ export const meRoutes: Route[] = [
       // The key says nothing about whose photo it is, so a link to it never carries a member id.
       const key = `photos/${ulid(now).toLowerCase()}.jpg`;
       await app.store.put(key, jpeg, "image/jpeg");
-      const old = setPhotoKey(app.db, row.id, key, now);
-      // A different face needs the handle looked at again.
-      resetApprovedHandle(app.db, row.id, now);
-      if (old !== null && old !== key) await app.store.delete(old).catch(() => {});
+      let replaced: ReturnType<typeof replacePhoto>;
+      try {
+        replaced = replacePhoto(app.db, row.id, key, app.now());
+      } catch (error) {
+        await app.store.delete(key).catch(() => {});
+        throw error;
+      }
+      if (!replaced.ok) {
+        await app.store.delete(key).catch(() => {});
+        if (replaced.error === "gone") throw notFound();
+        throw new AppError(409, "profile_locked", "your photo is locked while you are in a group");
+      }
+      if (replaced.old !== null && replaced.old !== key) await app.store.delete(replaced.old).catch(() => {});
       return ok({ photo: fileLink(app, key, now) });
     },
   },

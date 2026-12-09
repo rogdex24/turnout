@@ -21,6 +21,7 @@ import {
   upcomingShows,
 } from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
+import { handleRevision } from "../social/handles.js";
 import { normalizePhone } from "../social/model/phone.js";
 import { DEFAULT_TUNABLES } from "../social/model/tunables.js";
 import {
@@ -489,6 +490,8 @@ export function listHandles(db: Database, files: AdminFiles | null, params: URLS
   return {
     handles: pendingHandles(db).map(({ photoKey, ...h }) => ({
       ...h,
+      /** Sent back with the answer: a handle or photo that changed since is refused. */
+      revision: handleRevision({ ...h, photoKey }),
       profileUrl: PROFILE_URLS[h.kind]?.(h.handle) ?? null,
       photoUrl: photoKey === null ? null : fileLink(files, handlePhotoPath(h.memberId), now),
     })),
@@ -506,22 +509,26 @@ export function handlePhotoKey(db: Database, memberId: string): string {
   return row.key;
 }
 
-const rejectHandleBody = z.strictObject({ reason: handleRejectReasonSchema });
+const revision = z.string().min(1).max(64);
+const approveHandleBody = z.strictObject({ revision });
+const rejectHandleBody = z.strictObject({ reason: handleRejectReasonSchema, revision });
 
 const HANDLE_ERRORS = {
   not_found: new HttpError(404, "no such handle"),
   not_pending: new HttpError(409, "this handle is not waiting for a check"),
+  changed: new HttpError(409, "the handle or photo changed since the list loaded, reload and look again"),
 } as const;
 
-export function approveHandleAction(db: Database, memberId: string, now: Date) {
-  const result = approveHandle(db, memberId, now);
+export function approveHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
+  const { revision } = parseBody(approveHandleBody, body);
+  const result = approveHandle(db, memberId, now, DEFAULT_TUNABLES, revision);
   if (!result.ok) throw HANDLE_ERRORS[result.error];
   return { memberId, status: "approved" as const };
 }
 
 export function rejectHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
-  const { reason } = parseBody(rejectHandleBody, body);
-  const result = rejectHandle(db, memberId, reason, now);
+  const { reason, revision } = parseBody(rejectHandleBody, body);
+  const result = rejectHandle(db, memberId, reason, now, DEFAULT_TUNABLES, revision);
   if (!result.ok) throw HANDLE_ERRORS[result.error];
   return { memberId, status: "rejected" as const, reason };
 }

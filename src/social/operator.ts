@@ -7,7 +7,7 @@ import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
 import { REINSTATE_ACTION } from "./feedback.js";
 import { type GroupRow, getGroup, runGroupingPass } from "./groups.js";
-import { getHandle } from "./handles.js";
+import { currentHandleRevision, getHandle } from "./handles.js";
 import { getMember } from "./members.js";
 import { joinUntil } from "./model/eligibility.js";
 import { meetAt } from "./model/schedule.js";
@@ -135,7 +135,11 @@ export function setCafe(db: Database, groupId: string, cafe: CafeInput, now: Dat
     .immediate();
 }
 
-export type HandleReviewResult = { ok: true } | { ok: false; error: "not_found" | "not_pending" };
+export type HandleReviewResult = { ok: true } | { ok: false; error: "not_found" | "not_pending" | "changed" };
+
+/** False when the operator answered a revision that is no longer the stored one. No revision means no check (fixtures, scripts). */
+const sameRevision = (db: Database, memberId: string, revision: string | undefined): boolean =>
+  revision === undefined || currentHandleRevision(db, memberId) === revision;
 
 /** The shows this member is waiting on, for the grouping pass an approval triggers. */
 const waitingShows = (db: Database, memberId: string): string[] =>
@@ -143,11 +147,21 @@ const waitingShows = (db: Database, memberId: string): string[] =>
     db.query("SELECT DISTINCT event_id FROM plan WHERE member_id = ? AND state = 'finding_group'").all(memberId) as { event_id: string }[]
   ).map((r) => r.event_id);
 
-/** Approves a pending handle. The member's waiting plans get a grouping pass at once, so an approval can place them without a wait for the ticker. */
-export function approveHandle(db: Database, memberId: string, now: Date, t: Tunables = DEFAULT_TUNABLES): HandleReviewResult {
+/**
+ * Approves a pending handle. With `revision` (from `handleRevision`) it approves only the handle and photo the operator saw.
+ * The member's waiting plans get a grouping pass at once, so an approval can place them without a wait for the ticker.
+ */
+export function approveHandle(
+  db: Database,
+  memberId: string,
+  now: Date,
+  t: Tunables = DEFAULT_TUNABLES,
+  revision?: string,
+): HandleReviewResult {
   return db
     .transaction((): HandleReviewResult => {
       if (getHandle(db, memberId) === null) return { ok: false, error: "not_found" };
+      if (!sameRevision(db, memberId, revision)) return { ok: false, error: "changed" };
       const at = now.toISOString();
       const changed = db
         .query(
@@ -162,18 +176,20 @@ export function approveHandle(db: Database, memberId: string, now: Date, t: Tuna
     .immediate();
 }
 
-/** Rejects a pending handle with a fixed reason. The member gets a notice and fixes the handle; the reason stays on their record. */
+/** Rejects a pending handle with a fixed reason (bound to `revision` as for an approval). The member gets a notice and fixes the handle; the reason stays on their record. */
 export function rejectHandle(
   db: Database,
   memberId: string,
   reason: HandleRejectReason,
   now: Date,
   t: Tunables = DEFAULT_TUNABLES,
+  revision?: string,
 ): HandleReviewResult {
   return db
     .transaction((): HandleReviewResult => {
       const handle = getHandle(db, memberId);
       if (handle === null) return { ok: false, error: "not_found" };
+      if (!sameRevision(db, memberId, revision)) return { ok: false, error: "changed" };
       const at = now.toISOString();
       const changed = db
         .query(

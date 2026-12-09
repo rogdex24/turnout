@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import type { HandleKind, HandleRejectReason } from "@turnout/contract/profile";
 import { istCalendarDate } from "../utils/time.js";
 
@@ -70,4 +71,25 @@ export function isInLockedGroup(db: Database, memberId: string): boolean {
       )
       .get(memberId) !== null
   );
+}
+
+/**
+ * A digest of what the operator reviews: the handle, when it was sent, and the photo beside it. Any change to one gives a new
+ * value, so an answer can be bound to what the operator actually saw.
+ */
+export function handleRevision(h: { kind: string; handle: string; submittedAt: string; photoKey: string | null }): string {
+  return createHash("sha256")
+    .update([h.kind, h.handle, h.submittedAt, h.photoKey ?? ""].join("\n"))
+    .digest("base64url")
+    .slice(0, 22);
+}
+
+/** The member's handle revision as stored now, or null without a handle. */
+export function currentHandleRevision(db: Database, memberId: string): string | null {
+  const row = db
+    .query(
+      "SELECT h.kind, h.handle, h.submitted_at AS submittedAt, p.photo_key AS photoKey FROM social_handle h LEFT JOIN profile p ON p.member_id = h.member_id WHERE h.member_id = ?",
+    )
+    .get(memberId) as { kind: string; handle: string; submittedAt: string; photoKey: string | null } | null;
+  return row === null ? null : handleRevision(row);
 }
