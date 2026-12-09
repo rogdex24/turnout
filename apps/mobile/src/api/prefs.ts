@@ -16,6 +16,8 @@ export const PREF_KEYS = {
   ticketAsked: "ticketAsked",
   /** The push token this phone gave the server and the device id it got back, for the member who was signed in. */
   pushDevice: "pushDevice",
+  /** Which screen has the photo picker open, so a picture Android hands back after recreating the app reaches that screen. */
+  pickOrigin: "pickOrigin",
 } as const;
 
 export function memoryKv(): KeyValueStore {

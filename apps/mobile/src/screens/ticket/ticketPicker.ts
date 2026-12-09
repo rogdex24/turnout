@@ -1,7 +1,7 @@
 import type { ProofKind } from "@turnout/contract/ticket";
 import { PDF_MIME_TYPE, SCREENSHOT_MIME_TYPES } from "@turnout/contract/ticket";
 import { getDocumentAsync } from "expo-document-picker";
-import { launchImageLibraryAsync } from "expo-image-picker";
+import { type ImagePickerAsset, launchImageLibraryAsync } from "expo-image-picker";
 import { normaliseMime, type PickedTicket } from "@/model/ticketFile";
 
 /** A file's size when the picker did not say: the length of what is stored at the address. */
@@ -24,9 +24,7 @@ export async function chooseTicket(proofKind: ProofKind): Promise<PickedTicket |
       exif: false,
     });
     const asset = result.canceled ? undefined : result.assets[0];
-    if (!asset) return null;
-    const name = asset.fileName ?? null;
-    return { uri: asset.uri, name, mime: normaliseMime(asset.mimeType, name), bytes: asset.fileSize ?? (await sizeOf(asset.uri)) };
+    return asset ? ticketFromAsset(asset) : null;
   }
   const result = await getDocumentAsync({ type: [...SCREENSHOT_MIME_TYPES, PDF_MIME_TYPE], multiple: false, copyToCacheDirectory: true });
   const asset = result.canceled ? undefined : result.assets[0];
@@ -37,6 +35,12 @@ export async function chooseTicket(proofKind: ProofKind): Promise<PickedTicket |
     mime: normaliseMime(asset.mimeType, asset.name),
     bytes: asset.size ?? (await sizeOf(asset.uri)),
   };
+}
+
+/** A picture from the photo library as a ticket file. Also used for one Android hands back after recreating the app. */
+export async function ticketFromAsset(asset: ImagePickerAsset): Promise<PickedTicket> {
+  const name = asset.fileName ?? null;
+  return { uri: asset.uri, name, mime: normaliseMime(asset.mimeType, name), bytes: asset.fileSize ?? (await sizeOf(asset.uri)) };
 }
 
 /** Reads the chosen file as the body of the upload. It fails when the file is gone. */

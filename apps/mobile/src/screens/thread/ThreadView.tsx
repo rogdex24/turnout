@@ -3,7 +3,7 @@ import { MESSAGE_MAX_CHARS } from "@turnout/contract/app/thread";
 import { spacing } from "@turnout/design-tokens";
 import { CalendarX, CaretLeft, ChatCircle, Flag, Hourglass, Lock, PaperPlaneRight } from "phosphor-react-native";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { common } from "@/copy/common";
 import { thread as copy } from "@/copy/thread";
 import type { ThreadItem } from "@/model/thread";
@@ -142,8 +142,10 @@ function Message({
 
 function Composer({ onSend, onQuick }: { onSend: (body: string) => string | null; onQuick: (text: string) => void }) {
   const colors = useColors();
-  // The input grows with the text to about four lines, then scrolls inside itself, so the send button never leaves the screen.
-  const maxInputHeight = scaledMetrics("body", useFontScale()).lineHeight * 4 + 2 * spacing[3];
+  // The input grows with the text to about four lines, then scrolls inside itself, so the send button never leaves the screen. On a
+  // small phone at a large text size four lines would take most of the space the keyboard leaves, so it stops at a fifth of the window.
+  const fourLines = scaledMetrics("body", useFontScale()).lineHeight * 4 + 2 * spacing[3];
+  const maxInputHeight = Math.min(fourLines, useWindowDimensions().height / 5);
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const ready = draft.trim().length > 0;

@@ -19,6 +19,8 @@ import { createLocalFlags, type LocalFlags } from "./localFlags";
 /** Everything the screens reach through context. Built once at start by `bootApp`, or by tests from in-memory parts. */
 export interface AppDeps {
   session: Session;
+  /** The keychain. The session keeps the refresh token here; sign-in keeps the code challenge it is waiting on. */
+  secure: SecretStore;
   api: ApiClient;
   connectivity: Connectivity;
   queryClient: QueryClient;
@@ -107,6 +109,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
 
   return {
     session,
+    secure,
     api,
     connectivity,
     queryClient,

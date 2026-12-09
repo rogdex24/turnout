@@ -37,6 +37,7 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
   const { session, whatsappOtp } = useDeps();
   const { acceptedNotice } = useLocalFlags();
   const sendCode = useSendCode();
+  const { forget } = useSignInFlow();
   const now = useNow();
 
   const [code, setCode] = useState("");
@@ -61,6 +62,7 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
       });
       // Signing in moves the router on; this screen is gone after that.
       await session.signIn(pair);
+      forget();
     } catch (error) {
       const tries = isApiError(error) && error.code === "invalid_code" ? wrongTries + 1 : wrongTries;
       setWrongTries(tries);

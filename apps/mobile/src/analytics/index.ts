@@ -32,3 +32,8 @@ export function telemetry(prefs: KeyValueStore): Telemetry {
   current ??= create(prefs);
   return current;
 }
+
+/** Reports an error a route boundary caught. Does nothing until telemetry was made and the person has turned sharing on. */
+export function reportError(error: unknown): void {
+  current?.reportError(error);
+}

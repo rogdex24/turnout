@@ -1,19 +1,26 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { queryKeys } from "@/api/keys";
+import { notePickOrigin } from "@/api/pendingPick";
 import { deletePickedFile } from "@/api/pickedFiles";
-import { ticketAsked } from "@/api/prefs";
+import { PREF_KEYS, ticketAsked } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { ticket as copy } from "@/copy/ticket";
 import { memberShowFixture, PLANS } from "@/model/planFixtures";
 import type { PickedTicket } from "@/model/ticketFile";
 import { AppProviders } from "@/providers/AppProviders";
-import { createTestApp, meFixture } from "@/providers/testing";
+import { createTestApp, meFixture, type TestApp } from "@/providers/testing";
 import { askNotifications } from "./askNotifications";
 import { TicketScreen } from "./TicketScreen";
 import { chooseTicket, readTicket } from "./ticketPicker";
 
-jest.mock("./ticketPicker", () => ({ chooseTicket: jest.fn(), readTicket: jest.fn() }));
+jest.mock("./ticketPicker", () => ({
+  chooseTicket: jest.fn(),
+  readTicket: jest.fn(),
+  ticketFromAsset: jest.requireActual("./ticketPicker").ticketFromAsset,
+}));
+const mockPending = jest.fn(async (): Promise<unknown> => null);
+jest.mock("expo-image-picker", () => ({ getPendingResultAsync: () => mockPending() }));
 jest.mock("./askNotifications", () => ({ askNotifications: jest.fn() }));
 jest.mock("@/api/pickedFiles", () => ({ deletePickedFile: jest.fn() }));
 
@@ -32,7 +39,11 @@ beforeEach(() => {
 });
 afterEach(() => clearTestClients());
 
-async function open(plan: (typeof PLANS)[keyof typeof PLANS], routes: Record<string, RouteReply | RouteReply[]> = {}) {
+async function open(
+  plan: (typeof PLANS)[keyof typeof PLANS],
+  routes: Record<string, RouteReply | RouteReply[]> = {},
+  before?: (app: TestApp) => void,
+) {
   const handlers = { onBack: jest.fn(), onLater: jest.fn(), onDone: jest.fn(), onPlan: jest.fn() };
   const app = await createTestApp({
     me: meFixture(),
@@ -43,6 +54,7 @@ async function open(plan: (typeof PLANS)[keyof typeof PLANS], routes: Record<str
       ...routes,
     },
   });
+  before?.(app);
   await render(
     <AppProviders deps={app.deps}>
       <TicketScreen planId={plan.id} {...handlers} />
@@ -140,6 +152,42 @@ describe("TicketScreen", () => {
     await fireEvent.press(await screen.findByTestId("ticket-choose"));
     expect(screen.queryByTestId("ticket-problem")).toBeNull();
     expect(screen.getByTestId("ticket-send").props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("opens the picker within a moment when the show's answer never comes, with the stricter rule", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"] });
+    try {
+      await open(PLANS.needs_ticket, { "GET /shows/monsoon-theory": () => new Promise(() => {}) });
+      choose.mockResolvedValue(null);
+      await fireEvent.press(await screen.findByTestId("ticket-choose"));
+      await act(() => jest.advanceTimersByTimeAsync(2_000));
+      expect(choose).toHaveBeenCalledWith("screenshot");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("says when the picker could not open, and says nothing when it was closed", async () => {
+    await open(PLANS.needs_ticket);
+    await screen.findByText(copy.add.title.screenshot);
+    choose.mockResolvedValue(null);
+    await fireEvent.press(screen.getByTestId("ticket-choose"));
+    expect(screen.queryByTestId("ticket-problem")).toBeNull();
+    choose.mockRejectedValue(new Error("no activity"));
+    await fireEvent.press(screen.getByTestId("ticket-choose"));
+    expect(await screen.findByText(copy.problems.picker_failed)).toBeOnTheScreen();
+  });
+
+  it("takes back a screenshot Android chose while it recreated the app, and keeps it ready to send", async () => {
+    const plan = PLANS.needs_ticket;
+    mockPending.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: shot.uri, fileName: shot.name, mimeType: shot.mime, fileSize: shot.bytes, width: 1, height: 1 }],
+    });
+    const app = await open(plan, {}, ({ prefs }) => notePickOrigin(prefs, { screen: "ticket", planId: plan.id }));
+    expect(await screen.findByText(shot.name as string)).toBeOnTheScreen();
+    expect(screen.getByTestId("ticket-send").props.accessibilityState).toMatchObject({ disabled: false });
+    expect(app.prefs.getString(PREF_KEYS.pickOrigin)).toBeUndefined();
   });
 
   it("keeps the chosen file when the server refuses it, and lets another be chosen", async () => {

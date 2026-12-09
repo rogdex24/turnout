@@ -18,7 +18,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}) {
   const onChangeNumber = jest.fn();
   const app = await mountSignIn(<CodeScreen onChangeNumber={onChangeNumber} />, {
     routes: { "GET /auth/otp/c-1": status("sent"), ...routes },
-    challenge: { phone: TEST_PHONE, challengeId: "c-1", sentAt: SENT_AT, resendOpensAt: SENT_AT + 30_000 },
+    challenge: { phone: TEST_PHONE, challengeId: "c-1", sentAt: SENT_AT, resendOpensAt: SENT_AT + 30_000, expiresAt: SENT_AT + 600_000 },
   });
   await app.whatsapp.startHandshake();
   return { ...app, onChangeNumber };

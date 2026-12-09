@@ -64,6 +64,7 @@ export const ticket = {
     offline: "You're offline. Your choice is kept. Send it when you're back online.",
     server: "Something went wrong on our side. Try again in a moment.",
     plan_closed: "This plan has ended, so it can't take a ticket.",
+    picker_failed: "Your photos and files didn't open. Try again.",
   } satisfies Record<TicketProblem, string>,
   load: {
     missing: "We couldn't find this plan.",

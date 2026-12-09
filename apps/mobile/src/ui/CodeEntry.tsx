@@ -1,5 +1,6 @@
 import { useContext, useRef, useState } from "react";
 import { Pressable, TextInput, type TextInputInstance, View } from "react-native";
+import { digitsOnly } from "@/model/phone";
 import { AutoFocusContext } from "./autoFocus";
 import { cn } from "./cn";
 import { Text } from "./primitives/Text";
@@ -35,7 +36,7 @@ export function CodeEntry({
   const input = useRef<TextInputInstance>(null);
   const [focused, setFocused] = useState(false);
   const focusAllowed = useContext(AutoFocusContext);
-  const digits = value.replace(/\D/g, "").slice(0, length);
+  const digits = digitsOnly(value).slice(0, length);
   const next = Math.min(digits.length, length - 1);
 
   return (
@@ -67,7 +68,7 @@ export function CodeEntry({
         ref={input}
         testID={testID ? `${testID}-input` : undefined}
         value={digits}
-        onChangeText={(text) => onChangeText(text.replace(/\D/g, "").slice(0, length))}
+        onChangeText={(text) => onChangeText(digitsOnly(text).slice(0, length))}
         editable={editable}
         autoFocus={autoFocus && focusAllowed}
         keyboardType="number-pad"

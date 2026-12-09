@@ -1,8 +1,11 @@
 // Board: B11.1
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { MeetScreen } from "@/screens/meet/MeetScreen";
+import { useBlockCapture } from "@/ui/useBlockCapture";
 
 export default function Meet() {
+  // The meet card shows the group's names, faces and the cafe.
+  useBlockCapture();
   const router = useRouter();
   const isFocused = useIsFocused();
   const { groupId } = useLocalSearchParams<{ groupId: string }>();

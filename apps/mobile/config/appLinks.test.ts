@@ -73,9 +73,12 @@ describe("the app config", () => {
     }
   });
 
-  it("has no iOS associated domains", () => {
-    const config = load({ ...release, APP_LINKS_HOST: "go.example.com" });
-    expect(config.ios?.associatedDomains).toBeUndefined();
+  it("claims the host as an iOS Universal Link in production only, and not at all without the host", () => {
+    expect(load({ ...release, APP_LINKS_HOST: "go.example.com" }).ios?.associatedDomains).toEqual(["applinks:go.example.com"]);
+    expect(load(release).ios?.associatedDomains).toBeUndefined();
+    for (const variant of ["development", "e2e", "preview"]) {
+      expect(load({ ...release, APP_VARIANT: variant, APP_LINKS_HOST: "go.example.com" }).ios?.associatedDomains).toBeUndefined();
+    }
   });
 
   it("keeps the production package the one assetlinks.json names", () => {
