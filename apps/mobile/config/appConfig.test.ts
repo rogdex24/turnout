@@ -68,8 +68,14 @@ test("release builds drop the storage and overlay permissions, and the app asks 
         "android.permission.SYSTEM_ALERT_WINDOW",
       ]),
     );
+  }
+  // expo-screen-capture adds READ_MEDIA_IMAGES for its screenshot listener, which the app does not use. Every variant drops it.
+  for (const variant of VARIANTS) {
+    expect(configFor(variant).android?.blockedPermissions).toEqual(
+      expect.arrayContaining(["android.permission.READ_MEDIA_IMAGES", "android.permission.READ_EXTERNAL_STORAGE"]),
+    );
     // Only what the plugins add on top of this is checked in docs/release-gate.md, on the built bundle.
-    expect(android?.permissions).toBeUndefined();
+    expect(configFor(variant).android?.permissions).toBeUndefined();
   }
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
 });
@@ -108,4 +114,8 @@ test("Android also excludes everything from a device-to-device transfer, in ever
     const block = written.split(`<${section}>`)[1]?.split(`</${section}>`)[0] ?? "";
     for (const domain of ["root", "file", "database", "sharedpref", "external"]) expect(block).toContain(`domain="${domain}"`);
   }
+});
+
+test("predictive back stays off while react-native-screens 4 sends the gesture past the stack (expo/expo#39092)", () => {
+  for (const variant of VARIANTS) expect(configFor(variant).android?.predictiveBackGestureEnabled).toBe(false);
 });
