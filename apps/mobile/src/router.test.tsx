@@ -2,6 +2,8 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import type { RawResponse } from "@/api/client";
+import { queryKeys } from "@/api/keys";
+import { holdIfGated } from "@/api/pendingLink";
 import { areasBody, eventPage, SHOWS, showDetailFixture } from "@/api/showFixtures";
 import { json } from "@/api/testing";
 import { common } from "@/copy/common";
@@ -150,6 +152,19 @@ describe("signed in", () => {
     await fireEvent.press(screen.getByTestId("back"));
     await on("home");
     expect(screen).toHavePathname("/");
+  });
+
+  test("a show link opened during onboarding opens once the profile is done, over Home", async () => {
+    const show = { "GET /api/events/monsoon-theory": json(200, showDetailFixture()) };
+    await launch({ me: meFixture({ profile: { photo: null } }), routes: show });
+    await on("profile");
+    // The native intent holds the link while onboarding is open; renderRouter does not run +native-intent itself.
+    holdIfGated("/show/monsoon-theory");
+    await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
+    await on("show");
+    expect(screen).toHavePathname("/show/monsoon-theory");
+    await fireEvent.press(screen.getByTestId("back"));
+    await on("home");
   });
 
   test("the three tabs open", async () => {

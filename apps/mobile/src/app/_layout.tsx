@@ -12,10 +12,11 @@ import { isApiError } from "@/model/apiError";
 import type { OnboardingStep } from "@/model/gates";
 import { grievanceNotSet } from "@/model/grievance";
 import { AppProviders, useDeps } from "@/providers/AppProviders";
-import { useApi, useGate, useMe } from "@/providers/hooks";
+import { useApi, useGate, useMe, useSessionState } from "@/providers/hooks";
 import { holdSplash, releaseSplash } from "@/providers/splash";
 import { StepContext } from "@/providers/step";
 import { useBoot } from "@/providers/useBoot";
+import { useLinkGate } from "@/providers/useHeldLink";
 import { StartFailed } from "@/screens/boot/StartFailed";
 import { useColors } from "@/ui/theme";
 
@@ -92,6 +93,8 @@ function Routes() {
   const [held, setHeld] = useState<OnboardingStep | null>(null);
   if (gate.kind === "ready" && gate.step !== held) setHeld(gate.step);
   const step = gate.kind === "ready" ? gate.step : held;
+  const { userId } = useSessionState();
+  useLinkGate(step, userId);
 
   useEffect(() => {
     if (step !== null || gate.kind === "error") releaseSplash();
