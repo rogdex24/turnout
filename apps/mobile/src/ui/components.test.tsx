@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { CalendarCheck } from "phosphor-react-native";
 import { StyleSheet } from "react-native";
 import { EmptyState } from "./EmptyState";
@@ -77,6 +77,16 @@ describe("PersonAvatar", () => {
     const image = tile.children[0]?.props;
     expect(image?.cachePolicy).toBe("memory");
     expect(image?.source).toEqual([{ uri: "https://photos.example/a.jpg?sig=1", cacheKey: "g1:m1" }]);
+    expect(image?.recyclingKey).toBe("g1:m1");
+  });
+
+  // M7: a photo link that has run out showed an empty tile.
+  it("falls back to the initial when the photo does not load", async () => {
+    await render(<PersonAvatar name="asha" photoUrl="https://photos.example/a.jpg?sig=1" memoryCacheKey="g1:m1" />);
+    const tile = screen.toJSON() as unknown as { children: { props: { onError: (event: unknown) => void } }[] };
+    // The native image view reports a failed load as an event with the error in it.
+    await act(() => tile.children[0]?.props.onError({ nativeEvent: { error: "expired link" } }));
+    expect(screen.getByText("A")).toBeTruthy();
   });
 });
 

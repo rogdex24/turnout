@@ -116,6 +116,7 @@ export function ThreadScreen({ groupId, focused, onBack, onReport, onClosed }: T
       closesAt: readOnly || closesAt === null ? null : istShort(closesAt),
       items: threadItems(messages.data.messages, readOnly ? [] : pending, copy.you),
       photos: Object.fromEntries((revealed?.members ?? []).map((member) => [member.memberRef, member.photoUrl])),
+      groupId,
       readOnly,
     };
   }

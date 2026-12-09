@@ -1,6 +1,6 @@
 import { act, configure, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { MESSAGE_MAX_CHARS, type Message } from "@turnout/contract/app/thread";
-import { groupBeforeRevealFixture, groupFixture, SHOW_STARTS_AT } from "@/api/groupFixtures";
+import { groupBeforeRevealFixture, groupFixture, MEMBERS, SHOW_STARTS_AT } from "@/api/groupFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { thread as copy } from "@/copy/thread";
 import { AppProviders } from "@/providers/AppProviders";
@@ -72,6 +72,20 @@ const posts = (app: Awaited<ReturnType<typeof openThread>>) => app.transport.cal
 const bodyOf = (call: unknown) => JSON.parse((call as { body: string }).body) as { body: string; clientId: string };
 
 describe("ThreadScreen", () => {
+  // M7: the chat's photos went to the disk cache under each newly signed link.
+  it("keeps the photos in memory only, under one key per group and member", async () => {
+    const members = MEMBERS.map((member) => ({ ...member, photoUrl: `https://photos.example/${member.memberRef}?sig=1` }));
+    await openThread({ "GET /groups/g1": json(200, groupFixture({ members })) });
+    await screen.findByLabelText("Priya, 4:01 PM: Hello everyone");
+    expect(photoImages()).toEqual([
+      expect.objectContaining({
+        cachePolicy: "memory",
+        recyclingKey: "g1:m-priya",
+        source: [{ uri: "https://photos.example/m-priya?sig=1", cacheKey: "g1:m-priya" }],
+      }),
+    ]);
+  });
+
   it("reads sender, time and text as one item", async () => {
     await openThread();
     const item = await screen.findByLabelText("Priya, 4:01 PM: Hello everyone");
@@ -347,3 +361,17 @@ describe("ThreadScreen", () => {
     });
   });
 });
+
+/** The photo images on screen, read from the rendered tree. */
+function photoImages(): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  const walk = (node: unknown) => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) return void node.forEach(walk);
+    const { props, children } = node as { props?: Record<string, unknown>; children?: unknown };
+    if (props && "cachePolicy" in props) found.push(props);
+    walk(children);
+  };
+  walk(screen.toJSON());
+  return found;
+}
