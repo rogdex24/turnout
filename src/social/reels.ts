@@ -16,10 +16,10 @@ interface ReelQueryRow {
 }
 
 /**
- * A reel the feed shows: its show listed and still to come. A date-only show (stored at IST midnight as a date
+ * A reel the feed shows: published, its show listed and still to come. A date-only show (stored at IST midnight as a date
  * anchor) stays in until its IST day ends, as in the catalogue. Binds ?2 (now) and ?3 (the start of today in IST).
  */
-const VISIBLE_REEL = `(e.starts_at > ?2 OR (e.time_kind = 'date-only' AND e.starts_at >= ?3))`;
+const VISIBLE_REEL = `r.unpublished_at IS NULL AND (e.starts_at > ?2 OR (e.time_kind = 'date-only' AND e.starts_at >= ?3))`;
 
 /**
  * The feed: reels whose show is listed and still to come, newest reel first, one page after the cursor (a reel id). A show that
@@ -74,10 +74,13 @@ export function setReelSaved(db: Database, memberId: string, reelId: string, sav
   return true;
 }
 
-/** Adds an Instagram reel to a show, or returns the existing id when that reel is already in. */
+/** Adds an Instagram reel to a show, or returns the existing id when that reel is already in (publishing it again if it was taken down). */
 export function addReel(db: Database, eventId: string, shortcode: string, now: Date): string {
   const existing = db.query("SELECT id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as { id: string } | null;
-  if (existing) return existing.id;
+  if (existing) {
+    db.query("UPDATE reel SET unpublished_at = NULL WHERE id = ?").run(existing.id);
+    return existing.id;
+  }
   const id = ulid(now);
   db.query("INSERT INTO reel (id, event_id, source, shortcode, created_at) VALUES (?, ?, 'instagram', ?, ?)").run(
     id,

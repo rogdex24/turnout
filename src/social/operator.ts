@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { instagramShortcode, instagramShortcodeSchema } from "@turnout/contract/app/reels";
 import type { HandleRejectReason } from "@turnout/contract/profile";
 import type { TicketRejectReason } from "@turnout/contract/ticket";
 import { ulid } from "../utils/ulid.js";
@@ -12,6 +13,7 @@ import { joinUntil } from "./model/eligibility.js";
 import { meetAt } from "./model/schedule.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
+import { addReel } from "./reels.js";
 import { getReport, removeFromGroups } from "./reports.js";
 import { type ReviewResult, reviewTicket } from "./tickets.js";
 
@@ -23,7 +25,7 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectType: "ticket" | "event" | "group" | "member" | "report" | "ban";
+    subjectType: "ticket" | "event" | "group" | "member" | "report" | "ban" | "reel";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;
@@ -389,6 +391,43 @@ export function liftBan(db: Database, pepper: string, e164: string, now: Date): 
       const removed = removeBan(db, pepper, e164);
       if (removed) recordAction(db, { action: "ban_lift", subjectType: "ban", subjectId: "ban_list", now });
       return { ok: removed };
+    })
+    .immediate();
+}
+
+export type AddReelResult = { ok: true; reelId: string } | { ok: false; error: "bad_link" | "not_listable" | "other_show" };
+
+/**
+ * Puts an Instagram reel on a show's feed. `link` is the reel's link or its bare shortcode. The show must be listed, so the feed
+ * never leads to a show the app cannot open. A reel already in for this show is published again; one on another show is refused.
+ */
+export function publishReel(db: Database, eventId: string, link: string, now: Date): AddReelResult {
+  const shortcode = instagramShortcode(link) ?? (instagramShortcodeSchema.safeParse(link.trim()).success ? link.trim() : null);
+  if (shortcode === null) return { ok: false, error: "bad_link" };
+  return db
+    .transaction((): AddReelResult => {
+      if (db.query("SELECT 1 FROM listable_event WHERE id = ?").get(eventId) === null) return { ok: false, error: "not_listable" };
+      const existing = db.query("SELECT event_id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as {
+        event_id: string;
+      } | null;
+      if (existing !== null && existing.event_id !== eventId) return { ok: false, error: "other_show" };
+      const reelId = addReel(db, eventId, shortcode, now);
+      recordAction(db, { action: "reel_publish", subjectType: "reel", subjectId: reelId, detail: { eventId, shortcode }, now });
+      return { ok: true, reelId };
+    })
+    .immediate();
+}
+
+/** Takes a reel off the feed. Saves stay, so publishing it again brings them back. False when there is no such reel; a repeat is fine. */
+export function unpublishReel(db: Database, reelId: string, now: Date): boolean {
+  return db
+    .transaction((): boolean => {
+      const reel = db.query("SELECT unpublished_at FROM reel WHERE id = ?").get(reelId) as { unpublished_at: string | null } | null;
+      if (reel === null) return false;
+      if (reel.unpublished_at !== null) return true;
+      db.query("UPDATE reel SET unpublished_at = ? WHERE id = ?").run(now.toISOString(), reelId);
+      recordAction(db, { action: "reel_unpublish", subjectType: "reel", subjectId: reelId, now });
+      return true;
     })
     .immediate();
 }

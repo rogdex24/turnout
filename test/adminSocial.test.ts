@@ -7,6 +7,7 @@ import { apiResponse } from "../src/admin/server.js";
 import { signFileLink, verifyFileLink } from "../src/app-api/fileLinks.js";
 import { runGroupingPass } from "../src/social/groups.js";
 import { createPlan, type PlanRow } from "../src/social/plans.js";
+import { listReels, setReelSaved } from "../src/social/reels.js";
 import { addTicket } from "../src/social/tickets.js";
 import { memoryStore } from "../src/utils/objectStore.js";
 import { SHOW_START, seedMember, seedShow, waitingPlan } from "./helpers/socialFixture.js";
@@ -149,6 +150,9 @@ describe("the new routes need the token", () => {
       ["POST", "/api/handles/x/reject"],
       ["GET", "/api/tickets/x/file"],
       ["GET", "/api/handles/x/photo"],
+      ["GET", "/api/reels"],
+      ["POST", "/api/reels"],
+      ["POST", "/api/reels/x/unpublish"],
     ];
     for (const [method, path] of routes) expect((await r.call(method, path)).status).toBe(401);
   });
@@ -478,5 +482,55 @@ describe("handle queue", () => {
     ]);
     expect((await r.authed("POST", path, { reason: "not_found" })).status).toBe(409);
     expect((await r.authed("POST", "/api/handles/nope/reject", { reason: "not_found" })).status).toBe(404);
+  });
+});
+
+describe("reels", () => {
+  test("the operator adds a reel by link, sees it listed, and takes it down; each write leaves an action row", async () => {
+    const r = rig();
+    seedShow(r.db, { id: "ev-reel", title: "Reel show" });
+    const member = seedMember(r.db, NOW);
+    clearActions(r.db);
+    const added = await r.authed("POST", "/api/reels", { eventId: "ev-reel", link: "https://www.instagram.com/reel/ABCDE12/?igsh=x" });
+    expect(added.status).toBe(201);
+    const { reelId } = (await added.json()) as { reelId: string };
+    expect(listReels(r.db, member, undefined, NOW).reels.map((x) => x.shortcode)).toEqual(["ABCDE12"]);
+    const listed = (await (await r.authed("GET", "/api/reels")).json()) as {
+      reels: { id: string; listed: boolean; unpublishedAt: string | null }[];
+    };
+    expect(listed.reels).toEqual([expect.objectContaining({ id: reelId, listed: true, unpublishedAt: null })]);
+    setReelSaved(r.db, member, reelId, true, NOW);
+
+    expect((await r.authed("POST", `/api/reels/${reelId}/unpublish`)).status).toBe(200);
+    expect(listReels(r.db, member, undefined, NOW).reels).toEqual([]);
+    expect(setReelSaved(r.db, member, reelId, true, NOW)).toBe(false);
+    expect(setReelSaved(r.db, member, reelId, false, NOW)).toBe(true);
+    expect((await r.authed("POST", `/api/reels/${reelId}/unpublish`)).status).toBe(200);
+    expect(actions(r.db).map((a) => [a.action, a.subjectType, a.subjectId])).toEqual([
+      ["reel_publish", "reel", reelId],
+      ["reel_unpublish", "reel", reelId],
+    ]);
+
+    // The same link again publishes it again.
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-reel", link: "ABCDE12" })).status).toBe(201);
+    expect(listReels(r.db, member, undefined, NOW).reels.map((x) => x.id)).toEqual([reelId]);
+  });
+
+  test("a bad link, an unknown or unlisted show, a reel on another show and an unknown reel are refused", async () => {
+    const r = rig();
+    seedShow(r.db, { id: "ev-a" });
+    seedShow(r.db, { id: "ev-b" });
+    r.db.query("UPDATE event SET status = 'delisted' WHERE id = 'ev-b'").run();
+    seedShow(r.db, { id: "ev-c" });
+    clearActions(r.db);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "https://example.test/reel/ABCDE12" })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABC" })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABCDE12", extra: 1 })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "nope", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-b", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABCDE12" })).status).toBe(201);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-c", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels/nope/unpublish")).status).toBe(404);
+    expect(actions(r.db).map((a) => a.action)).toEqual(["reel_publish"]);
   });
 });

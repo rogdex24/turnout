@@ -11,7 +11,15 @@ import { ticketRejectReasonSchema } from "@turnout/contract/ticket";
 import { z } from "zod";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
-import { accountDetail, failedNotices, memberIdByPhone, pendingHandles, reportQueue, upcomingShows } from "../social/adminReads.js";
+import {
+  accountDetail,
+  failedNotices,
+  memberIdByPhone,
+  pendingHandles,
+  reelList,
+  reportQueue,
+  upcomingShows,
+} from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
 import { normalizePhone } from "../social/model/phone.js";
 import { DEFAULT_TUNABLES } from "../social/model/tunables.js";
@@ -24,12 +32,14 @@ import {
   liftBan,
   markContacted,
   OperatorRuleError,
+  publishReel,
   reinstateMember,
   rejectHandle,
   rejectTicket,
   setCafe,
   setStartTime,
   suspendMember,
+  unpublishReel,
 } from "../social/operator.js";
 import { ticketQueue } from "../social/tickets.js";
 import { endOfDayIst, startOfDayIst } from "../utils/time.js";
@@ -646,4 +656,27 @@ export function liftBanAction(db: Database, pepper: string | null | undefined, b
 export function listFailedNotices(db: Database, params: URLSearchParams) {
   enumParam(params, "status", ["failed"] as const);
   return { notices: failedNotices(db) };
+}
+
+/** Every reel, published or not, with its show. */
+export const listAdminReels = (db: Database) => ({ reels: reelList(db) });
+
+const reelBody = z.strictObject({ eventId: z.string().trim().min(1).max(100), link: z.string().trim().min(1).max(300) });
+
+const REEL_ERRORS = {
+  bad_link: bad("link is not an Instagram reel or post link, or a shortcode"),
+  not_listable: new HttpError(409, "that event is not listed, so its reel would never reach the feed"),
+  other_show: new HttpError(409, "that reel is already on another show"),
+} as const;
+
+export function addReelAction(db: Database, body: unknown, now: Date) {
+  const { eventId, link } = parseBody(reelBody, body);
+  const result = publishReel(db, eventId, link, now);
+  if (!result.ok) throw REEL_ERRORS[result.error];
+  return { reelId: result.reelId };
+}
+
+export function unpublishReelAction(db: Database, reelId: string, now: Date) {
+  if (!unpublishReel(db, reelId, now)) throw new HttpError(404, "no such reel");
+  return { reelId, unpublished: true as const };
 }
