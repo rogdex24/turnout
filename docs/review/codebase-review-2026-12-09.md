@@ -21,11 +21,11 @@ Research that shaped the fixes:
 | S3 | Refresh grace lets a copied predecessor token replace a session already in use | `src/app-api/sessions.ts` | fixed (5a73870) |
 | S4 | Handle approval applies to whatever is pending, not the reviewed revision | `src/social/operator.ts` | fixed (7103bd9), approval carries a revision |
 | S5 | One unreviewed report suspends the subject everywhere and withdraws unrelated plans | `src/social/reports.ts` | partly: dismissal restores withdrawn plans (cac3d6b); immediate suspension kept as the spec says, scope is an owner decision |
-| S6 | Offline sign-out leaves the refresh session alive; push goes to expired sessions | `apps/mobile/src/api/auth.ts`, `src/social/pushes.ts` | open |
-| S7 | Reels contact Instagram before the member plays anything; the notice omits it | `InstagramEmbed.tsx`, `packages/contract/app/notice.ts` | open |
+| S6 | Offline sign-out leaves the refresh session alive; push goes to expired sessions | `apps/mobile/src/api/auth.ts`, `src/social/pushes.ts` | fixed: server (906298f), app retries the revoke from its own keychain slot (411cfef) |
+| S7 | Reels contact Instagram before the member plays anything; the notice omits it | `InstagramEmbed.tsx`, `packages/contract/app/notice.ts` | fixed: the notice names Instagram embeds (version 2026-12-09) |
 | S8 | Production, staging and admin share one OS user and `/data` | `deploy/*.service`, `deploy/setup.sh` | fixed (1551169), one user and data dir per environment |
 | S9 | Restoring an older replica brings back erased members, lifted bans, revoked sessions | `deploy/prestart.sh` | partly (1551169): sessions revoked after a restore; erasures and bans after the restore point must be redone by hand |
-| S10 | Reels WebView navigation authority (see R1) | `InstagramEmbed.tsx` | open |
+| S10 | Reels WebView navigation authority (see R1) | `InstagramEmbed.tsx` | fixed with R1 |
 | S11 | WhatsApp button events have no replay or message binding | `src/app-api/routes/whatsappWebhook.ts` | fixed (a3104ae) |
 | S12 | OTP issuance and status expose number and delivery signals | `src/app-api/otp.ts`, `routes/auth.ts` | fixed (306d3d1); the app no longer shows "not on WhatsApp" |
 | S13 | Raw PDFs reach operators; duplicate check is exact bytes only | `src/app-api/ticketFile.ts`, `src/admin/server.ts` | partly: admin serves tickets as sandboxed downloads (a2de3d1); PDF rasterizing and perceptual duplicates remain |
@@ -60,16 +60,16 @@ Research that shaped the fixes:
 
 | ID | Issue | Where | Status |
 |---|---|---|---|
-| M1 | Online state follows API replies only; recovery stalls until another request | `api/queryClient.ts`, `api/connectivity.ts` | open |
-| M2 | Paused mutations not resumed after restore when already online | `providers/AppProviders.tsx` | open |
-| M3 | A failed refresh drops the last good meet card and chat from the disk cache | `api/persister.ts` | open |
-| M4 | Cold start without cached `/me` can hold the splash through long refresh retries | `api/client.ts` | open |
-| M5 | Foreground push display and tap routing wait on paged notice lookups | `api/notifications.ts`, `providers/useNotificationRouting.ts` | open |
-| M6 | Cold chat replays the whole history before showing new messages | `api/thread.ts`, `model/thread.ts` | open |
-| M7 | Meet and thread cache private photos on disk under rotating URLs | `ui/PersonAvatar.tsx` | open |
+| M1 | Online state follows API replies only; recovery stalls until another request | `api/queryClient.ts`, `api/connectivity.ts` | fixed (c53e022), expo-network feeds onlineManager; needs a native build |
+| M2 | Paused mutations not resumed after restore when already online | `providers/AppProviders.tsx` | fixed (11ab2a1) |
+| M3 | A failed refresh drops the last good meet card and chat from the disk cache | `api/persister.ts` | fixed (7d259cb) |
+| M4 | Cold start without cached `/me` can hold the splash through long refresh retries | `api/client.ts` | fixed (c53e022), first /me gives up after 8 s and the retry screen says offline |
+| M5 | Foreground push display and tap routing wait on paged notice lookups | `api/notifications.ts`, `providers/useNotificationRouting.ts` | fixed (3f30bc4) |
+| M6 | Cold chat replays the whole history before showing new messages | `api/thread.ts`, `model/thread.ts` | fixed (62f3be2) |
+| M7 | Meet and thread cache private photos on disk under rotating URLs | `ui/PersonAvatar.tsx` | fixed (a602aec) |
 | M8 | A show link opened before onboarding lands on Home after it | `api/nativeIntent.ts`, `app/_layout.tsx` | fixed (8e51149) |
-| M9 | Infinite queries keep and refetch every page | `api/shows.ts`, `api/reels.ts` | open |
-| M10 | Covered plan screens keep polling | `screens/plan/PlanScreen.tsx` | open |
+| M9 | Infinite queries keep and refetch every page | `api/shows.ts`, `api/reels.ts` | fixed: Home refresh keeps one page (d00a640), reels keep 3 pages (1d9981f) |
+| M10 | Covered plan screens keep polling | `screens/plan/PlanScreen.tsx` | fixed (77e7c2f) |
 | M11 | No route error boundary | `app/_layout.tsx` | fixed (e165b38) |
 | M12 | Server `minAppVersion` is never enforced | `app/_layout.tsx` | fixed (e165b38), server default lowered to 0.0.0 |
 
@@ -78,7 +78,7 @@ Research that shaped the fixes:
 | ID | Issue | Where | Status |
 |---|---|---|---|
 | D1 | Process death during WhatsApp OTP loses the challenge | `screens/signin/SignInFlow.tsx` | fixed (c41c4e3), needs a native build |
-| D2 | Push shows enabled when registration failed; Settings grant not reconciled | `screens/settings/NotificationsScreen.tsx` | open |
+| D2 | Push shows enabled when registration failed; Settings grant not reconciled | `screens/settings/NotificationsScreen.tsx` | fixed (52f1f0f) |
 | D3 | Ticket picker waits on a network query before opening | `screens/ticket/TicketScreen.tsx` | fixed (875b2c9) |
 | D4 | Android activity recreation drops a picked photo or ticket | `screens/profile/photoFile.ts`, `ticket/ticketPicker.ts` | partly (875b2c9): photos and screenshots recovered, PDF picks are not |
 | D5 | Android Back skips delete-account steps | `screens/settings/DeleteAccountScreen.tsx` | fixed (1833128) |
@@ -92,22 +92,22 @@ Research that shaped the fixes:
 
 | ID | Issue | Where | Status |
 |---|---|---|---|
-| R1 | Embed can open the browser without a tap; Android redirect guard can pass | `InstagramEmbed.tsx` | open |
-| R2 | A broken embed (login wall, 429, removed post) has no retry or fallback | `InstagramEmbed.tsx` | open |
-| R3 | Renderer termination leaves a dead player | `InstagramEmbed.tsx` | open |
-| R4 | Three WebViews stay mounted off the tab and in the background; neighbours buffer on mobile data | `ReelsView.tsx` | open |
-| R5 | Save then unsave can settle in the wrong order | `ReelsScreen.tsx` | open |
-| R6 | Playback intent drifts from the real video state | `InstagramEmbed.tsx` | open |
-| R7 | One failed next page ends the feed with no retry | `ReelsScreen.tsx` | open |
-| R8 | The hidden show page fetches and logs a view for every reel | `ReelPage.tsx` | open |
+| R1 | Embed can open the browser without a tap; Android redirect guard can pass | `InstagramEmbed.tsx` | fixed (143488c, 1d9981f) |
+| R2 | A broken embed (login wall, 429, removed post) has no retry or fallback | `InstagramEmbed.tsx` | fixed (1d9981f), fallback with Try again and View on Instagram |
+| R3 | Renderer termination leaves a dead player | `InstagramEmbed.tsx` | fixed (1d9981f) |
+| R4 | Three WebViews stay mounted off the tab and in the background; neighbours buffer on mobile data | `ReelsView.tsx` | fixed (1d9981f): no WebView off the tab, active plus next only, next buffers after 3 s |
+| R5 | Save then unsave can settle in the wrong order | `ReelsScreen.tsx` | fixed (1d9981f) |
+| R6 | Playback intent drifts from the real video state | `InstagramEmbed.tsx` | fixed (1d9981f) |
+| R7 | One failed next page ends the feed with no retry | `ReelsScreen.tsx` | fixed (1d9981f) |
+| R8 | The hidden show page fetches and logs a view for every reel | `ReelPage.tsx` | fixed (1d9981f) |
 | R9 | Date-only shows get a fake midnight time and vanish on the day | `src/social/reels.ts` | fixed (fc4ba58), `isAllDay` on the reel |
-| R10 | Screen readers reach the WebView and the hidden show page | `ReelPage.tsx` | open |
-| R11 | Bridge open to every origin, third-party cookies on | `InstagramEmbed.tsx` | open |
-| R12 | Covering Instagram's attribution is a Meta terms risk | `InstagramEmbed.tsx` | open |
+| R10 | Screen readers reach the WebView and the hidden show page | `ReelPage.tsx` | fixed (1d9981f) |
+| R11 | Bridge open to every origin, third-party cookies on | `InstagramEmbed.tsx` | partly (1d9981f): third-party and shared cookies off, messages checked; incognito left off because it disables the cache |
+| R12 | Covering Instagram's attribution is a Meta terms risk | `InstagramEmbed.tsx` | partly (1d9981f): View on Instagram on every reel; the creator name and the crop are a Meta terms question for the owner |
 | R13 | Save accepts withdrawn reels; route inputs not strict | `src/social/reels.ts`, `routes/reels.ts` | fixed (fc4ba58) |
-| R14 | Feed keeps every page and tracks position by index | `ReelsView.tsx` | open |
-| R15 | Android Back leaves the reel's show page | `ReelPage.tsx` | open |
-| R16 | Light status icons over the light loading and error states | `app/(app)/(tabs)/reels.tsx` | open |
+| R14 | Feed keeps every page and tracks position by index | `ReelsView.tsx` | fixed (1d9981f) |
+| R15 | Android Back leaves the reel's show page | `ReelPage.tsx` | fixed (1d9981f) |
+| R16 | Light status icons over the light loading and error states | `app/(app)/(tabs)/reels.tsx` | fixed (1d9981f) |
 | R17 | No way to add or remove reels outside the staging seed | `scripts/seed-staging.ts` | fixed (7a8da85), admin Reels page with publish and unpublish |
 
 ## Not code (decisions and later work)

@@ -16,9 +16,11 @@
  * `scripts/load-smoke.ts` is the other load check: thread polls against a real `serve` in real time. This one is the write path.
  * The test `test/hotShow.test.ts` runs it with 60 members.
  */
+
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { runTickerPass } from "../src/app-api/ticker.js";
 import type { PushSender } from "../src/app-api/vendors/push.js";
 import { migrate } from "../src/migrate.js";
@@ -215,7 +217,7 @@ async function run(options: HotShowOptions, dir: string): Promise<HotShowResult>
     const { challengeId } = (await asked.json()) as { challengeId: string };
     const code = t.sender.lastCode(phone);
     const verified = await call("POST /auth/otp/verify", "POST", "/auth/otp/verify", {
-      body: { challengeId, phone, code, noticeVersion: "2026-10-26" },
+      body: { challengeId, phone, code, noticeVersion: NOTICE_VERSION },
     });
     if (verified.status !== 200) throw new Flow("verify", verified.status);
     return ((await verified.json()) as { accessToken: string }).accessToken;

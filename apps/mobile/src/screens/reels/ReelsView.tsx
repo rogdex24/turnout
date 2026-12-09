@@ -115,6 +115,8 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
           testID="reels-list"
           data={list.reels}
           keyExtractor={(reel) => reel.id}
+          // Every row is a reel page; the loading or retry page at the end is the footer, not a row.
+          getItemType={() => "reel"}
           // The pages fill the screen under the bars and inset themselves, so the list must not shift its paging by the bars.
           contentInsetAdjustmentBehavior="never"
           pagingEnabled
