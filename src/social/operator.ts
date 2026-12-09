@@ -13,9 +13,10 @@ import { joinUntil } from "./model/eligibility.js";
 import { meetAt } from "./model/schedule.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
+import { createPlan, movePlan, type PlanRow } from "./plans.js";
 import { addReel } from "./reels.js";
-import { getReport, removeFromGroups } from "./reports.js";
-import { type ReviewResult, reviewTicket } from "./tickets.js";
+import { getReport, type ReportRow, removeFromGroups } from "./reports.js";
+import { latestTicket, type ReviewResult, reviewTicket } from "./tickets.js";
 
 /**
  * Every write the operator makes goes through here, and each one leaves an `operator_action` row in the same transaction as the
@@ -302,6 +303,7 @@ export function closeReport(
           const stopListed = member.phone_e164 !== null && banReason(db, pepper, member.phone_e164) === "downvote_stop";
           if (report.subject_status_before === "active" && !stopListed) {
             db.query("UPDATE member SET status = 'active', status_reason = NULL, updated_at = ? WHERE id = ?").run(at, member.id);
+            restorePlans(db, member.id, suspensionStart(db, report), now, t);
           } else if (report.subject_status_before === "active" || report.subject_status_before === "stopped") {
             db.query("UPDATE member SET status = 'stopped', status_reason = 'downvote_stop', updated_at = ? WHERE id = ?").run(
               at,
@@ -313,6 +315,47 @@ export function closeReport(
       return { ok: true, fileKeys };
     })
     .immediate();
+}
+
+/**
+ * When the suspension a dismissal ends began: the earliest report about the person that was still open at some moment of the chain
+ * of open reports ending with this one. All of them are closed by now (a dismissal reinstates only when none is open).
+ */
+function suspensionStart(db: Database, report: ReportRow): string {
+  let start = report.created_at;
+  for (;;) {
+    const earlier = (
+      db
+        .query(
+          "SELECT MIN(created_at) AS at FROM report WHERE subject_id = ?1 AND created_at < ?2 AND (closed_at IS NULL OR closed_at >= ?2)",
+        )
+        .get(report.subject_id, start) as { at: string | null }
+    ).at;
+    if (earlier === null) return start;
+    start = earlier;
+  }
+}
+
+/**
+ * Gives back, where it still can, the plans a dismissed suspension withdrew: each becomes a new plan for the same show and group type
+ * when the show can still take one (before T-24h) and the person has no live plan for it. An approved ticket still on file moves to
+ * the new plan, which then waits for a group as before. A group the person left is not rejoined: it has moved on without them.
+ */
+function restorePlans(db: Database, memberId: string, since: string, now: Date, t: Tunables): void {
+  const withdrawn = db
+    .query(
+      "SELECT * FROM plan WHERE member_id = ? AND state = 'withdrawn' AND reason = 'suspended' AND updated_at >= ? ORDER BY created_at",
+    )
+    .all(memberId, since) as PlanRow[];
+  for (const old of withdrawn) {
+    const made = createPlan(db, { memberId, eventId: old.event_id, groupType: old.group_type, now }, t);
+    if (!made.ok) continue;
+    const ticket = latestTicket(db, old.id);
+    if (ticket?.status !== "approved" || ticket.file_deleted_at !== null) continue;
+    db.query("UPDATE ticket_proof SET plan_id = ? WHERE id = ?").run(made.plan.id, ticket.id);
+    const checking = movePlan(db, made.plan, { type: "ticket_uploaded" }, now);
+    if (checking !== null) movePlan(db, checking, { type: "ticket_approved" }, now);
+  }
 }
 
 export type AccountActionResult = { ok: true } | { ok: false; error: "not_found" | "not_allowed" };
