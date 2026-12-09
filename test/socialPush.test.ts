@@ -9,7 +9,7 @@ import {
   removeSessionDevices,
 } from "../src/social/devices.js";
 import { addNotice, getNotice, listNotices, markNoticesRead } from "../src/social/notices.js";
-import { expireReceipts, planPushes, receiptsDue, recordPushResults, recordReceipt } from "../src/social/pushes.js";
+import { expireReceipts, planPushes, receiptsDue, recordPushResults, recordReceipt, releaseClaims } from "../src/social/pushes.js";
 import { revokeAllSessions, rotateSession } from "../src/social/sessions.js";
 import { seedMember, seedSession } from "./helpers/socialFixture.js";
 import { memoryDb } from "./helpers.js";
@@ -32,6 +32,11 @@ function notice(db: Database, memberId: string, key: string, kind: "ticket_appro
 }
 
 const token = (n: number) => `ExponentPushToken[token-${n}]`;
+
+/** The claim a planner holds on a notice now (its claimed_at is the token). */
+function claimOf(db: Database, noticeId: string) {
+  return { noticeId, claimedAt: getNotice(db, noticeId)?.claimed_at ?? "unclaimed" };
+}
 
 test("a device registers once per token and moves with the phone", () => {
   const { db, memberId, sessionId } = setup();
@@ -104,7 +109,9 @@ test("a pending notice becomes a job for the member's sending devices", () => {
   const plan = planPushes(db, after(MIN), ["android"], LEASE);
   expect(plan.skipped).toEqual([]);
   expect(plan.jobs.map((j) => [j.notice.id, j.devices.map((x) => x.id)])).toEqual([[id, [d.id]]]);
-  expect(recordPushResults(db, id, [{ deviceId: d.id, ticketId: "t1", errorCode: null, gone: false }], after(MIN))).toBe("sent");
+  expect(recordPushResults(db, claimOf(db, id), [{ deviceId: d.id, ticketId: "t1", errorCode: null, gone: false }], after(MIN))).toBe(
+    "sent",
+  );
   expect(getNotice(db, id)).toMatchObject({ push_state: "sent", pushed_at: after(MIN).toISOString() });
   expect(planPushes(db, after(2 * MIN), ["android"], LEASE).jobs).toEqual([]);
 });
@@ -162,9 +169,10 @@ test("when Expo refuses and the device is gone, the device is switched off and t
   const d1 = registerDevice(db, { memberId, sessionId, expoToken: token(1), platform: "android", now: NOW });
   const d2 = registerDevice(db, { memberId, sessionId, expoToken: token(2), platform: "android", now: after(MIN) });
   const id = notice(db, memberId, "a");
+  planPushes(db, after(2 * MIN), ["android"], LEASE);
   const failed = recordPushResults(
     db,
-    id,
+    claimOf(db, id),
     [
       { deviceId: d1.id, ticketId: null, errorCode: "DeviceNotRegistered", gone: true },
       { deviceId: d2.id, ticketId: null, errorCode: "MessageRateExceeded", gone: false },
@@ -176,7 +184,12 @@ test("when Expo refuses and the device is gone, the device is switched off and t
   expect(getDevice(db, d2.id)?.disabled_at).toBeNull();
   expect(planPushes(db, after(3 * MIN), ["android"], LEASE).jobs[0]?.devices.map((d) => d.id)).toEqual([d2.id]);
   expect(
-    recordPushResults(db, id, [{ deviceId: d2.id, ticketId: null, errorCode: "DeviceNotRegistered", gone: true }], after(3 * MIN)),
+    recordPushResults(
+      db,
+      claimOf(db, id),
+      [{ deviceId: d2.id, ticketId: null, errorCode: "DeviceNotRegistered", gone: true }],
+      after(3 * MIN),
+    ),
   ).toBe("no_device");
   expect(getNotice(db, id)?.push_state).toBe("no_device");
 });
@@ -189,7 +202,7 @@ test("receipts: delivered, device gone, and no answer for two days", () => {
   const id = notice(db, memberId, "a");
   recordPushResults(
     db,
-    id,
+    claimOf(db, id),
     [d1, d2, d3].map((d, i) => ({ deviceId: d.id, ticketId: `t${i}`, errorCode: null, gone: false })),
     NOW,
   );
@@ -251,9 +264,43 @@ test("a send that got no ticket releases the claim so the next pass tries again"
   const d = registerDevice(db, { memberId, sessionId, expoToken: token(1), platform: "android", now: NOW });
   const id = notice(db, memberId, "a");
   planPushes(db, after(MIN), ["android"], LEASE);
-  expect(recordPushResults(db, id, [{ deviceId: d.id, ticketId: null, errorCode: "MessageRateExceeded", gone: false }], after(MIN))).toBe(
-    "pending",
-  );
+  const fail = (at: Date) =>
+    recordPushResults(db, claimOf(db, id), [{ deviceId: d.id, ticketId: null, errorCode: "MessageRateExceeded", gone: false }], at);
+  expect(fail(after(MIN))).toBe("pending");
   expect(getNotice(db, id)).toMatchObject({ push_state: "pending", claimed_at: null });
-  expect(planPushes(db, after(MIN + 1000), ["android"], LEASE).jobs).toHaveLength(1);
+  // Backoff: 30 seconds after the first failure, then 60.
+  expect(planPushes(db, after(MIN + 29_000), ["android"], LEASE).jobs).toEqual([]);
+  expect(planPushes(db, after(MIN + 30_000), ["android"], LEASE).jobs).toHaveLength(1);
+  expect(fail(after(MIN + 30_000))).toBe("pending");
+  expect(planPushes(db, after(MIN + 89_000), ["android"], LEASE).jobs).toEqual([]);
+  expect(planPushes(db, after(MIN + 90_000), ["android"], LEASE).jobs).toHaveLength(1);
+});
+
+test("a pass that lost its claim to a newer one changes nothing about the notice, and its deliveries are still kept", () => {
+  const { db, memberId, sessionId } = setup();
+  const d = registerDevice(db, { memberId, sessionId, expoToken: token(1), platform: "android", now: NOW });
+  const id = notice(db, memberId, "a");
+  planPushes(db, after(MIN), ["android"], LEASE);
+  const old = claimOf(db, id);
+  // The first pass stalled past the lease; a second one claims the notice again.
+  planPushes(db, after(MIN + LEASE * 1000), ["android"], LEASE);
+  const newer = claimOf(db, id);
+  expect(newer.claimedAt).not.toBe(old.claimedAt);
+  expect(recordPushResults(db, old, [{ deviceId: d.id, ticketId: null, errorCode: "x", gone: false }], after(2 * MIN))).toBeNull();
+  releaseClaims(db, [old]);
+  expect(getNotice(db, id)).toMatchObject({ push_state: "sending", claimed_at: newer.claimedAt });
+  expect(recordPushResults(db, newer, [{ deviceId: d.id, ticketId: "t1", errorCode: null, gone: false }], after(2 * MIN))).toBe("sent");
+  expect((db.query("SELECT COUNT(*) AS n FROM push_delivery").get() as { n: number }).n).toBe(2);
+});
+
+test("a device deleted while its push was on the network is skipped, and the other results are recorded", () => {
+  const { db, memberId, sessionId } = setup();
+  const kept = registerDevice(db, { memberId, sessionId, expoToken: token(1), platform: "android", now: NOW });
+  const signedOut = registerDevice(db, { memberId, sessionId, expoToken: token(2), platform: "android", now: NOW });
+  const id = notice(db, memberId, "a");
+  planPushes(db, after(MIN), ["android"], LEASE);
+  removeDevice(db, memberId, signedOut.id);
+  const results = [kept, signedOut].map((x, i) => ({ deviceId: x.id, ticketId: `t${i}`, errorCode: null, gone: false }));
+  expect(recordPushResults(db, claimOf(db, id), results, after(MIN))).toBe("sent");
+  expect(db.query("SELECT device_id FROM push_delivery").all()).toEqual([{ device_id: kept.id }]);
 });

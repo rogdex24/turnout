@@ -8,7 +8,7 @@ snapshot:
   retention: 168h
 
 dbs:
-  - path: /data/production.db
+  - path: /data/production/production.db
     replica:
       type: s3
       endpoint: ${LITESTREAM_S3_ENDPOINT}

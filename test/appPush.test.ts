@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { PUSH_PLATFORM_NAMES } from "@turnout/contract/app/devices";
-import { NOTICE_PUSH_TEXT, noticeKindSchema } from "@turnout/contract/app/notices";
+import { NOTICE_CHANNEL, NOTICE_PUSH_TEXT, noticeKindSchema } from "@turnout/contract/app/notices";
+import Expo from "expo-server-sdk";
 import { loadAppConfig } from "../src/app-api/env.js";
 import { ConfigError, createAppContext } from "../src/app-api/index.js";
-import { receiptResult, ticketResult, wireMessage } from "../src/app-api/vendors/expoPush.js";
+import { expoPushSender, receiptResult, ticketResult, wireMessage } from "../src/app-api/vendors/expoPush.js";
 import { fakePushSender } from "../src/app-api/vendors/push.js";
 import { memoryStore } from "../src/utils/objectStore.js";
 import { memoryDb } from "./helpers.js";
@@ -75,6 +76,43 @@ describe("the Expo message", () => {
     expect(wire.channelId).toBe("show-day");
     expect("tag" in wire).toBe(false);
     expect("threadId" in wire).toBe(false);
+  });
+});
+
+describe("the Expo sender, chunk by chunk", () => {
+  const spies: { mockRestore(): void }[] = [];
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+  });
+  const message = (n: number) => ({
+    token: `ExponentPushToken[chunk-${n}]`,
+    title: "t",
+    body: "b",
+    data: { kind: "ticket_approved" as const, noticeId: `n${n}`, planId: null },
+    ttlSeconds: 60,
+    channelId: NOTICE_CHANNEL.ticket_approved,
+    groupKey: null,
+  });
+  const many = Array.from({ length: 150 }, (_, n) => message(n));
+
+  test("a later chunk that fails keeps the tickets of the earlier one", async () => {
+    let calls = 0;
+    spies.push(
+      spyOn(Expo.prototype, "sendPushNotificationsAsync").mockImplementation(async (chunk) => {
+        calls += 1;
+        if (calls === 2) throw new Error("expo down");
+        return chunk.map((_, i) => ({ status: "ok" as const, id: `ticket-${i}` }));
+      }),
+    );
+    const results = await expoPushSender(null).send(many);
+    expect(results).toHaveLength(150);
+    expect(results.slice(0, 100).every((r) => r.ok)).toBe(true);
+    expect(results.slice(100)).toEqual(Array(50).fill({ ok: false, errorCode: "send_failed", gone: false }));
+  });
+
+  test("a chunk that never answers is cut off, and a send where no chunk got through throws", async () => {
+    spies.push(spyOn(Expo.prototype, "sendPushNotificationsAsync").mockImplementation(() => new Promise(() => {})));
+    await expect(expoPushSender(null, 20).send(many)).rejects.toThrow("timed out");
   });
 });
 

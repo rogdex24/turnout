@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { hasColumn } from "../utils/db.js";
+import { hasColumn, replaceIfChanged } from "../utils/db.js";
 import { classify } from "./category.js";
 import { backfillVenueIds, backfillVenueLocations, GEOCODE_SOURCES, GEOCODE_STATES } from "./venue.js";
 
@@ -71,16 +71,13 @@ CREATE INDEX IF NOT EXISTS idx_event_dedupe_group ON event(dedupe_group_id);
  * in venue.ts stay the single definition.
  */
 const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
-const GEOCODE_TRIGGERS_SQL = ["INSERT", "UPDATE OF geocode_state, geocode_source"]
-  .map(
-    (event, index) => `
-DROP TRIGGER IF EXISTS venue_geocode_check_${index};
-CREATE TRIGGER venue_geocode_check_${index} BEFORE ${event} ON venue
+const GEOCODE_TRIGGERS = ["INSERT", "UPDATE OF geocode_state, geocode_source"].map((event, index) => ({
+  name: `venue_geocode_check_${index}`,
+  sql: `CREATE TRIGGER venue_geocode_check_${index} BEFORE ${event} ON venue
 WHEN NEW.geocode_state NOT IN (${quoted(GEOCODE_STATES)})
   OR (NEW.geocode_source IS NOT NULL AND NEW.geocode_source NOT IN (${quoted(GEOCODE_SOURCES)}))
-BEGIN SELECT RAISE(ABORT, 'invalid venue geocode_state or geocode_source'); END;`,
-  )
-  .join("\n");
+BEGIN SELECT RAISE(ABORT, 'invalid venue geocode_state or geocode_source'); END`,
+}));
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
@@ -117,7 +114,7 @@ export function migrate(db: Database): void {
   if (!hasColumn(db, "event", "organiser_name")) {
     db.exec("ALTER TABLE event ADD COLUMN organiser_name TEXT");
   }
-  db.exec(GEOCODE_TRIGGERS_SQL);
+  for (const trigger of GEOCODE_TRIGGERS) replaceIfChanged(db, "trigger", trigger.name, trigger.sql);
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_area_starts_at ON event(area, starts_at)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_category_starts_at ON event(category, starts_at)");

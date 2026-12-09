@@ -214,3 +214,25 @@ export function leaseStatus(db: Database, name: string = TICK_LEASE): LeaseStatu
     .get(name) as LeaseStatus | null;
   return row;
 }
+
+/** The ticker step that moves plans and groups on the clock (the lock, grouping, the reveal). Health fails when it stops succeeding. */
+export const TRANSITION_STEP = "tick";
+
+/** Notes that a ticker step succeeded or failed at `now`. */
+export function recordStep(db: Database, step: string, ok: boolean, now: Date): void {
+  const at = now.toISOString();
+  db.query(
+    `INSERT INTO ticker_step (step, ok_at, failed_at) VALUES (?, ?, ?)
+     ON CONFLICT(step) DO UPDATE SET ok_at = COALESCE(excluded.ok_at, ok_at), failed_at = COALESCE(excluded.failed_at, failed_at)`,
+  ).run(step, ok ? at : null, ok ? null : at);
+}
+
+export interface StepStatus {
+  step: string;
+  okAt: string | null;
+  failedAt: string | null;
+}
+
+export function stepStatuses(db: Database): StepStatus[] {
+  return db.query("SELECT step, ok_at AS okAt, failed_at AS failedAt FROM ticker_step ORDER BY step").all() as StepStatus[];
+}

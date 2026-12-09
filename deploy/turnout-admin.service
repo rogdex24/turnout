@@ -1,14 +1,16 @@
 # The admin console for production. It listens on 127.0.0.1 only; reach it with
 #   ssh -L 3001:127.0.0.1:3001 <user>@<host>
 # It reads production.env for BAN_PEPPER, FILE_LINK_SECRET and the file store, which it must share with the app.
+# It runs as the production user with write access to /data/production only: the database, and the files,
+# which it shows and deletes when it erases an account. Staging and the code are out of its reach.
 [Unit]
 Description=Turnout admin console
 After=turnout@production.service
 
 [Service]
 Type=simple
-User=turnout
-Group=turnout
+User=turnout-production
+Group=turnout-production
 WorkingDirectory=/srv/turnout/current
 EnvironmentFile=/etc/turnout/production.env
 Environment=ADMIN_HOST=127.0.0.1
@@ -20,7 +22,10 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/data
+ReadWritePaths=/data/production
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
 
 [Install]
 WantedBy=multi-user.target

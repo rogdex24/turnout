@@ -306,7 +306,8 @@ describe("the operator's alerts for a report", () => {
     const s = await setup();
     const [a, b] = s.members as [Session, Session];
     s.t.app.alerts = {
-      async notify() {
+      async notify() {},
+      async deliver() {
         throw new Error("webhook down");
       },
     };

@@ -26,6 +26,7 @@ const SOCIAL_TABLES = [
   "push_delivery",
   "operator_action",
   "scheduler_lease",
+  "ticker_step",
   "alert_sent",
   "message",
   "thread_presence",

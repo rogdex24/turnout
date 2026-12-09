@@ -118,6 +118,48 @@ describe("routing and errors", () => {
   });
 });
 
+describe("request ids and a busy database", () => {
+  test("a plain inbound X-Request-Id is kept, anything else is replaced, and the id is on the response and the log line", async () => {
+    const t = await testApp();
+    const kept = await t.call("GET", "/config", { headers: { "x-request-id": "edge-1234abcd" } });
+    expect(kept.headers.get("x-request-id")).toBe("edge-1234abcd");
+    const replaced = await t.call("GET", "/nowhere", { headers: { "x-request-id": "bad id <script>" } });
+    const id = replaced.headers.get("x-request-id") ?? undefined;
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(t.logs.map((l) => l.requestId)).toEqual(["edge-1234abcd", id]);
+  });
+
+  test("a database still busy after the timeout is a 503 with Retry-After, and the log keeps SQLite's code only", async () => {
+    const busy: Route = {
+      method: "GET",
+      pattern: "/busy",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY" });
+      },
+    };
+    const broken: Route = {
+      method: "GET",
+      pattern: "/broken",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("no such table: secret_4242"), { name: "SQLiteError", code: "SQLITE_ERROR" });
+      },
+    };
+    const t = await testApp({ extraRoutes: [busy, broken] });
+    const response = await t.call("GET", "/busy");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("2");
+    expect((await errorOf(response)).code).toBe("server_error");
+    expect((await t.call("GET", "/broken")).status).toBe(500);
+    expect(t.logs.map((l) => [l.status, l.error, l.code])).toEqual([
+      [503, "SQLiteError", "SQLITE_BUSY"],
+      [500, "SQLiteError", "SQLITE_ERROR"],
+    ]);
+    expect(JSON.stringify(t.logs)).not.toContain("4242");
+  });
+});
+
 describe("GET /config", () => {
   test("answers without a token and parses with its contract schema", async () => {
     const t = await testApp({

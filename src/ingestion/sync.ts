@@ -12,6 +12,8 @@ import { SOURCE_ADAPTERS } from "./sources/registry.js";
 import type { FetchedItem, SourceAdapter } from "./sources/types.js";
 
 const RAW_PAYLOAD_RETENTION_DAYS = 30;
+/** Items stored per write transaction. Small enough that a batch holds the write lock for well under a second. */
+export const STORE_BATCH_ITEMS = 100;
 const MISSED_RUNS_BEFORE_DELIST = 2;
 
 export interface SyncOptions {
@@ -72,16 +74,19 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     const keepsRows = new Set(adapters.filter((adapter) => adapter.noDelist).map((adapter) => adapter.name));
     const succeededSources = Object.keys(fetchedBySource).filter((source) => !(source in unhealthySources) && !keepsRows.has(source));
 
-    // One transaction for the whole persist phase. SQLite otherwise fsyncs per
-    // statement, and this loop runs two statements per occurrence. It also makes
-    // the phase atomic, so a crash mid-sync cannot leave a half-written run.
-    const { created, updated, delisted } = db.transaction(() => {
-      const stored = storeEvents(db, fetchedBySource, runId, now);
+    // Storing goes in batches of short transactions, so the serving process, which
+    // shares the file, never waits on one long write. A new row is stored hidden
+    // (not canonical) and only dedupe makes it visible, so a run that dies between
+    // batches shows nothing half-done. Reconciling, which is the only step that can
+    // delist, runs with dedupe in one last transaction once every batch is stored;
+    // a failed run never reaches it.
+    const { created, updated } = storeEvents(db, fetchedBySource, runId, now);
+    const delisted = db.transaction(() => {
       const delistedCount = reconcileStale(db, runId, now, succeededSources);
       dedupe(db);
-      pruneOldRawPayloads(db, now);
-      return { ...stored, delisted: delistedCount };
+      return delistedCount;
     })();
+    db.transaction(() => pruneOldRawPayloads(db, now))();
 
     db.prepare(
       `UPDATE sync_run SET finished_at = ?, status = 'success', events_fetched = ?,
@@ -201,9 +206,10 @@ function storeEvents(
     INSERT INTO event (
       id, source, source_event_id, source_slot_id, slug, title, description, starts_at, ends_at, time_kind,
       venue_id, venue_name, address, latitude, longitude, area, categories, category, tags, price_min, is_free,
-      source_url, image_url, organiser_name, content_hash, status, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at
+      source_url, image_url, organiser_name, content_hash, status, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at,
+      is_canonical
     ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?, 0
     )
     ON CONFLICT(source, source_event_id, source_slot_id) DO UPDATE SET
       slug = excluded.slug,
@@ -238,70 +244,75 @@ function storeEvents(
   let created = 0;
   let updated = 0;
 
-  for (const [source, items] of Object.entries(fetchedBySource)) {
-    for (const item of items) {
-      const nowIso = now().toISOString();
-      const body = JSON.stringify(item.raw);
-      const contentHash = createHash("sha256").update(body).digest("hex");
-      // Most sources republish an unchanged record every run. Archiving a byte
-      // identical copy each time is what makes raw_payload grow without saying
-      // anything new, so only a changed payload is stored.
-      const archived = latestPayloadHash.get(source, item.id) as { content_hash: string } | null | undefined;
-      if (archived?.content_hash !== contentHash) {
-        insertRawPayload.run(randomUUID(), runId, source, item.id, nowIso, body, contentHash);
-      }
-
-      for (const occurrence of item.occurrences) {
-        const existing = findExisting.get(source, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string } | null | undefined;
-        const id = existing?.id ?? randomUUID();
-
-        const inferredArea = inferArea(occurrence.venueName, occurrence.address);
-        const venueId = resolveVenueId(db, {
-          name: occurrence.venueName,
-          address: occurrence.address,
-          area: inferredArea,
-          latitude: occurrence.latitude,
-          longitude: occurrence.longitude,
-          nowIso,
-        });
-        // The venue may know the area when the event's own text did not.
-        const area = inferredArea !== "other" ? inferredArea : (venueArea(db, venueId) ?? "other");
-        upsertEvent.run(
-          id,
-          source,
-          occurrence.sourceEventId,
-          occurrence.sourceSlotId,
-          occurrence.slug,
-          occurrence.title,
-          occurrence.description,
-          occurrence.startsAt,
-          occurrence.endsAt,
-          occurrence.timeKind,
-          venueId,
-          occurrence.venueName,
-          occurrence.address,
-          occurrence.latitude,
-          occurrence.longitude,
-          area,
-          JSON.stringify(occurrence.categories),
-          classify(occurrence.categories, occurrence.title, occurrence.tags),
-          JSON.stringify(occurrence.tags),
-          occurrence.priceMin,
-          occurrence.isFree ? 1 : 0,
-          occurrence.sourceUrl,
-          occurrence.imageUrl ?? null,
-          occurrence.organiser ?? null,
-          contentHash,
-          nowIso,
-          nowIso,
-          runId,
-          nowIso,
-        );
-
-        if (existing) updated += 1;
-        else created += 1;
-      }
+  const storeItem = (source: string, item: FetchedItem) => {
+    const nowIso = now().toISOString();
+    const body = JSON.stringify(item.raw);
+    const contentHash = createHash("sha256").update(body).digest("hex");
+    // Most sources republish an unchanged record every run. Archiving a byte
+    // identical copy each time is what makes raw_payload grow without saying
+    // anything new, so only a changed payload is stored.
+    const archived = latestPayloadHash.get(source, item.id) as { content_hash: string } | null | undefined;
+    if (archived?.content_hash !== contentHash) {
+      insertRawPayload.run(randomUUID(), runId, source, item.id, nowIso, body, contentHash);
     }
+
+    for (const occurrence of item.occurrences) {
+      const existing = findExisting.get(source, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string } | null | undefined;
+      const id = existing?.id ?? randomUUID();
+
+      const inferredArea = inferArea(occurrence.venueName, occurrence.address);
+      const venueId = resolveVenueId(db, {
+        name: occurrence.venueName,
+        address: occurrence.address,
+        area: inferredArea,
+        latitude: occurrence.latitude,
+        longitude: occurrence.longitude,
+        nowIso,
+      });
+      // The venue may know the area when the event's own text did not.
+      const area = inferredArea !== "other" ? inferredArea : (venueArea(db, venueId) ?? "other");
+      upsertEvent.run(
+        id,
+        source,
+        occurrence.sourceEventId,
+        occurrence.sourceSlotId,
+        occurrence.slug,
+        occurrence.title,
+        occurrence.description,
+        occurrence.startsAt,
+        occurrence.endsAt,
+        occurrence.timeKind,
+        venueId,
+        occurrence.venueName,
+        occurrence.address,
+        occurrence.latitude,
+        occurrence.longitude,
+        area,
+        JSON.stringify(occurrence.categories),
+        classify(occurrence.categories, occurrence.title, occurrence.tags),
+        JSON.stringify(occurrence.tags),
+        occurrence.priceMin,
+        occurrence.isFree ? 1 : 0,
+        occurrence.sourceUrl,
+        occurrence.imageUrl ?? null,
+        occurrence.organiser ?? null,
+        contentHash,
+        nowIso,
+        nowIso,
+        runId,
+        nowIso,
+      );
+
+      if (existing) updated += 1;
+      else created += 1;
+    }
+  };
+
+  const all = Object.entries(fetchedBySource).flatMap(([source, items]) => items.map((item) => [source, item] as const));
+  for (let start = 0; start < all.length; start += STORE_BATCH_ITEMS) {
+    db.transaction(() => {
+      for (const [source, item] of all.slice(start, start + STORE_BATCH_ITEMS)) storeItem(source, item);
+    })();
   }
 
   return { created, updated };

@@ -32,7 +32,7 @@ if [ "$mode" = setup ]; then
   printf 'LITESTREAM_S3_ENDPOINT=%s\nLITESTREAM_S3_BUCKET=%s\nLITESTREAM_S3_REGION=%s\nLITESTREAM_S3_ACCESS_KEY_ID=%s\nLITESTREAM_S3_SECRET_ACCESS_KEY=%s\n' \
     "${LITESTREAM_S3_ENDPOINT:-}" "$LITESTREAM_S3_BUCKET" "${LITESTREAM_S3_REGION:-auto}" \
     "$LITESTREAM_S3_ACCESS_KEY_ID" "$LITESTREAM_S3_SECRET_ACCESS_KEY" |
-    remote "sudo install -o root -g turnout -m 0640 /dev/stdin /etc/turnout/litestream.env"
+    remote "sudo install -o root -g root -m 0600 /dev/stdin /etc/turnout/litestream.env"
 fi
 
 dir="/srv/turnout/releases/$sha"
