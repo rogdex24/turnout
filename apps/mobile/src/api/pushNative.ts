@@ -38,6 +38,10 @@ export const nativePush: PushNative = {
     });
     return () => subscription.remove();
   },
+  onTokenChange(listener) {
+    const subscription = Notifications.addPushTokenListener(() => listener());
+    return () => subscription.remove();
+  },
   setForegroundHandler(decide) {
     Notifications.setNotificationHandler({ handleNotification: (notification) => decide(notification.request.content.data) });
   },

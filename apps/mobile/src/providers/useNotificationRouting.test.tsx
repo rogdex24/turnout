@@ -1,5 +1,6 @@
 import { act, render, waitFor } from "@testing-library/react-native";
-import { type PushNative, permissionChanged } from "@/api/notifications";
+import { AppState, type AppStateStatus } from "react-native";
+import { type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
 import { planFixture, REVEAL_AT } from "@/model/planFixtures";
@@ -18,6 +19,7 @@ afterEach(() => {
 
 function fakeNative(over: Partial<PushNative> = {}) {
   let tap: (data: unknown) => void = () => undefined;
+  let tokenChanged: () => void = () => undefined;
   const native: PushNative = {
     platform: "android",
     permission: async () => ({ status: "granted", canAskAgain: true }),
@@ -29,9 +31,13 @@ function fakeNative(over: Partial<PushNative> = {}) {
       return () => undefined;
     },
     setForegroundHandler: jest.fn(),
+    onTokenChange: (listener) => {
+      tokenChanged = listener;
+      return () => undefined;
+    },
     ...over,
   };
-  return { native, tap: (data: unknown) => tap(data) };
+  return { native, tap: (data: unknown) => tap(data), tokenChanged: () => tokenChanged() };
 }
 
 function Probe({ native }: { native: PushNative }) {
@@ -114,5 +120,40 @@ describe("useNotificationRouting", () => {
     await waitFor(() => expect(app.prefs.getString(PREF_KEYS.pushDevice)).toBeDefined());
     await act(() => app.deps.session.signOut());
     expect(app.prefs.getString(PREF_KEYS.pushDevice)).toBeUndefined();
+  });
+
+  // D2: a token lookup that failed was swallowed, and nothing tried again until the config changed.
+  it("says when registration failed, and tries again when the app comes back to the front", async () => {
+    const appState: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
+      appState.push(handler as (state: AppStateStatus) => void);
+      return { remove: () => undefined };
+    });
+    let tokenWorks = false;
+    const { native } = fakeNative({
+      expoToken: async () => {
+        if (!tokenWorks) throw new Error("no Firebase");
+        return "ExponentPushToken[abcdefghijklmnop]";
+      },
+    });
+    const app = await open(native);
+    await waitFor(() => expect(pushRegistration()).toBe("failed"));
+    tokenWorks = true;
+    await act(async () => {
+      for (const handler of appState) handler("active");
+    });
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(1));
+    expect(pushRegistration()).toBe("done");
+    jest.restoreAllMocks();
+  });
+
+  it("registers again when the push service changes this phone's token", async () => {
+    let token = "ExponentPushToken[first0000000000]";
+    const { native, tokenChanged } = fakeNative({ expoToken: async () => token });
+    const app = await open(native);
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(1));
+    token = "ExponentPushToken[second000000000]";
+    await act(async () => tokenChanged());
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(2));
   });
 });

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
+import { noteRegistration } from "@/api/notifications";
 import { nativePush } from "@/api/pushNative";
 import { clearTestClients } from "@/api/testing";
 import { settings } from "@/copy/settings";
@@ -60,6 +61,23 @@ describe("NotificationsScreen", () => {
     );
     expect(await screen.findByText(settings.notifications.status.denied)).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-ask")).toBeNull();
+    read.mockRestore();
+  });
+
+  // D2: notifications read "On" while this phone was never set up to get them.
+  it("says when this phone could not be set up, apart from the system's permission", async () => {
+    const read = jest.spyOn(nativePush, "permission").mockResolvedValue({ status: "granted", canAskAgain: true });
+    noteRegistration("failed");
+    const app = await createTestApp({ me: meFixture(), welcomeSeen: true });
+    await render(
+      <AppProviders deps={app.deps}>
+        <NotificationsScreen onBack={() => undefined} />
+      </AppProviders>,
+    );
+    expect(await screen.findByText(settings.notifications.status.failed)).toBeOnTheScreen();
+    expect(screen.getByText(settings.notifications.hint.failed)).toBeOnTheScreen();
+    await act(async () => noteRegistration("done"));
+    expect(screen.getByText(settings.notifications.status.granted)).toBeOnTheScreen();
     read.mockRestore();
   });
 });

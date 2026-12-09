@@ -52,6 +52,7 @@ function fakeNative(over: FakeOptions = {}) {
     setUpChannels: async () => undefined,
     onTap: () => () => undefined,
     setForegroundHandler: () => undefined,
+    onTokenChange: () => () => undefined,
   };
   return { native, asked };
 }

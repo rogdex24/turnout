@@ -23,6 +23,8 @@ export interface PushNative {
   onTap(handler: (data: unknown) => void): () => void;
   /** Decides, for a push that arrives with the app open, whether the phone shows it. */
   setForegroundHandler(decide: (data: unknown) => Promise<ForegroundBehavior>): void;
+  /** Calls `listener` when the push service replaces this phone's token. Returns the way to stop. */
+  onTokenChange(listener: () => void): () => void;
 }
 
 export type RegisterOutcome =
@@ -55,10 +57,44 @@ export interface RegisterInput {
 }
 
 /**
- * Gives the server this phone's push token, once per person and token. Android only while the server says so: iOS never registers,
- * and the person reads their notices on open instead. A person who said no is not asked again by the app, and nothing is sent.
+ * Whether the server has this phone's token: `done` once it does, `failed` when the token lookup or the request did not work although
+ * the system allows notifications, `none` before that or when nothing is to be sent. Settings shows `failed` apart from the permission.
  */
-export async function registerDevice({ api, prefs, native, pushEnabled, userId, mayAsk }: RegisterInput): Promise<RegisterOutcome> {
+export type PushRegistration = "none" | "done" | "failed";
+
+let registration: PushRegistration = "none";
+const registrationListeners = new Set<() => void>();
+
+export const pushRegistration = (): PushRegistration => registration;
+
+export function noteRegistration(next: PushRegistration): void {
+  if (registration === next) return;
+  registration = next;
+  for (const listener of registrationListeners) listener();
+}
+
+export function onRegistrationChange(listener: () => void): () => void {
+  registrationListeners.add(listener);
+  return () => void registrationListeners.delete(listener);
+}
+
+/**
+ * Gives the server this phone's push token, once per person and token. Android only while the server says so: iOS never registers,
+ * and the person reads their notices on open instead. A person who said no is not asked again by the app, and nothing is sent. The
+ * outcome is kept in `pushRegistration`.
+ */
+export async function registerDevice(input: RegisterInput): Promise<RegisterOutcome> {
+  try {
+    const outcome = await register(input);
+    noteRegistration(outcome.kind !== "skipped" ? "done" : outcome.reason === "no_token" ? "failed" : "none");
+    return outcome;
+  } catch (error) {
+    noteRegistration("failed");
+    throw error;
+  }
+}
+
+async function register({ api, prefs, native, pushEnabled, userId, mayAsk }: RegisterInput): Promise<RegisterOutcome> {
   if (native.platform === "other" || !pushEnabled[native.platform] || userId === null) return { kind: "skipped", reason: "platform_off" };
   let permission = await native.permission();
   if (permission.status === "undetermined" && permission.canAskAgain) {
@@ -107,6 +143,7 @@ export function onPermissionChanged(listener: () => void): () => void {
 export function removeDeviceOnSignOut(api: ApiClient, prefs: KeyValueStore): (accessToken: string) => Promise<void> {
   const stored = readStored(prefs);
   prefs.remove(PREF_KEYS.pushDevice);
+  noteRegistration("none");
   return async (accessToken) => {
     if (stored === null) return;
     try {

@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useReducer } from "react";
+import { AppState } from "react-native";
 import { configQuery } from "@/api/config";
 import {
   foregroundBehavior,
   holdThreadPushes,
   onPermissionChanged,
   type PushNative,
+  pushRegistration,
   registerDevice,
   resolveTapRoute,
 } from "@/api/notifications";
@@ -19,7 +21,7 @@ import { useSessionState } from "./hooks";
  * page asks, after the first ticket is sent, and says so through `permissionChanged`, which runs the registration again.
  */
 export function useNotificationRouting(native: PushNative): void {
-  const { api, prefs, queryClient } = useDeps();
+  const { api, prefs, queryClient, connectivity } = useDeps();
   const router = useRouter();
   const { status, userId } = useSessionState();
   const signedIn = status === "signed_in";
@@ -27,6 +29,20 @@ export function useNotificationRouting(native: PushNative): void {
   const push = config.data?.push;
   const [asked, noteAsked] = useReducer((n: number) => n + 1, 0);
   useEffect(() => onPermissionChanged(noteAsked), []);
+  useEffect(() => native.onTokenChange(noteAsked), [native]);
+  // A grant made in the phone's settings, or a token or request that failed, is picked up when the app comes back to the front or
+  // the server answers again. Once the server has the token, nothing more runs until something changes.
+  useEffect(() => {
+    const retry = () => {
+      if (pushRegistration() !== "done") noteAsked();
+    };
+    const subscription = AppState.addEventListener("change", (state) => state === "active" && retry());
+    const stop = connectivity.subscribe(() => !connectivity.isOffline() && retry());
+    return () => {
+      subscription.remove();
+      stop();
+    };
+  }, [connectivity]);
 
   useEffect(() => {
     void native.setUpChannels().catch(() => undefined);
@@ -36,7 +52,7 @@ export function useNotificationRouting(native: PushNative): void {
     });
   }, [native, api, queryClient, router]);
 
-  // `asked` re-runs this after the ticket page's question, so a fresh grant reaches the server.
+  // `asked` re-runs this after the ticket page's question, a new token, or a return to the app, so a fresh grant reaches the server.
   useEffect(() => {
     if (!signedIn || !push) return;
     // The channels exist before Android 13 can show its own question, so they are made first.

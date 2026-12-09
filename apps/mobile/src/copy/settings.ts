@@ -5,9 +5,10 @@ export const settings = {
   notifications: {
     title: "Notifications",
     lead: "We send news about your tickets and your group, your meet card on show day, and messages from your group. Nothing else.",
-    status: { label: "On this phone", granted: "On", denied: "Off", undetermined: "Not asked yet" },
+    status: { label: "On this phone", granted: "On", denied: "Off", undetermined: "Not asked yet", failed: "Not set up yet" },
     hint: {
       granted: "You can turn them off in your phone's settings.",
+      failed: "Your phone allows them, but we couldn't set this phone up to get them. We'll try again when you're back online.",
       denied: "Turn them on in your phone's settings to hear when your group is set.",
       undetermined: "Turn them on here, or we'll ask when you first add a ticket.",
     },
