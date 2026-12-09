@@ -49,6 +49,22 @@ describe("notices", () => {
     expect((await errorOf(bad)).code).toBe("invalid_request");
   });
 
+  test("a notice written late with an earlier request time still sorts after what the member has already read", async () => {
+    const t = await testApp();
+    const a = await memberSession(t, 0);
+    const seen = notice(t, a, "ticket_approved", "k1");
+    // A thread post whose request began before `seen` was written commits after it.
+    const late = addNotice(t.db, {
+      memberId: a.memberId,
+      kind: "head_over",
+      planId: null,
+      groupId: null,
+      dedupeKey: "k2",
+      now: new Date(t.clock().getTime() - 1000),
+    });
+    expect((await list(t, a, `?after=${seen}`)).map((n) => n.id)).toEqual([late as string]);
+  });
+
   test("a notice for someone else is never listed or marked", async () => {
     const t = await testApp();
     const a = await memberSession(t, 0);

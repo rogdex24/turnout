@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { planListResponseSchema, planSchema, showResponseSchema } from "@turnout/contract/app/plans";
+import { listPlans } from "../src/social/plans.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { makePlan, memberSession } from "./helpers/appFixture.js";
 import { SHOW_START, seedShow } from "./helpers/socialFixture.js";
@@ -147,6 +148,31 @@ describe("GET /plans and GET /plans/:planId", () => {
     const missing = await t.call("GET", "/plans/01hzzzzzzzzzzzzzzzzzzzzzzz", { token: b.token });
     expect([foreign.status, missing.status]).toEqual([404, 404]);
     expect(await foreign.json()).toEqual(await missing.json());
+  });
+});
+
+describe("GET /plans paging", () => {
+  test("pages newest first on the cursor, each plan the same as GET /plans/:planId, and the query is strict", async () => {
+    const { t, a, b } = await setup();
+    const made = [];
+    for (const id of ["page-1", "page-2", "page-3"]) {
+      seedShow(t.db, { id });
+      t.clock.advance(1000);
+      made.push(await makePlan(t, a, id));
+    }
+    const first = listPlans(t.db, a.memberId, undefined, 2);
+    expect(first.plans.map((p) => p.id)).toEqual([made[2]?.id as string, made[1]?.id as string]);
+    expect(first.next).toBe(made[1]?.id as string);
+    const second = listPlans(t.db, a.memberId, first.next ?? undefined, 2);
+    expect(second).toEqual({ plans: [expect.objectContaining({ id: made[0]?.id })], next: null });
+    // Another member's plan id as a cursor finds nothing of theirs.
+    expect(listPlans(t.db, b.memberId, made[2]?.id).plans).toEqual([]);
+
+    const body = planListResponseSchema.parse(await (await t.call("GET", `/plans?after=${made[2]?.id}`, { token: a.token })).json());
+    expect(body.next).toBeNull();
+    for (const plan of body.plans)
+      expect(plan).toEqual(planSchema.parse(await (await t.call("GET", `/plans/${plan.id}`, { token: a.token })).json()));
+    expect((await t.call("GET", "/plans?limit=5", { token: a.token })).status).toBe(400);
   });
 });
 

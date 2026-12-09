@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createPlanRequestSchema, type PlanListResponse, withdrawRequestSchema } from "@turnout/contract/app/plans";
+import { createPlanRequestSchema, type PlanListResponse, planListQuerySchema, withdrawRequestSchema } from "@turnout/contract/app/plans";
 import { checkTicketFile, MAX_TICKET_BYTES, PDF_MIME_TYPE, proofKindForSource } from "@turnout/contract/ticket";
 import { withdrawPlan } from "../../social/groups.js";
 import { createPlan, getPlan, getPlanForMember, listPlans } from "../../social/plans.js";
@@ -8,8 +8,8 @@ import { ulid } from "../../utils/ulid.js";
 import { authed } from "../auth.js";
 import type { Route } from "../context.js";
 import { AppError, invalidRequest, notFound } from "../errors.js";
-import { json, ok, parseBody, parseEmptyBody, readBytes } from "../http.js";
-import { planView } from "../presenters.js";
+import { json, ok, parseBody, parseEmptyBody, parseQuery, readBytes } from "../http.js";
+import { planView, planViews } from "../presenters.js";
 import { checkRoom, enforce } from "../rateLimit.js";
 import { checkPdf, sniffTicketFile, type TicketFileKind } from "../ticketFile.js";
 import { reencodeTicketImage } from "../upload.js";
@@ -21,9 +21,10 @@ export const planRoutes: Route[] = [
     method: "GET",
     pattern: "/plans",
     auth: "member",
-    handler: ({ app, member }) => {
-      const plans = listPlans(app.db, authed(member).member.id).map((plan) => planView(app, plan));
-      return ok({ plans } satisfies PlanListResponse);
+    handler: ({ app, member, url }) => {
+      const { after } = parseQuery(url, planListQuerySchema);
+      const page = listPlans(app.db, authed(member).member.id, after);
+      return ok({ plans: planViews(app, page.plans), next: page.next } satisfies PlanListResponse);
     },
   },
   {

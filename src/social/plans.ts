@@ -37,9 +37,19 @@ export function getPlanForMember(db: Database, planId: string, memberId: string)
   return db.query("SELECT * FROM plan WHERE id = ? AND member_id = ?").get(planId, memberId) as PlanRow | null;
 }
 
-/** The member's plans, newest first. */
-export function listPlans(db: Database, memberId: string): PlanRow[] {
-  return db.query("SELECT * FROM plan WHERE member_id = ? ORDER BY created_at DESC, id DESC").all(memberId) as PlanRow[];
+export const PLAN_PAGE = 50;
+
+/** The member's plans, newest first, one page after the cursor (a plan id of theirs; an unknown one gives an empty page). */
+export function listPlans(db: Database, memberId: string, after?: string, limit = PLAN_PAGE): { plans: PlanRow[]; next: string | null } {
+  const rows = db
+    .query(
+      `SELECT * FROM plan WHERE member_id = ?1
+         AND (?2 IS NULL OR (created_at, id) < (SELECT created_at, id FROM plan WHERE id = ?2 AND member_id = ?1))
+       ORDER BY created_at DESC, id DESC LIMIT ?3`,
+    )
+    .all(memberId, after ?? null, limit + 1) as PlanRow[];
+  const plans = rows.slice(0, limit);
+  return { plans, next: rows.length > limit ? (plans.at(-1)?.id ?? null) : null };
 }
 
 /** The member's plan for this show's dedupe group that is not over, if there is one. */
