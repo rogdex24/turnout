@@ -17,44 +17,44 @@ Research that shaped the fixes:
 | ID | Issue | Where | Status |
 |---|---|---|---|
 | S1 | Admin shell proxy resolves `//host/x` to another origin and serves it as the admin | `src/admin/start.ts` | fixed |
-| S2 | OTP global cap charged before delivery, a failed send still invalidates the earlier challenge | `src/app-api/otp.ts` | open |
-| S3 | Refresh grace lets a copied predecessor token replace a session already in use | `src/app-api/sessions.ts` | open |
-| S4 | Handle approval applies to whatever is pending, not the reviewed revision | `src/social/operator.ts` | open |
-| S5 | One unreviewed report suspends the subject everywhere and withdraws unrelated plans | `src/social/reports.ts` | open |
+| S2 | OTP global cap charged before delivery, a failed send still invalidates the earlier challenge | `src/app-api/otp.ts` | fixed (306d3d1) |
+| S3 | Refresh grace lets a copied predecessor token replace a session already in use | `src/app-api/sessions.ts` | fixed (5a73870) |
+| S4 | Handle approval applies to whatever is pending, not the reviewed revision | `src/social/operator.ts` | fixed (7103bd9), approval carries a revision |
+| S5 | One unreviewed report suspends the subject everywhere and withdraws unrelated plans | `src/social/reports.ts` | partly: dismissal restores withdrawn plans (cac3d6b); immediate suspension kept as the spec says, scope is an owner decision |
 | S6 | Offline sign-out leaves the refresh session alive; push goes to expired sessions | `apps/mobile/src/api/auth.ts`, `src/social/pushes.ts` | open |
 | S7 | Reels contact Instagram before the member plays anything; the notice omits it | `InstagramEmbed.tsx`, `packages/contract/app/notice.ts` | open |
-| S8 | Production, staging and admin share one OS user and `/data` | `deploy/*.service`, `deploy/setup.sh` | open |
-| S9 | Restoring an older replica brings back erased members, lifted bans, revoked sessions | `deploy/prestart.sh` | open |
+| S8 | Production, staging and admin share one OS user and `/data` | `deploy/*.service`, `deploy/setup.sh` | fixed (1551169), one user and data dir per environment |
+| S9 | Restoring an older replica brings back erased members, lifted bans, revoked sessions | `deploy/prestart.sh` | partly (1551169): sessions revoked after a restore; erasures and bans after the restore point must be redone by hand |
 | S10 | Reels WebView navigation authority (see R1) | `InstagramEmbed.tsx` | open |
-| S11 | WhatsApp button events have no replay or message binding | `src/app-api/routes/whatsappWebhook.ts` | open |
-| S12 | OTP issuance and status expose number and delivery signals | `src/app-api/otp.ts`, `routes/auth.ts` | open |
-| S13 | Raw PDFs reach operators; duplicate check is exact bytes only | `src/app-api/ticketFile.ts`, `src/admin/server.ts` | open |
-| S14 | Meet card is not screenshot-protected | `apps/mobile/src/app/(app)/groups/[groupId]/meet.tsx` | open |
-| S15 | Consent rows outlive the stated one-year retention | `src/app-api/housekeeping.ts` | open |
-| S16 | Store-review login gets an ordinary member with a reusable code | `src/app-api/otp.ts` | open |
-| S17 | iOS has no Universal Links | `apps/mobile/app.config.ts` | open |
-| S18 | Forwarded-for header trusted without checking the peer | `src/app-api/http.ts` | open |
+| S11 | WhatsApp button events have no replay or message binding | `src/app-api/routes/whatsappWebhook.ts` | fixed (a3104ae) |
+| S12 | OTP issuance and status expose number and delivery signals | `src/app-api/otp.ts`, `routes/auth.ts` | fixed (306d3d1); the app no longer shows "not on WhatsApp" |
+| S13 | Raw PDFs reach operators; duplicate check is exact bytes only | `src/app-api/ticketFile.ts`, `src/admin/server.ts` | partly: admin serves tickets as sandboxed downloads (a2de3d1); PDF rasterizing and perceptual duplicates remain |
+| S14 | Meet card is not screenshot-protected | `apps/mobile/src/app/(app)/groups/[groupId]/meet.tsx` | fixed (9118cb9) |
+| S15 | Consent rows outlive the stated one-year retention | `src/app-api/housekeeping.ts` | fixed (38017a8, wired into housekeeping) |
+| S16 | Store-review login gets an ordinary member with a reusable code | `src/app-api/otp.ts` | fixed (306d3d1); `REVIEWER_UNTIL` required with a reviewer phone, a session opened before it still lasts 30 days |
+| S17 | iOS has no Universal Links | `apps/mobile/app.config.ts` | fixed (a2df047), production only, needs the Apple capability |
+| S18 | Forwarded-for header trusted without checking the peer | `src/app-api/http.ts` | fixed (5c34d8d), `TRUSTED_PROXIES` |
 
 ## Backend (B)
 
 | ID | Issue | Where | Status |
 |---|---|---|---|
-| B1 | A catalog sync can split one show into two matching pools | `src/ingestion/sync.ts`, `src/social/groups.ts` | open |
-| B2 | A large matching pool holds the write lock and can still place nobody | `src/social/groups.ts`, `model/grouping.ts` | open |
-| B3 | Photo upload races grouping: a new face lands in a confirmed group | `src/app-api/routes/me.ts` | open |
-| B4 | OTP IP limits block shared venue Wi-Fi; failed sends spend the cap | `src/social/model/tunables.ts`, `otp.ts` | open |
-| B5 | WhatsApp webhook answers 200 when persisting failed; early statuses dropped | `routes/whatsappWebhook.ts` | open |
-| B6 | Operator alerts recorded as sent before the webhook answers | `src/app-api/alerts.ts`, `ticker.ts` | open |
-| B7 | Ticker lease can expire mid-pass; push results carry no claim token | `ticker.ts`, `src/social/pushes.ts` | open |
-| B8 | One failed push chunk replays the earlier chunks; a deleted device stops the loop | `vendors/expoPush.ts`, `ticker.ts` | open |
-| B9 | Catalog sync holds one long write; thread polls write presence every 5 s | `src/ingestion/sync.ts`, `src/social/thread.ts` | open |
-| B10 | Health stays green while ticker steps fail | `routes/health.ts`, `ticker.ts` | open |
-| B11 | Ticket retries and cutoff use stale state | `routes/plans.ts`, `src/social/tickets.ts` | open |
-| B12 | Migrations rebuild live views outside a transaction | `src/migrate.ts`, `src/web/schema.ts` | open |
-| B13 | Backups cover SQLite only; restored rows point at missing files | `docs/deploy.md`, `src/social/matching.ts` | open |
-| B14 | Notice cursor can skip a late insert; plan history unpaged with N+1 reads | `src/social/notices.ts`, `presenters.ts` | open |
-| B15 | No request id, SQLite error codes or saturation metrics | `src/app-api/http.ts` | open |
-| B16 | OTP verify spends the code before the session exists | `src/app-api/otp.ts` | open |
+| B1 | A catalog sync can split one show into two matching pools | `src/ingestion/sync.ts`, `src/social/groups.ts` | fixed (9e8d949), a show is the event plus its dedupe group; `lookingCount` and admin upcoming shows still count by row |
+| B2 | A large matching pool holds the write lock and can still place nobody | `src/social/groups.ts`, `model/grouping.ts` | fixed (59e4bac), greedy fallback, compute outside the write lock |
+| B3 | Photo upload races grouping: a new face lands in a confirmed group | `src/app-api/routes/me.ts` | fixed (7103bd9) |
+| B4 | OTP IP limits block shared venue Wi-Fi; failed sends spend the cap | `src/social/model/tunables.ts`, `otp.ts` | fixed (306d3d1) |
+| B5 | WhatsApp webhook answers 200 when persisting failed; early statuses dropped | `routes/whatsappWebhook.ts` | fixed (a3104ae) |
+| B6 | Operator alerts recorded as sent before the webhook answers | `src/app-api/alerts.ts`, `ticker.ts` | fixed (b392f35) |
+| B7 | Ticker lease can expire mid-pass; push results carry no claim token | `ticker.ts`, `src/social/pushes.ts` | fixed (214263e) |
+| B8 | One failed push chunk replays the earlier chunks; a deleted device stops the loop | `vendors/expoPush.ts`, `ticker.ts` | fixed (214263e) |
+| B9 | Catalog sync holds one long write; thread polls write presence every 5 s | `src/ingestion/sync.ts`, `src/social/thread.ts` | fixed (dce0426, b8658c4) |
+| B10 | Health stays green while ticker steps fail | `routes/health.ts`, `ticker.ts` | fixed (214263e) |
+| B11 | Ticket retries and cutoff use stale state | `routes/plans.ts`, `src/social/tickets.ts` | fixed (fbbec4e) |
+| B12 | Migrations rebuild live views outside a transaction | `src/migrate.ts`, `src/web/schema.ts` | fixed (41abe9b) |
+| B13 | Backups cover SQLite only; restored rows point at missing files | `docs/deploy.md`, `src/social/matching.ts` | partly (1551169): restore marker revokes sessions and flags missing files; object storage is not backed up yet |
+| B14 | Notice cursor can skip a late insert; plan history unpaged with N+1 reads | `src/social/notices.ts`, `presenters.ts` | fixed (18a3a1d), `GET /plans` pages of 50 with `next` |
+| B15 | No request id, SQLite error codes or saturation metrics | `src/app-api/http.ts` | fixed (b8658c4, 214263e, fc30cd1, grouping cap logged) |
+| B16 | OTP verify spends the code before the session exists | `src/app-api/otp.ts` | fixed (306d3d1) |
 
 ## Mobile (M)
 
@@ -67,26 +67,26 @@ Research that shaped the fixes:
 | M5 | Foreground push display and tap routing wait on paged notice lookups | `api/notifications.ts`, `providers/useNotificationRouting.ts` | open |
 | M6 | Cold chat replays the whole history before showing new messages | `api/thread.ts`, `model/thread.ts` | open |
 | M7 | Meet and thread cache private photos on disk under rotating URLs | `ui/PersonAvatar.tsx` | open |
-| M8 | A show link opened before onboarding lands on Home after it | `api/nativeIntent.ts`, `app/_layout.tsx` | open |
+| M8 | A show link opened before onboarding lands on Home after it | `api/nativeIntent.ts`, `app/_layout.tsx` | fixed (8e51149) |
 | M9 | Infinite queries keep and refetch every page | `api/shows.ts`, `api/reels.ts` | open |
 | M10 | Covered plan screens keep polling | `screens/plan/PlanScreen.tsx` | open |
-| M11 | No route error boundary | `app/_layout.tsx` | open |
-| M12 | Server `minAppVersion` is never enforced | `app/_layout.tsx` | open |
+| M11 | No route error boundary | `app/_layout.tsx` | fixed (e165b38) |
+| M12 | Server `minAppVersion` is never enforced | `app/_layout.tsx` | fixed (e165b38), server default lowered to 0.0.0 |
 
 ## Device reach and accessibility (D)
 
 | ID | Issue | Where | Status |
 |---|---|---|---|
-| D1 | Process death during WhatsApp OTP loses the challenge | `screens/signin/SignInFlow.tsx` | open |
+| D1 | Process death during WhatsApp OTP loses the challenge | `screens/signin/SignInFlow.tsx` | fixed (c41c4e3), needs a native build |
 | D2 | Push shows enabled when registration failed; Settings grant not reconciled | `screens/settings/NotificationsScreen.tsx` | open |
-| D3 | Ticket picker waits on a network query before opening | `screens/ticket/TicketScreen.tsx` | open |
-| D4 | Android activity recreation drops a picked photo or ticket | `screens/profile/photoFile.ts`, `ticket/ticketPicker.ts` | open |
-| D5 | Android Back skips delete-account steps | `screens/settings/DeleteAccountScreen.tsx` | open |
-| D6 | Predictive back disabled | `app.config.ts` | open |
-| D7 | OTP resend, countdown and Paste share one row at large text | `screens/signin/CodeView.tsx` | open |
-| D8 | Chat composer can take most of a small keyboard-open screen | `screens/thread/ThreadView.tsx` | open |
-| D9 | Localized digits dropped in phone and OTP entry | `model/phone.ts`, `ui/CodeEntry.tsx` | open |
-| D10 | `READ_MEDIA_IMAGES` declared by a plugin and unused | `app.config.ts` | open |
+| D3 | Ticket picker waits on a network query before opening | `screens/ticket/TicketScreen.tsx` | fixed (875b2c9) |
+| D4 | Android activity recreation drops a picked photo or ticket | `screens/profile/photoFile.ts`, `ticket/ticketPicker.ts` | partly (875b2c9): photos and screenshots recovered, PDF picks are not |
+| D5 | Android Back skips delete-account steps | `screens/settings/DeleteAccountScreen.tsx` | fixed (1833128) |
+| D6 | Predictive back disabled | `app.config.ts` | wontfix for now: react-native-screens 4 exits the app on the back gesture (expo/expo#39092), revisit on screens 5 |
+| D7 | OTP resend, countdown and Paste share one row at large text | `screens/signin/CodeView.tsx` | fixed (17199a5) |
+| D8 | Chat composer can take most of a small keyboard-open screen | `screens/thread/ThreadView.tsx` | fixed (17199a5) |
+| D9 | Localized digits dropped in phone and OTP entry | `model/phone.ts`, `ui/CodeEntry.tsx` | fixed (dc157de) |
+| D10 | `READ_MEDIA_IMAGES` declared by a plugin and unused | `app.config.ts` | fixed (a2df047), needs a native build |
 
 ## Reels (R)
 
@@ -100,15 +100,15 @@ Research that shaped the fixes:
 | R6 | Playback intent drifts from the real video state | `InstagramEmbed.tsx` | open |
 | R7 | One failed next page ends the feed with no retry | `ReelsScreen.tsx` | open |
 | R8 | The hidden show page fetches and logs a view for every reel | `ReelPage.tsx` | open |
-| R9 | Date-only shows get a fake midnight time and vanish on the day | `src/social/reels.ts` | open |
+| R9 | Date-only shows get a fake midnight time and vanish on the day | `src/social/reels.ts` | fixed (fc4ba58), `isAllDay` on the reel |
 | R10 | Screen readers reach the WebView and the hidden show page | `ReelPage.tsx` | open |
 | R11 | Bridge open to every origin, third-party cookies on | `InstagramEmbed.tsx` | open |
 | R12 | Covering Instagram's attribution is a Meta terms risk | `InstagramEmbed.tsx` | open |
-| R13 | Save accepts withdrawn reels; route inputs not strict | `src/social/reels.ts`, `routes/reels.ts` | open |
+| R13 | Save accepts withdrawn reels; route inputs not strict | `src/social/reels.ts`, `routes/reels.ts` | fixed (fc4ba58) |
 | R14 | Feed keeps every page and tracks position by index | `ReelsView.tsx` | open |
 | R15 | Android Back leaves the reel's show page | `ReelPage.tsx` | open |
 | R16 | Light status icons over the light loading and error states | `app/(app)/(tabs)/reels.tsx` | open |
-| R17 | No way to add or remove reels outside the staging seed | `scripts/seed-staging.ts` | open |
+| R17 | No way to add or remove reels outside the staging seed | `scripts/seed-staging.ts` | fixed (7a8da85), admin Reels page with publish and unpublish |
 
 ## Not code (decisions and later work)
 
