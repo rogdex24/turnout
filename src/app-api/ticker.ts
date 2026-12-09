@@ -15,6 +15,7 @@ import { dueTicketFiles, markTicketFileDeleted } from "../social/tickets.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
 import { housekeeping } from "./housekeeping.js";
+import { sqliteCode } from "./http.js";
 import type { PushMessage } from "./vendors/push.js";
 
 export interface PassResult {
@@ -30,6 +31,7 @@ function logFailure(app: AppContext, step: string, error: unknown): void {
     status: 500,
     ms: 0,
     error: error instanceof Error ? error.name : "unknown",
+    code: sqliteCode(error),
   });
 }
 
