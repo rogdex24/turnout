@@ -99,3 +99,12 @@ export function isPhoneBlocked(db: Database, pepper: string, phone: string, now:
 export function clearLimits(db: Database): void {
   db.query("DELETE FROM rate_bucket").run();
 }
+
+/** Throws 429 when the limit is already used up, without counting a use. For a refusal before costly work that is counted later. */
+export function checkRoom(db: Database, pepper: string, scope: string, subject: string, rule: RateRule, now: Date): void {
+  const window = windowFor(rule.window, now);
+  if (used(db, rateKey(pepper, scope, subject), window.start) >= rule.limit) {
+    const left = window.start + window.seconds - Math.floor(now.getTime() / 1000);
+    throw new AppError(429, "rate_limited", "too many requests, try again later", retryAfter(Math.max(1, left)));
+  }
+}
