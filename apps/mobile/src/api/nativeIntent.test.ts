@@ -51,8 +51,11 @@ describe("redirectSystemPath", () => {
 });
 
 describe("a show link opened before the app is open", () => {
-  beforeEach(() => setAppOpen(false));
-  afterEach(forgetPendingLink);
+  // The tests above resolve show links too, which hold them; each test here starts with none held.
+  beforeEach(() => {
+    forgetPendingLink();
+    setAppOpen(false);
+  });
 
   it("is held once for after onboarding, and nothing else is", () => {
     build({ linkHost: "go.example.com" });

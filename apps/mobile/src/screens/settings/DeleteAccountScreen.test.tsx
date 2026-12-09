@@ -60,13 +60,15 @@ describe("DeleteAccountScreen", () => {
   });
 
   it("Android Back steps back through the flow, and leaves only from the first step", async () => {
-    const handlers = new Set<() => boolean | null | undefined>();
+    type Handler = Parameters<typeof BackHandler.addEventListener>[1];
+    const handlers = new Set<Handler>();
     jest.spyOn(BackHandler, "addEventListener").mockImplementation((_event, handler) => {
       handlers.add(handler);
       return { remove: () => void handlers.delete(handler) };
     });
     // The newest listener runs first; false hands Back to the navigator, which leaves the screen.
-    const pressBack = () => act(() => [...handlers].reverse().some((handler) => handler() === true));
+    const pressBack = () =>
+      act(() => [...handlers].reverse().some((handler) => handler({ type: "hardwareBackPress", timeStamp: 0 }) === true));
     const app = await open();
     await toCode();
     expect(await pressBack()).toBe(true);
