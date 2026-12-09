@@ -80,7 +80,12 @@ export const planSchema = z.object({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export const planListResponseSchema = z.object({ plans: z.array(planSchema) });
+/** GET /plans?after=<cursor>. Newest first, one page after the cursor (a plan id). Without it, the first page. */
+export const planListQuerySchema = z.object({ after: z.string().min(1).max(40).optional() }).strict();
+export type PlanListQuery = z.infer<typeof planListQuerySchema>;
+
+/** `next` is the cursor for the following page, null at the end. Optional so an app built before paging still parses the answer. */
+export const planListResponseSchema = z.object({ plans: z.array(planSchema), next: z.string().nullable().optional() });
 export type PlanListResponse = z.infer<typeof planListResponseSchema>;
 
 /** PUT /plans/:planId/ticket and POST /plans/:planId/withdraw answer with the plan. */

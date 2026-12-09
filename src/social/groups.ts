@@ -2,8 +2,6 @@ import type { Database } from "bun:sqlite";
 import type { GroupType } from "@turnout/contract/app/plans";
 import type { Gender } from "@turnout/contract/profile";
 import { ulid } from "../utils/ulid.js";
-import { getHandle } from "./handles.js";
-import { matchableInput } from "./matching.js";
 import { type Assignment, assign, neverPairSet } from "./model/grouping.js";
 import { groupAfterLoss, lossNotice } from "./model/groupLoss.js";
 import { isMatchable } from "./model/matchable.js";
@@ -13,6 +11,7 @@ import { neverPairsAmong } from "./neverPairs.js";
 import { addNotice } from "./notices.js";
 import { getPlan, movePlan, type PlanRow, planLockAt } from "./plans.js";
 import { getProfile } from "./profiles.js";
+import { SAME_SHOW_SQL } from "./shows.js";
 
 export type GroupRowState = "confirmed" | "locked" | "live" | "done" | "called_off" | "dissolved";
 
@@ -153,51 +152,103 @@ export interface GroupingResult {
   joined: number;
 }
 
+interface PoolSnapshot {
+  plans: PlanRow[];
+  pool: { memberId: string; gender: Gender; groupType: GroupType; approvedAt: string | null }[];
+  groups: { groupId: string; groupType: GroupType; members: { memberId: string; gender: Gender }[] }[];
+  never: [string, string][];
+}
+
+interface PoolQueryRow extends PlanRow {
+  m_status: string;
+  m_phone_verified_at: string | null;
+  m_banned: number;
+  p_first_name: string | null;
+  p_gender: Gender | null;
+  p_photo_key: string | null;
+  h_status: "pending" | "approved" | "rejected" | null;
+  h_reviewed_at: string | null;
+}
+
 /**
- * One grouping pass for one show, in one transaction: who is waiting is read, `assign` decides, and the groups, the members, the plan
- * moves and the notices are written together, so a crash leaves either all of it or none. Nothing happens from the lock on. Members
- * whose handle is not approved (or who are no longer matchable) stay out of the pool and keep waiting.
+ * Who is waiting for this show and the groups that can take them, in four queries whatever the pool's size: the waiting plans with
+ * each member's matchable facts, the confirmed groups, their members, and the never-pairs. Members who are not matchable stay out.
+ */
+function readPool(db: Database, eventId: string): PoolSnapshot {
+  // The pool is the show, not the row: plans made before and after a sync changed the canonical listing wait together.
+  const rows = db
+    .query(
+      `SELECT p.*, m.status AS m_status, m.phone_verified_at AS m_phone_verified_at,
+              (m.phone_e164 IS NOT NULL AND EXISTS (SELECT 1 FROM member b WHERE b.phone_e164 = m.phone_e164 AND b.status = 'banned')) AS m_banned,
+              pr.first_name AS p_first_name, pr.gender AS p_gender, pr.photo_key AS p_photo_key,
+              h.status AS h_status, h.reviewed_at AS h_reviewed_at
+       FROM plan p JOIN member m ON m.id = p.member_id
+       LEFT JOIN profile pr ON pr.member_id = p.member_id
+       LEFT JOIN social_handle h ON h.member_id = p.member_id
+       WHERE p.event_id IN (${SAME_SHOW_SQL}) AND p.state = 'finding_group' ORDER BY p.created_at, p.id`,
+    )
+    .all(eventId) as PoolQueryRow[];
+  const plans: PlanRow[] = [];
+  const pool: PoolSnapshot["pool"] = [];
+  for (const row of rows) {
+    const { m_status, m_phone_verified_at, m_banned, p_first_name, p_gender, p_photo_key, h_status, h_reviewed_at, ...plan } = row;
+    plans.push(plan);
+    const input = {
+      phoneVerified: m_phone_verified_at !== null,
+      status: m_status,
+      firstName: p_first_name,
+      gender: p_gender,
+      photoKey: p_photo_key,
+      handleStatus: h_status,
+      banned: m_banned === 1,
+    };
+    if (!isMatchable(input) || p_gender === null) continue;
+    pool.push({ memberId: plan.member_id, gender: p_gender, groupType: plan.group_type, approvedAt: h_reviewed_at });
+  }
+  const groupRows = db
+    .query(`SELECT id, group_type FROM show_group WHERE event_id IN (${SAME_SHOW_SQL}) AND state = 'confirmed' ORDER BY id`)
+    .all(eventId) as { id: string; group_type: GroupType }[];
+  const groups = groupRows.map((g) => ({ groupId: g.id, groupType: g.group_type, members: [] as { memberId: string; gender: Gender }[] }));
+  if (groups.length > 0) {
+    const byId = new Map(groups.map((g) => [g.groupId, g]));
+    const members = db
+      .query(
+        `SELECT gm.group_id, gm.member_id, pr.gender FROM group_member gm LEFT JOIN profile pr ON pr.member_id = gm.member_id
+         WHERE gm.left_at IS NULL AND gm.group_id IN (${groups.map(() => "?").join(", ")}) ORDER BY gm.joined_at, gm.id`,
+      )
+      .all(...groups.map((g) => g.groupId)) as { group_id: string; member_id: string; gender: Gender | null }[];
+    for (const m of members) byId.get(m.group_id)?.members.push({ memberId: m.member_id, gender: m.gender ?? "non_binary" });
+  }
+  const everyone = [...pool.map((p) => p.memberId), ...groups.flatMap((g) => g.members.map((m) => m.memberId))];
+  return { plans, pool, groups, never: neverPairsAmong(db, everyone) };
+}
+
+/** What a pass would do with this snapshot, or null when it does nothing (no one waiting, or the lock has passed). */
+function decide(snapshot: PoolSnapshot, now: Date, t: Tunables): Assignment | null {
+  const first = snapshot.plans[0];
+  if (first === undefined || now.getTime() >= Date.parse(planLockAt(first, t)) || snapshot.pool.length === 0) return null;
+  return assign(snapshot.pool, snapshot.groups, neverPairSet(snapshot.never), t);
+}
+
+/**
+ * One grouping pass for one show. Who is waiting is read and `assign` decides before the write lock is taken, since a big pool can
+ * take a while to solve. Then, in one short immediate transaction, the pool is read again: when it is unchanged the decision is
+ * written, otherwise it is made again on what is there now. The groups, the members, the plan moves and the notices are written
+ * together, so a crash leaves either all of it or none. Nothing happens from the lock on. Members whose handle is not approved (or
+ * who are no longer matchable) stay out of the pool and keep waiting.
  */
 export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tunables = DEFAULT_TUNABLES): GroupingResult {
+  const before = readPool(db, eventId);
+  const early = decide(before, now, t);
+  if (early === null) return { created: 0, joined: 0 };
+  const seen = JSON.stringify(before);
   return db
     .transaction((): GroupingResult => {
-      const none = { created: 0, joined: 0 };
-      const plans = db
-        .query("SELECT * FROM plan WHERE event_id = ? AND state = 'finding_group' ORDER BY created_at, id")
-        .all(eventId) as PlanRow[];
-      const first = plans[0];
-      if (first === undefined || now.getTime() >= Date.parse(planLockAt(first, t))) return none;
-
-      const byMember = new Map<string, PlanRow>();
-      const gender = new Map<string, Gender>();
-      const pool: { memberId: string; gender: Gender; groupType: GroupType; approvedAt: string | null }[] = [];
-      for (const plan of plans) {
-        const input = matchableInput(db, plan.member_id);
-        if (input === null || !isMatchable(input) || input.gender === null) continue;
-        byMember.set(plan.member_id, plan);
-        gender.set(plan.member_id, input.gender);
-        pool.push({
-          memberId: plan.member_id,
-          gender: input.gender,
-          groupType: plan.group_type,
-          approvedAt: getHandle(db, plan.member_id)?.reviewed_at ?? null,
-        });
-      }
-      if (pool.length === 0) return none;
-
-      const groups = (
-        db.query("SELECT * FROM show_group WHERE event_id = ? AND state = 'confirmed' ORDER BY id").all(eventId) as GroupRow[]
-      ).map((g) => ({
-        groupId: g.id,
-        groupType: g.group_type,
-        members: currentMembers(db, g.id).map((m) => ({
-          memberId: m.member_id,
-          gender: getProfile(db, m.member_id)?.gender ?? "non_binary",
-        })),
-      }));
-      const everyone = [...pool.map((p) => p.memberId), ...groups.flatMap((g) => g.members.map((m) => m.memberId))];
-      const result: Assignment = assign(pool, groups, neverPairSet(neverPairsAmong(db, everyone)), t);
-
+      const current = readPool(db, eventId);
+      const result = JSON.stringify(current) === seen ? early : decide(current, now, t);
+      const first = current.plans[0];
+      if (result === null || first === undefined) return { created: 0, joined: 0 };
+      const byMember = new Map(current.plans.map((plan) => [plan.member_id, plan]));
       const at = now.toISOString();
       for (const join of result.joins) addToGroup(db, { id: join.groupId }, byMember.get(join.memberId) as PlanRow, now, t);
       for (const made of result.created) {
@@ -212,10 +263,15 @@ export function runGroupingPass(db: Database, eventId: string, now: Date, t: Tun
     .immediate();
 }
 
-/** The shows that have someone waiting, for the ticker's grouping passes. */
+/** The shows that have someone waiting, one event id per show (its listings share a pool), for the ticker's grouping passes. */
 export function showsWithWaiting(db: Database): string[] {
   return (
-    db.query("SELECT DISTINCT event_id FROM plan WHERE state = 'finding_group' ORDER BY event_id").all() as { event_id: string }[]
+    db
+      .query(
+        `SELECT MIN(p.event_id) AS event_id FROM plan p JOIN event e ON e.id = p.event_id
+         WHERE p.state = 'finding_group' GROUP BY COALESCE(e.dedupe_group_id, e.id) ORDER BY 1`,
+      )
+      .all() as { event_id: string }[]
   ).map((r) => r.event_id);
 }
 

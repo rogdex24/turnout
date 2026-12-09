@@ -14,7 +14,7 @@ import {
 } from "../src/social/groups.js";
 import { listNotices } from "../src/social/notices.js";
 import { approveHandle, rejectHandle, setCafe, setStartTime } from "../src/social/operator.js";
-import { getPlan } from "../src/social/plans.js";
+import { createPlan, getPlan } from "../src/social/plans.js";
 import { SHOW_START, seedMember, seedShow, waitingPlan } from "./helpers/socialFixture.js";
 import { memoryDb } from "./helpers.js";
 
@@ -272,3 +272,72 @@ test("a start-time change moves the plans, the groups and the meet time, until a
   db.query("UPDATE show_group SET state = 'locked'").run();
   expect(setStartTime(db, "show-a", SHOW_START, NOW)).toEqual({ ok: false, error: "group_locked" });
 });
+
+/**
+ * A later sync finds a higher-priority listing of the same show: it becomes canonical and the first listing joins its dedupe group
+ * as a duplicate. What the sync writes is copied here: the new row is canonical with its own id as the group, the old one points at it.
+ */
+function recanonicalise(db: Database, oldId: string, newId: string): void {
+  seedShow(db, { id: newId, dedupeGroupId: newId });
+  db.query("UPDATE event SET dedupe_group_id = ?, is_canonical = 0 WHERE id = ?").run(newId, oldId);
+}
+
+test("a show that gets a new canonical listing keeps one pool, one live plan per member and its start override", () => {
+  const db = setup();
+  const before = wait(db, 2);
+  expect(setStartTime(db, "show-a", "2026-11-10T15:00:00.000Z", NOW).ok).toBe(true);
+  recanonicalise(db, "show-a", "show-a2");
+
+  const [first] = before as [Waiting];
+  const again = createPlan(db, { memberId: first.memberId, eventId: "show-a2", groupType: "open", now: NOW });
+  expect(again).toMatchObject({ ok: false, error: "plan_exists", planId: first.planId });
+
+  const after = wait(db, 2, "show-a2", 2);
+  expect(getPlan(db, (after[0] as Waiting).planId)?.show_starts_at).toBe("2026-11-10T15:00:00.000Z");
+  expect(runGroupingPass(db, "show-a2", NOW)).toEqual({ created: 1, joined: 0 });
+  expect(states(db, [...before, ...after])).toEqual(Array(4).fill("group_confirmed"));
+
+  // A later start time reaches the plans made on either listing.
+  const fifth = wait(db, 1, "show-a2", 4);
+  expect(setStartTime(db, "show-a2", "2026-11-10T16:00:00.000Z", NOW).ok).toBe(true);
+  for (const w of [...before, ...after, ...fifth]) expect(getPlan(db, w.planId)?.show_starts_at).toBe("2026-11-10T16:00:00.000Z");
+  expect(onlyGroup(db).starts_at).toBe("2026-11-10T16:00:00.000Z");
+});
+
+/**
+ * `n` members (up to 1,000), four men to every woman, each with an approved handle and a plan waiting for a group. Their numbers are in Ofcom's range kept
+ * for drama (07700 900000 to 900999), so none can belong to anyone.
+ */
+function bulkWaiting(db: Database, n: number): Waiting[] {
+  const at = NOW.toISOString();
+  return Array.from({ length: n }, (_, i) => {
+    const memberId = `bulk-${String(i).padStart(4, "0")}`;
+    db.query("INSERT INTO member (id, phone_e164, status, phone_verified_at, created_at, updated_at) VALUES (?, ?, 'active', ?, ?, ?)").run(
+      memberId,
+      `+447700900${String(i).padStart(3, "0")}`,
+      at,
+      at,
+      at,
+    );
+    db.query(
+      "INSERT INTO profile (member_id, first_name, gender, group_pref, photo_key, created_at, updated_at) VALUES (?, 'Bulk', ?, 'open', 'photos/x.jpg', ?, ?)",
+    ).run(memberId, i % 5 < 4 ? "man" : "woman", at, at);
+    db.query(
+      `INSERT INTO social_handle (member_id, kind, handle, status, submitted_at, reviewed_at, reviewed_by, submissions_day, updated_at)
+       VALUES (?, 'instagram', ?, 'approved', ?, ?, 'operator', '2026-11-01', ?)`,
+    ).run(memberId, `bulk_${i}`, at, at, at);
+    return { memberId, planId: waitingPlan(db, memberId, "show-a", NOW).id };
+  });
+}
+
+test("a pool of 1,000 that the exact search cannot finish is still grouped, in bounded time", () => {
+  const db = setup();
+  const people = bulkWaiting(db, 1000);
+  const started = performance.now();
+  const result = runGroupingPass(db, "show-a", NOW);
+  const took = performance.now() - started;
+  // 200 women, at most three men with each: 200 groups of four is the most the caps allow.
+  expect(result.created).toBe(200);
+  expect(states(db, people).filter((s) => s === "group_confirmed").length).toBe(800);
+  expect(took).toBeLessThan(5000);
+}, 120_000);

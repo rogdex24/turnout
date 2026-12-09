@@ -3,6 +3,7 @@ import { errorBodySchema } from "@turnout/contract/app/errors";
 import { meResponseSchema, photoResponseSchema } from "@turnout/contract/app/me";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { sniffImage } from "../src/app-api/upload.js";
+import { eraseMember } from "../src/social/deletion.js";
 import { BASE, PHONES, type TestApp, testApp } from "./appHelpers.js";
 import { containsBytes, GPS_MARKER, jpegMarkers, makeHugePng, makePng, withExif } from "./imageFixtures.js";
 
@@ -344,6 +345,37 @@ describe("PUT /me/photo", () => {
     const after = await me(t, token);
     expect(after.handle.state).toBe("pending");
     expect(after.matchable).toEqual({ ok: false, missing: ["handle"] });
+  });
+
+  test("a group that confirms while the photo is being stored refuses it, keeps the approved handle and leaves no file", async () => {
+    const { t, token } = await signedIn();
+    await setProfile(t, token);
+    await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "some.name" } });
+    await uploadJpeg(t, token);
+    t.db.query("UPDATE social_handle SET status = 'approved', reviewed_at = ?, reviewed_by = 'operator'").run(t.clock().toISOString());
+    const [firstKey] = await t.app.store.list("photos/");
+    const put0 = t.app.store.put.bind(t.app.store);
+    t.app.store.put = async (...args) => {
+      putInLockedGroup(t);
+      return put0(...args);
+    };
+    const refused = await uploadJpeg(t, token);
+    expect(refused.status).toBe(409);
+    expect((await errorOf(refused)).code).toBe("profile_locked");
+    expect((await t.app.store.list("photos/")).map((k) => k.key)).toEqual([firstKey?.key as string]);
+    expect((await me(t, token)).handle.state).toBe("approved");
+  });
+
+  test("an account erased while the photo is being stored leaves no file behind", async () => {
+    const { t, token } = await signedIn();
+    const memberId = (t.db.query("SELECT id FROM member").get() as { id: string }).id;
+    const put0 = t.app.store.put.bind(t.app.store);
+    t.app.store.put = async (...args) => {
+      eraseMember(t.db, memberId, { kind: "self" }, t.clock());
+      return put0(...args);
+    };
+    expect((await uploadJpeg(t, token)).status).toBe(404);
+    expect(await t.app.store.list("photos/")).toEqual([]);
   });
 
   test("GET /me/photo gives a fresh link; 404 with no photo", async () => {

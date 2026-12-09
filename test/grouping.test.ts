@@ -246,3 +246,35 @@ test("the group size limits come from the tunables", () => {
   const small = tunables({ groupSize: { min: 3, max: 4, lockedMin: 2 } });
   expect(sizes(assign(pool("wmw"), [], NONE, small))).toEqual([3]);
 });
+
+describe("a large pool", () => {
+  /** 1,000 people, four men to every woman, with a never-pair every seventh person: the exact search cannot finish on this. */
+  const big = (): PoolMember[] =>
+    Array.from({ length: 1000 }, (_, i) => ({
+      memberId: `b${String(i).padStart(4, "0")}`,
+      gender: (i % 5 < 4 ? "man" : "woman") as Gender,
+      groupType: "open" as const,
+      approvedAt: STAMP(i),
+    }));
+  const pairs = neverPairSet(
+    Array.from({ length: 142 }, (_, k) => [`b${String(7 * k).padStart(4, "0")}`, `b${String(7 * k + 1).padStart(4, "0")}`] as const),
+  );
+
+  test("is decided in bounded time and places people inside the caps and apart from never-pairs", () => {
+    const people = big();
+    const started = performance.now();
+    const a = assign(people, [], pairs, T);
+    expect(performance.now() - started).toBeLessThan(1000);
+    const gender = new Map(people.map((p) => [p.memberId, p.gender]));
+    // 200 women, three men each at most: 200 groups of 4 is the most the caps allow.
+    expect(placed(a)).toBe(800);
+    for (const group of a.created) {
+      expect(group.memberIds.length).toBeGreaterThanOrEqual(T.groupSize.min);
+      expect(group.memberIds.length).toBeLessThanOrEqual(T.groupSize.max);
+      const men = group.memberIds.filter((id) => gender.get(id) === "man").length;
+      expect(men).toBeLessThanOrEqual(T.genderCaps[group.memberIds.length] as number);
+      for (const x of group.memberIds) for (const y of group.memberIds) if (x < y) expect(pairs.has(`${x}|${y}`)).toBe(false);
+    }
+    expect(new Set(a.created.flatMap((g) => g.memberIds)).size).toBe(placed(a));
+  });
+});

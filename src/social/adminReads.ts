@@ -338,3 +338,32 @@ export function failedNotices(db: Database, limit = 200): FailedNotice[] {
     .all(limit) as (Omit<FailedNotice, "errorCodes"> & { codes: string | null })[];
   return rows.map(({ codes, ...n }) => ({ ...n, errorCodes: codes === null ? [] : codes.split(",").sort() }));
 }
+
+export interface AdminReel {
+  id: string;
+  shortcode: string;
+  eventId: string;
+  title: string;
+  startsAt: string;
+  /** The show is in `listable_event`; a reel whose show is not never reaches the feed. */
+  listed: boolean;
+  createdAt: string;
+  unpublishedAt: string | null;
+  saves: number;
+}
+
+/** Every reel, newest first, with its show and how many members saved it. */
+export function reelList(db: Database): AdminReel[] {
+  return (
+    db
+      .query(
+        `SELECT r.id, r.shortcode, r.event_id AS eventId, e.title, e.starts_at AS startsAt,
+                EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AS listed,
+                r.created_at AS createdAt, r.unpublished_at AS unpublishedAt,
+                (SELECT COUNT(*) FROM reel_save s WHERE s.reel_id = r.id) AS saves
+         FROM reel r JOIN event e ON e.id = r.event_id
+         ORDER BY r.id DESC`,
+      )
+      .all() as (Omit<AdminReel, "listed"> & { listed: number })[]
+  ).map((row) => ({ ...row, listed: row.listed === 1 }));
+}

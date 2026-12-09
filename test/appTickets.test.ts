@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { planSchema } from "@turnout/contract/app/plans";
 import { MAX_TICKET_BYTES } from "@turnout/contract/ticket";
+import { rateKey } from "../src/app-api/rateLimit.js";
 import { rejectTicket } from "../src/social/operator.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { cleanPdf, cleanPng, encryptedPdf, largePng, oversizedFile, pdfWithOpenAction, zipRenamedPdf } from "./fixtures/tickets/index.js";
@@ -126,6 +127,35 @@ describe("PUT /plans/:planId/ticket", () => {
     expect(response.status).toBe(409);
     expect((await errorOf(response)).code).toBe("too_late");
     expect(tickets(t)).toEqual([]);
+  });
+
+  test("two identical uploads at once give one ticket, one stored file and one use of the plan's limit", async () => {
+    const { t, a, plan } = await setup();
+    const file = cleanPng();
+    const [one, two] = await Promise.all([put(t, a, plan.id, file), put(t, a, plan.id, file)]);
+    expect([one.status, two.status]).toEqual([200, 200]);
+    expect(planSchema.parse(await two.json())).toEqual(planSchema.parse(await one.json()));
+    expect(tickets(t)).toHaveLength(1);
+    expect(await t.app.store.list("tickets/")).toHaveLength(1);
+    const used = t.db
+      .query("SELECT count FROM rate_bucket WHERE bucket_key = ?")
+      .get(rateKey(t.app.config.otpPepper, "ticket:plan", plan.id)) as { count: number } | null;
+    expect(used?.count).toBe(1);
+  });
+
+  test("the cutoff is read when the ticket is recorded, not when the upload began", async () => {
+    const { t, a, plan } = await setup();
+    const put0 = t.app.store.put.bind(t.app.store);
+    // The lock passes while the file is being stored.
+    t.app.store.put = async (...args) => {
+      t.clock.set(new Date(Date.parse(SHOW_START) - 24 * HOUR));
+      return put0(...args);
+    };
+    const response = await put(t, a, plan.id, cleanPng());
+    expect(response.status).toBe(409);
+    expect((await errorOf(response)).code).toBe("too_late");
+    expect(tickets(t)).toEqual([]);
+    expect(await t.app.store.list("tickets/")).toEqual([]);
   });
 
   test("the same file sent again while it is being checked is the same answer, not a second ticket", async () => {

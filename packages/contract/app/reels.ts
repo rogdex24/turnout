@@ -19,8 +19,10 @@ export const reelSchema = z.object({
   /** The show's public id: the app opens its detail from the catalogue. */
   showId: z.string(),
   showTitle: z.string(),
-  /** The show's start, as an ISO time. */
+  /** The show's start, as an ISO time. For an all-day show it is IST midnight of the day and is not a start time. */
   startsAt: z.string(),
+  /** The show has a date but no advertised time (the catalogue's `is_all_day`). Optional so an older server still parses. */
+  isAllDay: z.boolean().optional(),
   /** The caller saved it. */
   saved: z.boolean(),
 });
@@ -33,4 +35,8 @@ export type ReelFeedQuery = z.infer<typeof reelFeedQuerySchema>;
 export const reelFeedResponseSchema = z.object({ reels: z.array(reelSchema), next: z.string().nullable() });
 export type ReelFeedResponse = z.infer<typeof reelFeedResponseSchema>;
 
-/** PUT and DELETE /reels/:reelId/save answer 204 with no body, the first time and on a repeat. */
+/**
+ * PUT and DELETE /reels/:reelId/save take no query and an empty body (or `{}`), and answer 204 with no body, the first time and
+ * on a repeat. A save needs a reel the feed shows; an unsave works on any reel.
+ */
+export const reelSaveRequestSchema = z.object({}).strict();

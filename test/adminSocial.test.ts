@@ -7,6 +7,7 @@ import { apiResponse } from "../src/admin/server.js";
 import { signFileLink, verifyFileLink } from "../src/app-api/fileLinks.js";
 import { runGroupingPass } from "../src/social/groups.js";
 import { createPlan, type PlanRow } from "../src/social/plans.js";
+import { listReels, setReelSaved } from "../src/social/reels.js";
 import { addTicket } from "../src/social/tickets.js";
 import { memoryStore } from "../src/utils/objectStore.js";
 import { SHOW_START, seedMember, seedShow, waitingPlan } from "./helpers/socialFixture.js";
@@ -149,6 +150,9 @@ describe("the new routes need the token", () => {
       ["POST", "/api/handles/x/reject"],
       ["GET", "/api/tickets/x/file"],
       ["GET", "/api/handles/x/photo"],
+      ["GET", "/api/reels"],
+      ["POST", "/api/reels"],
+      ["POST", "/api/reels/x/unpublish"],
     ];
     for (const [method, path] of routes) expect((await r.call(method, path)).status).toBe(401);
   });
@@ -451,23 +455,48 @@ describe("handle queue", () => {
     const [pending] = waitingFour(r, show, { pendingHandle: true });
     expect(runGroupingPass(r.db, show, NOW).created).toBe(0);
     expect(r.db.query("SELECT COUNT(*) AS n FROM show_group").get()).toEqual({ n: 0 });
-    const res = await r.authed("POST", `/api/handles/${pending}/approve`);
+    const { handles } = (await (await r.authed("GET", "/api/handles?status=pending")).json()) as { handles: { revision: string }[] };
+    const revision = handles[0]?.revision;
+    const res = await r.authed("POST", `/api/handles/${pending}/approve`, { revision });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ memberId: pending, status: "approved" });
     expect(r.db.query("SELECT COUNT(*) AS n FROM show_group WHERE state = 'confirmed'").get()).toEqual({ n: 1 });
     expect(actions(r.db).map((a) => [a.action, a.subjectId])).toEqual([["handle_approve", pending as string]]);
-    expect((await r.authed("POST", `/api/handles/${pending}/approve`)).status).toBe(409);
-    expect((await r.authed("POST", "/api/handles/nope/approve")).status).toBe(404);
+    expect((await r.authed("POST", `/api/handles/${pending}/approve`, { revision })).status).toBe(409);
+    expect((await r.authed("POST", "/api/handles/nope/approve", { revision })).status).toBe(404);
+  });
+
+  test("an answer is for the handle and photo the operator saw: a change since the list loaded is a 409", async () => {
+    const r = rig();
+    const member = seedMember(r.db, NOW, { handle: "pending", photo: true });
+    const revisionNow = async () =>
+      ((await (await r.authed("GET", "/api/handles?status=pending")).json()) as { handles: { revision: string }[] }).handles[0]
+        ?.revision as string;
+    const seen = await revisionNow();
+    // The member sends another handle while the operator looks at the first one.
+    r.db.query("UPDATE social_handle SET handle = 'someone.else' WHERE member_id = ?").run(member);
+    expect((await r.authed("POST", `/api/handles/${member}/approve`, { revision: seen })).status).toBe(409);
+    expect((await r.authed("POST", `/api/handles/${member}/reject`, { reason: "not_found", revision: seen })).status).toBe(409);
+    // And a new photo, with the handle unchanged.
+    const second = await revisionNow();
+    r.db.query("UPDATE profile SET photo_key = 'photos/other.jpg' WHERE member_id = ?").run(member);
+    expect((await r.authed("POST", `/api/handles/${member}/approve`, { revision: second })).status).toBe(409);
+    expect((await r.authed("POST", `/api/handles/${member}/approve`, {})).status).toBe(400);
+    expect(r.db.query("SELECT status FROM social_handle WHERE member_id = ?").get(member)).toEqual({ status: "pending" });
+    expect((await r.authed("POST", `/api/handles/${member}/approve`, { revision: await revisionNow() })).status).toBe(200);
+    expect(actions(r.db).map((a) => a.action)).toEqual(["handle_approve"]);
   });
 
   test("rejecting takes a fixed reason, tells the member and keeps the reason on the record", async () => {
     const r = rig();
     const member = seedMember(r.db, NOW, { handle: "pending" });
     const path = `/api/handles/${member}/reject`;
-    for (const body of [{}, { reason: "ugly" }, { reason: "not_found", note: "x" }])
+    const { handles } = (await (await r.authed("GET", "/api/handles?status=pending")).json()) as { handles: { revision: string }[] };
+    const revision = handles[0]?.revision as string;
+    for (const body of [{}, { reason: "ugly", revision }, { reason: "not_found", note: "x", revision }, { reason: "not_found" }])
       expect((await r.authed("POST", path, body)).status).toBe(400);
     expect(actions(r.db)).toEqual([]);
-    const ok = await r.authed("POST", path, { reason: "private_or_empty" });
+    const ok = await r.authed("POST", path, { reason: "private_or_empty", revision });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ memberId: member, status: "rejected", reason: "private_or_empty" });
     expect(r.db.query("SELECT status, reject_reason FROM social_handle WHERE member_id = ?").get(member)).toEqual({
@@ -480,7 +509,57 @@ describe("handle queue", () => {
     expect((r.db.query("SELECT kind FROM notice WHERE member_id = ?").all(member) as { kind: string }[]).map((n) => n.kind)).toEqual([
       "handle_rejected",
     ]);
-    expect((await r.authed("POST", path, { reason: "not_found" })).status).toBe(409);
-    expect((await r.authed("POST", "/api/handles/nope/reject", { reason: "not_found" })).status).toBe(404);
+    expect((await r.authed("POST", path, { reason: "not_found", revision })).status).toBe(409);
+    expect((await r.authed("POST", "/api/handles/nope/reject", { reason: "not_found", revision })).status).toBe(404);
+  });
+});
+
+describe("reels", () => {
+  test("the operator adds a reel by link, sees it listed, and takes it down; each write leaves an action row", async () => {
+    const r = rig();
+    seedShow(r.db, { id: "ev-reel", title: "Reel show" });
+    const member = seedMember(r.db, NOW);
+    clearActions(r.db);
+    const added = await r.authed("POST", "/api/reels", { eventId: "ev-reel", link: "https://www.instagram.com/reel/ABCDE12/?igsh=x" });
+    expect(added.status).toBe(201);
+    const { reelId } = (await added.json()) as { reelId: string };
+    expect(listReels(r.db, member, undefined, NOW).reels.map((x) => x.shortcode)).toEqual(["ABCDE12"]);
+    const listed = (await (await r.authed("GET", "/api/reels")).json()) as {
+      reels: { id: string; listed: boolean; unpublishedAt: string | null }[];
+    };
+    expect(listed.reels).toEqual([expect.objectContaining({ id: reelId, listed: true, unpublishedAt: null })]);
+    setReelSaved(r.db, member, reelId, true, NOW);
+
+    expect((await r.authed("POST", `/api/reels/${reelId}/unpublish`)).status).toBe(200);
+    expect(listReels(r.db, member, undefined, NOW).reels).toEqual([]);
+    expect(setReelSaved(r.db, member, reelId, true, NOW)).toBe(false);
+    expect(setReelSaved(r.db, member, reelId, false, NOW)).toBe(true);
+    expect((await r.authed("POST", `/api/reels/${reelId}/unpublish`)).status).toBe(200);
+    expect(actions(r.db).map((a) => [a.action, a.subjectType, a.subjectId])).toEqual([
+      ["reel_publish", "reel", reelId],
+      ["reel_unpublish", "reel", reelId],
+    ]);
+
+    // The same link again publishes it again.
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-reel", link: "ABCDE12" })).status).toBe(201);
+    expect(listReels(r.db, member, undefined, NOW).reels.map((x) => x.id)).toEqual([reelId]);
+  });
+
+  test("a bad link, an unknown or unlisted show, a reel on another show and an unknown reel are refused", async () => {
+    const r = rig();
+    seedShow(r.db, { id: "ev-a" });
+    seedShow(r.db, { id: "ev-b" });
+    r.db.query("UPDATE event SET status = 'delisted' WHERE id = 'ev-b'").run();
+    seedShow(r.db, { id: "ev-c" });
+    clearActions(r.db);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "https://example.test/reel/ABCDE12" })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABC" })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABCDE12", extra: 1 })).status).toBe(400);
+    expect((await r.authed("POST", "/api/reels", { eventId: "nope", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-b", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "ABCDE12" })).status).toBe(201);
+    expect((await r.authed("POST", "/api/reels", { eventId: "ev-c", link: "ABCDE12" })).status).toBe(409);
+    expect((await r.authed("POST", "/api/reels/nope/unpublish")).status).toBe(404);
+    expect(actions(r.db).map((a) => a.action)).toEqual(["reel_publish"]);
   });
 });

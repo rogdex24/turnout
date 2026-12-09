@@ -339,6 +339,53 @@ describe("the operator's alerts for a report", () => {
   });
 });
 
+describe("dismissal restores what the suspension withdrew", () => {
+  test("a plan for a show still open comes back with its approved ticket; the locked group and a plan the member ended do not", async () => {
+    const s = await setup();
+    const [a, b] = s.members as [Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    seedShow(s.t.db, { id: "show-c", startsAt: "2026-11-21T14:00:00Z" });
+    const waiting = waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    const ended = waitingPlan(s.t.db, b.memberId, "show-c", s.t.clock());
+    s.t.db.query("UPDATE plan SET state = 'withdrawn', reason = 'cancelled' WHERE id = ?").run(ended.id);
+    const ticketId = (s.t.db.query("SELECT id FROM ticket_proof WHERE plan_id = ?").get(waiting.id) as { id: string }).id;
+    await s.at(OPEN);
+    const { reportId } = createReportResponseSchema.parse(await (await report(s, a, b)).json());
+    markContacted(s.t.db, reportId, s.t.clock());
+    expect(closeReport(s.t.db, pepper(s.t), reportId, "dismissed", null, s.t.clock(), s.t.app.config.tunables)).toMatchObject({ ok: true });
+    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
+    const live = s.t.db
+      .query("SELECT id, event_id AS eventId, state FROM plan WHERE member_id = ? AND state NOT IN ('withdrawn', 'no_group', 'done')")
+      .all(b.memberId) as { id: string; eventId: string; state: string }[];
+    expect(live).toEqual([{ id: expect.any(String), eventId: "show-b", state: "finding_group" }]);
+    expect(s.t.db.query("SELECT plan_id AS planId, status FROM ticket_proof WHERE id = ?").get(ticketId)).toEqual({
+      planId: live[0]?.id,
+      status: "approved",
+    });
+  });
+});
+
+describe("dismissal after two reports", () => {
+  test("the plans withdrawn by the first report come back when the last one is dismissed", async () => {
+    const s = await setup();
+    const [a, b, c] = s.members as [Session, Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    await s.at(OPEN);
+    const first = createReportResponseSchema.parse(await (await report(s, a, b)).json()).reportId;
+    s.t.clock.advance(MINUTE);
+    const second = createReportResponseSchema.parse(await (await report(s, c, b)).json()).reportId;
+    for (const id of [first, second]) {
+      s.t.clock.advance(MINUTE);
+      markContacted(s.t.db, id, s.t.clock());
+      closeReport(s.t.db, pepper(s.t), id, "dismissed", null, s.t.clock(), s.t.app.config.tunables);
+    }
+    expect(
+      s.t.db.query("SELECT event_id AS eventId, state FROM plan WHERE member_id = ? AND state = 'finding_group'").all(b.memberId),
+    ).toEqual([{ eventId: "show-b", state: "finding_group" }]);
+  });
+});
+
 describe("closeReport and markContacted", () => {
   test("a report by a woman about a man cannot be closed until the reporter has been contacted", async () => {
     const s = await setup();

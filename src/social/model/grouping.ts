@@ -95,11 +95,13 @@ function fill(
 
 /**
  * Every way to split `total` people into groups of min to max, best first: fewest groups, then the most even, then the
- * larger groups first (9 gives 5 and 4, 13 gives 5, 4 and 4).
+ * larger groups first (9 gives 5 and 4, 13 gives 5, 4 and 4). Each step of the walk spends the shared budget; once it is spent
+ * the splits found so far are returned (the walk takes the larger groups first, so those are the splits with the fewest groups).
  */
-function splitsOf(total: number, min: number, max: number): number[][] {
+function splitsOf(total: number, min: number, max: number, budget: { steps: number }): number[][] {
   const found: number[][] = [];
   const walk = (left: number, cap: number, soFar: number[]): void => {
+    if (budget.steps-- <= 0) return;
     if (left === 0) {
       found.push(soFar);
       return;
@@ -174,7 +176,7 @@ function quotas(counts: number[], sizes: number[], caps: number[]): number[][] |
   return gLeft.every((n) => n === 0) && sLeft.every((n) => n === 0) ? flow : null;
 }
 
-/** The most steps one `newGroups` call may take, counted over every choice of people and every placement together. */
+/** The most steps one `newGroups` call may take, counted over the splits, every choice of people and every placement together. */
 const SEARCH_STEPS = 60000;
 
 /** Spread the chosen people over the slots by their quotas, keeping never-pairs apart. Null when no way is found. */
@@ -209,13 +211,14 @@ function place(chosen: PoolMember[], quota: number[][], never: ReadonlySet<strin
  * earliest approved who can still fill the slots, which is Hall's condition per set of genders; the chosen people are
  * then dealt out by a max-flow of genders to slots. When a never-pair stops that set being placed, the search goes on to
  * the next set (it drops the latest chosen person for the next one waiting, and so on back to the earliest), so one
- * pair cannot keep a group from forming. The whole call is capped at `SEARCH_STEPS`: past that it returns no groups.
+ * pair cannot keep a group from forming. The whole call is capped at `SEARCH_STEPS`: past that (a big or awkward pool) the
+ * groups come from `greedyGroups` instead, which may place fewer people than the best answer but never nobody when someone fits.
  */
 function newGroups(left: PoolMember[], groupType: GroupType, never: ReadonlySet<string>, t: Tunables): PoolMember[][] {
   const { min, max } = t.groupSize;
   const budget = { steps: SEARCH_STEPS };
   for (let total = left.length; total >= min; total--) {
-    for (const sizes of splitsOf(total, min, max)) {
+    for (const sizes of splitsOf(total, min, max, budget)) {
       const caps = sizes.map((size) => (groupType === "women_only" ? Number.POSITIVE_INFINITY : genderCap(size, t)));
       const subsets = Array.from({ length: 1 << GENDERS.length }, (_, mask) => ({
         mask,
@@ -248,10 +251,57 @@ function newGroups(left: PoolMember[], groupType: GroupType, never: ReadonlySet<
       };
       const slots = search(0);
       if (slots !== null) return slots;
-      if (budget.steps <= 0) return [];
+      if (budget.steps <= 0) return greedyGroups(left, groupType, never, t);
     }
+    if (budget.steps <= 0) return greedyGroups(left, groupType, never, t);
   }
   return [];
+}
+
+/**
+ * Groups made one at a time, for a pool the exact search could not finish. It is run twice, filling the largest groups first and then
+ * the smallest first, and keeps the run that places more people (the fewer groups on a tie): large groups suit an even pool, small
+ * ones a pool short of one gender, since each group needs fewer of the others. Quadratic in the pool, so thousands take milliseconds.
+ */
+function greedyGroups(left: PoolMember[], groupType: GroupType, never: ReadonlySet<string>, t: Tunables): PoolMember[][] {
+  const { min, max } = t.groupSize;
+  const sizes = Array.from({ length: max - min + 1 }, (_, i) => max - i);
+  const large = greedyRun(left, groupType, never, t, sizes);
+  const small = greedyRun(left, groupType, never, t, [...sizes].reverse());
+  const count = (groups: PoolMember[][]) => groups.reduce((n, g) => n + g.length, 0);
+  return count(small) > count(large) ? small : large;
+}
+
+/**
+ * Each group takes the earliest waiting people that fit the first size in `sizes` that can still be filled, inside that size's
+ * gender cap and keeping never-pairs apart. Stops when no size can be filled from who is left.
+ */
+function greedyRun(left: PoolMember[], groupType: GroupType, never: ReadonlySet<string>, t: Tunables, sizes: number[]): PoolMember[][] {
+  const out: PoolMember[][] = [];
+  let rest = left;
+  for (;;) {
+    let made: PoolMember[] | null = null;
+    for (const size of sizes) {
+      const cap = groupType === "women_only" ? Number.POSITIVE_INFINITY : genderCap(size, t);
+      const group: PoolMember[] = [];
+      const counts = new Map<Gender, number>();
+      for (const who of rest) {
+        if (group.length === size) break;
+        if ((counts.get(who.gender) ?? 0) >= cap) continue;
+        if (group.some((m) => never.has(pairKey(m.memberId, who.memberId)))) continue;
+        group.push(who);
+        counts.set(who.gender, (counts.get(who.gender) ?? 0) + 1);
+      }
+      if (group.length === size) {
+        made = group;
+        break;
+      }
+    }
+    if (made === null) return out;
+    const taken = new Set(made);
+    out.push(made);
+    rest = rest.filter((m) => !taken.has(m));
+  }
 }
 
 function popcount(n: number): number {

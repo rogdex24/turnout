@@ -101,7 +101,7 @@ describe("cross-site writes", () => {
     const ctx = await context();
     const same = { origin: "http://127.0.0.1:3001", "sec-fetch-site": "same-origin" };
     expect((await call(ctx, "/api/tickets/x/approve", { method: "POST", headers: same })).status).toBe(404);
-    expect((await call(ctx, "/api/handles/x/approve", { method: "POST" })).status).toBe(404);
+    expect((await call(ctx, "/api/handles/x/approve", json({ revision: "r" }))).status).toBe(404);
     expect((await call(ctx, "/api/sources", { headers: { "sec-fetch-site": "cross-site" } })).status).toBe(200);
   });
 });
