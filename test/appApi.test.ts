@@ -180,6 +180,12 @@ describe("GET /config", () => {
       phone: "+1 202 555 0100",
     });
   });
+
+  test("blocks no app version until an operator sets a minimum", async () => {
+    const t = await testApp({ env: { ...GRIEVANCE } });
+    const config = configResponseSchema.parse(await (await t.call("GET", "/config")).json());
+    expect(config.minAppVersion).toBe("0.0.0");
+  });
 });
 
 describe("production settings", () => {

@@ -230,7 +230,8 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     if (!/^\d{1,6}$/.test(capText)) problems.push("OTP_DAILY_CAP must be a whole number");
     else dailyCap = Number(capText);
   }
-  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "1.0.0";
+  // Nothing is blocked until an operator sets a minimum: the app enforces it (apps/mobile model/appVersion.ts).
+  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "0.0.0";
   if (!VERSION.test(minAppVersion)) problems.push("MIN_APP_VERSION must look like 1.0.0");
   const platforms = (clean(env.PUSH_PLATFORMS) ?? "android").split(",").map((p) => p.trim());
   for (const platform of platforms)
