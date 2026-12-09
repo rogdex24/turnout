@@ -45,10 +45,17 @@ describe("readEmbedMessage", () => {
     expect(readEmbedMessage({ url: embed, data: "error" }, code)).toBe("error");
   });
 
+  test("reads a message that Android labels with the page's origin only", () => {
+    expect(readEmbedMessage({ url: "https://www.instagram.com", data: "ready" }, code)).toBe("ready");
+    expect(readEmbedMessage({ url: "https://www.instagram.com/", data: "playing" }, code)).toBe("playing");
+  });
+
   test("drops other words and other pages", () => {
     expect(readEmbedMessage({ url: embed, data: '{"t":"ready"}' }, code)).toBeNull();
     expect(readEmbedMessage({ url: embed, data: "open" }, code)).toBeNull();
     expect(readEmbedMessage({ url: "https://evil.example/", data: "ready" }, code)).toBeNull();
+    expect(readEmbedMessage({ url: "https://www.instagram.com.evil.example", data: "ready" }, code)).toBeNull();
+    expect(readEmbedMessage({ url: "https://static.cdninstagram.com", data: "ready" }, code)).toBeNull();
   });
 
   test("isEmbedPage escapes the shortcode", () => {

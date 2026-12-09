@@ -32,8 +32,15 @@ export type EmbedMessage = "ready" | "playing" | "error";
 
 const MESSAGES: readonly string[] = ["ready", "playing", "error"] satisfies EmbedMessage[];
 
-/** Reads a message from the embed. Anything that is not one of the three words, or that comes from another page, is dropped. */
+/** Android's WebView labels a message with the sender's origin only, not its page. */
+const INSTAGRAM_ORIGINS: readonly string[] = ["https://www.instagram.com", "https://www.instagram.com/"];
+
+/**
+ * Reads a message from the embed. Anything that is not one of the three words, or that comes from another page, is dropped. On
+ * Android the label is the origin, so a message from Instagram's own origin counts: the top frame never leaves the reel's page.
+ */
 export function readEmbedMessage(event: { url: string; data: string }, shortcode: string): EmbedMessage | null {
-  if (!isEmbedPage(event.url, shortcode) || !MESSAGES.includes(event.data)) return null;
+  const fromEmbed = isEmbedPage(event.url, shortcode) || INSTAGRAM_ORIGINS.includes(event.url);
+  if (!fromEmbed || !MESSAGES.includes(event.data)) return null;
   return event.data as EmbedMessage;
 }

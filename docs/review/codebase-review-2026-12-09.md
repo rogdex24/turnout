@@ -109,6 +109,8 @@ Research that shaped the fixes:
 | R15 | Android Back leaves the reel's show page | `ReelPage.tsx` | fixed (1d9981f) |
 | R16 | Light status icons over the light loading and error states | `app/(app)/(tabs)/reels.tsx` | fixed (1d9981f) |
 | R17 | No way to add or remove reels outside the staging seed | `scripts/seed-staging.ts` | fixed (7a8da85), admin Reels page with publish and unpublish |
+| R18 | Found on the phone: Android labels a WebView message with the origin only, so the R11 message check dropped every `ready` and every reel fell to the fallback after 8 s | `model/reelEmbed.ts` | fixed: the Instagram origin counts as the embed, since the top frame never leaves the reel's page |
+| R19 | Found on the phone: Android tab icons do not load in the dev build (`AssetRegistry` is undefined in expo-asset when expo-symbols loads the Material Symbols font); predates this review (#19) | `app/(app)/(tabs)/_layout.tsx` | open: expo-asset 58.0.21 is the newest; check a release build, then report upstream or draw the icons with Phosphor |
 
 ## Not code (decisions and later work)
 
