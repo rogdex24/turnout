@@ -29,28 +29,30 @@ export function registerDevice(
   input: { memberId: string; sessionId: string; expoToken: string; platform: PushPlatformName; now: Date },
 ): DeviceRow {
   const at = input.now.toISOString();
-  return db.transaction(() => {
-    const known = db.query("SELECT * FROM device WHERE expo_token = ?").get(input.expoToken) as DeviceRow | null;
-    if (known !== null) {
-      db.query("UPDATE device SET member_id = ?, session_id = ?, platform = ?, last_seen_at = ?, disabled_at = NULL WHERE id = ?").run(
-        input.memberId,
-        input.sessionId,
-        input.platform,
-        at,
-        known.id,
-      );
-      return getDevice(db, known.id) as DeviceRow;
-    }
-    const id = ulid(input.now);
-    db.query(
-      "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(id, input.memberId, input.sessionId, input.expoToken, input.platform, at, at);
-    db.query(
-      `DELETE FROM device WHERE member_id = ? AND id NOT IN
+  return db
+    .transaction(() => {
+      const known = db.query("SELECT * FROM device WHERE expo_token = ?").get(input.expoToken) as DeviceRow | null;
+      if (known !== null) {
+        db.query("UPDATE device SET member_id = ?, session_id = ?, platform = ?, last_seen_at = ?, disabled_at = NULL WHERE id = ?").run(
+          input.memberId,
+          input.sessionId,
+          input.platform,
+          at,
+          known.id,
+        );
+        return getDevice(db, known.id) as DeviceRow;
+      }
+      const id = ulid(input.now);
+      db.query(
+        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).run(id, input.memberId, input.sessionId, input.expoToken, input.platform, at, at);
+      db.query(
+        `DELETE FROM device WHERE member_id = ? AND id NOT IN
          (SELECT id FROM device WHERE member_id = ? ORDER BY last_seen_at DESC, id DESC LIMIT ?)`,
-    ).run(input.memberId, input.memberId, MAX_DEVICES_PER_MEMBER);
-    return getDevice(db, id) as DeviceRow;
-  })();
+      ).run(input.memberId, input.memberId, MAX_DEVICES_PER_MEMBER);
+      return getDevice(db, id) as DeviceRow;
+    })
+    .immediate();
 }
 
 /** Removes the member's own device. False when it does not exist or belongs to someone else (the same answer for both). */
