@@ -19,7 +19,7 @@ import { useSessionState } from "./hooks";
  * page asks, after the first ticket is sent, and says so through `permissionChanged`, which runs the registration again.
  */
 export function useNotificationRouting(native: PushNative): void {
-  const { api, prefs } = useDeps();
+  const { api, prefs, queryClient } = useDeps();
   const router = useRouter();
   const { status, userId } = useSessionState();
   const signedIn = status === "signed_in";
@@ -30,11 +30,11 @@ export function useNotificationRouting(native: PushNative): void {
 
   useEffect(() => {
     void native.setUpChannels().catch(() => undefined);
-    native.setForegroundHandler((data) => foregroundBehavior(api, data));
+    native.setForegroundHandler(async (data) => foregroundBehavior(queryClient, data));
     return native.onTap((data) => {
-      void resolveTapRoute(api, data).then((route) => router.navigate(route as Parameters<typeof router.navigate>[0]));
+      void resolveTapRoute(api, queryClient, data).then((route) => router.navigate(route as Parameters<typeof router.navigate>[0]));
     });
-  }, [native, api, router]);
+  }, [native, api, queryClient, router]);
 
   // `asked` re-runs this after the ticket page's question, so a fresh grant reaches the server.
   useEffect(() => {

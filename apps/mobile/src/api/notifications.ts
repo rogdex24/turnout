@@ -1,8 +1,12 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { registerDeviceResponseSchema } from "@turnout/contract/app/devices";
-import { type Notice, noticeListResponseSchema, type PushPayload } from "@turnout/contract/app/notices";
+import type { Plan, PlanListResponse } from "@turnout/contract/app/plans";
 import { z } from "zod";
 import { holdsThreadPush, needsGroupId, parsePushData, routeForNotice, UNKNOWN_PUSH_ROUTE } from "@/model/notificationRoute";
 import type { ApiClient } from "./client";
+import type { MeetContext } from "./groups";
+import { queryKeys } from "./keys";
+import { fetchPlan } from "./plans";
 import { type KeyValueStore, PREF_KEYS } from "./prefs";
 
 export type PushPermission = { status: "granted" | "denied" | "undetermined"; canAskAgain: boolean };
@@ -119,42 +123,48 @@ export function removeDeviceOnSignOut(api: ApiClient, prefs: KeyValueStore): (ac
   };
 }
 
-/** How many pages of notices are read to find one: a hundred each, and a person has few in the 30 days they are kept. */
-const NOTICE_PAGES = 5;
-const NOTICE_PAGE_SIZE = 100;
+/** A tap waits this long for the one read of the plan, then opens the plan instead of the group screen. */
+export const TAP_LOOKUP_MS = 3_000;
 
-/** The notice a push is about. The server lists notices newer than an id and has no read by id, so the pages are walked. */
-export async function findNotice(api: ApiClient, noticeId: string): Promise<Notice | null> {
-  let after: string | undefined;
-  for (let page = 0; page < NOTICE_PAGES; page += 1) {
-    const { notices } = await api.request({ path: "/notices", query: { after }, schema: noticeListResponseSchema });
-    const hit = notices.find((notice) => notice.id === noticeId);
-    if (hit) return hit;
-    const last = notices.at(-1);
-    if (notices.length < NOTICE_PAGE_SIZE || last === undefined) return null;
-    after = last.id;
+/** The group of a plan from the phone's own copies (the plan, the plan list, the meet context), with no request. */
+function cachedGroupOf(queryClient: QueryClient, planId: string): string | null {
+  const fromPlan = (plan: Plan | undefined) => plan?.group?.id ?? null;
+  const detail = fromPlan(queryClient.getQueryData<Plan>(queryKeys.planDetail(planId)));
+  if (detail) return detail;
+  const listed = fromPlan(queryClient.getQueryData<PlanListResponse>(queryKeys.plansList())?.plans.find((p) => p.id === planId));
+  if (listed) return listed;
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: ["group"] })) {
+    const [, groupId, part] = query.queryKey;
+    if (part === "context" && typeof groupId === "string" && (query.state.data as MeetContext | null)?.planId === planId) return groupId;
   }
   return null;
 }
 
-/** The group a push is about, read from its notice. Null when the notice cannot be found or the network is down. */
-async function groupIdOf(api: ApiClient, payload: PushPayload): Promise<string | null> {
+/** One read of the plan, given up after `TAP_LOOKUP_MS`. Null when it fails or is too slow. */
+async function readGroupOf(api: ApiClient, planId: string): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), TAP_LOOKUP_MS);
+  });
   try {
-    return (await findNotice(api, payload.noticeId))?.groupId ?? null;
+    return await Promise.race([fetchPlan(api, planId).then((plan) => plan.group?.id ?? null), deadline]);
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
- * Where a tap goes. Push data that is not ours opens Home. A kind that opens a group screen reads the group from the notice (the push
- * carries ids of the plan only); when that cannot be read the plan opens instead.
+ * Where a tap goes. Push data that is not ours opens Home. A kind that opens a group screen takes the plan's group from the phone's
+ * own copy (the push carries ids of the plan only), else from one short read of the plan; when neither has it the plan opens instead.
  */
-export async function resolveTapRoute(api: ApiClient, data: unknown): Promise<string> {
+export async function resolveTapRoute(api: ApiClient, queryClient: QueryClient, data: unknown): Promise<string> {
   const payload = parsePushData(data);
   if (payload === null) return UNKNOWN_PUSH_ROUTE;
-  const groupId = needsGroupId(payload.kind) ? await groupIdOf(api, payload) : null;
-  return routeForNotice(payload.kind, { planId: payload.planId, groupId });
+  const { kind, planId } = payload;
+  const groupId = needsGroupId(kind) && planId !== null ? (cachedGroupOf(queryClient, planId) ?? (await readGroupOf(api, planId))) : null;
+  return routeForNotice(kind, { planId, groupId });
 }
 
 let openThread: string | null = null;
@@ -177,9 +187,12 @@ export interface ForegroundBehavior {
 const SHOWN: ForegroundBehavior = { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
 const HIDDEN: ForegroundBehavior = { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
 
-/** A push that arrives with the app open is shown, except a message for the thread the person is reading. */
-export async function foregroundBehavior(api: ApiClient, data: unknown): Promise<ForegroundBehavior> {
+/**
+ * A push that arrives with the app open is shown, except a message for the thread the person is reading. Decided from the phone's
+ * own copy with no request, so it answers inside the system's deadline; when the plan's group is not known, the push is shown.
+ */
+export function foregroundBehavior(queryClient: QueryClient, data: unknown): ForegroundBehavior {
   const payload = parsePushData(data);
-  if (payload === null || payload.kind !== "thread_message" || openThread === null) return SHOWN;
-  return holdsThreadPush(payload.kind, await groupIdOf(api, payload), openThread) ? HIDDEN : SHOWN;
+  if (payload === null || payload.kind !== "thread_message" || openThread === null || payload.planId === null) return SHOWN;
+  return holdsThreadPush(payload.kind, cachedGroupOf(queryClient, payload.planId), openThread) ? HIDDEN : SHOWN;
 }

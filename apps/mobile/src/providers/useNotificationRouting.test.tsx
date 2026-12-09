@@ -2,6 +2,7 @@ import { act, render, waitFor } from "@testing-library/react-native";
 import { type PushNative, permissionChanged } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
+import { planFixture, REVEAL_AT } from "@/model/planFixtures";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
 import { AppProviders } from "./AppProviders";
 import { createTestApp, meFixture } from "./testing";
@@ -44,9 +45,10 @@ async function open(native: PushNative) {
     routes: {
       "GET /config": json(200, { ...SAMPLE_CONFIG, push: { android: true, ios: false } }),
       "GET /plans": json(200, { plans: [] }),
-      "GET /notices": json(200, {
-        notices: [{ id: "n1", kind: "meet_card_live", planId: "p1", groupId: "g1", createdAt: "2026-11-07T10:00:00.000Z", readAt: null }],
-      }),
+      "GET /plans/p1": json(
+        200,
+        planFixture({ id: "p1", state: "meet_card_live", group: { id: "g1", state: "live", size: 5, revealAt: REVEAL_AT } }),
+      ),
       "POST /devices": json(200, { deviceId: "d1" }),
     },
   });
@@ -67,7 +69,7 @@ describe("useNotificationRouting", () => {
     expect(native.setForegroundHandler).toHaveBeenCalled();
   });
 
-  it("opens the meet card for a tapped meet card push, reading the group from the notice", async () => {
+  it("opens the meet card for a tapped meet card push, reading the plan's group", async () => {
     const { native, tap } = fakeNative();
     await open(native);
     await act(async () => tap({ kind: "meet_card_live", noticeId: "n1", planId: "p1" }));
