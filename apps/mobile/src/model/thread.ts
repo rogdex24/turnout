@@ -31,6 +31,8 @@ export interface ThreadData {
   messages: Message[];
   thread: "open" | "read_only";
   complete: boolean;
+  /** An incomplete copy whose new messages were read in this run; the next read fills in the older ones. Never written to disk. */
+  caughtUp?: true;
 }
 
 /** How many of the newest messages go to disk. */
@@ -46,8 +48,9 @@ export function mergeMessages(held: readonly Message[], incoming: readonly Messa
 
 /** The copy that goes to disk: the newest messages only, marked incomplete when older ones were left out so the next load starts over. */
 export function clipForDisk(data: ThreadData): ThreadData {
-  if (data.messages.length <= KEPT_ON_DISK) return data;
-  return { ...data, messages: data.messages.slice(-KEPT_ON_DISK), complete: false };
+  if (data.messages.length <= KEPT_ON_DISK && !data.caughtUp) return data;
+  const { caughtUp: _, ...kept } = data;
+  return { ...kept, messages: kept.messages.slice(-KEPT_ON_DISK), complete: false };
 }
 
 /** A message the person sent that the server has not stored yet. */
