@@ -94,7 +94,8 @@ function MeFailed() {
   const me = useMe();
   const { connectivity } = useDeps();
   const reason = me.error ?? me.failureReason;
-  const kind = isApiError(reason) && reason.kind === "offline" ? "offline" : "server";
+  // No reason yet means the network paused the query before it could fail: that is offline, not a broken server.
+  const kind = reason == null || (isApiError(reason) && reason.kind === "offline") ? "offline" : "server";
   return (
     <StartFailed
       kind={kind}
