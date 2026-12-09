@@ -1067,12 +1067,19 @@ Reels. The Reels tab is a feed of short videos, one per screen, each about one s
 app shows Instagram's own embed and the server keeps only the link.
 
 - The reel page is `app-marquee` in both themes: a dark stage, the way video apps hold one. Its text is `app-on-photo`.
-- The embed shows only the video, and the video fills the page edge to edge, under the status bar and the tab bar, cropped
-  to cover the screen the way video apps do. The app hides Instagram's header, likes, comment row and play button. A
-  clear layer over the video takes every touch, so a swipe always moves the reels.
-- At the foot of the page, on `app-scrim` and above the tab bar, sit the show's title and day and the save button, a
-  round button on a photo (so glass on iOS 26). A save is a filled heart. The line "Swipe left for the show" carries a
-  caret pointing left.
+- The embed shows only the video. The video runs from the top of the screen, under the status bar, down to the top of the
+  tab bar, and never under it; it is cropped to cover that frame the way video apps do. The app hides Instagram's header,
+  likes, comment row and play button. A clear layer over the video takes every touch, so a swipe always moves the reels.
+  Under the status bar a shallow `app-scrim` clears into the video over the status bar's height plus 48, so the light
+  status icons read over a bright frame.
+- While the Reels tab is open the tab bar is the stage: `app-marquee` behind it, with the dark scheme's `app-muted` and
+  `app-ink` for its icons and labels in both themes. On iOS 26 the system draws the glass bar from what is behind it, so
+  the bar reads dark because the stage under it is dark.
+- At the foot of the video sit the show's title and day and the save button, a round button on a photo (so glass on iOS
+  26). They sit on a gradient, not a strip: clear for the first 48 of its height so it fades into the video, `app-scrim`
+  where the text starts, and `app-marquee` at the bottom edge, where it meets the bar. The text never sits above the
+  `app-scrim` stop, so `app-on-photo` keeps its 4.5 over a white frame. A save is a filled heart. The line "Swipe left
+  for the show" carries a caret pointing left.
 - A tap plays or pauses. A double tap saves (it never removes a save) and a filled heart, twice the hit size (88), pops
   where the finger was with the `snappy` spring, holds for `base` and fades out over `base`. With Reduce Motion it does not
   pop, it only fades.

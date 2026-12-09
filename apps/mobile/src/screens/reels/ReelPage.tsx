@@ -2,12 +2,14 @@ import type { Reel } from "@turnout/contract/app/reels";
 import { CaretLeft, Heart } from "phosphor-react-native";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { type GestureResponderEvent, Platform, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
 import { reels } from "@/copy/reels";
 import { istWhen } from "@/model/planTime";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { Text } from "@/ui/primitives/Text";
+import { useColors } from "@/ui/theme";
 import { HeartBurst } from "./HeartBurst";
 import { InstagramEmbed } from "./InstagramEmbed";
 
@@ -29,6 +31,15 @@ export interface ReelPageProps {
   ShowPage: ComponentType<ShowPageProps>;
 }
 
+/** The clear top of the foot's gradient, where it fades into the video (DESIGN.md, Reels). */
+const FADE = 48;
+
+/** Clear over the video, `app-scrim` where the text starts, the stage at the bottom edge where it meets the tab bar. */
+const footFade = (scrim: string, stage: string) => `linear-gradient(to bottom, transparent 0px, ${scrim} ${FADE}px, ${stage} 100%)`;
+
+/** Under the status bar: a shallow `app-scrim` that clears into the video, so the light status icons read over a bright frame. */
+const topFade = (scrim: string) => `linear-gradient(to bottom, ${scrim} 0%, transparent 100%)`;
+
 /** A second tap within this long makes a double tap, so a single tap waits this long before it plays or pauses. */
 const DOUBLE_TAP_MS = 250;
 
@@ -37,6 +48,8 @@ const DOUBLE_TAP_MS = 250;
  * sideways pager, so the swipe follows the finger and a swipe right (or the show's back button) returns to the reel.
  */
 export function ReelPage({ reel, width, height, active, near, onToggleSave, ShowPage }: ReelPageProps) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
   const pager = useRef<ScrollViewInstance>(null);
   // Which reel the show is open for: a recycled page that now holds another reel reads as closed without a reset.
   const [openFor, setOpenFor] = useState<string | null>(null);
@@ -98,43 +111,58 @@ export function ReelPage({ reel, width, height, active, near, onToggleSave, Show
       testID="reel-page"
     >
       <View style={{ width, height }} className="bg-marquee">
-        <InstagramEmbed shortcode={reel.shortcode} active={active && !showOpen && !paused} near={near} />
-        {burst ? <HeartBurst key={burst.key} x={burst.x} y={burst.y} onDone={() => setBurst(null)} /> : null}
-        {/* Native tabs inset only the first scroll view for the bars, so on iOS this layer takes the tab bar's inset itself. The clear
-            layer above the show's line takes every touch on the video: a swipe always moves the reels, and a tap plays or pauses. */}
-        <TabSafeArea edges={{ bottom: Platform.OS === "ios" }} style={StyleSheet.absoluteFill}>
-          <Pressable
-            className="flex-1"
-            accessibilityRole="button"
-            accessibilityLabel={reels.video}
-            accessibilityHint={reels.playPause}
-            onPress={onTap}
-            testID="reel-video"
-          />
-          <View className="flex-row items-center gap-3 bg-scrim px-4 py-3">
-            <View className="min-w-0 flex-1" accessible accessibilityLabel={reels.about(reel.showTitle, when)}>
-              <Text variant="title" className="text-on-photo" numberOfLines={2}>
-                {reel.showTitle}
-              </Text>
-              <Text variant="meta" tabular className="text-on-photo">
-                {when}
-              </Text>
-              <View className="flex-row items-center gap-1 pt-1" importantForAccessibility="no-hide-descendants">
-                <Icon icon={CaretLeft} size="sm" tone="onPhoto" />
-                <Text variant="label" className="text-on-photo">
-                  {reels.swipeHint}
-                </Text>
+        {/* Native tabs run content under the bar on iOS; the reel takes the bar's inset, so the video ends at its top and the stage
+            behind the bar stays dark, which is what turns iOS 26's glass bar dark. Android already ends the screen above its bar. */}
+        <TabSafeArea edges={{ bottom: Platform.OS === "ios" }} style={{ flex: 1 }}>
+          <View className="flex-1">
+            <InstagramEmbed shortcode={reel.shortcode} active={active && !showOpen && !paused} near={near} />
+            <View
+              pointerEvents="none"
+              className="absolute inset-x-0 top-0"
+              style={{ height: insets.top + FADE, backgroundImage: topFade(colors.scrim) }}
+            />
+            {burst ? <HeartBurst key={burst.key} x={burst.x} y={burst.y} onDone={() => setBurst(null)} /> : null}
+            {/* The clear layer above the show's line takes every touch on the video: a swipe always moves the reels, and a tap plays
+                or pauses. */}
+            <View style={StyleSheet.absoluteFill}>
+              <Pressable
+                className="flex-1"
+                accessibilityRole="button"
+                accessibilityLabel={reels.video}
+                accessibilityHint={reels.playPause}
+                onPress={onTap}
+                testID="reel-video"
+              />
+              <View
+                className="flex-row items-end gap-3 px-4 pb-4"
+                style={{ paddingTop: FADE, backgroundImage: footFade(colors.scrim, colors.marquee) }}
+                testID="reel-foot"
+              >
+                <View className="min-w-0 flex-1" accessible accessibilityLabel={reels.about(reel.showTitle, when)}>
+                  <Text variant="title" className="text-on-photo" numberOfLines={2}>
+                    {reel.showTitle}
+                  </Text>
+                  <Text variant="meta" tabular className="text-on-photo">
+                    {when}
+                  </Text>
+                  <View className="flex-row items-center gap-1 pt-1" importantForAccessibility="no-hide-descendants">
+                    <Icon icon={CaretLeft} size="sm" tone="onPhoto" />
+                    <Text variant="label" className="text-on-photo">
+                      {reels.swipeHint}
+                    </Text>
+                  </View>
+                </View>
+                <IconButton
+                  icon={Heart}
+                  weight={reel.saved ? "fill" : "regular"}
+                  label={reel.saved ? reels.saved : reels.save}
+                  accessibilityState={{ selected: reel.saved }}
+                  onPhoto
+                  onPress={() => onToggleSave(reel)}
+                  testID="reel-save"
+                />
               </View>
             </View>
-            <IconButton
-              icon={Heart}
-              weight={reel.saved ? "fill" : "regular"}
-              label={reel.saved ? reels.saved : reels.save}
-              accessibilityState={{ selected: reel.saved }}
-              onPhoto
-              onPress={() => onToggleSave(reel)}
-              testID="reel-save"
-            />
           </View>
         </TabSafeArea>
       </View>
