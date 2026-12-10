@@ -62,7 +62,13 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, cla
         style={{ width: height, height }}
       >
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} contentFit="cover" style={{ width: height, height }} accessible={false} />
+          <Image
+            source={{ uri: imageUrl }}
+            recyclingKey={imageUrl}
+            contentFit="cover"
+            style={{ width: height, height }}
+            accessible={false}
+          />
         ) : (
           <CategoryIcon category={category} size="sm" tone="onPhoto" />
         )}
@@ -91,6 +97,8 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, cla
       {imageUrl ? (
         <Image
           source={{ uri: imageUrl }}
+          // A recycled list row clears the last show's poster at once instead of showing it until the new one loads.
+          recyclingKey={imageUrl}
           contentFit="cover"
           style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
           accessible={false}

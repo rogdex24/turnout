@@ -200,8 +200,10 @@ export function TicketView({
               </View>
             ) : null}
             {problem ? (
-              <View accessibilityLiveRegion="polite" testID="ticket-problem">
-                <Note icon={WarningCircle}>{copy.problems[problem]}</Note>
+              <View testID="ticket-problem">
+                <Note live icon={WarningCircle}>
+                  {copy.problems[problem]}
+                </Note>
               </View>
             ) : null}
             {phase === "add" ? (

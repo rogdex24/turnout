@@ -1,6 +1,7 @@
 import { type TypographyToken, typography } from "@turnout/design-tokens";
 import { useContext } from "react";
 import { Platform, Text as RNText, StyleSheet, type TextProps, type TextStyle } from "react-native";
+import { textOf, useAnnounce } from "../announce";
 import { cn } from "../cn";
 import { scaledMetrics, TextScaleContext } from "../textScale";
 import { displayLeadingFix, fontVariantFor, scalingFor, textClass } from "../typography";
@@ -13,7 +14,7 @@ export interface AppTextProps extends TextProps {
   className?: string;
 }
 
-/** Text in one of the design tokens' type styles, with the font scaling caps the tokens set. */
+/** Text in one of the design tokens' type styles, with the font scaling caps the tokens set. A live region is spoken on iOS too. */
 export function Text({ variant = "body", tabular = false, className, style, ...rest }: AppTextProps) {
   const forcedScale = useContext(TextScaleContext);
   const fontVariant: TextStyle["fontVariant"] = tabular ? ["tabular-nums"] : fontVariantFor(variant);
@@ -21,6 +22,8 @@ export function Text({ variant = "body", tabular = false, className, style, ...r
   const display = displayMetrics(variant, className, style);
   // Sets the top and bottom margins on iOS, so a display-face Text takes its spacing from a wrapping View, not mt- or mb- classes.
   const leading = display ? displayLeadingFix(Platform.OS, display.fontSize, display.lineHeight) : null;
+  const live = rest.accessibilityLiveRegion === "polite" || rest.accessibilityLiveRegion === "assertive";
+  useAnnounce(live ? textOf(rest.children) : null);
   return (
     <RNText
       {...scalingFor(variant)}
