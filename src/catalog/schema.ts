@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS event (
 );
 CREATE INDEX IF NOT EXISTS idx_event_status_starts_at ON event(status, starts_at);
 CREATE INDEX IF NOT EXISTS idx_event_dedupe_group ON event(dedupe_group_id);
+-- An event page is looked up by slug, and a slug counts only when one row holds it.
+CREATE INDEX IF NOT EXISTS idx_event_slug ON event(slug);
 `;
 
 /**
