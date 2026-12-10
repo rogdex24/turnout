@@ -21,7 +21,7 @@ const data: AfterData = {
 const base: AfterViewProps = {
   state: { status: "ready", data },
   offline: false,
-  mark: null,
+  marks: {},
   onBack: noop,
   onRetry: noop,
   onMark: noop,
@@ -41,11 +41,11 @@ const ready = (over: Partial<AfterData> = {}, props: Partial<AfterViewProps> = {
 export const Loading: Story = { render: framed({ state: { status: "loading" } }) };
 export const Ready: Story = { render: ready() };
 export const OneMarked: Story = { render: ready({ marked: ["m-sana"] }) };
-export const Sending: Story = { render: ready({}, { mark: { memberRef: "m-sana", status: "sending" } }) };
+export const Sending: Story = { render: ready({}, { marks: { "m-sana": "sending" } }) };
 export const QueuedOffline: Story = {
-  render: ready({ marked: ["m-sana"] }, { offline: true, mark: { memberRef: "m-sana", status: "queued" } }),
+  render: ready({}, { offline: true, marks: { "m-sana": "queued" } }),
 };
-export const Failed: Story = { render: ready({}, { mark: { memberRef: "m-sana", status: "failed" } }) };
+export const Failed: Story = { render: ready({}, { marks: { "m-sana": "failed" } }) };
 export const NotYet: Story = { render: framed({ state: { status: "notYet" } }) };
 export const Closed: Story = { render: framed({ state: { status: "closed" } }) };
 export const LoadFailed: Story = { render: framed({ state: { status: "error", kind: "offline" } }) };

@@ -37,13 +37,14 @@ export type AfterViewState =
   | { status: "closed" }
   | { status: "ready"; data: AfterData };
 
-/** Where the mark being made stands: being sent, saved for when the phone is back online, or refused. */
-export type MarkStatus = { memberRef: string; status: "sending" | "queued" | "failed" } | null;
+/** Where a mark not yet taken by the server stands: being sent, saved for when the phone is back online, or refused. */
+export type MarkStatus = "sending" | "queued" | "failed";
 
 export interface AfterViewProps {
   state: AfterViewState;
   offline: boolean;
-  mark: MarkStatus;
+  /** By member ref, for the marks the server has not taken yet. */
+  marks: Record<string, MarkStatus>;
   onBack: () => void;
   onRetry: () => void;
   onMark: (memberRef: string) => void;
@@ -51,10 +52,9 @@ export interface AfterViewProps {
   onClosed: () => void;
 }
 
-function markHint(mark: MarkStatus, memberRef: string): string | null {
-  if (mark === null || mark.memberRef !== memberRef) return null;
-  if (mark.status === "queued") return copy.notComfortable.queued;
-  if (mark.status === "failed") return copy.notComfortable.failed;
+function markHint(mark: MarkStatus | undefined): string | null {
+  if (mark === "queued") return copy.notComfortable.queued;
+  if (mark === "failed") return copy.notComfortable.failed;
   return null;
 }
 
@@ -69,12 +69,12 @@ function Member({
   groupId: string;
   member: GroupMember;
   marked: boolean;
-  mark: MarkStatus;
+  mark: MarkStatus | undefined;
   onAsk: () => void;
   onReport: () => void;
 }) {
-  const hint = markHint(mark, member.memberRef);
-  const sending = mark?.memberRef === member.memberRef && mark.status === "sending";
+  const hint = markHint(mark);
+  const sending = mark === "sending";
   return (
     <View className="flex-row gap-4 rounded-card border border-line bg-surface p-3" testID={`after-member-${member.memberRef}`}>
       <PersonAvatar name={member.firstName} photoUrl={member.photoUrl} memoryCacheKey={`${groupId}:${member.memberRef}`} />
@@ -102,6 +102,7 @@ function Member({
               title={sending ? copy.notComfortable.sending : copy.notComfortable.action}
               accessibilityLabel={copy.notComfortable.actionLabel(member.firstName)}
               loading={sending}
+              disabled={mark === "queued"}
               onPress={onAsk}
               testID={`after-mark-${member.memberRef}`}
             />
@@ -155,7 +156,7 @@ function Ready({ data, ...props }: AfterViewProps & { data: AfterData }) {
               groupId={data.groupId}
               member={member}
               marked={data.marked.includes(member.memberRef)}
-              mark={props.mark}
+              mark={props.marks[member.memberRef]}
               onAsk={() => setAsking(member)}
               onReport={() => props.onReport(member.memberRef)}
             />

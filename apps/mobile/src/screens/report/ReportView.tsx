@@ -42,6 +42,13 @@ export interface ReportSubmission {
   details: string;
 }
 
+/** What the person filled in, kept while the report waits so a refused replay brings the form back as it was. */
+interface ReportDraft {
+  memberRef: string;
+  reasonId: string;
+  details: string;
+}
+
 export interface ReportViewProps {
   state: ReportViewState;
   offline: boolean;
@@ -63,6 +70,7 @@ function Form({
   aboutMessage,
   sending,
   failed,
+  draft,
   onSubmit,
 }: {
   people: ReportPerson[];
@@ -70,61 +78,65 @@ function Form({
   aboutMessage: boolean;
   sending: boolean;
   failed: boolean;
-  onSubmit: (submission: ReportSubmission) => string | null;
+  draft: ReportDraft | null;
+  onSubmit: (submission: ReportSubmission, draft: ReportDraft) => string | null;
 }) {
-  const [memberRef, setMemberRef] = useState<string | null>(initialMemberRef);
-  const [reasonId, setReasonId] = useState<string>(copy.reasons[0].id);
-  const [details, setDetails] = useState("");
+  const [memberRef, setMemberRef] = useState<string | null>(draft?.memberRef ?? initialMemberRef);
+  const [reasonId, setReasonId] = useState<string>(draft?.reasonId ?? copy.reasons[0].id);
+  const [details, setDetails] = useState(draft?.details ?? "");
   const [problem, setProblem] = useState<string | null>(null);
   const reason = copy.reasons.find((entry) => entry.id === reasonId) ?? copy.reasons[0];
   const large = isLargeText(useFontScale());
   return (
     <>
       <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6 pt-4" keyboardShouldPersistTaps="handled" testID="report-scroll">
-        <Text variant="title-large" accessibilityRole="header">
-          {copy.who}
-        </Text>
         {aboutMessage ? (
-          <Text variant="meta" className="mt-1 text-muted">
+          <Text variant="meta" className="text-muted">
             {copy.message}
           </Text>
-        ) : null}
-        {/* At a large text size a name under its avatar breaks inside the word, so each person becomes a row with the name beside the avatar. */}
-        <View
-          accessibilityRole="radiogroup"
-          className={cn("mt-3", large ? "gap-2" : "flex-row flex-wrap gap-x-3 gap-y-4")}
-          testID="report-people"
-        >
-          {people.map((person) => {
-            const picked = person.memberRef === memberRef;
-            return (
-              <Pressable
-                key={person.memberRef}
-                accessibilityRole="radio"
-                accessibilityLabel={copy.whoLabel(person.firstName)}
-                accessibilityState={{ checked: picked }}
-                onPress={() => setMemberRef(person.memberRef)}
-                className={cn("min-h-11 items-center", large ? "flex-row gap-3" : "w-[62px]")}
-                style={dimOnPress}
-                testID={`report-person-${person.memberRef}`}
-              >
-                <View
-                  importantForAccessibility="no-hide-descendants"
-                  className={picked ? "rounded-field border-2 border-ink p-0.5" : "rounded-field border-2 border-transparent p-0.5"}
-                >
-                  <PersonAvatar name={person.firstName} photoUrl={person.photoUrl} size="sm" memoryCacheKey={person.memoryCacheKey} />
-                </View>
-                <Text
-                  variant="meta"
-                  className={cn(large ? "shrink" : "mt-1.5", picked ? "font-semibold" : "text-muted")}
-                  importantForAccessibility="no"
-                >
-                  {person.firstName}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        ) : (
+          <>
+            <Text variant="title-large" accessibilityRole="header">
+              {copy.who}
+            </Text>
+            {/* At a large text size a name under its avatar breaks inside the word, so each person becomes a row with the name beside the avatar. */}
+            <View
+              accessibilityRole="radiogroup"
+              className={cn("mt-3", large ? "gap-2" : "flex-row flex-wrap gap-x-3 gap-y-4")}
+              testID="report-people"
+            >
+              {people.map((person) => {
+                const picked = person.memberRef === memberRef;
+                return (
+                  <Pressable
+                    key={person.memberRef}
+                    accessibilityRole="radio"
+                    accessibilityLabel={copy.whoLabel(person.firstName)}
+                    accessibilityState={{ checked: picked }}
+                    onPress={() => setMemberRef(person.memberRef)}
+                    className={cn("min-h-11 items-center", large ? "flex-row gap-3" : "w-[62px]")}
+                    style={dimOnPress}
+                    testID={`report-person-${person.memberRef}`}
+                  >
+                    <View
+                      importantForAccessibility="no-hide-descendants"
+                      className={picked ? "rounded-field border-2 border-ink p-0.5" : "rounded-field border-2 border-transparent p-0.5"}
+                    >
+                      <PersonAvatar name={person.firstName} photoUrl={person.photoUrl} size="sm" memoryCacheKey={person.memoryCacheKey} />
+                    </View>
+                    <Text
+                      variant="meta"
+                      className={cn(large ? "shrink" : "mt-1.5", picked ? "font-semibold" : "text-muted")}
+                      importantForAccessibility="no"
+                    >
+                      {person.firstName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
         <Text variant="title-large" accessibilityRole="header" className="mt-5">
           {copy.why}
         </Text>
@@ -196,7 +208,10 @@ function Form({
           title={copy.send}
           disabled={memberRef === null}
           loading={sending}
-          onPress={() => memberRef !== null && setProblem(onSubmit({ memberRef, reasonLabel: reason.label, details }))}
+          onPress={() =>
+            memberRef !== null &&
+            setProblem(onSubmit({ memberRef, reasonLabel: reason.label, details }, { memberRef, reasonId: reason.id, details }))
+          }
           testID="report-send"
         />
         <View className="h-3" />
@@ -211,6 +226,8 @@ function Form({
  */
 export function ReportView(props: ReportViewProps) {
   const { state } = props;
+  // The form unmounts while a report waits for the network; the view does not, so the draft lives here.
+  const [draft, setDraft] = useState<ReportDraft | null>(null);
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="report">
       <BackBar onBack={props.onBack} />
@@ -242,7 +259,11 @@ export function ReportView(props: ReportViewProps) {
             aboutMessage={state.aboutMessage}
             sending={props.sending}
             failed={props.failed}
-            onSubmit={props.onSubmit}
+            draft={draft}
+            onSubmit={(submission, filled) => {
+              setDraft(filled);
+              return props.onSubmit(submission);
+            }}
           />
         ) : null}
         {state.status === "sent" ? (

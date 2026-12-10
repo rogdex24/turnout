@@ -39,7 +39,7 @@ export const Loading: Story = { render: framed({ state: { status: "loading" } })
 export const ErrorOffline: Story = { render: framed({ state: { status: "error", kind: "offline" }, offline: true }) };
 export const NobodyPicked: Story = { render: framed({}) };
 export const AboutAMessage: Story = {
-  render: framed({ state: { status: "form", people, initialMemberRef: "m-sana", aboutMessage: true } }),
+  render: framed({ state: { status: "form", people: [], initialMemberRef: "m-sana", aboutMessage: true } }),
 };
 export const Sending: Story = {
   render: framed({ state: { status: "form", people, initialMemberRef: "m-sana", aboutMessage: false }, sending: true }),

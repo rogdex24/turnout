@@ -17,7 +17,7 @@ function view(over: Partial<AfterViewProps> = {}) {
     <AfterView
       state={{ status: "ready", data }}
       offline={false}
-      mark={null}
+      marks={{}}
       onBack={noop}
       onRetry={noop}
       onMark={noop}
@@ -82,13 +82,13 @@ describe("AfterView", () => {
   });
 
   it("says when a mark is waiting for the network and when it did not go through", async () => {
-    await view({ mark: { memberRef: "m-sana", status: "queued" } });
+    await view({ marks: { "m-sana": "queued" } });
     expect(screen.getByText(copy.notComfortable.queued)).toBeOnTheScreen();
     await screen.rerender(
       <AfterView
         state={{ status: "ready", data }}
         offline={false}
-        mark={{ memberRef: "m-sana", status: "failed" }}
+        marks={{ "m-sana": "failed" }}
         onBack={noop}
         onRetry={noop}
         onMark={noop}
