@@ -36,7 +36,7 @@ to go with" lives.
 | One-to-one matching, no group chats | Groups of 4 to 6 per show | Safer first meeting, easier gender balance |
 | Starts with movies and stand-up | Comedy, concerts, theatre, ticketed gigs. No movies | Movies are cheap and taste-free, so the ticket filters nothing |
 | Like or report | Downvote or report, no upvote | People who liked each other will just talk. A like adds nothing |
-| One report ends an account | A report suspends at once, pending review. Downvotes add up | A "felt off" and a "felt unsafe" are different signals |
+| One report ends an account | A report separates the pair at once; reports from two members suspend, pending review. Downvotes add up | A "felt off" and a "felt unsafe" are different signals |
 | No social graph before phase 4 | Record who met whom from day one. Show none of it | The graph is what makes v2 possible. Recording it costs nothing |
 
 Everything else in section 9.4 stands: verification before any match, no browsing of
@@ -91,8 +91,10 @@ These are part of v1, not a later version.
   that loses people still goes ahead with 3. Below 3 it is called off (2026-10-26).
 - **Public places only.** The meeting spot is a cafe we pick, never a home, never a
   car. The venue is public by definition.
-- **Report.** One report suspends the reported account at once and hides it from
-  every future group. An operator reviews within 24 hours. A report from a woman about
+- **Report.** One report takes the reported person out of that group at once, and the
+  two are never grouped again. Open reports from two different members suspend the
+  account (amended 2026-12-10, S5: one unreviewed report no longer ends an account).
+  An operator reviews within 24 hours. A report from a woman about
   a man is never closed without contacting her.
 - **Downvotes.** A downvote means the two of you are never grouped again. Three
   downvotes from three different people across three different shows, and the account

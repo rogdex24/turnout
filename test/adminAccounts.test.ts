@@ -31,6 +31,8 @@ const nextClient = () => `admin-client-${String(++clientCounter).padStart(6, "0"
 /** Four people in a group (woman, man, woman, man) at T-3h, and an admin context over the same database. */
 async function rig(options: { pepper?: string | null } = {}): Promise<Rig> {
   const s = await setup();
+  // These tests are about the operator's view of a suspended account, so one report suspends here.
+  s.t.app.config.tunables.report.suspendAfterReporters = 1;
   await s.at(OPEN);
   const files: AdminFiles = { store: memoryStore({ now: () => s.t.clock(), link: (key) => key }), secret: SECRET, ttlSeconds: 300 };
   const ctx: AdminContext = {

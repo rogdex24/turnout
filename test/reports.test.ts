@@ -7,6 +7,7 @@ import { banReason, isPhoneRefused } from "../src/social/bans.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
 import { milestones } from "../src/social/model/schedule.js";
+import { neverPairsAmong } from "../src/social/neverPairs.js";
 import { closeReport, markContacted, OperatorRuleError } from "../src/social/operator.js";
 import { tick } from "../src/social/tick.js";
 import { type TestApp, testApp } from "./appHelpers.js";
@@ -42,7 +43,31 @@ const actions = (t: TestApp, action: string) =>
 const pepper = (t: TestApp) => t.app.config.banPepper;
 
 describe("POST /reports", () => {
-  test("one report suspends, signs out, withdraws plans and removes the person from the group in one step", async () => {
+  test("one report ends the person's plan in that group only, and the account stays as it was", async () => {
+    const s = await setup();
+    const [a, b, c, d] = s.members as [Session, Session, Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    await s.at(OPEN);
+    expect((await report(s, a, b)).status).toBe(201);
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "active", status_reason: null });
+    expect((await s.t.call("GET", "/me", { token: b.token })).status).toBe(200);
+    const plans = s.t.db.query("SELECT event_id AS show, state FROM plan WHERE member_id = ? ORDER BY event_id").all(b.memberId);
+    expect(plans).toEqual([
+      { show: "show-a", state: "withdrawn" },
+      { show: "show-b", state: "finding_group" },
+    ]);
+    expect(neverPairsAmong(s.t.db, [a.memberId, b.memberId])).toHaveLength(1);
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM group_member WHERE group_id = ? AND left_at IS NULL").get(s.groupId)).toEqual({ n: 3 });
+    for (const who of [a, c, d]) {
+      const kinds = s.t.db.query("SELECT kind FROM notice WHERE member_id = ? AND group_id = ?").all(who.memberId, s.groupId) as {
+        kind: string;
+      }[];
+      expect(kinds.map((k) => k.kind)).toContain("group_smaller");
+    }
+  });
+
+  test("reports from two members suspend, sign out, withdraw plans and remove the person from the group", async () => {
     const s = await setup();
     const [a, b, c, d] = s.members as [Session, Session, Session, Session];
     seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
@@ -50,6 +75,7 @@ describe("POST /reports", () => {
     await s.at(OPEN);
     const response = await report(s, a, b);
     expect(response.status).toBe(201);
+    expect((await report(s, c, b)).status).toBe(201);
     const { reportId } = createReportResponseSchema.parse(await response.json());
 
     const row = reportRows(s.t)[0] as Record<string, string | null>;
@@ -91,6 +117,7 @@ describe("POST /reports", () => {
     const [a, b] = s.members as [Session, Session];
     await s.at(OPEN);
     expect((await report(s, a, b)).status).toBe(201);
+    expect((await report(s, s.members[2] as Session, b)).status).toBe(201);
     for (const path of ["/me", "/plans", `/groups/${s.groupId}/messages`]) {
       const response = await s.t.call("GET", path, { token: b.token });
       expect(response.status).toBe(403);
@@ -267,7 +294,7 @@ describe("POST /reports", () => {
     expect((await report(s, a, b)).status).toBe(404);
   });
 
-  test("a report on a done group removes the person from it with no notice to anyone", async () => {
+  test("reports from two members on a done group remove the person from it with no notice to anyone", async () => {
     const t = await testApp();
     seedShow(t.db, { id: "show-a" });
     const a = await memberSession(t, 0, { name: "Aa", gender: "woman" });
@@ -281,6 +308,13 @@ describe("POST /reports", () => {
       body: { groupId: past.groupId, memberRef: past.refs.get(b.memberId), body: "After the show.", clientId: nextClient() },
     });
     expect(response.status).toBe(201);
+    // One report changes nothing on a done group: there is no meeting left to stop.
+    expect(getMember(t.db, b.memberId)?.status).toBe("active");
+    const second = await t.call("POST", "/reports", {
+      token: c.token,
+      body: { groupId: past.groupId, memberRef: past.refs.get(b.memberId), body: "Me too.", clientId: nextClient() },
+    });
+    expect(second.status).toBe(201);
     expect(getMember(t.db, b.memberId)?.status).toBe("suspended");
     expect(t.db.query("SELECT left_at FROM group_member WHERE member_id = ? AND group_id = ?").get(b.memberId, past.groupId)).not.toEqual({
       left_at: null,
@@ -294,9 +328,10 @@ describe("POST /reports", () => {
 
   test("a suspended member cannot report, and the reporter's own account is not touched by a report about them", async () => {
     const s = await setup();
-    const [a, b] = s.members as [Session, Session];
+    const [a, b, c] = s.members as [Session, Session, Session];
     await s.at(OPEN);
     await report(s, a, b);
+    await report(s, c, b);
     expect((await report(s, b, a)).status).toBe(403);
   });
 });
@@ -399,7 +434,7 @@ describe("closeReport and markContacted", () => {
     // Nothing was written by the refusals.
     expect(reportRows(s.t)[0]).toMatchObject({ status: "open", outcome: null, close_note: null });
     expect(actions(s.t, "report_close")).toHaveLength(0);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("suspended");
+    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
 
     expect(markContacted(s.t.db, reportId, s.t.clock())).toEqual({ ok: true });
     expect(markContacted(s.t.db, reportId, s.t.clock())).toEqual({ ok: true });

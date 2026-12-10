@@ -287,6 +287,7 @@ describe("a suspended member's own deletion", () => {
   test("a member suspended by a report can still ask for a delete code and delete; the open report stays", async () => {
     const s: Setup = await setup(5);
     const [a, b] = s.members as [Session, Session];
+    s.t.app.config.tunables.report.suspendAfterReporters = 1;
     await s.at(-3 * 3_600_000);
     const ref = (
       s.t.db.query("SELECT member_ref AS ref FROM group_member WHERE group_id = ? AND member_id = ?").get(s.groupId, b.memberId) as {

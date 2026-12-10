@@ -20,15 +20,15 @@ Research that shaped the fixes:
 | S2 | OTP global cap charged before delivery, a failed send still invalidates the earlier challenge | `src/app-api/otp.ts` | fixed (306d3d1) |
 | S3 | Refresh grace lets a copied predecessor token replace a session already in use | `src/app-api/sessions.ts` | fixed (5a73870) |
 | S4 | Handle approval applies to whatever is pending, not the reviewed revision | `src/social/operator.ts` | fixed (7103bd9), approval carries a revision |
-| S5 | One unreviewed report suspends the subject everywhere and withdraws unrelated plans | `src/social/reports.ts` | partly: dismissal restores withdrawn plans (cac3d6b); immediate suspension kept as the spec says, scope is an owner decision |
+| S5 | One unreviewed report suspends the subject everywhere and withdraws unrelated plans | `src/social/reports.ts` | fixed: owner chose on 2026-12-10. One report ends the person's plan in the reporter's group and keeps the pair apart; open reports from two members suspend (`report.suspendAfterReporters`). Dismissal still restores plans (cac3d6b) |
 | S6 | Offline sign-out leaves the refresh session alive; push goes to expired sessions | `apps/mobile/src/api/auth.ts`, `src/social/pushes.ts` | fixed: server (906298f), app retries the revoke from its own keychain slot (411cfef) |
 | S7 | Reels contact Instagram before the member plays anything; the notice omits it | `InstagramEmbed.tsx`, `packages/contract/app/notice.ts` | fixed: the notice names Instagram embeds (version 2026-12-09) |
 | S8 | Production, staging and admin share one OS user and `/data` | `deploy/*.service`, `deploy/setup.sh` | fixed (1551169), one user and data dir per environment |
-| S9 | Restoring an older replica brings back erased members, lifted bans, revoked sessions | `deploy/prestart.sh` | partly (1551169): sessions revoked after a restore; erasures and bans after the restore point must be redone by hand |
+| S9 | Restoring an older replica brings back erased members, lifted bans, revoked sessions | `deploy/prestart.sh` | deferred (owner, 2026-12-10): sessions are revoked after a restore (1551169); erasures and bans after the restore point are redone by hand (`docs/deploy.md`, restore step 5) |
 | S10 | Reels WebView navigation authority (see R1) | `InstagramEmbed.tsx` | fixed with R1 |
 | S11 | WhatsApp button events have no replay or message binding | `src/app-api/routes/whatsappWebhook.ts` | fixed (a3104ae) |
 | S12 | OTP issuance and status expose number and delivery signals | `src/app-api/otp.ts`, `routes/auth.ts` | fixed (306d3d1); the app no longer shows "not on WhatsApp" |
-| S13 | Raw PDFs reach operators; duplicate check is exact bytes only | `src/app-api/ticketFile.ts`, `src/admin/server.ts` | partly: admin serves tickets as sandboxed downloads (a2de3d1); PDF rasterizing and perceptual duplicates remain |
+| S13 | Raw PDFs reach operators; duplicate check is exact bytes only | `src/app-api/ticketFile.ts`, `src/admin/server.ts` | deferred (owner, 2026-12-10): admin serves tickets as sandboxed downloads (a2de3d1); PDF rasterizing and perceptual duplicates wait for an object store |
 | S14 | Meet card is not screenshot-protected | `apps/mobile/src/app/(app)/groups/[groupId]/meet.tsx` | fixed (9118cb9) |
 | S15 | Consent rows outlive the stated one-year retention | `src/app-api/housekeeping.ts` | fixed (38017a8, wired into housekeeping) |
 | S16 | Store-review login gets an ordinary member with a reusable code | `src/app-api/otp.ts` | fixed (306d3d1); `REVIEWER_UNTIL` required with a reviewer phone, a session opened before it still lasts 30 days |
@@ -51,7 +51,7 @@ Research that shaped the fixes:
 | B10 | Health stays green while ticker steps fail | `routes/health.ts`, `ticker.ts` | fixed (214263e) |
 | B11 | Ticket retries and cutoff use stale state | `routes/plans.ts`, `src/social/tickets.ts` | fixed (fbbec4e) |
 | B12 | Migrations rebuild live views outside a transaction | `src/migrate.ts`, `src/web/schema.ts` | fixed (41abe9b) |
-| B13 | Backups cover SQLite only; restored rows point at missing files | `docs/deploy.md`, `src/social/matching.ts` | partly (1551169): restore marker revokes sessions and flags missing files; object storage is not backed up yet |
+| B13 | Backups cover SQLite only; restored rows point at missing files | `docs/deploy.md`, `src/social/matching.ts` | deferred (owner, 2026-12-10): the restore marker revokes sessions and flags missing files (1551169); file backup waits for an object store |
 | B14 | Notice cursor can skip a late insert; plan history unpaged with N+1 reads | `src/social/notices.ts`, `presenters.ts` | fixed (18a3a1d), `GET /plans` pages of 50 with `next` |
 | B15 | No request id, SQLite error codes or saturation metrics | `src/app-api/http.ts` | fixed (b8658c4, 214263e, fc30cd1, grouping cap logged) |
 | B16 | OTP verify spends the code before the session exists | `src/app-api/otp.ts` | fixed (306d3d1) |
@@ -103,8 +103,8 @@ Research that shaped the fixes:
 | R8 | The hidden show page fetches and logs a view for every reel | `ReelPage.tsx` | fixed (1d9981f) |
 | R9 | Date-only shows get a fake midnight time and vanish on the day | `src/social/reels.ts` | fixed (fc4ba58), `isAllDay` on the reel |
 | R10 | Screen readers reach the WebView and the hidden show page | `ReelPage.tsx` | fixed (1d9981f) |
-| R11 | Bridge open to every origin, third-party cookies on | `InstagramEmbed.tsx` | partly (1d9981f): third-party and shared cookies off, messages checked; incognito left off because it disables the cache |
-| R12 | Covering Instagram's attribution is a Meta terms risk | `InstagramEmbed.tsx` | partly (1d9981f): View on Instagram on every reel; the creator name and the crop are a Meta terms question for the owner |
+| R11 | Bridge open to every origin, third-party cookies on | `InstagramEmbed.tsx` | deferred (owner, 2026-12-10): third-party and shared cookies off, messages checked by host (1d9981f, 0d6075a); incognito stays off because it disables the cache |
+| R12 | Covering Instagram's attribution is a Meta terms risk | `InstagramEmbed.tsx` | deferred (owner, 2026-12-10): View on Instagram on every reel (1d9981f); the creator name and the crop wait on a Meta terms review |
 | R13 | Save accepts withdrawn reels; route inputs not strict | `src/social/reels.ts`, `routes/reels.ts` | fixed (fc4ba58) |
 | R14 | Feed keeps every page and tracks position by index | `ReelsView.tsx` | fixed (1d9981f) |
 | R15 | Android Back leaves the reel's show page | `ReelPage.tsx` | fixed (1d9981f) |
@@ -117,9 +117,9 @@ Research that shaped the fixes:
 
 | ID | Item | Status |
 |---|---|---|
-| X1 | Rights-cleared video: organiser clips on our CDN for full-screen autoplay, Instagram as link-outs | decision |
-| X2 | Multi-host design: one writer or a network database before a second server | decision |
+| X1 | Rights-cleared video: organiser clips on our CDN for full-screen autoplay, Instagram as link-outs | deferred past launch (owner, 2026-12-10) |
+| X2 | Multi-host design: one writer or a network database before a second server | deferred past launch (owner, 2026-12-10) |
 | X3 | Load test of a hot show (grouping, uploads, chat polling, a stalled provider) | fixed (be7527f): `bench/hot-show.ts`, 1,000 members, 0 errors; found and fixed busy writes (4f1f3e4, reviewTicket) and moved to `synchronous = NORMAL` |
 | X4 | Release-build performance baseline on a 3-4 GB Android and a recent iPhone | partly: e2e release build on an 8 GB Nothing A142 (2026-12-10). Cold start TotalTime 575-847 ms (median 665 of 5). Launch to Welcome about 3 s by uiautomator polling. Reels, 5448 frames over four swipes: 0.07% janky, p50 22 ms, p90 28 ms, p99 36 ms. PSS 409 MB, RSS 564 MB on the Reels tab. Still open: a 3-4 GB Android and an iPhone |
-| X5 | Certificate pinning and device integrity: documented omissions in `docs/security/masvs-app.md` | decision |
-| X6 | Locale layer for Hindi and Telugu | decision |
+| X5 | Certificate pinning and device integrity: documented omissions in `docs/security/masvs-app.md` | deferred past launch (owner, 2026-12-10) |
+| X6 | Locale layer for Hindi and Telugu | deferred past launch (owner, 2026-12-10) |

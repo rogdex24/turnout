@@ -43,6 +43,8 @@ export interface Tunables {
     reAlertLeadHours: number;
     /** A closed report is deleted after this many days. */
     retentionDays: number;
+    /** Open reports from this many different members suspend the account. Fewer only take the person out of the reporter's group. */
+    suspendAfterReporters: number;
   };
   otp: {
     /** Digits in the code. */
@@ -146,7 +148,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   feedbackWindowHours: 72,
   stopRule: { voters: 3, shows: 3 },
   thread: { awayMinutes: 10, presenceWriteSeconds: 30, noticeEveryMinutes: 5 },
-  report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365 },
+  report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365, suspendAfterReporters: 2 },
   otp: {
     digits: 6,
     expiresMinutes: 10,
