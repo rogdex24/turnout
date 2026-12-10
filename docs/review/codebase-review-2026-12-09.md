@@ -81,7 +81,7 @@ Research that shaped the fixes:
 | D1 | Process death during WhatsApp OTP loses the challenge | `screens/signin/SignInFlow.tsx` | fixed (c41c4e3), needs a native build |
 | D2 | Push shows enabled when registration failed; Settings grant not reconciled | `screens/settings/NotificationsScreen.tsx` | fixed (52f1f0f) |
 | D3 | Ticket picker waits on a network query before opening | `screens/ticket/TicketScreen.tsx` | fixed (875b2c9) |
-| D4 | Android activity recreation drops a picked photo or ticket | `screens/profile/photoFile.ts`, `ticket/ticketPicker.ts` | partly (875b2c9): photos and screenshots recovered, PDF picks are not |
+| D4 | Android activity recreation drops a picked photo or ticket | `screens/profile/photoFile.ts`, `ticket/ticketPicker.ts` | partly (875b2c9): photos and screenshots come back after activity recreation, not after a process kill. A native module (startActivityForResult plus OnActivityResult) was tried on 2026-12-10 and the result still never reached it after `am kill` in a release build. Expo's registry also drops it (request codes are saved only in onHostDestroy). Reverted; needs a device investigation |
 | D5 | Android Back skips delete-account steps | `screens/settings/DeleteAccountScreen.tsx` | fixed (1833128) |
 | D6 | Predictive back disabled | `app.config.ts` | wontfix for now: react-native-screens 4 exits the app on the back gesture (expo/expo#39092), revisit on screens 5 |
 | D7 | OTP resend, countdown and Paste share one row at large text | `screens/signin/CodeView.tsx` | fixed (17199a5) |
@@ -120,6 +120,6 @@ Research that shaped the fixes:
 | X1 | Rights-cleared video: organiser clips on our CDN for full-screen autoplay, Instagram as link-outs | decision |
 | X2 | Multi-host design: one writer or a network database before a second server | decision |
 | X3 | Load test of a hot show (grouping, uploads, chat polling, a stalled provider) | fixed (be7527f): `bench/hot-show.ts`, 1,000 members, 0 errors; found and fixed busy writes (4f1f3e4, reviewTicket) and moved to `synchronous = NORMAL` |
-| X4 | Release-build performance baseline on a 3-4 GB Android and a recent iPhone | open |
+| X4 | Release-build performance baseline on a 3-4 GB Android and a recent iPhone | partly: e2e release build on an 8 GB Nothing A142 (2026-12-10). Cold start TotalTime 575-847 ms (median 665 of 5). Launch to Welcome about 3 s by uiautomator polling. Reels, 5448 frames over four swipes: 0.07% janky, p50 22 ms, p90 28 ms, p99 36 ms. PSS 409 MB, RSS 564 MB on the Reels tab. Still open: a 3-4 GB Android and an iPhone |
 | X5 | Certificate pinning and device integrity: documented omissions in `docs/security/masvs-app.md` | decision |
 | X6 | Locale layer for Hindi and Telugu | decision |
