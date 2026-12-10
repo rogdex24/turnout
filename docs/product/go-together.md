@@ -20,24 +20,30 @@ You already have a ticket for a show. You don't want to go alone. Turnout puts y
 
 ## Where the code is
 
-The guide-first rewrite removes it from `main`. Before that commit, the tree is tagged `archive/go-together`. To read or reuse a piece:
+The guide-first rewrite splits go-together by whether it touches the database. The full recovery recipe, for whoever rebuilds it, is in [`AGENTS.md`](../../AGENTS.md) under "Parked: go-together".
+
+| Part | Where it is | State |
+|---|---|---|
+| Pure rules: matching, eligibility, the schedule (T-24h to T-60m), tunables, group loss, plan state, thread window | `src/social/model/` | Parked in place. Not called by any route, still tested by `bun run check`. |
+| Shared rules: women-only, `normalizeHandle`, ticket file checks, and the go-together API schemas (plans, groups, thread, feedback) | `packages/contract` | Parked in place, tested in `test/contract.test.ts`. |
+| App pieces that render from props (meet card, thread bubble, plan steps and similar) and the pure app models | `apps/mobile/src` | Parked: Storybook stories and unit tests only, no route. |
+| DB code, routes, ticker passes, admin pages, app screens, e2e and Maestro flows | Git tag `archive/go-together` | Deleted from `main`. They were tied to the old tables and are rewritten for the new ones. |
+
+To read or reuse a deleted piece:
 
 ```sh
-git show archive/go-together:src/social/groups.ts
-git checkout archive/go-together -- src/social/model/   # bring a folder back to start a rebuild
+git show archive/go-together:src/social/groups.ts          # read one file
+git checkout archive/go-together -- src/app-api/routes/groups.ts   # bring one back as a starting point
+git diff archive/go-together main --stat                   # see everything the rewrite removed
 ```
 
-The parts that are not go-together stay, because the guide uses them: sign-in, sessions, devices and push, notices, consent, account deletion, bans and reports of accounts, the ticker, and the admin's account pages.
+The parts that are not go-together stay live, because the guide uses them: sign-in, sessions, devices and push, notices, consent, account deletion, bans and reports of accounts, the ticker, reels, and the admin's account pages.
 
-Worth reusing as is when it returns, because they are pure and tested:
-
-- The matcher rules (`src/social/model/matchable.ts`, `eligibility.ts`, `schedule.ts`, `tunables.ts`).
-- The women-only rule and handle normalization in `packages/contract`.
-- The ticket file checks.
+The tests for the deleted DB and route layers (`appPlans`, `appGroups`, `appThread`, `appTickets`, `socialGroups`, `socialTick` and the rest) are on the tag too. They are the best record of the behaviour we worked out: when rebuilding, port each test to the new tables first, then write code until it passes.
 
 ## Why not a flag
 
-Hiding it behind one flag would mean a branch in every shared screen, route and ticker pass, plus tests in both states, for a feature whose data model changes anyway ([`../technical/schema-target.md`](../technical/schema-target.md)). Removing it and rebuilding later is less code and less risk.
+Hiding it behind one flag, or leaving all of it in the tree unused, would mean a branch in every shared screen, route and ticker pass, plus tests in both states, for a feature whose data model changes anyway ([`../technical/schema-target.md`](../technical/schema-target.md)). Unused code that touches the database either has to be updated at every schema step, or stops compiling and decays unnoticed. So only the parts that do not touch the database stay in the tree, where their tests keep proving they work.
 
 ## How it comes back
 

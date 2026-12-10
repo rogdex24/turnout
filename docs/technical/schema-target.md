@@ -36,7 +36,8 @@ There is no production data yet, so this is a fresh baseline, not a migration.
 | `sync_run`, `sync_run_source` | run, source, `outcome` (ok, failed, skipped), counts | A failed run never counts toward delisting. |
 | `listing` | `source_id`, `src_event_id`, `src_slot_id` (UNIQUE together), `event_id`, `is_primary`, `state`, `src_title`, `src_starts_at`, `src_lat`, `src_lng`, `src_categories` (JSON), `last_seen_run_id` | What one source said. `event_id` is the dedupe decision. A partial unique index allows one primary listing per event. |
 | `raw_payload` | `listing_id`, `body`, `fetched_at` | Cold, for debugging only. |
-| `venue` | `name`, `name_key` UNIQUE, `area`, `address`, `lat`, `lng`, `geocode_state`, `geocode_source` | Owns coordinates. CHECKs replace today's triggers. A manual venue is never overwritten. |
+| `city` | `slug` UNIQUE (`hyderabad`), `name`, `timezone`, bounding box, centre | One row per city we run. Seeded with Hyderabad. |
+| `venue` | `name`, `city_id`, `name_key` UNIQUE per city, `area`, `address`, `lat`, `lng`, `geocode_state`, `geocode_source` | Owns coordinates and the city. Areas belong to a city. CHECKs replace today's triggers. A manual venue is never overwritten. |
 | `organiser` | `name`, `slug` UNIQUE, `instagram`, `website`, `is_partner`, `newcomer_note`, `skill_level`, `what_to_bring`, `typical_size`, `languages` | The host. The newcomer fields are the product's differentiator. |
 | `organiser_contact` | `organiser_id`, `contact_name`, `phone`, `email` | Private. Never in a public response. Erasable on its own. |
 | `series` | `organiser_id`, `title`, `rule_text` ("every Saturday 4 pm"), `default_venue_id`, `state` | A recurring event. Its dates are `event` rows. |
@@ -117,6 +118,7 @@ Not in the baseline: the guide-first rewrite removes go-together from `main` (se
    - The renames: `event` everywhere and no `show`, `event_group`, `group_membership`, `ban`.
    - The `src_` and `snap_` prefixes.
    - Drop `venue.aliases`.
+   - `city`, seeded with Hyderabad; `venue.city_id`; areas keyed by city.
 2. The `event` and `listing` split, plus `source` with its terms state. BookMyShow is disabled.
 3. `organiser`, `organiser_contact`, `series`, and the newcomer fields.
 4. `tag` and `event_tag`, seeded from today's categories and source tags. "Near me" uses venue points.
@@ -124,6 +126,12 @@ Not in the baseline: the guide-first rewrite removes go-together from `main` (se
 6. `attendance` and `review`.
 7. Money tables, when the first paid feature is chosen.
 
-Step 0, before step 1, is the removal: tag `archive/go-together`, then delete the go-together routes, ticker passes, tables, admin pages and app screens. Shared parts (sign-in, sessions, devices, notices, consent, deletion, account reports and bans, the ticker) stay.
+Step 0, before step 1, is the removal. Tag `archive/go-together`, then:
+
+- Delete what touches the database: go-together routes, DB files, ticker passes, tables, admin pages, app screens, e2e and Maestro flows.
+- Park what does not: `src/social/model/`, the go-together schemas and rules in `packages/contract`, and the app's pure models and prop-driven components. Parked code is not imported by any route but keeps its tests. The rule and the recovery recipe are in `AGENTS.md` under "Parked: go-together".
+- Shared parts stay live: sign-in, sessions, devices, notices, consent, deletion, account reports and bans, the ticker, reels.
+
+The baseline replaces the migration history. `STEPS` starts empty again, and `migrate` refuses a database made by the old schema with a message saying to start from a fresh file. Moving the production database is a separate, operator-approved step: the events re-sync, and test accounts sign in again.
 
 Each step is one commit that passes `bun run check`. A bug fix gets a failing test first.

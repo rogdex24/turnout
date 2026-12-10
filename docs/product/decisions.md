@@ -6,7 +6,7 @@ Technical decisions live in [`../technical/decisions.md`](../technical/decisions
 
 ## P4. 2026-12-10: launch the community event guide; pause go-together
 
-**Decision.** Turnout launches as a guide to community events in Hyderabad: things you can show up to alone and be welcomed at (board games, run clubs, casual sport, workshops, meetups). The go-together vertical (ticket upload, group matching, group chat, meet card) comes out of the app and the server in the guide-first rewrite. The code as built is kept on the git tag `archive/go-together` and in history. When go-together returns it is rebuilt on the new schema, not switched back on. See [`go-together.md`](go-together.md).
+**Decision.** Turnout launches as a guide to community events in Hyderabad: things you can show up to alone and be welcomed at (board games, run clubs, casual sport, workshops, meetups). The go-together vertical (ticket upload, group matching, group chat, meet card) comes out of the app and the server in the guide-first rewrite. Its pure rules and prop-driven app pieces stay in the tree, parked and tested; its database, route and screen code is deleted and kept on the git tag `archive/go-together`. When go-together returns its wiring is rebuilt on the new schema around the parked rules, not switched back on. See [`go-together.md`](go-together.md).
 
 **Why.**
 
@@ -19,6 +19,7 @@ Technical decisions live in [`../technical/decisions.md`](../technical/decisions
 
 - Launching both at once: the app loses its meaning and the ad message splits in two.
 - Hiding go-together behind a flag: every shared screen, route and ticker pass would need a branch, for a feature that will be redesigned anyway.
+- Leaving all of it in the tree unused or commented out: the database code would have to be updated at every schema step or would stop compiling. Only the parts that do not touch the database stay.
 - Go-together first: a sharper ad, but it fails on liquidity in month one. This reverses P3.
 
 **What it means.**
@@ -33,7 +34,7 @@ Technical decisions live in [`../technical/decisions.md`](../technical/decisions
 
 **Open.**
 
-- [`SPEC.md`](SPEC.md) section 4 assumes the operator cannot be in Hyderabad. The 90-day plan works best with someone attending sessions. If the operator is still remote, hosts supply the photos and clips, and newcomer details come from a call with each host.
+- Settled 2026-12-10: there will be a person on the ground in each city, attending sessions and collecting newcomer details. This overrides [`SPEC.md`](SPEC.md) section 4's remote-operator assumption, and it means the schema carries a `city` from the baseline (see [`../technical/schema-target.md`](../technical/schema-target.md)).
 - [`go-to-market.md`](go-to-market.md) 7.3 says "curate, do not review". Member reviews (see [`guide.md`](guide.md)) are consistent with it, since the operator still writes no first-hand claims. The rule needs one line saying member reviews are allowed and labelled as such.
 
 ## P3. 2026-10-26: tag-along first (reversed by P4)
@@ -46,7 +47,7 @@ Technical decisions live in [`../technical/decisions.md`](../technical/decisions
 
 ## P2. 2026-10-10: the name
 
-[`open-questions.md`](open-questions.md) Q1 recorded `Hyd Tonight` on 2026-10-10. The app, the store listing and the packages now say Turnout, and no entry records that change. **Open:** write down which name is the public brand before the first ad. The repository keeps `hydsocial` internally, and every user-visible string goes through one constant.
+[`open-questions.md`](open-questions.md) Q1 recorded `Hyd Tonight` on 2026-10-10. On 2026-12-10 the working name became **Turnout**, which the app, the store listing and the packages already use. It is still a working name: confirm it before the first ad. The repository keeps `hydsocial` internally, and every user-visible string goes through one constant.
 
 ## P1. 2026-09-08: an aggregator first, complete over curated
 

@@ -50,6 +50,25 @@ Each module's `migrate` is the base: idempotent DDL that runs on every start (`C
 - New tables are `STRICT`. Existing tables stay as they are until a step rewrites them.
 - Test a step from version 0 with old data, as `test/migrate.test.ts` does.
 
+## Parked: go-together
+
+Go-together (ticket upload, group matching, group thread, meet card, after-show feedback) was built, tested end to end, then taken out of the running product for the guide-first launch (decision P4 in `docs/product/decisions.md`; product record `docs/product/go-together.md`). It was split by whether the code touches the database:
+
+- **Parked in the tree, tested, not wired.** `src/social/model/` (matching, eligibility, schedule, tunables, group loss, plan state, thread window), the go-together schemas and rules in `packages/contract` (`profile.ts`, `ticket.ts`, `app/plans.ts`, `app/groups.ts`, `app/thread.ts`, `app/feedback.ts`), and in `apps/mobile/src` the pure models and prop-driven components, which keep their unit tests and Storybook stories but have no route. Each parked file starts with a `// Parked: go-together` line.
+- **Deleted, kept on the git tag `archive/go-together`.** The DB layer over plans, tickets, groups, thread and feedback; their routes in `src/app-api`; their ticker passes; the admin pages for tickets, handles, cafes and the funnel; the app screens and routes; the e2e spec and Maestro flows; and the tests for all of these.
+
+Rules while it is parked:
+
+- Do not import parked code from a route, a ticker pass or a screen. Do not delete it either: a refactor that breaks a parked file fixes it, the same as live code.
+- Do not add flags or stubs for go-together. It comes back as a rebuild.
+
+To bring it back:
+
+1. Read `docs/product/go-together.md` (how it returns: one partner event first) and the go-together section of `docs/technical/schema-target.md` (the new tables: `plan`, `ticket_proof`, `event_group`, `group_membership`, `message`, `downvote`, `met_edge`).
+2. `git diff archive/go-together main --stat` lists everything that was removed. `git show archive/go-together:<path>` reads a file; `git checkout archive/go-together -- <path>` restores one as a starting point.
+3. Port the deleted tests first (`test/appPlans`, `appGroups`, `appThread`, `appTickets`, `socialGroups`, `socialPlans`, `socialTick`, `feedback`, `e2e/goWithGroup.spec.ts`), rewritten against the new tables. They record the behaviour we settled on, including the edge cases from reviews.
+4. Write the DB layer and routes against the new tables, calling the parked rules. Wire the parked app components into new routes. Remove the `// Parked` lines from what is live again.
+
 ## Workspaces
 
 The root is still the server package. `apps/*` and `packages/*` are Bun workspaces (`workspaces` in `package.json`).
