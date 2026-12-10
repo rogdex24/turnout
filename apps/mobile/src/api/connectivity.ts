@@ -1,4 +1,7 @@
-/** Whether the last request got an answer. A failed fetch flips it to offline, any response flips it back. Screens read it for the offline bar. */
+/**
+ * Whether the last request got an answer. A failed fetch flips it to offline, any response flips it back. Screens read it for the
+ * offline bar. Every failure is announced, even while already offline, so a write resumed by the device's network events pauses again.
+ */
 type Listener = () => void;
 
 export interface Connectivity {
@@ -13,7 +16,7 @@ export function createConnectivity(): Connectivity {
   return {
     isOffline: () => offline,
     report(online) {
-      if (offline === !online) return;
+      if (online && !offline) return;
       offline = !online;
       for (const listener of listeners) listener();
     },

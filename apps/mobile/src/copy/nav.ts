@@ -1,5 +1,5 @@
 export const nav = {
-  tabs: { shows: "Shows", plans: "Plans", you: "You" },
+  tabs: { shows: "Shows", reels: "Reels", plans: "Plans", you: "You" },
   notFound: {
     title: "We can't find that page",
     body: "The link may be old. Shows are one tap away.",

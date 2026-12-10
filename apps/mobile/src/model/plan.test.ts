@@ -1,4 +1,4 @@
-import { activePlan, assertNever, badgeCount, groupPlans, isTerminal, needsPerson, othersCount } from "./plan";
+import { activePlan, assertNever, badgeCount, groupPlans, isTerminal, needsPerson, othersCount, PLAN_POLL_MS, planPollMs } from "./plan";
 import { PLANS, planFixture } from "./planFixtures";
 
 describe("needsPerson", () => {
@@ -74,4 +74,14 @@ test("othersCount leaves the person out", () => {
 
 test("assertNever throws for a value that should be impossible", () => {
   expect(() => assertNever("surprise" as never)).toThrow("Unhandled value: surprise");
+});
+
+describe("planPollMs", () => {
+  // M10: a plan screen covered by the meet card or the chat kept polling, and so did one whose plan had ended.
+  test("polls every minute while the screen is on top and the plan can still move", () => {
+    expect(planPollMs("group_confirmed", true)).toBe(PLAN_POLL_MS);
+    expect(planPollMs(undefined, true)).toBe(PLAN_POLL_MS);
+    expect(planPollMs("group_confirmed", false)).toBe(false);
+    for (const state of ["no_group", "withdrawn", "done"] as const) expect(planPollMs(state, true)).toBe(false);
+  });
 });

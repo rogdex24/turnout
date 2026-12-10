@@ -278,6 +278,27 @@ describe("thread_presence", () => {
     expect(s.t.db.query("SELECT count(*) AS n FROM thread_presence").get()).toEqual({ n: 1 });
   });
 
+  test("a read within 30 seconds of the last recorded one writes nothing, so a polling thread is not a write every 5 seconds", async () => {
+    const s = await setup();
+    await s.at(-3 * HOUR);
+    const me = s.members[0] as Session;
+    const seenAt = () =>
+      (s.t.db.query("SELECT seen_at FROM thread_presence WHERE member_id = ?").get(me.memberId) as { seen_at: string }).seen_at;
+    await read(s, me);
+    const first = seenAt();
+    const changes = () => (s.t.db.query("SELECT total_changes() AS n").get() as { n: number }).n;
+    for (let i = 0; i < 5; i += 1) {
+      s.t.clock.advance(5_000);
+      const before = changes();
+      await read(s, me);
+      expect(changes()).toBe(before);
+    }
+    expect(seenAt()).toBe(first);
+    s.t.clock.advance(5_000);
+    await read(s, me);
+    expect(seenAt()).toBe(s.t.clock().toISOString());
+  });
+
   test("a read that is refused leaves no row", async () => {
     const s = await setup();
     await s.at(-4 * HOUR);

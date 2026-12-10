@@ -47,6 +47,7 @@ export function HandlesPage() {
       cell: (h) => (
         <ReviewActions
           path={`/api/handles/${h.memberId}`}
+          body={{ revision: h.revision }}
           reasons={HANDLE_REASONS}
           done={() => {
             setFailure(undefined);

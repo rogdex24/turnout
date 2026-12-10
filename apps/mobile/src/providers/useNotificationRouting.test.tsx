@@ -1,7 +1,9 @@
 import { act, render, waitFor } from "@testing-library/react-native";
-import { type PushNative, permissionChanged } from "@/api/notifications";
+import { AppState, type AppStateStatus } from "react-native";
+import { type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
+import { planFixture, REVEAL_AT } from "@/model/planFixtures";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
 import { AppProviders } from "./AppProviders";
 import { createTestApp, meFixture } from "./testing";
@@ -17,6 +19,7 @@ afterEach(() => {
 
 function fakeNative(over: Partial<PushNative> = {}) {
   let tap: (data: unknown) => void = () => undefined;
+  let tokenChanged: () => void = () => undefined;
   const native: PushNative = {
     platform: "android",
     permission: async () => ({ status: "granted", canAskAgain: true }),
@@ -28,9 +31,13 @@ function fakeNative(over: Partial<PushNative> = {}) {
       return () => undefined;
     },
     setForegroundHandler: jest.fn(),
+    onTokenChange: (listener) => {
+      tokenChanged = listener;
+      return () => undefined;
+    },
     ...over,
   };
-  return { native, tap: (data: unknown) => tap(data) };
+  return { native, tap: (data: unknown) => tap(data), tokenChanged: () => tokenChanged() };
 }
 
 function Probe({ native }: { native: PushNative }) {
@@ -44,9 +51,10 @@ async function open(native: PushNative) {
     routes: {
       "GET /config": json(200, { ...SAMPLE_CONFIG, push: { android: true, ios: false } }),
       "GET /plans": json(200, { plans: [] }),
-      "GET /notices": json(200, {
-        notices: [{ id: "n1", kind: "meet_card_live", planId: "p1", groupId: "g1", createdAt: "2026-11-07T10:00:00.000Z", readAt: null }],
-      }),
+      "GET /plans/p1": json(
+        200,
+        planFixture({ id: "p1", state: "meet_card_live", group: { id: "g1", state: "live", size: 5, revealAt: REVEAL_AT } }),
+      ),
       "POST /devices": json(200, { deviceId: "d1" }),
     },
   });
@@ -67,7 +75,7 @@ describe("useNotificationRouting", () => {
     expect(native.setForegroundHandler).toHaveBeenCalled();
   });
 
-  it("opens the meet card for a tapped meet card push, reading the group from the notice", async () => {
+  it("opens the meet card for a tapped meet card push, reading the plan's group", async () => {
     const { native, tap } = fakeNative();
     await open(native);
     await act(async () => tap({ kind: "meet_card_live", noticeId: "n1", planId: "p1" }));
@@ -112,5 +120,40 @@ describe("useNotificationRouting", () => {
     await waitFor(() => expect(app.prefs.getString(PREF_KEYS.pushDevice)).toBeDefined());
     await act(() => app.deps.session.signOut());
     expect(app.prefs.getString(PREF_KEYS.pushDevice)).toBeUndefined();
+  });
+
+  // D2: a token lookup that failed was swallowed, and nothing tried again until the config changed.
+  it("says when registration failed, and tries again when the app comes back to the front", async () => {
+    const appState: ((state: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
+      appState.push(handler as (state: AppStateStatus) => void);
+      return { remove: () => undefined };
+    });
+    let tokenWorks = false;
+    const { native } = fakeNative({
+      expoToken: async () => {
+        if (!tokenWorks) throw new Error("no Firebase");
+        return "ExponentPushToken[abcdefghijklmnop]";
+      },
+    });
+    const app = await open(native);
+    await waitFor(() => expect(pushRegistration()).toBe("failed"));
+    tokenWorks = true;
+    await act(async () => {
+      for (const handler of appState) handler("active");
+    });
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(1));
+    expect(pushRegistration()).toBe("done");
+    jest.restoreAllMocks();
+  });
+
+  it("registers again when the push service changes this phone's token", async () => {
+    let token = "ExponentPushToken[first0000000000]";
+    const { native, tokenChanged } = fakeNative({ expoToken: async () => token });
+    const app = await open(native);
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(1));
+    token = "ExponentPushToken[second000000000]";
+    await act(async () => tokenChanged());
+    await waitFor(() => expect(app.transport.callsTo("POST /devices")).toHaveLength(2));
   });
 });

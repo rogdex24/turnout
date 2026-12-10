@@ -2,8 +2,12 @@
 # Prepares a fresh Ubuntu 24.04 VPS for Turnout. Run as root; safe to run again.
 #   TURNOUT_DOMAIN=example.com bash deploy/setup.sh
 # deploy/deploy.sh runs it over SSH. It installs pinned Bun and Litestream, Caddy from its
-# apt repository, the turnout user, the directories, the firewall and the env files. It never
+# apt repository, the users, the directories, the firewall and the env files. It never
 # overwrites an env file that exists, so values set by hand survive a re-run.
+#
+# Users: turnout owns the code and installs dependencies; it runs nothing. Each environment runs as
+# its own system user (turnout-production, turnout-staging) that owns only /data/<env>, and cannot
+# write the code. The admin and the sync run as turnout-production.
 set -euo pipefail
 
 BUN_VERSION=1.4.3
@@ -53,8 +57,16 @@ if ! command -v caddy >/dev/null; then
 fi
 
 id turnout >/dev/null 2>&1 || useradd --system --home /srv/turnout --shell /usr/sbin/nologin turnout
-install -d -o turnout -g turnout -m 0750 /srv/turnout /srv/turnout/releases /data
-install -d -o root -g turnout -m 0750 /etc/turnout
+# The code is not secret; the service users read it and cannot change it.
+install -d -o turnout -g turnout -m 0755 /srv/turnout /srv/turnout/releases
+install -d -o root -g root -m 0755 /data
+for env in production staging; do
+  id "turnout-$env" >/dev/null 2>&1 ||
+    useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "turnout-$env"
+  install -d -o "turnout-$env" -g "turnout-$env" -m 0700 "/data/$env" "/data/$env/files"
+done
+# systemd reads the env files as root; no service user reads them.
+install -d -o root -g root -m 0700 /etc/turnout
 
 # Only SSH and the web ports. The app and the admin listen behind Caddy or on loopback.
 ufw allow OpenSSH >/dev/null
@@ -75,13 +87,13 @@ jwt_pair() {
 write_env() {
   local name="$1" port="$2" extra="$3" file="/etc/turnout/$1.env"
   [ -e "$file" ] && return 0
-  umask 027
+  umask 077
   {
     echo "# Written by deploy/setup.sh. Edit by hand; a re-run keeps this file."
     echo "TURNOUT_ENV=$name"
     echo "TURNOUT_PORT=$port"
-    echo "DB_PATH=/data/$name.db"
-    echo "FILES_DIR=/data/$name-files"
+    echo "DB_PATH=/data/$name/$name.db"
+    echo "FILES_DIR=/data/$name/files"
     echo "TRUST_PROXY_HEADER=x-forwarded-for"
     echo "OTP_PEPPER=$(secret)"
     echo "BAN_PEPPER=$(secret)"
@@ -89,8 +101,8 @@ write_env() {
     jwt_pair
     printf '%b' "$extra"
   } > "$file"
-  chown root:turnout "$file"
-  chmod 0640 "$file"
+  chown root:root "$file"
+  chmod 0600 "$file"
 }
 write_env staging 3002 "STAGING_TEST_TOKEN=$(secret)$(secret)\nAPP_LINKS_HOST=staging.${TURNOUT_DOMAIN}\n"
 # Production refuses to start until the GRIEVANCE_*, WHATSAPP_* and REVIEWER_* values are added

@@ -118,6 +118,59 @@ describe("routing and errors", () => {
   });
 });
 
+describe("request ids and a busy database", () => {
+  test("a plain inbound X-Request-Id is kept, anything else is replaced, and the id is on the response and the log line", async () => {
+    const t = await testApp();
+    const kept = await t.call("GET", "/config", { headers: { "x-request-id": "edge-1234abcd" } });
+    expect(kept.headers.get("x-request-id")).toBe("edge-1234abcd");
+    const replaced = await t.call("GET", "/nowhere", { headers: { "x-request-id": "bad id <script>" } });
+    const id = replaced.headers.get("x-request-id") ?? undefined;
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(t.logs.map((l) => l.requestId)).toEqual(["edge-1234abcd", id]);
+  });
+
+  test("a database still busy after the timeout is a 503 with Retry-After, and the log keeps SQLite's code only", async () => {
+    const busy: Route = {
+      method: "GET",
+      pattern: "/busy",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY" });
+      },
+    };
+    // A read-then-write transaction whose snapshot another connection made stale fails with SQLite's extended code.
+    const stale: Route = {
+      method: "GET",
+      pattern: "/stale",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY_SNAPSHOT" });
+      },
+    };
+    const broken: Route = {
+      method: "GET",
+      pattern: "/broken",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("no such table: secret_4242"), { name: "SQLiteError", code: "SQLITE_ERROR" });
+      },
+    };
+    const t = await testApp({ extraRoutes: [busy, stale, broken] });
+    const response = await t.call("GET", "/busy");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("retry-after")).toBe("2");
+    expect((await errorOf(response)).code).toBe("server_error");
+    expect((await t.call("GET", "/stale")).status).toBe(503);
+    expect((await t.call("GET", "/broken")).status).toBe(500);
+    expect(t.logs.map((l) => [l.status, l.error, l.code])).toEqual([
+      [503, "SQLiteError", "SQLITE_BUSY"],
+      [503, "SQLiteError", "SQLITE_BUSY_SNAPSHOT"],
+      [500, "SQLiteError", "SQLITE_ERROR"],
+    ]);
+    expect(JSON.stringify(t.logs)).not.toContain("4242");
+  });
+});
+
 describe("GET /config", () => {
   test("answers without a token and parses with its contract schema", async () => {
     const t = await testApp({
@@ -137,6 +190,12 @@ describe("GET /config", () => {
       email: "grievance@example.com",
       phone: "+1 202 555 0100",
     });
+  });
+
+  test("blocks no app version until an operator sets a minimum", async () => {
+    const t = await testApp({ env: { ...GRIEVANCE } });
+    const config = configResponseSchema.parse(await (await t.call("GET", "/config")).json());
+    expect(config.minAppVersion).toBe("0.0.0");
   });
 });
 
@@ -240,10 +299,10 @@ describe("production settings", () => {
 
   test("production lets the one reviewer number in and no other test phone, and refuses a reviewer that is real-shaped or half set", async () => {
     const base = await fullProductionEnv();
-    const reviewer = { REVIEWER_PHONE: "+12125550123", REVIEWER_OTP: "123456" };
+    const reviewer = { REVIEWER_PHONE: "+12125550123", REVIEWER_OTP: "123456", REVIEWER_UNTIL: "2027-01-31" };
 
     const ok = await loadAppConfig({ ...base, ...reviewer, TEST_PHONE_ALLOWLIST: reviewer.REVIEWER_PHONE });
-    expect(ok.reviewer).toEqual({ phone: reviewer.REVIEWER_PHONE, code: reviewer.REVIEWER_OTP });
+    expect(ok.reviewer).toEqual({ phone: reviewer.REVIEWER_PHONE, code: reviewer.REVIEWER_OTP, until: new Date("2027-01-31") });
     expect(ok.phoneAllowlist).toEqual([reviewer.REVIEWER_PHONE]);
 
     const refused = async (env: Record<string, string>, text: string) => {
@@ -254,13 +313,14 @@ describe("production settings", () => {
     };
     await refused({ TEST_PHONE_ALLOWLIST: "+12025550150" }, "TEST_PHONE_ALLOWLIST may hold only the reviewer number in production");
     await refused({ ...reviewer, TEST_PHONE_ALLOWLIST: `${reviewer.REVIEWER_PHONE},+12125550124` }, "may hold only the reviewer number");
-    await refused({ REVIEWER_PHONE: reviewer.REVIEWER_PHONE }, "REVIEWER_PHONE and REVIEWER_OTP go together");
-    await refused({ REVIEWER_OTP: reviewer.REVIEWER_OTP }, "REVIEWER_PHONE and REVIEWER_OTP go together");
-    await refused(
-      { REVIEWER_PHONE: "+12125551234", REVIEWER_OTP: reviewer.REVIEWER_OTP },
-      "REVIEWER_PHONE must be a +1 <area> 555-01xx number",
-    );
-    await refused({ REVIEWER_PHONE: reviewer.REVIEWER_PHONE, REVIEWER_OTP: "12345" }, "REVIEWER_OTP must be 6 digits");
+    const together = "REVIEWER_PHONE, REVIEWER_OTP and REVIEWER_UNTIL go together";
+    await refused({ REVIEWER_PHONE: reviewer.REVIEWER_PHONE }, together);
+    await refused({ REVIEWER_OTP: reviewer.REVIEWER_OTP }, together);
+    // The review login has an end date, so a forgotten one does not stay open.
+    await refused({ REVIEWER_PHONE: reviewer.REVIEWER_PHONE, REVIEWER_OTP: reviewer.REVIEWER_OTP }, together);
+    await refused({ ...reviewer, REVIEWER_UNTIL: "soon" }, "REVIEWER_UNTIL must be a date");
+    await refused({ ...reviewer, REVIEWER_PHONE: "+12125551234" }, "REVIEWER_PHONE must be a +1 <area> 555-01xx number");
+    await refused({ ...reviewer, REVIEWER_OTP: "12345" }, "REVIEWER_OTP must be 6 digits");
   });
 
   test("outside production a missing secret is filled for the run and listed by name only", async () => {
@@ -308,7 +368,10 @@ describe("staging test routes", () => {
   test("/__test/limits empties the rate limits, so a re-run of the device flows can ask for codes again", async () => {
     const t = await testApp();
     const ask = () => t.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" } });
-    for (let i = 0; i < 3; i++) expect((await ask()).status).toBe(200);
+    for (let i = 0; i < 3; i++) {
+      expect((await ask()).status).toBe(200);
+      t.clock.advance(31 * 1000);
+    }
     expect((await ask()).status).toBe(429);
     expect((await t.call("POST", "/__test/limits", { body: {} })).status).toBe(404);
     expect((await t.call("POST", "/__test/limits", { body: {}, headers: header })).status).toBe(200);

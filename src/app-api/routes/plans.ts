@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createPlanRequestSchema, type PlanListResponse, withdrawRequestSchema } from "@turnout/contract/app/plans";
+import { createPlanRequestSchema, type PlanListResponse, planListQuerySchema, withdrawRequestSchema } from "@turnout/contract/app/plans";
 import { checkTicketFile, MAX_TICKET_BYTES, PDF_MIME_TYPE, proofKindForSource } from "@turnout/contract/ticket";
 import { withdrawPlan } from "../../social/groups.js";
 import { createPlan, getPlan, getPlanForMember, listPlans } from "../../social/plans.js";
@@ -8,9 +8,9 @@ import { ulid } from "../../utils/ulid.js";
 import { authed } from "../auth.js";
 import type { Route } from "../context.js";
 import { AppError, invalidRequest, notFound } from "../errors.js";
-import { json, ok, parseBody, parseEmptyBody, readBytes } from "../http.js";
-import { planView } from "../presenters.js";
-import { enforce } from "../rateLimit.js";
+import { json, ok, parseBody, parseEmptyBody, parseQuery, readBytes } from "../http.js";
+import { planView, planViews } from "../presenters.js";
+import { checkRoom, enforce } from "../rateLimit.js";
 import { checkPdf, sniffTicketFile, type TicketFileKind } from "../ticketFile.js";
 import { reencodeTicketImage } from "../upload.js";
 
@@ -21,9 +21,10 @@ export const planRoutes: Route[] = [
     method: "GET",
     pattern: "/plans",
     auth: "member",
-    handler: ({ app, member }) => {
-      const plans = listPlans(app.db, authed(member).member.id).map((plan) => planView(app, plan));
-      return ok({ plans } satisfies PlanListResponse);
+    handler: ({ app, member, url }) => {
+      const { after } = parseQuery(url, planListQuerySchema);
+      const page = listPlans(app.db, authed(member).member.id, after);
+      return ok({ plans: planViews(app, page.plans), next: page.next } satisfies PlanListResponse);
     },
   },
   {
@@ -107,27 +108,34 @@ export const planRoutes: Route[] = [
       if (kind === "pdf" && !checkPdf(bytes).ok)
         throw new AppError(400, "bad_ticket", "that PDF could not be accepted, send a screenshot instead");
       const sha256 = createHash("sha256").update(bytes).digest("hex");
-      // The same file sent again while it is being checked is a retry (the first answer was lost), not a second upload.
+      // The same file sent again while it is being checked is a retry (the first answer was lost), not a second upload. addTicket
+      // checks this again when it writes, for a retry that raced the first upload.
       const latest = latestTicket(app.db, plan.id);
       if (latest !== null && latest.sha256 === sha256 && plan.state !== "needs_ticket" && plan.state !== "ticket_rejected")
         return ok(planView(app, plan));
-      enforce(app.db, app.config.otpPepper, "ticket:plan", plan.id, t.rate.ticketUploadPerPlanHour, now);
-      enforce(app.db, app.config.otpPepper, "ticket:member", row.id, t.rate.ticketUploadPerMemberDay, now);
+      // Refused here before the file is re-encoded and stored; counted only when a ticket is actually added, below.
+      checkRoom(app.db, app.config.otpPepper, "ticket:plan", plan.id, t.rate.ticketUploadPerPlanHour, now);
+      checkRoom(app.db, app.config.otpPepper, "ticket:member", row.id, t.rate.ticketUploadPerMemberDay, now);
       // A screenshot is made again from its pixels, so its metadata (including a position) is gone. A PDF is kept as sent.
       const stored = kind === "pdf" ? bytes : await reencodeTicketImage(bytes, t.photoMaxPixels);
       const key = `tickets/${ulid(now).toLowerCase()}.${kind === "pdf" ? "pdf" : "jpg"}`;
       const mime = kind === "pdf" ? PDF_MIME_TYPE : "image/jpeg";
       await app.store.put(key, stored, mime);
+      // The clock is read again: storing the file took time, and the cutoff is the one at the moment of writing.
+      const at = app.now();
       let added: ReturnType<typeof addTicket>;
       try {
-        added = addTicket(app.db, { plan, objectKey: key, mime, bytes: stored.length, sha256, now }, t);
+        added = addTicket(app.db, { plan, objectKey: key, mime, bytes: stored.length, sha256, now: at }, t, () => {
+          enforce(app.db, app.config.otpPepper, "ticket:plan", plan.id, t.rate.ticketUploadPerPlanHour, at);
+          enforce(app.db, app.config.otpPepper, "ticket:member", row.id, t.rate.ticketUploadPerMemberDay, at);
+        });
       } catch (error) {
         await app.store.delete(key).catch(() => {});
         throw error;
       }
+      // Unless a new ticket was added, the file just stored is not wanted.
+      if (!added.ok || added.retry) await app.store.delete(key).catch(() => {});
       if (!added.ok) {
-        // The plan moved while the file was being stored: the file is not wanted.
-        await app.store.delete(key).catch(() => {});
         if (added.error === "too_late") throw new AppError(409, "too_late", "tickets can no longer be sent for this show");
         throw new AppError(409, "plan_closed", "a ticket cannot be sent for this plan now");
       }

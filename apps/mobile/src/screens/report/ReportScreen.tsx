@@ -50,9 +50,18 @@ export function ReportScreen({ groupId, memberRef, messageId, onBack, onDone }: 
   } else if (!isRevealed(group.data)) {
     state = { status: "error", kind: "other" };
   } else {
-    const people: ReportPerson[] = group.data.members
-      .filter((member) => !member.isYou)
-      .map(({ memberRef: ref, firstName, photoUrl }) => ({ memberRef: ref, firstName, photoUrl, memoryCacheKey: `${groupId}:${ref}` }));
+    const people: ReportPerson[] = [
+      ...group.data.members
+        .filter((member) => !member.isYou)
+        .map(({ memberRef: ref, firstName, photoUrl }) => ({ memberRef: ref, firstName, photoUrl, memoryCacheKey: `${groupId}:${ref}` })),
+      // People who left after the reveal can still be reported; the server sends no photo for them.
+      ...(group.data.leftMembers ?? []).map(({ memberRef: ref, firstName }) => ({
+        memberRef: ref,
+        firstName,
+        photoUrl: null,
+        memoryCacheKey: `${groupId}:${ref}`,
+      })),
+    ];
     const known = people.some((person) => person.memberRef === memberRef);
     state = {
       status: "form",

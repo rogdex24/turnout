@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import type { HandleKind, HandleRejectReason } from "@turnout/contract/profile";
 import { istCalendarDate } from "../utils/time.js";
 
@@ -27,22 +28,24 @@ export function getHandle(db: Database, memberId: string): HandleRow | null {
 export function submitHandle(db: Database, memberId: string, kind: HandleKind, handle: string, now: Date, limit: number): boolean {
   const day = istCalendarDate(now);
   const at = now.toISOString();
-  return db.transaction(() => {
-    const row = getHandle(db, memberId);
-    if (row === null) {
+  return db
+    .transaction(() => {
+      const row = getHandle(db, memberId);
+      if (row === null) {
+        db.query(
+          "INSERT INTO social_handle (member_id, kind, handle, status, submitted_at, submissions_today, submissions_day, updated_at) VALUES (?, ?, ?, 'pending', ?, 1, ?, ?)",
+        ).run(memberId, kind, handle, at, day, at);
+        return true;
+      }
+      const today = row.submissions_day === day ? row.submissions_today : 0;
+      if (today >= limit) return false;
       db.query(
-        "INSERT INTO social_handle (member_id, kind, handle, status, submitted_at, submissions_today, submissions_day, updated_at) VALUES (?, ?, ?, 'pending', ?, 1, ?, ?)",
-      ).run(memberId, kind, handle, at, day, at);
-      return true;
-    }
-    const today = row.submissions_day === day ? row.submissions_today : 0;
-    if (today >= limit) return false;
-    db.query(
-      `UPDATE social_handle SET kind = ?, handle = ?, status = 'pending', reject_reason = NULL, submitted_at = ?, reviewed_at = NULL, reviewed_by = NULL,
+        `UPDATE social_handle SET kind = ?, handle = ?, status = 'pending', reject_reason = NULL, submitted_at = ?, reviewed_at = NULL, reviewed_by = NULL,
          submissions_today = ?, submissions_day = ?, updated_at = ? WHERE member_id = ?`,
-    ).run(kind, handle, at, today + 1, day, at, memberId);
-    return true;
-  })();
+      ).run(kind, handle, at, today + 1, day, at, memberId);
+      return true;
+    })
+    .immediate();
 }
 
 /** A new photo means the reviewer has to look at the handle again: an approved handle goes back to `pending`. */
@@ -70,4 +73,25 @@ export function isInLockedGroup(db: Database, memberId: string): boolean {
       )
       .get(memberId) !== null
   );
+}
+
+/**
+ * A digest of what the operator reviews: the handle, when it was sent, and the photo beside it. Any change to one gives a new
+ * value, so an answer can be bound to what the operator actually saw.
+ */
+export function handleRevision(h: { kind: string; handle: string; submittedAt: string; photoKey: string | null }): string {
+  return createHash("sha256")
+    .update([h.kind, h.handle, h.submittedAt, h.photoKey ?? ""].join("\n"))
+    .digest("base64url")
+    .slice(0, 22);
+}
+
+/** The member's handle revision as stored now, or null without a handle. */
+export function currentHandleRevision(db: Database, memberId: string): string | null {
+  const row = db
+    .query(
+      "SELECT h.kind, h.handle, h.submitted_at AS submittedAt, p.photo_key AS photoKey FROM social_handle h LEFT JOIN profile p ON p.member_id = h.member_id WHERE h.member_id = ?",
+    )
+    .get(memberId) as { kind: string; handle: string; submittedAt: string; photoKey: string | null } | null;
+  return row === null ? null : handleRevision(row);
 }

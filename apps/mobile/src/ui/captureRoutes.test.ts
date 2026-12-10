@@ -11,6 +11,7 @@ const appDir = path.join(__dirname, "..", "app", "(app)");
 const ROUTES = [
   ["the group chat", path.join("groups", "[groupId]", "thread.tsx")],
   ["the after screen", path.join("groups", "[groupId]", "after.tsx")],
+  ["the meet card", path.join("groups", "[groupId]", "meet.tsx")],
   ["the report screen", "report.tsx"],
 ] as const;
 

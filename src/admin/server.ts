@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
 import {
+  addReelAction,
   approveHandleAction,
   approveTicketAction,
   banAction,
@@ -16,6 +17,7 @@ import {
   HttpError,
   handlePhotoKey,
   liftBanAction,
+  listAdminReels,
   listEvents,
   listFailedNotices,
   listHandles,
@@ -32,6 +34,7 @@ import {
   rejectTicketAction,
   suspendAction,
   ticketFile,
+  unpublishReelAction,
 } from "./api.js";
 import { type AdminFiles, verifyAdminLink } from "./files.js";
 import type { StartRun } from "./runs.js";
@@ -62,7 +65,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, and through social/operator.ts the tickets, handles, start times, cafes, reports, accounts and the ban list. */
+  /** The only handle that writes: mute rules, and through social/operator.ts the tickets, handles, start times, cafes, reports, accounts, the ban list and reels. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -177,7 +180,11 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PUT", /^\/api\/groups\/([^/]+)\/cafe$/, async (c, r, _u, [id]) => json(putCafe(c.write, id, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/handles$/, (c, _r, url) => json(listHandles(c.read, c.files ?? null, url.searchParams, clock(c)()))],
   ["GET", /^\/api\/handles\/([^/]+)\/photo$/, (c, _r, _u, [id]) => fileResponse(c.files, handlePhotoKey(c.read, id), "image/jpeg")],
-  ["POST", /^\/api\/handles\/([^/]+)\/approve$/, (c, _r, _u, [id]) => json(approveHandleAction(c.write, id, clock(c)()))],
+  [
+    "POST",
+    /^\/api\/handles\/([^/]+)\/approve$/,
+    async (c, r, _u, [id]) => json(approveHandleAction(c.write, id, await readJson(r), clock(c)())),
+  ],
   [
     "POST",
     /^\/api\/handles\/([^/]+)\/reject$/,
@@ -206,6 +213,9 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ],
   ["POST", /^\/api\/bans\/lift$/, async (c, r) => json(liftBanAction(c.write, c.banPepper, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/notices$/, (c, _r, url) => json(listFailedNotices(c.read, url.searchParams))],
+  ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read))],
+  ["POST", /^\/api\/reels$/, async (c, r) => json(addReelAction(c.write, await readJson(r), clock(c)()), 201)],
+  ["POST", /^\/api\/reels\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishReelAction(c.write, id, clock(c)()))],
 ];
 
 const clock = (ctx: AdminContext): (() => Date) => ctx.now ?? (() => new Date());

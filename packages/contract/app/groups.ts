@@ -44,6 +44,11 @@ export type Cafe = z.infer<typeof cafeSchema>;
 export const groupRevealedSchema = groupBeforeRevealSchema.extend({
   cafe: cafeSchema,
   members: z.array(groupMemberSchema),
+  /**
+   * People who left after the reveal, by ref and first name only. Read by the report form and nothing else, so the others can still
+   * report someone a report or a leave took out of the group. Absent when nobody left.
+   */
+  leftMembers: z.array(z.object({ memberRef: z.string(), firstName: z.string() })).optional(),
   /** Once the group is done: when the 72 hour window for "I didn't feel comfortable" closes. */
   feedbackOpenUntil: z.string().optional(),
   /** Once the group is done: the refs the caller has already marked, so the app can show them as done. Never sent to anyone else. */

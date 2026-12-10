@@ -35,6 +35,8 @@ export interface TickResult {
   locked: number;
   lapsed: number;
   grouped: number;
+  /** Shows whose pool was too big for the exact grouping search this pass. */
+  searchCapped: number;
   revealed: number;
   headOver: number;
   finished: number;
@@ -168,14 +170,16 @@ export function tick(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): T
   const locked = lockGroups(db, now, t);
   const lapsed = lapsePlans(db, now, t);
   let grouped = 0;
+  let searchCapped = 0;
   for (const eventId of showsWithWaiting(db)) {
     const r = runGroupingPass(db, eventId, now, t);
     grouped += r.created + r.joined;
+    if (r.searchCapped) searchCapped += 1;
   }
   const revealed = revealGroups(db, now, t);
   const headOver = headOverNotices(db, now, t);
   const finished = finishShows(db, now, t);
-  return { withdrawn, locked, lapsed, grouped, revealed, headOver, finished, alerts: operatorAlerts(db, now, t) };
+  return { withdrawn, locked, lapsed, grouped, searchCapped, revealed, headOver, finished, alerts: operatorAlerts(db, now, t) };
 }
 
 export const TICK_LEASE = "ticker";
@@ -213,4 +217,26 @@ export function leaseStatus(db: Database, name: string = TICK_LEASE): LeaseStatu
     .query("SELECT holder, expires_at AS expiresAt, last_tick_at AS lastTickAt FROM scheduler_lease WHERE name = ?")
     .get(name) as LeaseStatus | null;
   return row;
+}
+
+/** The ticker step that moves plans and groups on the clock (the lock, grouping, the reveal). Health fails when it stops succeeding. */
+export const TRANSITION_STEP = "tick";
+
+/** Notes that a ticker step succeeded or failed at `now`. */
+export function recordStep(db: Database, step: string, ok: boolean, now: Date): void {
+  const at = now.toISOString();
+  db.query(
+    `INSERT INTO ticker_step (step, ok_at, failed_at) VALUES (?, ?, ?)
+     ON CONFLICT(step) DO UPDATE SET ok_at = COALESCE(excluded.ok_at, ok_at), failed_at = COALESCE(excluded.failed_at, failed_at)`,
+  ).run(step, ok ? at : null, ok ? null : at);
+}
+
+export interface StepStatus {
+  step: string;
+  okAt: string | null;
+  failedAt: string | null;
+}
+
+export function stepStatuses(db: Database): StepStatus[] {
+  return db.query("SELECT step, ok_at AS okAt, failed_at AS failedAt FROM ticker_step ORDER BY step").all() as StepStatus[];
 }

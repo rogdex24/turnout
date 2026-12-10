@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { housekeeping } from "../src/app-api/housekeeping.js";
 import { banReason, isPhoneRefused } from "../src/social/bans.js";
-import { eraseMember } from "../src/social/deletion.js";
+import { eraseMember, purgeErasedConsent } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
@@ -129,7 +130,10 @@ describe("POST /me/delete-code and DELETE /me", () => {
     const t = await testApp();
     const who = await memberSession(t, 0);
     const statuses: number[] = [];
-    for (let i = 0; i < 8; i++) statuses.push((await t.call("POST", "/me/delete-code", { token: who.token })).status);
+    for (let i = 0; i < 8; i++) {
+      statuses.push((await t.call("POST", "/me/delete-code", { token: who.token })).status);
+      t.clock.advance(31 * 1000);
+    }
     expect(statuses).toContain(429);
   });
 
@@ -239,9 +243,11 @@ describe("eraseMember with a ban", () => {
     expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
     expect(isPhoneRefused(t.db, t.app.config.banPepper, who.phone)).toBe(true);
     expect(getMember(t.db, who.memberId)).toMatchObject({ status: "deleted", status_reason: "ban", phone_e164: null });
+    // The number gets the answer anyone gets, but no message and no code that could ever verify.
+    const sent = t.sender.sent.length;
     const refused = await t.call("POST", "/auth/otp", { body: { phone: who.phone, purpose: "sign_in" } });
-    expect(refused.status).toBe(403);
-    expect((await errorOf(refused)).code).toBe("sign_in_unavailable");
+    expect(refused.status).toBe(200);
+    expect(t.sender.sent).toHaveLength(sent);
   });
 
   test("a second erase of the same member changes nothing", async () => {
@@ -281,6 +287,7 @@ describe("a suspended member's own deletion", () => {
   test("a member suspended by a report can still ask for a delete code and delete; the open report stays", async () => {
     const s: Setup = await setup(5);
     const [a, b] = s.members as [Session, Session];
+    s.t.app.config.tunables.report.suspendAfterReporters = 1;
     await s.at(-3 * 3_600_000);
     const ref = (
       s.t.db.query("SELECT member_ref AS ref FROM group_member WHERE group_id = ? AND member_id = ?").get(s.groupId, b.memberId) as {
@@ -299,5 +306,32 @@ describe("a suspended member's own deletion", () => {
     expect((await confirm(s.t, b, issued.challengeId, issued.code)).status).toBe(204);
     expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", phone_e164: null });
     expect(s.t.db.query("SELECT status FROM report WHERE subject_id = ?").all(b.memberId)).toEqual([{ status: "open" }]);
+  });
+});
+
+describe("consent after an erase", () => {
+  test("a tombstone's consent is kept a year after the erase, then purged; a live member's is never touched", async () => {
+    const t = await testApp();
+    const gone = await memberSession(t, 0);
+    const later = await memberSession(t, 1);
+    const live = await memberSession(t, 2);
+    const consent = (memberId: string) =>
+      (t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(memberId) as { n: number }).n;
+    const day = 24 * 60 * 60 * 1000;
+
+    expect(eraseMember(t.db, gone.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
+    t.clock.advance(30 * day);
+    expect(eraseMember(t.db, later.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
+
+    t.clock.advance(335 * day - 1000);
+    expect(purgeErasedConsent(t.db, t.clock())).toBe(0);
+    t.clock.advance(2000);
+    expect(purgeErasedConsent(t.db, t.clock())).toBe(1);
+    expect([consent(gone.memberId), consent(later.memberId), consent(live.memberId)]).toEqual([0, 1, 1]);
+
+    // The ticker's housekeeping runs the same purge.
+    t.clock.advance(400 * day);
+    await housekeeping(t.app);
+    expect([consent(later.memberId), consent(live.memberId)]).toEqual([0, 1]);
   });
 });

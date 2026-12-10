@@ -13,6 +13,7 @@ const card: MeetCardData = {
   venue: { name: "Shilpa Kala Vedika", lat: 17.4525, lng: 78.3811 },
   members: MEMBERS,
   belowPlan: false,
+  groupId: "g1",
 };
 
 function view(over: Partial<MeetViewProps> = {}, cardOver: Partial<MeetCardData> = {}) {
@@ -43,6 +44,16 @@ function view(over: Partial<MeetViewProps> = {}, cardOver: Partial<MeetCardData>
 }
 
 describe("MeetView", () => {
+  // M7: the meet card's photos went to the disk cache under each newly signed link.
+  it("keeps the photos in memory only, under one key per group and member", async () => {
+    const members = MEMBERS.map((member) => ({ ...member, photoUrl: `https://photos.example/${member.memberRef}?sig=1` }));
+    await view({}, { members });
+    const images = photoImages();
+    expect(images).toHaveLength(MEMBERS.length);
+    for (const image of images) expect(image).toMatchObject({ cachePolicy: "memory", recyclingKey: expect.stringMatching(/^g1:m-/) });
+    expect(images[0]?.source).toEqual([{ uri: "https://photos.example/m-priya?sig=1", cacheKey: "g1:m-priya" }]);
+  });
+
   it("shows the static map card when there is no real map", async () => {
     await view({ realMap: false });
     expect(screen.getByTestId("meet-map-static")).toBeOnTheScreen();
@@ -122,3 +133,17 @@ describe("MeetView", () => {
     expect(screen.queryByTestId("safety-leave")).toBeNull();
   });
 });
+
+/** The photo images on screen, read from the rendered tree. */
+function photoImages(): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  const walk = (node: unknown) => {
+    if (node === null || typeof node !== "object") return;
+    if (Array.isArray(node)) return void node.forEach(walk);
+    const { props, children } = node as { props?: Record<string, unknown>; children?: unknown };
+    if (props && "cachePolicy" in props) found.push(props);
+    walk(children);
+  };
+  walk(screen.toJSON());
+  return found;
+}

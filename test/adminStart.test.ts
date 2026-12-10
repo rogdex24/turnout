@@ -78,3 +78,42 @@ test("a non-loopback host without a token refuses to start", async () => {
   expect(await child.exited).toBe(1);
   expect(await new Response(child.stderr).text()).toContain("ADMIN_TOKEN");
 }, 30_000);
+
+test("a path that names another host is refused, never fetched and served as the panel", async () => {
+  let reached = false;
+  const elsewhere = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => {
+      reached = true;
+      return new Response("<script>steal()</script>", { headers: { "content-type": "text/html" } });
+    },
+  });
+  const { port, stop } = await launch({});
+  try {
+    await ready(port);
+    // A raw request: Bun's fetch collapses the leading "//", which a browser keeps.
+    const reply = await new Promise<string>((resolve) => {
+      let text = "";
+      void Bun.connect({
+        hostname: "127.0.0.1",
+        port,
+        socket: {
+          open: (socket) => {
+            socket.write(`GET //127.0.0.1:${elsewhere.port}/x HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n`);
+          },
+          data: (_socket, chunk) => {
+            text += chunk.toString();
+          },
+          close: () => resolve(text),
+        },
+      });
+    });
+    expect(reply.split("\r\n")[0]).toContain("404");
+    expect(reply).not.toContain("steal()");
+    expect(reached).toBe(false);
+  } finally {
+    stop();
+    elsewhere.stop(true);
+  }
+}, 30_000);

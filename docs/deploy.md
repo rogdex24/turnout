@@ -7,7 +7,7 @@ bucket values listed below.
 
 ## What runs
 
-One process: `bun src/cli.ts serve --db /data/production.db --port 3000`. It serves the public site,
+One process: `bun src/cli.ts serve --db /data/production/production.db --port 3000`. It serves the public site,
 the public JSON API and the app API under `/api/app/v1/`, and runs the ticker in the same process
 (one lease holder; `--no-ticker` turns it off, which the end-to-end server uses). Staging is a
 second service with its own DB, its own file directory and `TURNOUT_ENV=staging`, on
@@ -45,7 +45,8 @@ serves them itself; the app's files route never serves a `tickets/` key.
 A nightly sweep deletes files no row points to. **Photos and tickets are not in the Litestream
 backup**, which covers the SQLite file only. A lost disk means members upload their photo again;
 back up the files directory separately if that is not acceptable. Keep `FILES_DIR` on the same
-volume as `/data` and outside the web root.
+volume as `/data` and outside the web root. After a restore the app lines the database up with the
+files that are left (see the recovery drill below).
 
 ## Settings, by group
 
@@ -62,13 +63,15 @@ wrong.
 - Sign-in codes: `OTP_SENDER`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
   `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `OTP_DAILY_CAP`,
   `OPERATOR_ALERT_WEBHOOK_URL`. Steps are in `docs/meta-setup.md`.
-- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` (production only).
+- Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` (production only, all
+  three or none; the login is refused after `REVIEWER_UNTIL`, a date such as `2027-01-31`, so set it just past the review).
 - Staging only: `STAGING_TEST_TOKEN` (at least 32 characters), `TEST_PHONE_ALLOWLIST`, `FAKE_UNDELIVERABLE_PHONES`.
 - Files: `OBJECT_STORE`, `FILES_DIR`, `S3_*`.
 - Push: `PUSH_SENDER` (`expo` or `fake`; production always uses `expo` and refuses `fake`), `EXPO_ACCESS_TOKEN` (optional, needed
   only with Expo's enhanced push security), `PUSH_PLATFORMS` (Android only until the Apple account exists).
 - Behaviour: `MIN_APP_VERSION`,
-  `TRUST_PROXY_HEADER` (set to the proxy's header name only when a proxy you control sets it).
+  `TRUST_PROXY_HEADER` (set to the proxy's header name only when a proxy you control sets it; the header is read only from a
+  loopback peer or one listed in `TRUSTED_PROXIES`, comma separated addresses).
 - App links (serve `/.well-known/assetlinks.json`; the route is a 404 until the package and a fingerprint are set): `APP_LINKS_ANDROID_PACKAGE`,
   `APP_LINKS_ANDROID_SHA256` (comma-separated SHA-256 fingerprints), `APP_LINKS_IOS_APP_IDS` (later, with the Apple account).
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)
@@ -78,8 +81,8 @@ wrong.
 ## Staging and the seed
 
 ```
-bun scripts/seed-staging.ts --db /data/staging.db --files /data/staging-files
-TURNOUT_ENV=staging FILES_DIR=/data/staging-files bun src/cli.ts serve --db /data/staging.db --port 3001
+bun scripts/seed-staging.ts --db /data/staging/staging.db --files /data/staging/files
+TURNOUT_ENV=staging FILES_DIR=/data/staging/files bun src/cli.ts serve --db /data/staging/staging.db --port 3001
 ```
 
 The seed makes shows at T+2d, T+26h and T+2h and members in the states the app has to handle (new,
@@ -99,17 +102,26 @@ Layout on the host:
 
 | What | Where |
 |---|---|
-| Code, one directory per release | `/srv/turnout/releases/<sha>`, `/srv/turnout/current` points at the live one |
-| Databases and files | `/data/production.db`, `/data/production-files`, `/data/staging.db`, `/data/staging-files` |
-| Settings (mode 0640, root:turnout) | `/etc/turnout/production.env`, `/etc/turnout/staging.env`, `/etc/turnout/litestream.env` |
+| Code, one directory per release, owned by `turnout` | `/srv/turnout/releases/<sha>`, `/srv/turnout/current` points at the live one |
+| Databases and files, one directory per environment (mode 0700, owned by `turnout-<env>`) | `/data/production/production.db`, `/data/production/files`, `/data/staging/staging.db`, `/data/staging/files` |
+| Settings (mode 0600, root only; systemd reads them before it drops to the service user) | `/etc/turnout/production.env`, `/etc/turnout/staging.env`, `/etc/turnout/litestream.env` |
 | Units | `turnout@production` (port 3000), `turnout@staging` (port 3002), `turnout-admin` (127.0.0.1:3001), `turnout-sync.timer`, `litestream`, `caddy` |
 | Proxy | Caddy: `<domain>` and `go.<domain>` to production, `staging.<domain>` to staging, HTTPS and HSTS |
+
+Users. `turnout` owns the code and installs its dependencies, and runs nothing. Production runs as
+`turnout-production` and staging as `turnout-staging`. Each unit can write only its own
+`/data/<env>` (`ReadWritePaths`, with `ProtectSystem=strict`), so a bug or a compromise in staging
+cannot read or change production's members, and neither app can change the code. The admin and the
+sync run as `turnout-production` with `/data/production` writable; the sync cannot see the files
+(`InaccessiblePaths`). The admin keeps write access to the files because erasing an account deletes
+its photo and ticket files.
 
 Files in `deploy/`:
 
 - `setup.sh` prepares a fresh Ubuntu 24.04 host as root and is safe to run again: Bun 1.4.3 and
   Litestream 0.5.17 checked against their release checksums, Caddy from its apt repository, the
-  `turnout` user, the firewall (SSH, 80 and 443 only), and the env files. It generates every secret
+  `turnout`, `turnout-production` and `turnout-staging` users with their `/data/<env>` directories,
+  the firewall (SSH, 80 and 443 only), and the env files. It generates every secret
   (`OTP_PEPPER`, `BAN_PEPPER`, `FILE_LINK_SECRET`, the ES256 key pair, `STAGING_TEST_TOKEN`) on the
   host and never overwrites an env file that exists.
 - `deploy.sh` runs on an operator machine. `deploy/deploy.sh setup <ref>` runs `setup.sh` and
@@ -119,9 +131,11 @@ Files in `deploy/`:
 - `release.sh` runs on the host: installs dependencies, installs the units and configs from the
   release, switches `current`, restarts, and checks `/api/app/v1/health`. A failed check switches
   back to the previous release.
-- `prestart.sh` runs before each app start. For production it restores the database from the
-  bucket when the file is missing. Litestream starts after the production app, so the restore
-  never races replication.
+- `prestart.sh` runs as root before each app start (`ExecStartPre=+`), so `litestream.env` stays
+  unreadable to the app's user. It makes `/data/<env>` for the environment's user. For production it
+  restores the database from the bucket when the file is missing and leaves `<db>.restored` next to
+  it; the app acts on that marker once at start (see the recovery drill). Litestream starts after the
+  production app, so the restore never races replication.
 - `litestream.yml` backs up the production database only, with snapshots kept 7 days. Staging is
   the repeatable seed. Photos and tickets are still not backed up.
 - `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST).
@@ -131,7 +145,7 @@ Order:
 1. Point the DNS A records for `<domain>`, `go.<domain>` and `staging.<domain>` at the VPS.
 2. `deploy/deploy.sh setup <ref>`. Only staging starts: production refuses to start without its
    required values, and `release.sh` leaves it off until `GRIEVANCE_NAME` is set.
-3. Seed staging: `sudo -u turnout bun scripts/seed-staging.ts --db /data/staging.db --files /data/staging-files`
+3. Seed staging: `sudo -u turnout-staging bun scripts/seed-staging.ts --db /data/staging/staging.db --files /data/staging/files`
    in `/srv/turnout/current`, then put the printed lists in `TEST_PHONE_ALLOWLIST` and
    `FAKE_UNDELIVERABLE_PHONES` in `staging.env` and restart `turnout@staging`. Check
    `https://staging.<domain>/api/app/v1/health`.
@@ -140,9 +154,40 @@ Order:
    `PLAY_STORE_URL`. Run `deploy/deploy.sh <ref>` again; production, the admin, Litestream and the
    sync timer start.
 5. Register the WhatsApp webhook (`docs/meta-setup.md`) and send a code to a team phone.
-6. The drill, recorded in `docs/runbook.md`: kill the app process and see it restart; stop
-   `litestream` and `turnout@production`, move the database away, start `turnout@production` and see
-   it restore, then start `litestream`; check that one ticker lease holder exists.
+6. The drill, recorded in `docs/runbook.md`: kill the app process and see it restart; run the
+   recovery drill below; check that one ticker lease holder exists.
+
+## Recovery drill
+
+A restore brings back the database as it was at the restore point, and only the database. On start
+after a restore, the app (`src/app-api/restore.ts`), once:
+
+- revokes every session, so every member signs in again. A session revoked or a refresh token rotated
+  after the restore point would otherwise be live again;
+- clears each photo whose file is not in the store, so that member is unmatchable until they add a
+  photo again;
+- sends back each pending ticket whose file is not in the store as unreadable; the member gets the
+  usual rejected-ticket notice and uploads it again.
+
+Steps:
+
+1. `sudo systemctl stop litestream turnout-admin turnout@production`.
+2. Move the database away: `sudo mv /data/production/production.db* /root/`.
+3. `sudo systemctl start turnout@production`. `prestart.sh` restores the newest replica and writes
+   `/data/production/production.db.restored`. The journal shows `Restored from a backup; after the
+   restore: {...}` with the counts. To run the same steps after restoring a file by hand, create that
+   marker, owned by `turnout-production`, before the start.
+4. Check `/api/app/v1/health`, then `sudo systemctl start litestream turnout-admin`.
+5. Re-apply by hand what happened after the restore point. These live only in the database, so
+   nothing does it for you: an account erased since then is back (erase it again from the admin), a
+   ban made since then is gone (ban again), and a ban lifted since then is back (lift it again). Keep a
+   note of erasures and bans outside the host for this. A file whose row is older than the restore
+   point is deleted by the nightly sweep.
+
+Still open: an erasure and ban log kept outside the database, so that step 5 is automatic. It needs a
+store the restore does not roll back, with its own backup; the files bucket would do once it is backed
+up. Until then, back up the files directory or bucket with the database if a lost photo or ticket is
+not acceptable.
 
 Acceptance: a fresh VM following this file serves the site and app API over HTTPS; a killed process
 restarts; a deleted DB restores; one lease holder.

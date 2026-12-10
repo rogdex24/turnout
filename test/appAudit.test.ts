@@ -228,10 +228,14 @@ describe("S19 audit, routes that take an id", () => {
   test("every member route with an id in its path has a row here, and /reports is covered as well", async () => {
     const w = await world();
     const withId = appRoutes(w.t.app)
-      // The show page is the same catalog for every member and has no owner, so the id is not an ownership question.
+      // The show page and the reels are the same catalog for every member and have no owner, so the id is not an ownership question.
+      // A save is the caller's own row, keyed by the caller.
       .filter(
         (route) =>
-          route.auth === "member" && route.pattern !== "/shows/:publicId" && (route.pattern.includes(":") || route.pattern === "/reports"),
+          route.auth === "member" &&
+          route.pattern !== "/shows/:publicId" &&
+          !route.pattern.startsWith("/reels/") &&
+          (route.pattern.includes(":") || route.pattern === "/reports"),
       )
       .map(key);
     expect([...new Set(ID_ROWS.map(key))].sort()).toEqual([...new Set(withId)].sort());

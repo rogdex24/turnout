@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { type BanReason, writeBan } from "./bans.js";
+import { addDays } from "./dates.js";
 import { withdrawPlan } from "./groups.js";
 import { getMember } from "./members.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
@@ -60,6 +61,7 @@ export function eraseMember(db: Database, memberId: string, how: EraseKind, now:
       db.query("DELETE FROM social_handle WHERE member_id = ?").run(memberId);
       db.query("DELETE FROM profile WHERE member_id = ?").run(memberId);
       db.query("DELETE FROM auth_session WHERE member_id = ?").run(memberId);
+      db.query("DELETE FROM reel_save WHERE member_id = ?").run(memberId);
 
       db.query(
         "UPDATE member SET phone_e164 = NULL, stop_baseline_at = NULL, status = 'deleted', status_reason = ?, deleted_at = ?, updated_at = ? WHERE id = ?",
@@ -67,4 +69,15 @@ export function eraseMember(db: Database, memberId: string, how: EraseKind, now:
       return { ok: true, fileKeys };
     })
     .immediate();
+}
+
+/**
+ * The privacy notice promises the consent record of an erased account stays one year, then goes. Deletes the consent rows of
+ * tombstones erased more than `retentionDays` ago; a live member's rows are never touched. The housekeeping pass calls it.
+ */
+export function purgeErasedConsent(db: Database, now: Date, retentionDays = 365): number {
+  const cutoff = addDays(now, -retentionDays).toISOString();
+  return db
+    .query("DELETE FROM consent_record WHERE member_id IN (SELECT id FROM member WHERE status = 'deleted' AND deleted_at < ?)")
+    .run(cutoff).changes;
 }

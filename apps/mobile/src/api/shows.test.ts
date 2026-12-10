@@ -4,7 +4,7 @@ import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
 import { keyStartsWith, queryKeys } from "./keys";
 import { areasBody, eventPage, SHOWS, showDetailFixture } from "./showFixtures";
-import { areasQuery, showDetailQuery, showsListQuery } from "./shows";
+import { areasQuery, refreshShowsList, showDetailQuery, showsListQuery } from "./shows";
 import { clearTestClients, json, routedTransport, testQueryClient } from "./testing";
 
 afterEach(() => clearTestClients());
@@ -26,6 +26,31 @@ function setup(routes: Parameters<typeof routedTransport>[0]) {
   });
   return { net, api, queryClient: testQueryClient() };
 }
+
+describe("refreshShowsList", () => {
+  // M9: a pull to refresh read again every page the person had scrolled through, one request after another.
+  it("reads the first page again and drops the rest", async () => {
+    const { net, api, queryClient } = setup({
+      "GET /api/events": [
+        json(200, eventPage(SHOWS.slice(0, 1), "c1")),
+        json(200, eventPage(SHOWS.slice(1, 2), "c2")),
+        json(200, eventPage(SHOWS.slice(2, 3), "c3")),
+        json(200, eventPage(SHOWS.slice(0, 2), "c1")),
+      ],
+    });
+    const observer = new InfiniteQueryObserver(queryClient, showsListQuery(api, null));
+    const stop = observer.subscribe(() => {});
+    await observer.refetch();
+    await observer.fetchNextPage();
+    await observer.fetchNextPage();
+    expect(net.calls).toHaveLength(3);
+    await refreshShowsList(queryClient, null);
+    expect(net.calls).toHaveLength(4);
+    expect(new URL(net.calls[3]?.url ?? "").searchParams.has("cursor")).toBe(false);
+    expect(queryClient.getQueryData<{ pages: unknown[] }>(queryKeys.showsList(null))?.pages).toHaveLength(1);
+    stop();
+  });
+});
 
 describe("showsListQuery", () => {
   it("asks for group-eligible shows only, with the area when one is chosen", async () => {

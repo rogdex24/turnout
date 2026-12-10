@@ -6,10 +6,16 @@ const boardHtml = fs.readFileSync(path.join(__dirname, "..", "..", "..", "docs",
 const boardIds = new Set([...boardHtml.matchAll(/id="(B\d+(?:\.\d+)?)"/g)].map((m) => m[1]));
 
 /**
- * Route files with no screen on the board: the native link filter, the e2e stand-in for tapping a notification, and the
- * Storybook workbench, which preview and production builds fold away (src/app/storybook.tsx).
+ * Route files with no screen on the board: the native link filter, the e2e stand-in for tapping a notification, the Storybook
+ * workbench, which preview and production builds fold away (src/app/storybook.tsx), and the Reels tab, an exploration that came
+ * after the board (DESIGN.md, Reels).
  */
-const NO_SCREEN = new Set(["+native-intent.tsx", path.join("(app)", "push.tsx"), "storybook.tsx"]);
+const NO_SCREEN = new Set([
+  "+native-intent.tsx",
+  path.join("(app)", "push.tsx"),
+  "storybook.tsx",
+  path.join("(app)", "(tabs)", "reels.tsx"),
+]);
 
 function routeFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

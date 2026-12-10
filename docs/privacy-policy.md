@@ -1,6 +1,6 @@
 # Turnout privacy notice
 
-Version 2026-10-26.
+Version 2026-12-09.
 
 This is the notice a person agrees to when they sign in. The text below is the same text the app shows (`GET /config`) and the site serves at `/privacy`, which is the privacy URL given to the app stores. `packages/contract/app/notice.ts` is the source; `test/privacyPage.test.ts` fails if this file, the site page and the contract drift apart. When the text changes, change the version in the contract and here together: a new version asks everyone to agree again.
 
@@ -12,7 +12,7 @@ Why: your phone number is how you sign in. Your name and photo are shown to the 
 
 Who sees it: the operator, who runs the service, and the people in your group, who see your first name and photo only. Nobody sees your phone number or your handle. We do not sell your data and we do not show advertising.
 
-Who helps us: your sign-in code is sent through WhatsApp, a service of Meta, so Meta handles your phone number to deliver that message. If you are banned, we keep a one-way scrambled form of your phone number so the ban holds; it cannot be turned back into the number.
+Who helps us: your sign-in code is sent through WhatsApp, a service of Meta, so Meta handles your phone number to deliver that message. If you are banned, we keep a one-way scrambled form of your phone number so the ban holds; it cannot be turned back into the number. Reels are shown through Instagram's own embed, so when you open the Reels tab your phone loads them from Instagram, also a service of Meta, which sees your device's IP address and the reels you view.
 
 How long: your details stay until you delete your account. Messages are removed 30 days after the show. Ticket files are removed within a day of the show. After you delete your account, a record that you agreed to this notice stays for one year, under a number that does not name you.
 

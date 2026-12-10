@@ -23,20 +23,34 @@ export function fetchMessages(api: ApiClient, groupId: string, after: string | u
   });
 }
 
-/**
- * The thread so far plus whatever came after it. The last id read is the cursor, so a poll only carries new messages. A copy read
- * back from disk holds the newest messages only (`complete` is false), so it is read again from the start.
- */
-export async function fetchThread(api: ApiClient, groupId: string, held: ThreadData | undefined): Promise<ThreadData> {
-  let messages: Message[] = held?.complete ? held.messages : [];
-  let thread: ThreadData["thread"] = held?.thread ?? "open";
+/** Reads every page after the newest of `held`. */
+async function readAfter(api: ApiClient, groupId: string, held: Message[]): Promise<{ messages: Message[]; thread: ThreadData["thread"] }> {
+  let messages = held;
+  let thread: ThreadData["thread"] = "open";
   for (let page = 0; page < MAX_PAGES; page++) {
     const answer = await fetchMessages(api, groupId, messages.at(-1)?.id);
     messages = mergeMessages(messages, answer.messages);
     thread = answer.thread;
     if (answer.messages.length < MESSAGE_PAGE) break;
   }
-  return { messages, thread, complete: true };
+  return { messages, thread };
+}
+
+/**
+ * The thread so far plus whatever came after it. The last id read is the cursor, so a poll only carries new messages. A copy read
+ * back from disk holds the newest messages only (`complete` is false): the first read catches it up from its newest message, so new
+ * messages show at once, and the next read fills in the older ones from the start.
+ */
+export async function fetchThread(api: ApiClient, groupId: string, held: ThreadData | undefined): Promise<ThreadData> {
+  if (held && !held.complete && !held.caughtUp) {
+    return { ...(await readAfter(api, groupId, held.messages)), complete: false, caughtUp: true };
+  }
+  const read = await readAfter(api, groupId, held?.complete ? held.messages : []);
+  return {
+    messages: held && !held.complete ? mergeMessages(held.messages, read.messages) : read.messages,
+    thread: read.thread,
+    complete: true,
+  };
 }
 
 /** The thread of one group. Fresh for no time at all: the screen polls it every 5 s while it is focused (see ThreadScreen). */

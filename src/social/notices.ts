@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { NoticeKind } from "@turnout/contract/app/notices";
-import { ulid } from "../utils/ulid.js";
+import { ulidAfter } from "../utils/ulid.js";
 import { addMinutes } from "./dates.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 
@@ -36,7 +36,11 @@ export interface NewNotice {
  * The notice holds the recipient's own ids and the kind: nothing about another member, and no reason.
  */
 export function addNotice(db: Database, notice: NewNotice, t: Tunables = DEFAULT_TUNABLES): string | null {
-  const id = ulid(notice.now);
+  // The id is the member's list cursor, so it must sort after every notice they already have. `now` may have been read before a
+  // later notice was written (a slow thread post), so the id is taken after the member's newest. Callers write inside the change's
+  // transaction, so nothing is written between this read and the insert.
+  const newest = db.query("SELECT MAX(id) AS id FROM notice WHERE member_id = ?").get(notice.memberId) as { id: string | null };
+  const id = ulidAfter(newest.id ?? "", notice.now);
   const result = db
     .query(
       `INSERT OR IGNORE INTO notice (id, member_id, kind, plan_id, group_id, dedupe_key, created_at, stale_after)

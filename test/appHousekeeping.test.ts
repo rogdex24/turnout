@@ -230,6 +230,32 @@ describe("alerts", () => {
     expect(written).toEqual(["[turnout alert] slow: text (the alert webhook could not be reached)"]);
   });
 
+  test("deliver waits for the webhook, throws on an error status or a timeout, and a failed kind is not held back for the hour", async () => {
+    const t = await testApp();
+    let status = 503;
+    let hang = false;
+    const posted: string[] = [];
+    const alerts = createAlerts({
+      now: t.clock,
+      webhookUrl: "https://hooks.example.com/alert",
+      write: () => {},
+      timeoutMs: 30,
+      fetch: (_url, init) => {
+        posted.push(String(init?.body));
+        if (hang) return new Promise<Response>((_r, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+        return Bun.sleep(5).then(() => new Response("", { status }));
+      },
+    });
+    await expect(alerts.deliver("k", "text")).rejects.toThrow("503");
+    hang = true;
+    await expect(alerts.deliver("k", "text")).rejects.toThrow();
+    hang = false;
+    status = 200;
+    await alerts.deliver("k", "text");
+    await alerts.deliver("k", "text");
+    expect(posted).toHaveLength(3);
+  });
+
   test("the default timeout is 5 seconds", () => {
     expect(ALERT_TIMEOUT_MS).toBe(5000);
   });

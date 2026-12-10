@@ -91,14 +91,31 @@ export function removeFromGroups(db: Database, memberId: string, now: Date, t: T
   ).run(now.toISOString(), memberId);
 }
 
+/**
+ * What a single report does: the person's plan in the reporter's group ends through the loss rule, so the two do not meet. Their
+ * account and their other plans are untouched, and `neverPairsAmong` keeps the two apart from then on. A group that is done has
+ * nothing to end.
+ */
+function separate(db: Database, groupId: string, memberId: string, now: Date, t: Tunables): void {
+  const row = db
+    .query(
+      `SELECT gm.plan_id AS planId FROM group_member gm JOIN plan p ON p.id = gm.plan_id
+       WHERE gm.group_id = ? AND gm.member_id = ? AND gm.left_at IS NULL
+         AND p.state NOT IN (${TERMINAL_PLAN_STATES.map(() => "?").join(", ")})`,
+    )
+    .get(groupId, memberId, ...TERMINAL_PLAN_STATES) as { planId: string } | null;
+  if (row !== null) withdrawPlan(db, row.planId, "suspended", now, t);
+}
+
 export type CreateReportResult = { ok: true; reportId: string; created: boolean } | { ok: false; error: "not_found" | "bad_message" };
 
 const genderOf = (db: Database, memberId: string): string | null =>
   (db.query("SELECT gender FROM profile WHERE member_id = ?").get(memberId) as { gender: string | null } | null)?.gender ?? null;
 
 /**
- * Stores a report and does everything it means in one transaction: the person is suspended, signed out everywhere, taken out of
- * every plan that is not over and out of any group that is done. A retried `clientId` returns the stored report and changes nothing.
+ * Stores a report and does everything it means in one transaction. Open reports from `report.suspendAfterReporters` different
+ * members (or any report about someone already suspended) suspend the person: signed out everywhere, taken out of every plan that is
+ * not over and out of any group that is done. Fewer only end their plan in the reporter's group (`separate`). A retried `clientId` returns the stored report and changes nothing.
  * Nobody but the operator is told. `body` is already trimmed and checked.
  *
  * The status the account had is kept on the report so a dismissal puts it back. When the person is already suspended by an earlier
@@ -146,10 +163,17 @@ export function createReport(
         at,
         new Date(now.getTime() + t.report.dueHours * HOUR_MS).toISOString(),
       );
-      if (subject.status === "active" || subject.status === "stopped") {
-        db.query("UPDATE member SET status = 'suspended', status_reason = 'report', updated_at = ? WHERE id = ?").run(at, subject.id);
+      const reporters = db
+        .query("SELECT COUNT(DISTINCT reporter_id) AS n FROM report WHERE subject_id = ? AND status = 'open'")
+        .get(subject.id) as { n: number };
+      if (subject.status === "suspended" || reporters.n >= t.report.suspendAfterReporters) {
+        if (subject.status === "active" || subject.status === "stopped") {
+          db.query("UPDATE member SET status = 'suspended', status_reason = 'report', updated_at = ? WHERE id = ?").run(at, subject.id);
+        }
+        removeFromGroups(db, subject.id, now, t);
+      } else {
+        separate(db, input.groupId, subject.id, now, t);
       }
-      removeFromGroups(db, subject.id, now, t);
       return { ok: true, reportId: id, created: true };
     })
     .immediate();

@@ -11,6 +11,7 @@ export interface SentrySettings {
 export interface SentrySdk {
   init(options: ReactNativeOptions): void;
   close(): Promise<unknown>;
+  captureException(error: unknown): unknown;
 }
 
 /**
@@ -40,5 +41,5 @@ function realSdk(): SentrySdk {
 
 export function startSentry(settings: SentrySettings, sdk: SentrySdk = realSdk()): SentryHandle {
   sdk.init(sentryOptions(settings));
-  return { stop: async () => void (await sdk.close()) };
+  return { stop: async () => void (await sdk.close()), captureException: (error) => void sdk.captureException(error) };
 }

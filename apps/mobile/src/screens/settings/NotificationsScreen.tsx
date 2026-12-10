@@ -1,16 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Linking } from "react-native";
-import { type PushPermission, permissionChanged } from "@/api/notifications";
+import { onRegistrationChange, type PushPermission, permissionChanged, pushRegistration } from "@/api/notifications";
 import { nativePush } from "@/api/pushNative";
 import { NotificationsView } from "./NotificationsView";
 
 /**
- * Reads the phone's permission when the page opens and again each time the person comes back from the phone's settings. While the
+ * Reads the phone's permission when the page opens and again each time the person comes back from the phone's settings. A phone the
+ * system allows but whose token did not reach the server says so, apart from the permission. While the
  * system has never asked, the page offers the question itself: iOS lists no notification switch for an app that has not asked, so
  * the phone's settings alone could not turn them on.
  */
 export function NotificationsScreen({ onBack }: { onBack: () => void }) {
   const [permission, setPermission] = useState<PushPermission | null>(null);
+  const registration = useSyncExternalStore(onRegistrationChange, pushRegistration);
 
   useEffect(() => {
     let live = true;
@@ -42,6 +44,7 @@ export function NotificationsScreen({ onBack }: { onBack: () => void }) {
   return (
     <NotificationsView
       permission={permission?.status ?? null}
+      registrationFailed={registration === "failed"}
       onBack={onBack}
       onOpenSettings={() => void Linking.openSettings()}
       onAsk={mayAsk ? () => void ask() : undefined}

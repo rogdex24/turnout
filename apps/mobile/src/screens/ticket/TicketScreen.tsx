@@ -3,6 +3,7 @@ import { CalendarX } from "phosphor-react-native";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { queryKeys } from "@/api/keys";
 import { permissionChanged } from "@/api/notifications";
+import { clearPickOrigin, notePickOrigin, takePendingPick } from "@/api/pendingPick";
 import { deletePickedFile } from "@/api/pickedFiles";
 import { memberShowQuery, planDetailQuery, putTicket } from "@/api/plans";
 import { markTicketAsked, ticketAsked } from "@/api/prefs";
@@ -20,9 +21,11 @@ import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { askNotifications } from "./askNotifications";
 import { TicketView } from "./TicketView";
-import { chooseTicket, readTicket } from "./ticketPicker";
+import { chooseTicket, readTicket, ticketFromAsset } from "./ticketPicker";
 
 const CHECKING_POLL_MS = 60_000;
+/** How long a tap on Choose waits for the show's proof kind before opening the picker without it. */
+const PROOF_LOOKUP_MS = 1_500;
 
 export interface TicketScreenProps {
   planId: string;
@@ -57,6 +60,23 @@ export function TicketScreen({ planId, onBack, onLater, onDone, onPlan }: Ticket
   const [problem, setProblem] = useState<TicketProblem | null>(null);
   const [progress, setProgress] = useState(0);
   const [askNotify, setAskNotify] = useState(false);
+
+  // Android can end the app while the photo library is open. The screenshot chosen then comes back here when the app starts again.
+  // Only the photo library can give it back; the document picker (a seller that takes PDFs) has no such call.
+  useEffect(() => {
+    let live = true;
+    void takePendingPick(prefs, { screen: "ticket", planId })
+      .then((asset) => (asset ? ticketFromAsset(asset) : null))
+      .then((recovered) => {
+        if (!live || !recovered) return;
+        setFile(recovered);
+        setProblem(checkPicked("screenshot", recovered));
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [prefs, planId]);
 
   const phase = planData ? ticketPhase(planData.state) : null;
   // The plan moved past the ticket phases (the operator accepted it, or it ended): go to the plan page.
@@ -110,20 +130,28 @@ export function TicketScreen({ planId, onBack, onLater, onDone, onPlan }: Ticket
   }
 
   const choose = async () => {
-    // A tap before the show's answer is in waits for it, so a seller that takes PDFs is not narrowed to screenshots. If the show
-    // cannot be read (offline, or no longer listed) the stricter rule stands.
+    // The picker opens at once with the show's rule when it is cached. Otherwise the show is asked for, but for a moment only: a slow or
+    // stalled answer must not hold the picker, and without one the stricter screenshot rule stands.
     const kind = member.data
       ? proofKind
-      : await queryClient.fetchQuery(memberShowQuery(api, planData.eventId)).then(
-          (show) => show.proofKind,
-          () => proofKind,
-        );
+      : await Promise.race([
+          queryClient.fetchQuery(memberShowQuery(api, planData.eventId)).then(
+            (show) => show.proofKind,
+            () => proofKind,
+          ),
+          new Promise<typeof proofKind>((resolve) => setTimeout(() => resolve(proofKind), PROOF_LOOKUP_MS)),
+        ]);
+    if (problem === "picker_failed") setProblem(null);
+    if (kind === "screenshot") notePickOrigin(prefs, { screen: "ticket", planId });
     let picked: PickedTicket | null;
     try {
       picked = await chooseTicket(kind);
     } catch {
-      // The picker failed to open or the file could not be read: nothing was chosen, so there is nothing to say.
+      // The picker failed to open or the file could not be read. Closing the picker is not this: it returns null below, silently.
+      setProblem("picker_failed");
       return;
+    } finally {
+      clearPickOrigin(prefs);
     }
     if (!picked) return;
     setFile(picked);

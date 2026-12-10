@@ -34,9 +34,9 @@ export const reportRoutes: Route[] = [
         throw invalidRequest("that message is not one of theirs in this group");
       }
       if (result.created) {
-        // The ticker sends it again if this is lost: the alert is marked sent only after notify returns.
+        // Not awaited, so the webhook never holds up the report. Marked sent only once the webhook took it; otherwise the ticker sends it.
         const alert = newReportAlert(result.reportId);
-        await app.alerts.notify(alert.kind, alert.text).then(
+        void app.alerts.deliver(alert.kind, alert.text).then(
           () => markAlertSent(app.db, alert.key, now),
           () => {},
         );

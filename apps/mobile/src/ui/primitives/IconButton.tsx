@@ -5,7 +5,7 @@ import { Pressable, type PressableProps } from "react-native";
 import { cn } from "../cn";
 import { useGlass } from "../glass";
 import { useColors } from "../theme";
-import { Icon, type IconTone } from "./Icon";
+import { Icon, type IconTone, type IconWeight } from "./Icon";
 import { resolveStyle, scaleOnPress } from "./press";
 
 export interface IconButtonProps extends Omit<PressableProps, "children"> {
@@ -19,6 +19,8 @@ export interface IconButtonProps extends Omit<PressableProps, "children"> {
   /** Floats over content, like the back button of a pushed screen: interactive glass on iOS 26 (DESIGN.md, Liquid Glass). */
   floating?: boolean;
   tone?: IconTone;
+  /** Fill marks an on state, such as a saved reel. */
+  weight?: IconWeight;
   className?: string;
 }
 
@@ -30,6 +32,7 @@ export function IconButton({
   onPhoto = false,
   floating = false,
   tone,
+  weight,
   className,
   style,
   ...rest
@@ -50,7 +53,7 @@ export function IconButton({
       style={(state) => [{ width: sizes.hitMin, height: sizes.hitMin }, scaleOnPress(state), resolveStyle(style, state)]}
       {...rest}
     >
-      <Icon icon={icon} tone={tone ?? (onPhoto ? "onPhoto" : "ink")} />
+      <Icon icon={icon} tone={tone ?? (onPhoto ? "onPhoto" : "ink")} weight={weight} />
     </Pressable>
   );
   if (!glass) return button;

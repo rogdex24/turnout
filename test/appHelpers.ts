@@ -48,6 +48,8 @@ export interface TestAppOptions {
   fetch?: FetchLike;
   extraRoutes?: Route[];
   start?: string;
+  /** A database to use instead of a fresh in-memory one (the hot-show bench passes a temp file), already migrated. */
+  db?: Database;
 }
 
 let ipCounter = 0;
@@ -55,7 +57,7 @@ let ipCounter = 0;
 export const freshIp = (): string => `10.0.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
 
 export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
-  const db = memoryDb();
+  const db = options.db ?? memoryDb();
   const clock = fixedClock(options.start ?? "2026-10-27T06:00:00Z");
   const sender = fakeOtpSender();
   const push = fakePushSender();
@@ -81,6 +83,7 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
       TEST_PHONE_ALLOWLIST: PHONES.join(","),
       REVIEWER_PHONE,
       REVIEWER_OTP: REVIEWER_CODE,
+      REVIEWER_UNTIL: "2027-12-31",
       TRUST_PROXY_HEADER: "x-forwarded-for",
       STAGING_TEST_TOKEN: TEST_TOKEN,
       WHATSAPP_ACCESS_TOKEN: "test-access-token",
@@ -100,7 +103,8 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
       (init.headers as Record<string, string>)["content-type"] = "application/json";
     }
     if (token) (init.headers as Record<string, string>).authorization = `Bearer ${token}`;
-    return appResponse(app, new Request(`http://localhost${BASE}${path}`, init)).then(async (response) => {
+    // The caller stands in for the proxy on loopback, so the header's address is the one the limits see.
+    return appResponse(app, new Request(`http://localhost${BASE}${path}`, init), "127.0.0.1").then(async (response) => {
       // Every error the server sends is in the contract's list.
       if (response.status >= 400 && response.headers.get("content-type")?.includes("json")) {
         const { error } = (await response.clone().json()) as { error: { code: string } };
@@ -115,7 +119,7 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
     if (requested.status !== 200) throw new Error(`otp request answered ${requested.status}`);
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const code = phone === REVIEWER_PHONE ? REVIEWER_CODE : sender.lastCode(phone);
-    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-10-26" }, ip });
+    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" }, ip });
     if (verified.status !== 200) throw new Error(`verify answered ${verified.status}`);
     return { ...((await verified.json()) as TokenPair), challengeId };
   };

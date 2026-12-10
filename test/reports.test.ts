@@ -7,6 +7,7 @@ import { banReason, isPhoneRefused } from "../src/social/bans.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
 import { milestones } from "../src/social/model/schedule.js";
+import { neverPairsAmong } from "../src/social/neverPairs.js";
 import { closeReport, markContacted, OperatorRuleError } from "../src/social/operator.js";
 import { tick } from "../src/social/tick.js";
 import { type TestApp, testApp } from "./appHelpers.js";
@@ -42,7 +43,31 @@ const actions = (t: TestApp, action: string) =>
 const pepper = (t: TestApp) => t.app.config.banPepper;
 
 describe("POST /reports", () => {
-  test("one report suspends, signs out, withdraws plans and removes the person from the group in one step", async () => {
+  test("one report ends the person's plan in that group only, and the account stays as it was", async () => {
+    const s = await setup();
+    const [a, b, c, d] = s.members as [Session, Session, Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    await s.at(OPEN);
+    expect((await report(s, a, b)).status).toBe(201);
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "active", status_reason: null });
+    expect((await s.t.call("GET", "/me", { token: b.token })).status).toBe(200);
+    const plans = s.t.db.query("SELECT event_id AS show, state FROM plan WHERE member_id = ? ORDER BY event_id").all(b.memberId);
+    expect(plans).toEqual([
+      { show: "show-a", state: "withdrawn" },
+      { show: "show-b", state: "finding_group" },
+    ]);
+    expect(neverPairsAmong(s.t.db, [a.memberId, b.memberId])).toHaveLength(1);
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM group_member WHERE group_id = ? AND left_at IS NULL").get(s.groupId)).toEqual({ n: 3 });
+    for (const who of [a, c, d]) {
+      const kinds = s.t.db.query("SELECT kind FROM notice WHERE member_id = ? AND group_id = ?").all(who.memberId, s.groupId) as {
+        kind: string;
+      }[];
+      expect(kinds.map((k) => k.kind)).toContain("group_smaller");
+    }
+  });
+
+  test("reports from two members suspend, sign out, withdraw plans and remove the person from the group", async () => {
     const s = await setup();
     const [a, b, c, d] = s.members as [Session, Session, Session, Session];
     seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
@@ -50,6 +75,7 @@ describe("POST /reports", () => {
     await s.at(OPEN);
     const response = await report(s, a, b);
     expect(response.status).toBe(201);
+    expect((await report(s, c, b)).status).toBe(201);
     const { reportId } = createReportResponseSchema.parse(await response.json());
 
     const row = reportRows(s.t)[0] as Record<string, string | null>;
@@ -86,11 +112,42 @@ describe("POST /reports", () => {
     }
   });
 
+  test("the others see the reported person under leftMembers, without a photo, and a second report from them suspends", async () => {
+    const s = await setup();
+    const [a, b, c] = s.members as [Session, Session, Session];
+    await s.at(OPEN);
+    const bRef = refOf(s, b);
+    expect((await report(s, a, b)).status).toBe(201);
+    const group = (await (await s.t.call("GET", `/groups/${s.groupId}`, { token: c.token })).json()) as {
+      members: { memberRef: string }[];
+      leftMembers?: unknown[];
+    };
+    expect(group.members.map((m) => m.memberRef)).not.toContain(bRef);
+    expect(group.leftMembers).toEqual([{ memberRef: bRef, firstName: "Person1" }]);
+    const second = await s.t.call("POST", "/reports", {
+      token: c.token,
+      body: { groupId: s.groupId, memberRef: bRef, body: "Me too.", clientId: nextClient() },
+    });
+    expect(second.status).toBe(201);
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "suspended", status_reason: "report" });
+  });
+
+  test("someone who left before the reveal is never listed", async () => {
+    const s = await setup();
+    const [a, b] = s.members as [Session, Session];
+    await s.at(OPEN - HOUR);
+    s.t.db.query("UPDATE group_member SET left_at = ? WHERE member_id = ?").run(s.t.clock().toISOString(), b.memberId);
+    await s.at(OPEN);
+    const group = (await (await s.t.call("GET", `/groups/${s.groupId}`, { token: a.token })).json()) as { leftMembers?: unknown[] };
+    expect(group.leftMembers).toBeUndefined();
+  });
+
   test("the subject's next call is 403, and signing in again is refused", async () => {
     const s = await setup();
     const [a, b] = s.members as [Session, Session];
     await s.at(OPEN);
     expect((await report(s, a, b)).status).toBe(201);
+    expect((await report(s, s.members[2] as Session, b)).status).toBe(201);
     for (const path of ["/me", "/plans", `/groups/${s.groupId}/messages`]) {
       const response = await s.t.call("GET", path, { token: b.token });
       expect(response.status).toBe(403);
@@ -99,7 +156,7 @@ describe("POST /reports", () => {
     const requested = await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } });
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const verified = await s.t.call("POST", "/auth/otp/verify", {
-      body: { challengeId, phone: b.phone, code: s.t.sender.lastCode(b.phone), noticeVersion: "2026-10-26" },
+      body: { challengeId, phone: b.phone, code: s.t.sender.lastCode(b.phone), noticeVersion: "2026-12-09" },
     });
     expect(verified.status).toBe(403);
     expect((await errorOf(verified)).code).toBe("account_suspended");
@@ -267,7 +324,7 @@ describe("POST /reports", () => {
     expect((await report(s, a, b)).status).toBe(404);
   });
 
-  test("a report on a done group removes the person from it with no notice to anyone", async () => {
+  test("reports from two members on a done group remove the person from it with no notice to anyone", async () => {
     const t = await testApp();
     seedShow(t.db, { id: "show-a" });
     const a = await memberSession(t, 0, { name: "Aa", gender: "woman" });
@@ -281,6 +338,13 @@ describe("POST /reports", () => {
       body: { groupId: past.groupId, memberRef: past.refs.get(b.memberId), body: "After the show.", clientId: nextClient() },
     });
     expect(response.status).toBe(201);
+    // One report changes nothing on a done group: there is no meeting left to stop.
+    expect(getMember(t.db, b.memberId)?.status).toBe("active");
+    const second = await t.call("POST", "/reports", {
+      token: c.token,
+      body: { groupId: past.groupId, memberRef: past.refs.get(b.memberId), body: "Me too.", clientId: nextClient() },
+    });
+    expect(second.status).toBe(201);
     expect(getMember(t.db, b.memberId)?.status).toBe("suspended");
     expect(t.db.query("SELECT left_at FROM group_member WHERE member_id = ? AND group_id = ?").get(b.memberId, past.groupId)).not.toEqual({
       left_at: null,
@@ -294,9 +358,10 @@ describe("POST /reports", () => {
 
   test("a suspended member cannot report, and the reporter's own account is not touched by a report about them", async () => {
     const s = await setup();
-    const [a, b] = s.members as [Session, Session];
+    const [a, b, c] = s.members as [Session, Session, Session];
     await s.at(OPEN);
     await report(s, a, b);
+    await report(s, c, b);
     expect((await report(s, b, a)).status).toBe(403);
   });
 });
@@ -306,7 +371,8 @@ describe("the operator's alerts for a report", () => {
     const s = await setup();
     const [a, b] = s.members as [Session, Session];
     s.t.app.alerts = {
-      async notify() {
+      async notify() {},
+      async deliver() {
         throw new Error("webhook down");
       },
     };
@@ -339,6 +405,53 @@ describe("the operator's alerts for a report", () => {
   });
 });
 
+describe("dismissal restores what the suspension withdrew", () => {
+  test("a plan for a show still open comes back with its approved ticket; the locked group and a plan the member ended do not", async () => {
+    const s = await setup();
+    const [a, b] = s.members as [Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    seedShow(s.t.db, { id: "show-c", startsAt: "2026-11-21T14:00:00Z" });
+    const waiting = waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    const ended = waitingPlan(s.t.db, b.memberId, "show-c", s.t.clock());
+    s.t.db.query("UPDATE plan SET state = 'withdrawn', reason = 'cancelled' WHERE id = ?").run(ended.id);
+    const ticketId = (s.t.db.query("SELECT id FROM ticket_proof WHERE plan_id = ?").get(waiting.id) as { id: string }).id;
+    await s.at(OPEN);
+    const { reportId } = createReportResponseSchema.parse(await (await report(s, a, b)).json());
+    markContacted(s.t.db, reportId, s.t.clock());
+    expect(closeReport(s.t.db, pepper(s.t), reportId, "dismissed", null, s.t.clock(), s.t.app.config.tunables)).toMatchObject({ ok: true });
+    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
+    const live = s.t.db
+      .query("SELECT id, event_id AS eventId, state FROM plan WHERE member_id = ? AND state NOT IN ('withdrawn', 'no_group', 'done')")
+      .all(b.memberId) as { id: string; eventId: string; state: string }[];
+    expect(live).toEqual([{ id: expect.any(String), eventId: "show-b", state: "finding_group" }]);
+    expect(s.t.db.query("SELECT plan_id AS planId, status FROM ticket_proof WHERE id = ?").get(ticketId)).toEqual({
+      planId: live[0]?.id,
+      status: "approved",
+    });
+  });
+});
+
+describe("dismissal after two reports", () => {
+  test("the plans withdrawn by the first report come back when the last one is dismissed", async () => {
+    const s = await setup();
+    const [a, b, c] = s.members as [Session, Session, Session];
+    seedShow(s.t.db, { id: "show-b", startsAt: "2026-11-20T14:00:00Z" });
+    waitingPlan(s.t.db, b.memberId, "show-b", s.t.clock());
+    await s.at(OPEN);
+    const first = createReportResponseSchema.parse(await (await report(s, a, b)).json()).reportId;
+    s.t.clock.advance(MINUTE);
+    const second = createReportResponseSchema.parse(await (await report(s, c, b)).json()).reportId;
+    for (const id of [first, second]) {
+      s.t.clock.advance(MINUTE);
+      markContacted(s.t.db, id, s.t.clock());
+      closeReport(s.t.db, pepper(s.t), id, "dismissed", null, s.t.clock(), s.t.app.config.tunables);
+    }
+    expect(
+      s.t.db.query("SELECT event_id AS eventId, state FROM plan WHERE member_id = ? AND state = 'finding_group'").all(b.memberId),
+    ).toEqual([{ eventId: "show-b", state: "finding_group" }]);
+  });
+});
+
 describe("closeReport and markContacted", () => {
   test("a report by a woman about a man cannot be closed until the reporter has been contacted", async () => {
     const s = await setup();
@@ -351,7 +464,7 @@ describe("closeReport and markContacted", () => {
     // Nothing was written by the refusals.
     expect(reportRows(s.t)[0]).toMatchObject({ status: "open", outcome: null, close_note: null });
     expect(actions(s.t, "report_close")).toHaveLength(0);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("suspended");
+    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
 
     expect(markContacted(s.t.db, reportId, s.t.clock())).toEqual({ ok: true });
     expect(markContacted(s.t.db, reportId, s.t.clock())).toEqual({ ok: true });
@@ -417,9 +530,11 @@ describe("closeReport and markContacted", () => {
     expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", phone_e164: null });
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM profile WHERE member_id = ?").get(b.memberId)).toEqual({ n: 0 });
     expect(reportRows(s.t)[0]).toMatchObject({ status: "closed", outcome: "upheld", close_note: "confirmed", subject_id: b.memberId });
+    // Refused without saying so: the usual answer, and no message.
+    const sent = s.t.sender.sent.length;
     const refused = await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } });
-    expect(refused.status).toBe(403);
-    expect((await errorOf(refused)).code).toBe("sign_in_unavailable");
+    expect(refused.status).toBe(200);
+    expect(s.t.sender.sent).toHaveLength(sent);
   });
 
   test("the action rows hold the outcome code and never the note", async () => {

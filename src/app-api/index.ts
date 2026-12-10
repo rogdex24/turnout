@@ -16,6 +16,7 @@ import { whatsappOtpSender } from "./vendors/whatsappOtp.js";
 
 export type { AppContext } from "./context.js";
 export { ConfigError } from "./env.js";
+export { afterRestore, RESTORE_MARKER_SUFFIX } from "./restore.js";
 export { runTickerPass, startTicker } from "./ticker.js";
 
 /** Where the app API lives. `cli.ts` sends every path under it here and everything else to the site. */

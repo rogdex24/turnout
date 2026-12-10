@@ -11,8 +11,17 @@ import { ticketRejectReasonSchema } from "@turnout/contract/ticket";
 import { z } from "zod";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
-import { accountDetail, failedNotices, memberIdByPhone, pendingHandles, reportQueue, upcomingShows } from "../social/adminReads.js";
+import {
+  accountDetail,
+  failedNotices,
+  memberIdByPhone,
+  pendingHandles,
+  reelList,
+  reportQueue,
+  upcomingShows,
+} from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
+import { handleRevision } from "../social/handles.js";
 import { normalizePhone } from "../social/model/phone.js";
 import { DEFAULT_TUNABLES } from "../social/model/tunables.js";
 import {
@@ -24,12 +33,14 @@ import {
   liftBan,
   markContacted,
   OperatorRuleError,
+  publishReel,
   reinstateMember,
   rejectHandle,
   rejectTicket,
   setCafe,
   setStartTime,
   suspendMember,
+  unpublishReel,
 } from "../social/operator.js";
 import { ticketQueue } from "../social/tickets.js";
 import { endOfDayIst, startOfDayIst } from "../utils/time.js";
@@ -479,6 +490,8 @@ export function listHandles(db: Database, files: AdminFiles | null, params: URLS
   return {
     handles: pendingHandles(db).map(({ photoKey, ...h }) => ({
       ...h,
+      /** Sent back with the answer: a handle or photo that changed since is refused. */
+      revision: handleRevision({ ...h, photoKey }),
       profileUrl: PROFILE_URLS[h.kind]?.(h.handle) ?? null,
       photoUrl: photoKey === null ? null : fileLink(files, handlePhotoPath(h.memberId), now),
     })),
@@ -496,22 +509,26 @@ export function handlePhotoKey(db: Database, memberId: string): string {
   return row.key;
 }
 
-const rejectHandleBody = z.strictObject({ reason: handleRejectReasonSchema });
+const revision = z.string().min(1).max(64);
+const approveHandleBody = z.strictObject({ revision });
+const rejectHandleBody = z.strictObject({ reason: handleRejectReasonSchema, revision });
 
 const HANDLE_ERRORS = {
   not_found: new HttpError(404, "no such handle"),
   not_pending: new HttpError(409, "this handle is not waiting for a check"),
+  changed: new HttpError(409, "the handle or photo changed since the list loaded, reload and look again"),
 } as const;
 
-export function approveHandleAction(db: Database, memberId: string, now: Date) {
-  const result = approveHandle(db, memberId, now);
+export function approveHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
+  const { revision } = parseBody(approveHandleBody, body);
+  const result = approveHandle(db, memberId, now, DEFAULT_TUNABLES, revision);
   if (!result.ok) throw HANDLE_ERRORS[result.error];
   return { memberId, status: "approved" as const };
 }
 
 export function rejectHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
-  const { reason } = parseBody(rejectHandleBody, body);
-  const result = rejectHandle(db, memberId, reason, now);
+  const { reason, revision } = parseBody(rejectHandleBody, body);
+  const result = rejectHandle(db, memberId, reason, now, DEFAULT_TUNABLES, revision);
   if (!result.ok) throw HANDLE_ERRORS[result.error];
   return { memberId, status: "rejected" as const, reason };
 }
@@ -646,4 +663,27 @@ export function liftBanAction(db: Database, pepper: string | null | undefined, b
 export function listFailedNotices(db: Database, params: URLSearchParams) {
   enumParam(params, "status", ["failed"] as const);
   return { notices: failedNotices(db) };
+}
+
+/** Every reel, published or not, with its show. */
+export const listAdminReels = (db: Database) => ({ reels: reelList(db) });
+
+const reelBody = z.strictObject({ eventId: z.string().trim().min(1).max(100), link: z.string().trim().min(1).max(300) });
+
+const REEL_ERRORS = {
+  bad_link: bad("link is not an Instagram reel or post link, or a shortcode"),
+  not_listable: new HttpError(409, "that event is not listed, so its reel would never reach the feed"),
+  other_show: new HttpError(409, "that reel is already on another show"),
+} as const;
+
+export function addReelAction(db: Database, body: unknown, now: Date) {
+  const { eventId, link } = parseBody(reelBody, body);
+  const result = publishReel(db, eventId, link, now);
+  if (!result.ok) throw REEL_ERRORS[result.error];
+  return { reelId: result.reelId };
+}
+
+export function unpublishReelAction(db: Database, reelId: string, now: Date) {
+  if (!unpublishReel(db, reelId, now)) throw new HttpError(404, "no such reel");
+  return { reelId, unpublished: true as const };
 }

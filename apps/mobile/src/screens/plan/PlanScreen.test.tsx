@@ -59,7 +59,7 @@ async function open(
   seed?.(app);
   await render(
     <AppProviders deps={app.deps}>
-      <PlanScreen planId={plan.id} {...handlers} />
+      <PlanScreen planId={plan.id} focused {...handlers} />
     </AppProviders>,
   );
   return { ...app, ...handlers };

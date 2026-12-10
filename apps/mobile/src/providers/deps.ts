@@ -2,13 +2,14 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Persister } from "@tanstack/react-query-persist-client";
 import { createSession, revokeOnServer, type Session } from "../api/auth";
 import { type ApiClient, createApiClient, fetchTransport, type Transport } from "../api/client";
+import { fetchConfig } from "../api/config";
 import { type Connectivity, createConnectivity } from "../api/connectivity";
 import { registerFeedback } from "../api/feedback";
 import { registerCheckin } from "../api/groups";
 import { removeDeviceOnSignOut } from "../api/notifications";
 import { cacheBuster, createCachePersister } from "../api/persister";
 import type { KeyValueStore } from "../api/prefs";
-import { createAppQueryClient, followConnectivity } from "../api/queryClient";
+import { createAppQueryClient, followConnectivity, type NetworkSource } from "../api/queryClient";
 import { registerReport } from "../api/reports";
 import type { SecretStore } from "../api/secureStorage";
 import { createLocalWipe, type LocalWipe } from "../api/signOut";
@@ -19,6 +20,8 @@ import { createLocalFlags, type LocalFlags } from "./localFlags";
 /** Everything the screens reach through context. Built once at start by `bootApp`, or by tests from in-memory parts. */
 export interface AppDeps {
   session: Session;
+  /** The keychain. The session keeps the refresh token here; sign-in keeps the code challenge it is waiting on. */
+  secure: SecretStore;
   api: ApiClient;
   connectivity: Connectivity;
   queryClient: QueryClient;
@@ -44,6 +47,8 @@ export interface DepParts {
   /** The native handshake on Android. Left out, a stub does nothing and the code is typed or pasted. */
   whatsappOtp?: WhatsAppOtp;
   queryClient?: QueryClient;
+  /** The device's network events. Tests leave it out, and only API answers move the online state. */
+  network?: NetworkSource;
   now?: () => number;
   /** Empties the image cache at sign-out. Tests leave it out. */
   clearImages?: () => Promise<void>;
@@ -70,6 +75,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
     origin,
     transport,
     now: parts.now,
+    connectivity,
     // The phone's push device goes first, and the server ends the session's devices too. Both run in the background after the local
     // wipe, so the device is read now: the wipe empties the stored facts.
     startRevoke: () => {
@@ -79,6 +85,8 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
         await revokeOnServer(api)(accessToken);
       };
     },
+    // A sign-out the server never confirmed is sent again; ending the session ends its devices on the server too.
+    retryRevoke: (accessToken) => revokeOnServer(api)(accessToken),
   });
   api = createApiClient({ origin, session, connectivity, transport });
 
@@ -103,10 +111,15 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   registerReport(queryClient, api);
   registerFeedback(queryClient, api);
   await session.load();
-  followConnectivity(connectivity, queryClient);
+  followConnectivity(connectivity, queryClient, parts.network, () => fetchConfig(api));
+  void session.retryPendingRevoke();
+  connectivity.subscribe(() => {
+    if (!connectivity.isOffline()) void session.retryPendingRevoke();
+  });
 
   return {
     session,
+    secure,
     api,
     connectivity,
     queryClient,

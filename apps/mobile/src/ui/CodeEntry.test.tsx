@@ -44,6 +44,14 @@ describe("CodeEntry", () => {
     expect(seen).toEqual(["481926"]);
   });
 
+  test("a code typed in Telugu digits is kept as the same digits", async () => {
+    const seen: string[] = [];
+    await render(<Harness onChange={(text) => seen.push(text)} />);
+    const telugu = [..."481926"].map((d) => String.fromCharCode(0xc66 + Number(d))).join("");
+    await fireEvent.changeText(screen.getByTestId("code-input"), telugu);
+    expect(seen).toEqual(["481926"]);
+  });
+
   test("the hidden field asks for a one-time code, so the keyboard offers it", async () => {
     await render(<Harness />);
     const input = screen.getByTestId("code-input");
