@@ -4,7 +4,7 @@
 `device=1` makes the story's `Matrix` show one copy that follows the device theme and text size, which the device job sets. Without
 it, every shot would show the forced "Light, default text" cell at the top.
 `bun scripts/visual-diff.ts` then compares the shots with the baselines. The matrix, the baseline layout and the artifact names are in
-`docs/plans/mobile-visual-testing.md`.
+`docs/technical/plans/mobile-visual-testing.md`.
 
 Story ids: the story title lower-cased with `/` and spaces as `-`, then `--`, then the story name the same way. `Screens/Home` with
 the story `Loaded` is `screens-home--loaded`.

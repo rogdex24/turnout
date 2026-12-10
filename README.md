@@ -77,7 +77,7 @@ curl 'http://localhost:3000/llms.txt'
 ```
 
 `GET /api/events` returns listing-eligible rows only (canonical, non-empty
-venue) in the `docs/data-model.md` §10.1 shape. Filters match the HTML site
+venue) in the `docs/technical/data-model.md` §10.1 shape. Filters match the HTML site
 (`area`, `category`, `free`, `from`, `to`) plus `max_price`, `limit`
 (default 50, max 200), and optional `lat`/`lng`/`radius_km` distance sort.
 Detail pages emit `schema.org/Event` JSON-LD (omits `endDate` when end≤start; omits empty `streetAddress`). `robots.txt` and a real
@@ -154,9 +154,9 @@ Each module owns its tables in a `schema.ts` (`catalog`, `ingestion`, `curation`
   counts and an error column if the run failed.
 
 Prices are stored in rupees. Multi-source adapters live under `src/ingestion/sources/`.
-See `docs/data-model.md` for the fuller Phase 2+ target shape.
+See `docs/technical/data-model.md` for the fuller Phase 2+ target shape.
 
 ## Research
 
-See `docs/research-communitie-sync.md` for the upsert, reconciliation and
+See `docs/technical/research/communitie-sync.md` for the upsert, reconciliation and
 dedupe patterns this implementation follows, and why.

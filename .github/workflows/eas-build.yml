@@ -1,9 +1,9 @@
 name: eas-build
 
 # Starts an EAS Build by hand. One of the two workflows that use EXPO_TOKEN (the other is eas-update.yml). It runs only when
-# someone starts it on main, never for pull requests. Android only until an Apple Developer account exists (docs/plans/mobile-visual-testing.md).
+# someone starts it on main, never for pull requests. Android only until an Apple Developer account exists (docs/technical/plans/mobile-visual-testing.md).
 #
-# It does nothing until the owner has set up the Expo account (docs/plans/mobile-accounts.md): the repository variable
+# It does nothing until the owner has set up the Expo account (docs/technical/plans/mobile-accounts.md): the repository variable
 # EAS_PROJECT_ID, the repository secret EXPO_TOKEN, and the EAS environment variables for each profile.
 
 on:

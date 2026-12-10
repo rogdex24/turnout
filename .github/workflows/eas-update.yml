@@ -4,7 +4,7 @@ name: eas-update
 # eas-build.yml). It runs only for pushes to main and manual runs on main, never for pull requests, so a pull request can
 # never reach the token.
 #
-# It does nothing until the owner has set up the Expo account (docs/plans/mobile-accounts.md): the repository variable
+# It does nothing until the owner has set up the Expo account (docs/technical/plans/mobile-accounts.md): the repository variable
 # EAS_PROJECT_ID, the repository secret EXPO_TOKEN, and the EAS environment variables for `preview`.
 
 on:

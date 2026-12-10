@@ -1,6 +1,6 @@
 /**
  * The privacy notice a person agrees to when they sign in. One text, three places: `GET /config` (the app shows it before the
- * code is verified), the site's `/privacy` page (the store privacy URL) and `docs/privacy-policy.md`, which a test keeps in step.
+ * code is verified), the site's `/privacy` page (the store privacy URL) and `docs/product/privacy-policy.md`, which a test keeps in step.
  * Change the text and the version together: a new version asks everyone to agree again (`POST /me/consent`).
  */
 export const NOTICE_VERSION = "2026-12-09";

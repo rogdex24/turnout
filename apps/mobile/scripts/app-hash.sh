@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints the 11 character app signature hash that Google's SMS Retriever and the WhatsApp one-tap button use to
 # recognise this app. One hash per signing key: the upload key, the debug key and the Play app-signing key each
-# have their own. Hand the result to the person who fills in the Meta template (docs/mobile/whatsapp-autofill.md).
+# have their own. Hand the result to the person who fills in the Meta template (docs/technical/mobile/whatsapp-autofill.md).
 #
 # Usage:
 #   app-hash.sh <package> --keystore <path> --alias <alias> [--storepass <env var name>]

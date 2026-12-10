@@ -3,7 +3,7 @@ import path from "node:path";
 
 const STORE = path.resolve(__dirname, "../store");
 const LISTING = path.join(STORE, "listing/en-IN");
-const DATA_MAP = path.resolve(__dirname, "../../../docs/data-map.md");
+const DATA_MAP = path.resolve(__dirname, "../../../docs/technical/data-map.md");
 
 function read(file: string): string {
   return fs.readFileSync(file, "utf8");
@@ -54,7 +54,7 @@ describe("Play listing text", () => {
   });
 });
 
-/** The tables in docs/data-map.md and their column names, from the `### \`table\`` headings and `| \`table.column\` |` rows. */
+/** The tables in docs/technical/data-map.md and their column names, from the `### \`table\`` headings and `| \`table.column\` |` rows. */
 function dataMapColumns(): Map<string, Set<string>> {
   const tables = new Map<string, Set<string>>();
   for (const line of read(DATA_MAP).split("\n")) {
@@ -81,7 +81,7 @@ describe("Data safety answers", () => {
     expect(cited.length).toBeGreaterThan(20);
   });
 
-  it("cites only columns that exist in docs/data-map.md", () => {
+  it("cites only columns that exist in docs/technical/data-map.md", () => {
     const missing = cited.filter(({ table, column }) => !tables.get(table)?.has(column));
     expect(missing).toEqual([]);
   });

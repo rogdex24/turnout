@@ -6,7 +6,7 @@
  *
  * `--release` also fails on the development and e2e identifiers (DEV_ONLY_STRINGS), for a preview or production export.
  * It prints rule, file and the first four characters of a hit, never the whole value, and exits 1 on any finding.
- * Rules and the reasoning are in config/bundleScan.ts and docs/security/masvs-app.md (MASVS-CODE).
+ * Rules and the reasoning are in config/bundleScan.ts and docs/technical/security/masvs-app.md (MASVS-CODE).
  */
 import fs from "node:fs";
 import path from "node:path";

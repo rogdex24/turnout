@@ -4,6 +4,8 @@ Bun + TypeScript + bun:sqlite aggregator of Hyderabad events. Sources are
 fetched into SQLite by `sync`, then `serve` publishes the listing, JSON API and
 calendar feeds from that file.
 
+Docs are in two folders: `docs/product/` (what we build and why; start with `decisions.md` and `guide.md`) and `docs/technical/` (how it is built; the target schema is `schema-target.md`). The product launches as the community event guide; go-together is paused and will be removed from `main` (`docs/product/go-together.md`).
+
 UI work on `/map` follows `DESIGN.md` (tokens in its front matter, rules in its
 sections). Change `DESIGN.md` first, then the code.
 
@@ -15,7 +17,7 @@ sections). Change `DESIGN.md` first, then the code.
 - `bun run lint`: `biome check .` (it covers `apps/**` too). `bunx biome check --write .` applies formatting and safe fixes.
 - Git hooks (lefthook, installed by `bun install`): pre-commit formats the staged files and scans them with gitleaks. That is all, so commits and pushes stay fast. `bun run check` and `bun run e2e` run in CI on every pull request; run them locally when a change needs it. CI keeps only jobs that finish in about 5 minutes: the native builds, Maestro flows and visual capture are `mobile-device.yml` and the cold builds `mobile-canary.yml`, both started by hand. Never bypass the hooks with `--no-verify` or `LEFTHOOK=0`; fix the failure.
 - Toolchain note: `bun run` puts `node_modules/.bin` first, which holds Bun 1.4.3 (installed as a peer of `bun-plugin-tailwind`), while a bare `bun` may be older. The two bundle the map differently (chunk splitting), so bundle sizes and the budget tests are measured under `bun run`; use `bun run check`, not `bun test`.
-- `bun run e2e [specs]`: Playwright (headless Chromium) against a fixture server on a free port with a seeded SQLite file; the basemap is stubbed, so no network. Needs `bunx playwright install chromium` once. Specs live in `e2e/` (the same run also starts the admin on a second port). `SHOTS=shots/<name> SHOTS_LIVE=1 bun run e2e e2e/shots.spec.ts` takes the screenshot matrix with the real basemap. Screenshots never go in git (`shots/`, `docs/screenshots/` and PNGs under `docs/review/` are ignored): attach them to the PR. Removing them took a history rewrite on 2026-12-03; a spec that waits on a later migration slice is `test.fixme` with the slice ID.
+- `bun run e2e [specs]`: Playwright (headless Chromium) against a fixture server on a free port with a seeded SQLite file; the basemap is stubbed, so no network. Needs `bunx playwright install chromium` once. Specs live in `e2e/` (the same run also starts the admin on a second port). `SHOTS=shots/<name> SHOTS_LIVE=1 bun run e2e e2e/shots.spec.ts` takes the screenshot matrix with the real basemap. Screenshots never go in git (`shots/`, `docs/screenshots/` and PNGs under `docs/technical/review/` are ignored): attach them to the PR. Removing them took a history rewrite on 2026-12-03; a spec that waits on a later migration slice is `test.fixme` with the slice ID.
 - `bun run sync [--sources communitie,luma] [--db <path>]`
 - `bun run serve [--port 3000] [--db <path>]`
 - `bun run src/cli.ts geocode [--db <path>] [--limit n] [--dry-run]`: upgrade pending and approximate venues to a real point via Nominatim (1 request per 1.1 s).
@@ -48,17 +50,36 @@ Each module's `migrate` is the base: idempotent DDL that runs on every start (`C
 - New tables are `STRICT`. Existing tables stay as they are until a step rewrites them.
 - Test a step from version 0 with old data, as `test/migrate.test.ts` does.
 
+## Parked: go-together
+
+Go-together (ticket upload, group matching, group thread, meet card, after-show feedback) was built, tested end to end, then taken out of the running product for the guide-first launch (decision P4 in `docs/product/decisions.md`; product record `docs/product/go-together.md`). It was split by whether the code touches the database:
+
+- **Parked in the tree, tested, not wired.** `src/social/model/` (matching, eligibility, schedule, tunables, group loss, plan state, thread window), the go-together schemas and rules in `packages/contract` (`profile.ts`, `ticket.ts`, `app/plans.ts`, `app/groups.ts`, `app/thread.ts`, `app/feedback.ts`), and in `apps/mobile/src` the pure models and prop-driven components, which keep their unit tests and Storybook stories but have no route. Each parked file starts with a `// Parked: go-together` line.
+- **Deleted, kept on the git tag `archive/go-together`.** The DB layer over plans, tickets, groups, thread and feedback; their routes in `src/app-api`; their ticker passes; the admin pages for tickets, handles, cafes and the funnel; the app screens and routes; the e2e spec and Maestro flows; and the tests for all of these.
+
+Rules while it is parked:
+
+- Do not import parked code from a route, a ticker pass or a screen. Do not delete it either: a refactor that breaks a parked file fixes it, the same as live code.
+- Do not add flags or stubs for go-together. It comes back as a rebuild.
+
+To bring it back:
+
+1. Read `docs/product/go-together.md` (how it returns: one partner event first) and the go-together section of `docs/technical/schema-target.md` (the new tables: `plan`, `ticket_proof`, `event_group`, `group_membership`, `message`, `downvote`, `met_edge`).
+2. `git diff archive/go-together main --stat` lists everything that was removed. `git show archive/go-together:<path>` reads a file; `git checkout archive/go-together -- <path>` restores one as a starting point.
+3. Port the deleted tests first (`test/appPlans`, `appGroups`, `appThread`, `appTickets`, `socialGroups`, `socialPlans`, `socialTick`, `feedback`, `e2e/goWithGroup.spec.ts`), rewritten against the new tables. They record the behaviour we settled on, including the edge cases from reviews.
+4. Write the DB layer and routes against the new tables, calling the parked rules. Wire the parked app components into new routes. Remove the `// Parked` lines from what is live again.
+
 ## Workspaces
 
 The root is still the server package. `apps/*` and `packages/*` are Bun workspaces (`workspaces` in `package.json`).
 
 - `packages/contract` (`@turnout/contract`): Zod schemas and pure rules shared by the server and the app. Exists.
 - `packages/design-tokens` (`@turnout/design-tokens`): data generated from `DESIGN.md`. Coming with the token pipeline.
-- `apps/mobile`: the Expo app (SDK 58, Expo Router, Uniwind, React Compiler). Its own TypeScript project, ESLint and Jest; its stack is in `docs/plans/mobile-stack.md`, its accounts and CI in `docs/plans/mobile-accounts.md` and `mobile-ci-budget.md`.
+- `apps/mobile`: the Expo app (SDK 58, Expo Router, Uniwind, React Compiler). Its own TypeScript project, ESLint and Jest; its stack is in `docs/technical/plans/mobile-stack.md`, its accounts and CI in `docs/technical/plans/mobile-accounts.md` and `mobile-ci-budget.md`.
 
 ### The mobile app
 
-To try the app on a phone or simulator, run `bun run mobile:dev` from the root: the seeded staging server, Metro for the development build, the test numbers and each sign-in code (`docs/mobile/try-the-app.md`; there is no Expo Go, the development build comes from the `mobile-dev-build` workflow or `apps/mobile/ci/build-dev-android.sh`). Run from `apps/mobile`: `bun run start` (needs a development build), `bun run storybook` (the same with Storybook on), `bun run typecheck`, `bun run lint`, `bun run test`, `bun run doctor`, `bun run export` (Metro bundles both platforms; the quickest check that the app builds). `ios/` and `android/` are git-ignored: the native projects are generated by `expo prebuild` (CNG) and never edited by hand. A native change goes through a config plugin in `app.config.ts`.
+To try the app on a phone or simulator, run `bun run mobile:dev` from the root: the seeded staging server, Metro for the development build, the test numbers and each sign-in code (`docs/technical/mobile/try-the-app.md`; there is no Expo Go, the development build comes from the `mobile-dev-build` workflow or `apps/mobile/ci/build-dev-android.sh`). Run from `apps/mobile`: `bun run start` (needs a development build), `bun run storybook` (the same with Storybook on), `bun run typecheck`, `bun run lint`, `bun run test`, `bun run doctor`, `bun run export` (Metro bundles both platforms; the quickest check that the app builds). `ios/` and `android/` are git-ignored: the native projects are generated by `expo prebuild` (CNG) and never edited by hand. A native change goes through a config plugin in `app.config.ts`.
 
 - **Variants.** One `app.config.ts`, four variants chosen by `APP_VARIANT` (`development`, `e2e`, `preview`, `production`), each with its own bundle id and URL scheme so they install side by side. The rules are pure functions in `config/variants.ts` with tests. `EXPO_PUBLIC_API_URL` is required for `preview` and `production`; `e2e` points at the seeded server (`10.0.2.2` on Android, `localhost` on iOS). The Google Maps key comes from `GOOGLE_MAPS_ANDROID_API_KEY` (an EAS variable or the git-ignored `apps/mobile/.env.local`) and the config throws when it is missing for `preview` or `production`. A key never goes in a tracked file, and gitleaks scans for one.
 - **Layout.** `src/app` is routes only (entry points) and each route file starts with `// Board: B<step>.<n>`. `src/ui` is the design system and app components, `src/ui/primitives` the vendored reusables, `src/ui/moments.ts` the haptic moments. `src/model` is pure logic with no React Native import. `src/api` is the client and the query cache, `src/copy` every user-facing string, `src/analytics` the typed events and Sentry, `src/screens/<screen>` the views per screen. Tests sit next to the code, but never under `src/app`, because Expo Router bundles every file there as a route (the router test is `src/router.test.tsx`).
@@ -69,7 +90,7 @@ To try the app on a phone or simulator, run `bun run mobile:dev` from the root: 
 - **Environment.** Read `process.env.EXPO_PUBLIC_*` by its full name only (`expo/no-dynamic-env-var`): Metro inlines it at build time, so `process.env[name]` is empty in a build.
 - **React Compiler.** On for the app. ESLint (`apps/mobile/eslint.config.mjs`) runs the compiler rules and `expo/no-dynamic-env-var` only; formatting and everything else is Biome. Do not add `useMemo` or `useCallback` for speed; write plain components.
 - **Storybook.** React Native Storybook 10 runs in the `development` and `e2e` variants only: the route `src/app/storybook.tsx` is gated by `EXPO_PUBLIC_STORYBOOK === "1"`, which is inlined, so a release bundle drops it (checked once at F16, 7.7 MB to 4.2 MB). `turnout-e2e://storybook?story=<id>` opens a story; the id is the lower-cased title and name joined by `--` (`screens-home--loaded`). `.rnstorybook/storybook.requires.ts` is generated by Metro and committed; do not edit it.
-- **Flows.** `apps/mobile/.maestro` holds the Maestro flows and the visual capture (`.maestro/README.md`); the CI scripts that build and run them are `apps/mobile/ci` and `apps/mobile/.maestro/ci`. Visual baselines are Git LFS files (`docs/plans/mobile-visual-testing.md`); never commit a baseline from a developer machine.
+- **Flows.** `apps/mobile/.maestro` holds the Maestro flows and the visual capture (`.maestro/README.md`); the CI scripts that build and run them are `apps/mobile/ci` and `apps/mobile/.maestro/ci`. Visual baselines are Git LFS files (`docs/technical/plans/mobile-visual-testing.md`); never commit a baseline from a developer machine.
 - **EAS.** `apps/mobile/eas.json` has the profiles; `.easignore` is at the repo root (a monorepo's git root). No `eas build` runs from CI on a pull request, and only `eas-update.yml` and `eas-build.yml` use `EXPO_TOKEN`.
 
 ### The contract

@@ -2,7 +2,7 @@
  * `bun run mobile:dev`: try the app on a phone, a simulator or an emulator with live reload. It starts the seeded staging server
  * (e2e/mobile-server.ts) and Metro for the development build, points the app at the server, lists the test numbers and prints each
  * sign-in code as the server makes it (the fake sender delivers nothing). The development build is installed once
- * (docs/mobile/try-the-app.md); Expo Go cannot run this app, because the app has native modules Expo Go does not ship.
+ * (docs/technical/mobile/try-the-app.md); Expo Go cannot run this app, because the app has native modules Expo Go does not ship.
  *
  * Flags:
  *   --host lan|local|<address>  where the phone finds this machine. `lan` (the default) is this machine's Wi-Fi or Ethernet address,

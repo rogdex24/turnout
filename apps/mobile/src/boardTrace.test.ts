@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 
 const appDir = path.join(__dirname, "app");
-const boardHtml = fs.readFileSync(path.join(__dirname, "..", "..", "..", "docs", "design", "mobile-board", "board.html"), "utf8");
+const boardHtml = fs.readFileSync(
+  path.join(__dirname, "..", "..", "..", "docs", "product", "design", "mobile-board", "board.html"),
+  "utf8",
+);
 const boardIds = new Set([...boardHtml.matchAll(/id="(B\d+(?:\.\d+)?)"/g)].map((m) => m[1]));
 
 /**
@@ -32,7 +35,7 @@ test("every route file starts with a Board line that names a step in the design 
     const first = fs.readFileSync(file, "utf8").split("\n")[0] ?? "";
     const id = /^\/\/ Board: (B\d+(?:\.\d+)?)(?:\s|$)/.exec(first)?.[1];
     if (!id) problems.push(`${rel}: first line is not "// Board: B<step>"`);
-    else if (!boardIds.has(id)) problems.push(`${rel}: ${id} is not in docs/design/mobile-board/board.html`);
+    else if (!boardIds.has(id)) problems.push(`${rel}: ${id} is not in docs/product/design/mobile-board/board.html`);
   }
   expect(problems).toEqual([]);
 });

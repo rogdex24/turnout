@@ -1,5 +1,5 @@
 /**
- * Mobile tokens that DESIGN.md cannot hold, written by hand from docs/design/mobile-final/spec.md (sections 1 and 2).
+ * Mobile tokens that DESIGN.md cannot hold, written by hand from docs/product/design/mobile-final/spec.md (sections 1 and 2).
  * Data only: no React, no React Native, no Reanimated. Colors and type styles are generated (tokens.generated.ts).
  * test/mobileTokens.test.ts pins the font scaling caps and the pressed feedback below.
  */

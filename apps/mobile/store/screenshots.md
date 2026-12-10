@@ -7,11 +7,11 @@ real person, a real ticket or a real phone number.
 ## Where the pictures come from
 
 `apps/mobile/.maestro/visual/baselines/<target>/<story>/<theme>-<text>.png`, in Git LFS. A CI device run makes them and
-`bun scripts/visual-accept.ts <run-id>` commits them (`docs/plans/mobile-visual-testing.md`). Use the `android-large` target,
+`bun scripts/visual-accept.ts <run-id>` commits them (`docs/technical/plans/mobile-visual-testing.md`). Use the `android-large` target,
 `light-default.png` for the listing (the phone-sized, default text, light theme shot).
 
 State of the baselines on 2026-10-31: every target has a file for each story in `stories.json`, theme and text size (200
-per target). `docs/release-gate.md`, item 2, names the device runs they came from.
+per target). `docs/technical/release-gate.md`, item 2, names the device runs they came from.
 
 ## The list, in the order Play shows them
 

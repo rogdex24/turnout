@@ -1,9 +1,9 @@
 # Data safety answers
 
-Plan A27. For the Play Console "Data safety" form. Every answer cites the `table.column` rows of `docs/data-map.md` it
+Plan A27. For the Play Console "Data safety" form. Every answer cites the `table.column` rows of `docs/technical/data-map.md` it
 comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file. If a column is added or
 changes who sees it, the answer here changes in the same commit. Last traced 2026-10-29 against the data map and
-`docs/privacy-policy.md` (notice version 2026-10-26).
+`docs/product/privacy-policy.md` (notice version 2026-10-26).
 
 Google's words, used below: "collected" means sent off the phone to us or a service we use. "Shared" means handed to
 another party who is not only processing it on our behalf. Data used only on the phone is not collected.
@@ -13,17 +13,17 @@ another party who is not only processing it on our behalf. Data used only on the
 | Question | Answer | Why |
 | --- | --- | --- |
 | Does the app collect or share any of the required user data types? | Yes | Table below |
-| Is all of the user data collected by your app encrypted in transit? | Yes | TLS only; no cleartext in release builds (`docs/security/masvs-app.md`, NETWORK-1) |
+| Is all of the user data collected by your app encrypted in transit? | Yes | TLS only; no cleartext in release builds (`docs/technical/security/masvs-app.md`, NETWORK-1) |
 | Do you provide a way for users to request that their data is deleted? | Yes | Delete account on the You tab (a code is sent on WhatsApp); and the account deletion URL in `console-fields.md` |
 | Is the app designed for children? | No | Owner confirms the target age in Play Console; the notice does not state an age |
-| Data from outside the app, or sold | No | "We do not sell your data and we do not show advertising" (`docs/privacy-policy.md`) |
+| Data from outside the app, or sold | No | "We do not sell your data and we do not show advertising" (`docs/product/privacy-policy.md`) |
 
 ## Data types collected
 
 Required means the app cannot do its job without it and the person cannot turn it off. Optional means the person can use
 the app without it.
 
-| Play category and type | Collected | Shared | Required or optional | Purposes to tick | Cited rows in `docs/data-map.md` | How long (from the data map) |
+| Play category and type | Collected | Shared | Required or optional | Purposes to tick | Cited rows in `docs/technical/data-map.md` | How long (from the data map) |
 | --- | --- | --- | --- | --- | --- | --- |
 | Personal info > Phone number | Yes | Yes, with Meta (the WhatsApp message carries it) | Required | App functionality, Account management, Fraud prevention, security and compliance | `member.phone_e164` ("The sign-in identity and where the code is sent"); `otp_challenge.phone_hash` (keyed hash, 1 day); `otp_challenge.wamid`; Third parties: Meta (WhatsApp Cloud API) "The phone number and the sign-in code" | Until the account is deleted; `member.phone_e164` is nulled on the tombstone |
 | Personal info > Phone number (the ban hash) | Yes, as a keyed hash only | No | Required for banned and stopped people only | Fraud prevention, security and compliance | `ban_list.phone_hash` ("HMAC-SHA256 of the E.164 number with `BAN_PEPPER`"; "the phone cannot be read back from it"); `ban_list.reason` | Until the operator lifts it |
@@ -66,6 +66,6 @@ the app without it.
    does not name the person), reports and downvotes against other people (ids only), the ban hash, and Litestream
    copies of rows that age out within 7 days. Answer "Yes, users can request deletion" and describe these exceptions in
    the deletion page text.
-5. The form is entered in Play Console by hand on Wed 11-11 (`docs/plans/mobile-play-release.md`). Nothing here submits it.
-6. The `docs/release-gate.md` item "Data safety matches `docs/data-map.md`" is ticked only after the owner has entered
+5. The form is entered in Play Console by hand on Wed 11-11 (`docs/technical/plans/mobile-play-release.md`). Nothing here submits it.
+6. The `docs/technical/release-gate.md` item "Data safety matches `docs/technical/data-map.md`" is ticked only after the owner has entered
    this form and re-read it against the data map on the release commit.

@@ -1,6 +1,6 @@
 /**
  * What deleting an account erases and what it keeps. One list, two places: the app's delete screen and the site's
- * `/delete-account` page (the store deletion URL). The lists follow docs/data-map.md. The phone number is named once,
+ * `/delete-account` page (the store deletion URL). The lists follow docs/technical/data-map.md. The phone number is named once,
  * as kept only if the account was banned.
  */
 export const DELETION_ERASED = [

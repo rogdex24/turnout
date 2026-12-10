@@ -3,7 +3,7 @@ import path from "node:path";
 
 /**
  * The screens that show a co-member's face, words or ticket block screenshots and screen recording while they are open
- * (docs/security/masvs-app.md, MASVS-PLATFORM). The hook itself is tested in useBlockCapture.test.tsx. This test reads the route
+ * (docs/technical/security/masvs-app.md, MASVS-PLATFORM). The hook itself is tested in useBlockCapture.test.tsx. This test reads the route
  * files, because the dependency rules keep every import of a route out of the rest of the app, and it fails when a listed route
  * stops calling the hook.
  */

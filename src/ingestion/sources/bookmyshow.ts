@@ -4,7 +4,7 @@ import { asRecord, cleanTitle, httpsCover, isSourceUrl, readNumber, readString }
 
 /**
  * BookMyShow events vertical (CT / PL / SP) for Hyderabad via legacy QUICKBOOK JSON.
- * Movies (MT) are intentionally skipped — see docs/data-model.md §6 and docs/research-bookmyshow-sync.md.
+ * Movies (MT) are intentionally skipped — see docs/technical/data-model.md §6 and docs/technical/research/bookmyshow-sync.md.
  */
 export const SOURCE_NAME = "bookmyshow";
 export const RATE_LIMIT_MS = 800;
