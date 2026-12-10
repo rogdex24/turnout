@@ -10,17 +10,22 @@ stable; do not renumber.
 - **Time.** All timestamps stored as UTC ISO 8601 with an explicit `Z`. All
   display and all date filtering happen in `Asia/Kolkata`. Never store a naive
   local time. "This weekend" means Friday 00:00 IST to Sunday 23:59 IST.
-- **Money.** Stored as integer paise, not rupees, not floats. `price_min` of
-  `50000` is 500 rupees. `is_free` is a separate boolean, not `price == 0`,
-  because "free entry, pay for food" and "price unknown" are different states.
-- **IDs.** ULIDs, lowercase, as `TEXT` primary keys. Sortable by creation time,
-  no coordination needed, safe in URLs.
+- **Money.** `event.price_min` is rupees as `REAL`, as the source gave it, and
+  null when the price is unknown. `is_free` is a separate boolean, not
+  `price == 0`, because "free entry, pay for food" and "price unknown" are
+  different states.
+- **IDs.** `TEXT` primary keys. The catalog and pipeline rows (`event`, `venue`,
+  `raw_payload`, `sync_run`, `mute_rule`) use `randomUUID()`. The social tables
+  (section 13) use lowercase ULIDs, so id order is time order where a cursor
+  pages on it.
 - **Enums.** Stored as lowercase kebab-case `TEXT` with a `CHECK` constraint.
   Never integers; readable rows are worth more than four bytes.
-- **Nullability.** Only `id`, `title`, `starts_at`, `source_id`, `source_url` and
-  `status` are non-null on `event`. Everything else is optional, because real
-  sources are incomplete and holding an event back for a missing end time is
-  worse than publishing without one.
+- **Nullability.** On `event`, the source's identity, `title`, `starts_at`,
+  `source_url`, the content hash, the status and the bookkeeping times are
+  non-null. Descriptive fields (description, end, venue, address, point, price,
+  image, organiser) are optional, because real sources are incomplete and
+  holding an event back for a missing end time is worse than publishing
+  without one.
 - **Never delete.** Events that vanish from a source are marked
   `status = 'delisted'`, not removed. Deleting loses the audit trail and breaks
   already-shared links.
@@ -50,54 +55,53 @@ never fill. If a pick has no note, it is not a pick.
 
 ## 3. `event`
 
-The canonical entity. One row per real-world event occurrence.
+The canonical entity, in `src/catalog/schema.ts`. One row per occurrence: a
+source record that sells several dates is several rows.
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `id` | text | no | ULID |
-| `slug` | text | no | `{kebab-title}-{yyyy-mm-dd}-{id-suffix6}`, unique |
-| `title` | text | no | Normalised, see section 8.1 |
-| `description` | text | yes | Summarised to max 400 chars. Never a verbatim copy of the source. |
-| `starts_at` | text | no | UTC ISO 8601 |
+| `id` | text | no | `randomUUID()`. The public id in URLs. |
+| `source` | text | no | The source's name in `src/ingestion/sources/registry.ts`, default `communitie` |
+| `source_event_id` | text | no | The source's own id |
+| `source_slot_id` | text | no | The occurrence within that record. Unique with `source` and `source_event_id`. |
+| `slug` | text | yes | The source's slug. Not unique; an event page resolves a slug only when exactly one row holds it. |
+| `title` | text | no | |
+| `description` | text | yes | |
+| `starts_at` | text | no | UTC ISO 8601. For a date-only show, IST midnight of that day. |
+| `time_kind` | text | no | `timed` or `date-only` (`CHECK`) |
 | `ends_at` | text | yes | |
-| `is_all_day` | int | no | 0/1, default 0 |
-| `recurrence_rule` | text | yes | RFC 5545 RRULE for weekly run clubs, open mics |
-| `category` | text | no | Enum, section 4.2 |
-| `tags` | text | yes | JSON array of free-form strings |
-| `venue_id` | text | yes | FK `venue.id`. Null until resolved. |
-| `venue_name_raw` | text | yes | Exactly as the source wrote it. Never overwritten. |
-| `area` | text | yes | Enum, section 4.1. From venue when resolved, else inferred. |
-| `is_free` | int | no | 0/1, default 0 |
-| `price_min` | int | yes | Paise |
-| `price_max` | int | yes | Paise |
-| `currency` | text | no | `INR`, constant, present for feed correctness |
-| `ticket_url` | text | yes | Where to book. Often equals `source_url`. |
-| `source_id` | text | no | FK `source.id` |
-| `source_event_id` | text | yes | The source's own ID. Unique with `source_id`. |
+| `venue_id` | text | yes | FK `venue.id`. Set at ingest from the venue name. |
+| `venue_name` | text | yes | As the source wrote it |
+| `address` | text | yes | |
+| `latitude`, `longitude` | real | yes | The source's point. The map reads the venue's point, never these. |
+| `area` | text | no | Enum, section 4.1. Decided at ingest, default `other`. |
+| `categories` | text | no | JSON array of the source's own category labels |
+| `category` | text | no | Enum, section 4.2. Decided at ingest, default `other`. |
+| `tags` | text | no | JSON array |
+| `price_min` | real | yes | Rupees. Null when unknown. |
+| `is_free` | int | no | 0/1 |
 | `source_url` | text | no | Canonical link out. Always rendered. |
-| `image_url` | text | yes | Our thumbnail, max 800px long edge |
-| `image_attribution` | text | yes | Source name, rendered next to the image |
-| `organizer_id` | text | yes | FK `organizer.id` |
-| `languages` | text | yes | JSON array from `en`, `hi`, `te`, `ur` |
-| `age_restriction` | int | yes | Minimum age, e.g. `18`, `21` |
-| `status` | text | no | `published`, `held`, `delisted`, `cancelled`, `rejected` |
-| `review_state` | text | no | `not-required`, `pending`, `approved`, `rejected` |
-| `extraction_method` | text | no | `api`, `html`, `caption`, `vision`, `manual`, `submitted` |
-| `confidence` | real | yes | 0 to 1. Null for `api` and `manual`. |
+| `image_url` | text | yes | The source's image link |
+| `organiser_name` | text | yes | As the source printed it |
+| `content_hash` | text | no | Hash of the stored fields, so `updated_at` moves only when the record changed |
 | `dedupe_group_id` | text | yes | Shared by duplicates, section 8 |
-| `is_canonical` | int | no | 0/1. Exactly one per dedupe group. |
+| `is_canonical` | int | no | 0/1, default 1. One per dedupe group. |
+| `status` | text | no | `active` or `delisted` |
+| `missed_runs` | int | no | Successful runs of its source in a row that did not list it |
 | `first_seen_at` | text | no | |
 | `last_seen_at` | text | no | Updated every run the source still lists it |
+| `last_seen_run_id` | text | no | The `sync_run` that last saw it |
 | `updated_at` | text | no | |
 
-**Status semantics.** `held` means we have the event but cannot show it (missing
-or nonsense `starts_at`, unresolvable venue, failed review). `held` events never
-appear on the site, in feeds, or in the sitemap. The Phase 1 definition of done
-depends on this: broken data is held, never displayed with a placeholder.
+**Status semantics.** A row is `active` while its source lists it. After two
+successful runs of that source without it, sync marks it `delisted`. A source
+that failed or is unhealthy never delists its rows. Every public surface reads
+the `listable_event` view (`src/web/schema.ts`), which keeps only `active` rows
+and drops muted ones, so nothing outside the view decides visibility.
 
 **Indexes.** `(status, starts_at)` for the listing query, `(area, starts_at)`,
-`(category, starts_at)`, `(dedupe_group_id)`, unique on
-`(source_id, source_event_id)`, unique on `slug`.
+`(category, starts_at)`, `(dedupe_group_id)`, `(venue_id)`, `(slug)`, and
+unique on `(source, source_event_id, source_slot_id)`.
 
 ## 4. Enums
 
@@ -132,6 +136,11 @@ tours, which serve the migrant primary ICP specifically.
 
 ### 4.3 `extraction_method` and trust
 
+Not stored: no column holds the method today. The agent source
+(`src/ingestion/agent/`) publishes a record only after `verify.ts` finds its
+evidence on a page we fetched, and quarantines the rest. The table is the
+policy for when a method becomes a column.
+
 | Method | Auto-publish | Review required |
 |---|---|---|
 | `api` | yes | no |
@@ -146,43 +155,45 @@ tours, which serve the migrant primary ICP specifically.
 ### `venue`
 | Field | Type | Notes |
 |---|---|---|
-| `id` | text | ULID |
-| `name` | text | Canonical display name |
-| `aliases` | text | JSON array. `Prism`, `Prism Club`, `Prism Club Hyderabad`. |
+| `id` | text | `randomUUID()` |
+| `name` | text | Display name |
+| `name_key` | text | Normalised name, unique. How an event's venue name finds its row. |
+| `aliases` | text | JSON array |
 | `area` | text | Enum |
 | `address` | text | Free text |
-| `lat`, `lng` | real | Populated in Phase 2 |
-| `google_place_id` | text | Stable key for re-geocoding |
-| `geocode_state` | text | `pending`, `resolved`, `manual`, `failed` |
-| `venue_type` | text | `cafe`, `club`, `auditorium`, `stadium`, `park`, `gallery`, `bookstore`, `co-working`, `outdoor`, `other` |
+| `lat`, `lng` | real | Only a point inside the Hyderabad box and off the city-centre placeholder is stored as exact |
+| `google_place_id` | text | |
+| `geocode_state` | text | `pending`, `resolved`, `approximate`, `failed`, `manual` (enforced by a trigger) |
+| `geocode_source` | text | `source`, `nominatim`, `google`, `area`, `manual` (same trigger) |
+| `geocoded_at` | text | |
+| `venue_type` | text | Default `other` |
 | `instagram_handle` | text | |
 | `is_verified` | int | Operator or organiser confirmed the location |
+| `created_at`, `updated_at` | text | |
 
 Geocode **venues, not events**. Roughly 300 venues cover the large majority of
 Hyderabad events, so the geocoding bill is paid once and the map is free
-afterwards. Never geocode per event.
+afterwards. Never geocode per event. Automation never overwrites a `manual`
+venue.
 
-### `organizer`
-`id`, `name`, `slug`, `instagram_handle`, `website`, `contact_email`,
-`is_claimed`, `claimed_at`. Exists mainly so Phase 3 can hand an organiser a
-public page worth sharing.
-
-### `source`
-`id`, `name`, `tier` (`a`, `b`, `c`), `type`, `base_url`, `fetch_method`,
-`schedule`, `priority` (int, lower wins as canonical in dedupe), `enabled`,
-`last_run_at`, `last_success_at`, `consecutive_failures`, `notes`.
-
-Three consecutive failures set `enabled = 0` and notify the operator. A disabled
-source does not fail the run.
+### Sources and runs
+There is no `source` table. A source is a file in `src/ingestion/sources/` and
+a line in `registry.ts`; rows carry its name as text. `sync_run` holds one row
+per sync (status, counts, error), and `sync_run_source` one row per source per
+run, which is what source health reads.
 
 ### `raw_payload`
-`id`, `source_id`, `fetched_at`, `url`, `body` (compressed), `content_hash`.
-Keep 30 days. When a parser is wrong, the fix is replaying stored payloads, not
-re-crawling and hoping the source still has the page.
+`id`, `sync_run_id`, `source`, `source_event_id`, `fetched_at`, `body` (text),
+`content_hash`. An unchanged payload is not stored again. Rows older than 30
+days are deleted, except the newest one for each record. When a parser is
+wrong, the fix is replaying stored payloads, not re-crawling and hoping the
+source still has the page.
 
-### `digest_issue` and `digest_pick`
-Mirror of section 2, populated by hand through a minimal admin form from Phase 2
-onward. `digest_pick` carries `event_id`, `rank`, `editor_note`.
+### `mute_rule`
+`id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
+`note`, `created_at`. Decides what is served; sync still ingests everything.
+
+There is no `organizer` table and no `digest_issue` or `digest_pick` table.
 
 ## 6. Source registry
 
@@ -505,9 +516,16 @@ an eligible future event.
 
 ## 12. Migrations and testing
 
-- Plain numbered SQL migration files, applied in order, forward only. No
-  down-migrations; on a project this size a mistake is fixed with a new forward
-  migration.
+- `src/migrate.ts` runs at every start, in one `BEGIN IMMEDIATE` transaction.
+  First each module's `migrate` applies the base schema: idempotent DDL
+  (`CREATE TABLE/INDEX IF NOT EXISTS`, an `ALTER TABLE ... ADD COLUMN` after a
+  `PRAGMA table_info` check, and views and triggers replaced only when their
+  SQL changed). Then the numbered steps in `STEPS` run, each once:
+  `PRAGMA user_version` counts how many have run and is written in the same
+  transaction. A rename, a type change or a data fix is a new step. Forward
+  only, with no down steps; a mistake is fixed with a new step. A database at a
+  version above the build's is refused. `AGENTS.md` ("Schema changes") has the
+  rules for adding one.
 - Every source adapter ships with a recorded fixture of a real payload and a
   test asserting the parsed `RawEvent` output. Fixtures are refreshed when a
   parser breaks, and the broken fixture is kept as a regression case.
@@ -521,7 +539,7 @@ an eligible future event.
 ## 13. Social (Turnout, from M2; plans and groups from M3; thread, feedback and reports from M4)
 
 The people tables live in `src/social/schema.ts`, migrated last by `src/migrate.ts`. They follow section 1
-(ISO UTC `Z` times, lowercase ULID ids, `CHECK` enums) with one difference: `rate_bucket.window_start` is epoch
+(ISO UTC `Z` times, lowercase ULID ids where a table has its own id, `CHECK` enums) with one difference: `rate_bucket.window_start` is epoch
 seconds. Foreign keys are enforced (`openDb` turns `foreign_keys` on), so erasing a member is: delete the child
 rows, then reduce `member` to a tombstone (`status = 'deleted'`, `phone_e164` null). `consent_record` has no
 cascade: it outlives the member under the tombstone id for a year.
@@ -531,9 +549,10 @@ column is added to a table here and not there.
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `member` | ULID id, `phone_e164` unique, `status` (`active`, `suspended`, `stopped`, `banned`, `deleted`), reason, times | Until deletion, then a tombstone |
+| `member` | ULID id, `phone_e164` unique, `status` (`active`, `suspended`, `stopped`, `deleted`), reason, times, `stop_baseline_at`. The `CHECK` still allows `banned`, but nothing sets it: a ban erases the account and writes `ban_list` | Until deletion, then a tombstone |
 | `auth_session` | Refresh token hash (never the token), expiry, `revoked_at`, `replaced_by`, `replaced_at` | Until expiry or sign-out; revoked or rotated rows 7 days |
 | `otp_challenge` | `phone_hash`, purpose (`sign_in`, `delete_account`), `code_hmac`, attempts, expiry, `wamid`, `delivery_status` | 1 day; no code and no raw phone |
+| `otp_early_status` | A delivery status that arrived before the send's answer named its `wamid`: status, error code, time | Until the `wamid` is recorded; an unclaimed row 1 day |
 | `profile` | `first_name`, `gender`, `group_pref`, `photo_key` | Until deletion |
 | `social_handle` | `kind`, normalised handle, `status` (`pending`, `approved`, `rejected`), `reject_reason`, review fields, `submissions_today` and `submissions_day` | Until deletion or ban |
 | `consent_record` | Notice version, purpose, given and withdrawn times | 1 year after the account ends, under the tombstone id |
@@ -548,6 +567,7 @@ column is added to a table here and not there.
 | `push_delivery` | Notice, device, the Expo ticket id, `status`, `error_code`, receipt time | 30 days |
 | `operator_action` | Action name, subject type and id, short detail, time | 1 year |
 | `scheduler_lease` | Lease name, holder, expiry, last tick | One row per lease |
+| `ticker_step` | Ticker step name, when it last succeeded and last failed, for the health check | One row per step |
 | `alert_sent` | Alert key, time | 30 days |
 | `message` | ULID id, group, sender, the sender's `member_ref`, `client_id`, `body` (1 to 1,000 characters), time. Unique on sender and `client_id` | 30 days after the show; longer while a report on the group is open |
 | `thread_presence` | Group, member, when the member last read the thread | Until the show's data is swept or the member is deleted |
@@ -557,6 +577,8 @@ column is added to a table here and not there.
 | `report` | Group, reporter, subject, optional message, `body`, `client_id`, gender snapshots, the subject's status before, `status`, `outcome`, `due_at`, contact and close fields. Reporter and subject are ids that stay after deletion | 1 year after it is closed |
 | `ban_list` | `phone_hash` (primary key, `HMAC-SHA256(BAN_PEPPER, e164)`), `reason` (`report_upheld`, `downvote_stop`, `operator`), time. No user id | Until the operator lifts it |
 | `ban_pepper_check` | One row: a keyed fingerprint of `BAN_PEPPER` (never the pepper), written when the app starts so the admin can refuse a different value | One row, overwritten at each start |
+| `reel` | ULID id, show, `source` (`instagram`), the post's `shortcode` (unique with source), time, `unpublished_at`. Never a video | Kept; the operator unpublishes, never deletes |
+| `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
 
 Rules the schema encodes:
 
@@ -576,8 +598,8 @@ Rules the schema encodes:
   is unique inside the group and is the only name another member's app sees.
 - A notice is inserted in the same transaction as the change it reports, and `dedupe_key` makes a second insert for the
   same milestone fail instead of repeating.
-- `eligible_show` is a view over `listable_event`, `venue` and `start_override`. It is dropped and recreated on every
-  migrate. It holds no group rule: it adds the venue point and `effective_starts_at` (the override when there is one, else
+- `eligible_show` is a view over `listable_event`, `venue` and `start_override`. Migrate replaces it only when its SQL
+  changes (`replaceIfChanged`). It holds no group rule: it adds the venue point and `effective_starts_at` (the override when there is one, else
   the source's start) to `listable_event`. The group rules (category, price, free, a known start, a placed venue, the
   closing time) are tunables and live only in `isEligible`, which `getEligibleShow` runs over the row.
 - A report has an `outcome` exactly when it is closed (`CHECK`). A downvote or a report never names the writer as the
