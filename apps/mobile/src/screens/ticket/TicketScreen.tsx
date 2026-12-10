@@ -26,6 +26,8 @@ import { chooseTicket, readTicket, ticketFromAsset } from "./ticketPicker";
 const CHECKING_POLL_MS = 60_000;
 /** How long a tap on Choose waits for the show's proof kind before opening the picker without it. */
 const PROOF_LOOKUP_MS = 1_500;
+/** How long a held-back send waits when the server gives no Retry-After. */
+const RATE_LIMIT_FALLBACK_S = 30;
 
 export interface TicketScreenProps {
   planId: string;
@@ -60,6 +62,19 @@ export function TicketScreen({ planId, onBack, onLater, onDone, onPlan }: Ticket
   const [problem, setProblem] = useState<TicketProblem | null>(null);
   const [progress, setProgress] = useState(0);
   const [askNotify, setAskNotify] = useState(false);
+  // When a send the server held back (429) may go again. The chosen file stays; only the wait ends.
+  const [retryAt, setRetryAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (retryAt === null) return undefined;
+    const timer = setTimeout(
+      () => {
+        setRetryAt(null);
+        setProblem((current) => (current === "rate_limited" ? null : current));
+      },
+      Math.max(0, retryAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [retryAt]);
 
   // Android can end the app while the photo library is open. The screenshot chosen then comes back here when the app starts again.
   // Only the photo library can give it back; the document picker (a seller that takes PDFs) has no such call.
@@ -104,6 +119,9 @@ export function TicketScreen({ planId, onBack, onLater, onDone, onPlan }: Ticket
     onError: (failure) => {
       const reason = isApiError(failure) ? problemFromError(failure) : "server";
       setProblem(reason);
+      if (reason === "rate_limited" && isApiError(failure)) {
+        setRetryAt(Date.now() + (failure.retryAfterSeconds ?? RATE_LIMIT_FALLBACK_S) * 1000);
+      }
       // A plan that has ended or moved on shows its true state, so the page stops offering a send.
       if (reason === "plan_closed") void queryClient.invalidateQueries({ queryKey: queryKeys.planDetail(planId) });
     },

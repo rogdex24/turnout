@@ -93,11 +93,25 @@ describe("ReportScreen", () => {
   });
 
   it("starts on the person it was opened from", async () => {
-    await openReport({ memberRef: "m-sana", messageId: "01J0000000000000000000A001" });
+    await openReport({ memberRef: "m-sana" });
     const sana = await screen.findByTestId("report-person-m-sana");
     expect(sana.props.accessibilityState.checked).toBe(true);
     expect(screen.getByTestId("report-person-m-priya").props.accessibilityState.checked).toBe(false);
-    expect(screen.getByText(copy.message)).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["the sender has left", json(200, groupFixture({ members: [memberFixture({ memberRef: "m-you", isYou: true })] }))],
+    ["the feedback window has closed", json(404, { error: { code: "not_found", message: "Not found" } })],
+  ])("reports the original message and sender when %s", async (_case, group) => {
+    const target = { memberRef: "m-sana", messageId: "01J0000000000000000000A001" };
+    const app = await openReport(target, { "GET /groups/g1": group });
+    expect(await screen.findByText(copy.message)).toBeOnTheScreen();
+    expect(screen.queryByTestId("report-people")).toBeNull();
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(posts(app)).toHaveLength(1));
+    expect(bodyOf(posts(app)[0])).toMatchObject(target);
+    expect(app.transport.callsTo("GET /groups/g1")).toHaveLength(0);
+    expect(await screen.findByText(copy.sent.title)).toBeOnTheScreen();
   });
 
   it("cannot be sent until someone is picked", async () => {
@@ -150,8 +164,8 @@ describe("ReportScreen", () => {
     expect(body).not.toHaveProperty("messageId");
   });
 
-  it("leaves the message out when the report is about someone else", async () => {
-    const app = await openReport({ memberRef: "m-sana", messageId: "01J0000000000000000000A001" });
+  it("a report opened from a person, not a message, never sends a message id", async () => {
+    const app = await openReport({ memberRef: "m-sana" });
     await fireEvent.press(await screen.findByTestId("report-person-m-priya"));
     await fireEvent.press(screen.getByTestId("report-send"));
     await waitFor(() => expect(posts(app)).toHaveLength(1));
@@ -182,6 +196,22 @@ describe("ReportScreen", () => {
     await act(async () => app.deps.connectivity.report(true));
     await waitFor(() => expect(posts(app)).toHaveLength(1));
     expect(await screen.findByText(copy.sent.title)).toBeOnTheScreen();
+  });
+
+  it("brings back what was written when a report saved offline is refused on replay", async () => {
+    const app = await openReport({}, { "POST /reports": json(422, { error: "validation" }) });
+    await fireEvent.press(await screen.findByTestId("report-person-m-priya"));
+    await fireEvent.press(screen.getByTestId("report-reason-harassment"));
+    await fireEvent.changeText(screen.getByTestId("report-details"), "Details here");
+    await act(async () => app.deps.connectivity.report(false));
+    await fireEvent.press(screen.getByTestId("report-send"));
+    expect(await screen.findByText(copy.queued.title)).toBeOnTheScreen();
+    await act(async () => app.deps.connectivity.report(true));
+    expect(await screen.findByText(copy.failed)).toBeOnTheScreen();
+    expect(screen.getByTestId("report-details").props.value).toBe("Details here");
+    expect(screen.getByTestId("report-person-m-priya")).toBeChecked();
+    expect(screen.getByTestId("report-reason-harassment")).toBeChecked();
+    expect(posts(app)).toHaveLength(1);
   });
 
   it("says a refused report did not go, keeps what was written, and can be sent again", async () => {

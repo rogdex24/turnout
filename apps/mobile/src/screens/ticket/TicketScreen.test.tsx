@@ -204,6 +204,32 @@ describe("TicketScreen", () => {
     expect(screen.getByLabelText(copy.add.chosenLabel("other.png"))).toBeOnTheScreen();
   });
 
+  it("lets the same proof be sent after Retry-After elapses", async () => {
+    jest.useFakeTimers();
+    try {
+      const plan = PLANS.needs_ticket;
+      const path = `PUT /plans/${plan.id}/ticket`;
+      const app = await open(plan, {
+        [path]: [
+          json(429, { error: { code: "rate_limited", message: "Wait" } }, "10"),
+          json(200, { ...PLANS.checking_ticket, id: plan.id }),
+        ],
+      });
+      await pickAndSend();
+      expect(await screen.findByText(copy.problems.rate_limited)).toBeOnTheScreen();
+      expect(screen.getByTestId("ticket-send")).toBeDisabled();
+      await act(async () => jest.advanceTimersByTime(11_000));
+      expect(screen.getByTestId("ticket-send")).toBeEnabled();
+      expect(screen.getByLabelText(copy.add.chosenLabel("shot.png"))).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId("ticket-send"));
+      expect(await screen.findByText(copy.checking.title)).toBeOnTheScreen();
+      expect(app.transport.callsTo(path)).toHaveLength(2);
+      expect(choose).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("keeps the file through an offline spell and says so", async () => {
     const plan = PLANS.needs_ticket;
     const app = await open(plan, { [`PUT /plans/${plan.id}/ticket`]: new Error("offline") });

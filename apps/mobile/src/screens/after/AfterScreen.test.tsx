@@ -87,6 +87,28 @@ describe("AfterScreen", () => {
     await waitFor(() => expect(app.transport.callsTo("POST /groups/g1/downvotes")).toHaveLength(1));
   });
 
+  it("shows queued and replayed feedback separately for each person", async () => {
+    const app = await open({
+      "POST /groups/g1/downvotes": [json(404, { error: "not_found" }), { status: 204, text: "", retryAfter: null }],
+    });
+    await screen.findByTestId("after-mark-m-sana");
+    await act(async () => app.deps.connectivity.report(false));
+    for (const ref of ["m-sana", "m-priya"]) {
+      await fireEvent.press(screen.getByTestId(`after-mark-${ref}`));
+      await fireEvent.press(screen.getByTestId("after-confirm"));
+    }
+    await waitFor(() => expect(screen.getAllByText(copy.notComfortable.queued)).toHaveLength(2));
+    expect(screen.queryByTestId("after-marked-m-sana")).toBeNull();
+    expect(screen.queryByTestId("after-marked-m-priya")).toBeNull();
+    expect(screen.getByTestId("after-mark-m-sana")).toBeDisabled();
+    expect(screen.getByTestId("after-mark-m-priya")).toBeDisabled();
+
+    await act(async () => app.deps.connectivity.report(true));
+    expect(await screen.findByText(copy.notComfortable.failed)).toBeOnTheScreen();
+    expect(await screen.findByTestId("after-marked-m-priya")).toBeOnTheScreen();
+    expect(screen.getByTestId("after-mark-m-sana")).toBeEnabled();
+  });
+
   it("goes back to the button, with a line, when the server turns the mark down", async () => {
     await open({ "POST /groups/g1/downvotes": json(404, { error: "not_found" }) });
     await fireEvent.press(await screen.findByTestId("after-mark-m-sana"));

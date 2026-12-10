@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { GroupResponse } from "@turnout/contract/app/groups";
 import { z } from "zod";
 import type { ApiClient } from "./client";
-import { fetchGroup, isRevealed } from "./groups";
+import { fetchGroup } from "./groups";
 import { queryKeys } from "./keys";
 import { mutationKey, type Replayable, registerReplayable } from "./mutations";
 import { retryTransient } from "./retry";
@@ -42,10 +41,3 @@ export function registerFeedback(queryClient: QueryClient, api: ApiClient): void
 }
 
 export const feedbackMutationKey = mutationKey("feedback");
-
-/** The group with this member added to the ones the person has marked, so the screen shows it before the next fetch. */
-export function markDownvoted(group: GroupResponse, memberRef: string): GroupResponse {
-  if (!isRevealed(group)) return group;
-  const marked = group.downvotedRefs ?? [];
-  return marked.includes(memberRef) ? group : { ...group, downvotedRefs: [...marked, memberRef] };
-}
