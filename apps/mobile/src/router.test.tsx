@@ -39,7 +39,7 @@ async function launch(options: TestAppOptions, initialUrl = "/") {
 }
 
 const on = (testID: string) => waitFor(() => expect(screen.getByTestId(testID)).toBeOnTheScreen());
-const SCREENS = ["welcome", "notice", "sign-in", "profile", "home", "show", "you", "start-failed"];
+const SCREENS = ["welcome", "notice", "sign-in", "profile", "home", "event", "you", "start-failed"];
 /** Only this screen is on show: no other step's screen sits under it or flashed before it. */
 const onlyOpen = (open?: string) => {
   for (const id of SCREENS) if (id !== open) expect(screen.queryByTestId(id)).not.toBeOnTheScreen();
@@ -134,7 +134,7 @@ describe("signed in", () => {
   });
 
   test("a profile that is not complete: the profile screen", async () => {
-    await launch({ me: meFixture({ profile: { photo: null } }) });
+    await launch({ me: meFixture({ profile: { firstName: null } }) });
     await on("profile");
   });
 
@@ -144,7 +144,7 @@ describe("signed in", () => {
     expect(screen).toHavePathname("/");
   });
 
-  test("a Home card opens the show and system back returns to Home", async () => {
+  test("a Home card opens the event and system back returns to Home", async () => {
     await launch({
       me: meFixture(),
       routes: {
@@ -155,36 +155,36 @@ describe("signed in", () => {
     });
     await on("home");
     await fireEvent.press(await screen.findByTestId("event-card-monsoon-theory"));
-    await on("show");
-    expect(screen).toHavePathname("/show/monsoon-theory");
-    expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
+    await on("event");
+    expect(screen).toHavePathname("/event/monsoon-theory");
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
     await act(() => router.back());
     await on("home");
     expect(screen).toHavePathname("/");
-    expect(screen.queryByTestId("show")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("event")).not.toBeOnTheScreen();
   });
 
-  test("a show link that is opened cold shows the show, and back goes Home", async () => {
+  test("an event link that is opened cold shows the event, and back goes Home", async () => {
     await launch(
       { me: meFixture(), routes: { "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) } },
-      "/show/monsoon-theory",
+      "/event/monsoon-theory",
     );
-    await on("show");
-    expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
+    await on("event");
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("back"));
     await on("home");
     expect(screen).toHavePathname("/");
   });
 
-  test("a show link opened during onboarding opens once the profile is done, over Home", async () => {
+  test("an event link opened during onboarding opens once the profile is done, over Home", async () => {
     const show = { "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) };
-    await launch({ me: meFixture({ profile: { photo: null } }), routes: show });
+    await launch({ me: meFixture({ profile: { firstName: null } }), routes: show });
     await on("profile");
     // The native intent holds the link while onboarding is open; renderRouter does not run +native-intent itself.
-    holdIfGated("/show/monsoon-theory");
+    holdIfGated("/event/monsoon-theory");
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
-    await on("show");
-    expect(screen).toHavePathname("/show/monsoon-theory");
+    await on("event");
+    expect(screen).toHavePathname("/event/monsoon-theory");
     await fireEvent.press(screen.getByTestId("back"));
     await on("home");
   });

@@ -1,6 +1,5 @@
 import { TAGS } from "@turnout/contract/tags";
-import type { EventFilters } from "@/api/keys";
-import { istDate } from "./eventList";
+import { type EventFilters, istDate } from "./eventList";
 
 /**
  * What Home is filtered by. The window is "this weekend" or everything upcoming; the area is one pill; Solo-friendly and

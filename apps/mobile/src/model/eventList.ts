@@ -1,6 +1,23 @@
 import type { ApiEvent } from "@turnout/contract/events";
 import { parseLocal } from "./eventTime";
 
+/**
+ * What a list of events is filtered by, as `/api/events` takes it: dates are IST days (YYYY-MM-DD), each tag facet one slug, and
+ * `organiser` an organiser id. A field left out is not filtered on. Plain strings only, so the object is a stable query key.
+ */
+export interface EventFilters {
+  area?: string;
+  from?: string;
+  to?: string;
+  activity?: string;
+  audience?: string;
+  skill?: string;
+  language?: string;
+  setting?: string;
+  access?: string;
+  organiser?: string;
+}
+
 const IST_OFFSET_MS = 5.5 * 3_600_000;
 const DAY_MS = 86_400_000;
 

@@ -301,13 +301,13 @@ describe("ReelsScreen", () => {
       const page = screen.getAllByTestId("reel-page").find((p) => within(p).queryAllByLabelText(copy.video.playing).length > 0);
       return page ? within(page).getByTestId("reel-show-line").props.accessibilityLabel : null;
     };
-    expect(playingTitle()).toContain("Show 2");
+    expect(playingTitle()).toContain("Event 2");
     app.transport.set("GET /reels", json(200, { reels: [reel(0), reel(1), reel(2), reel(3)], next: null }));
     await act(async () => {
       await app.queryClient.refetchQueries();
     });
     await settle();
-    expect(playingTitle()).toContain("Show 2");
+    expect(playingTitle()).toContain("Event 2");
   });
 
   test("save then unsave sends one request at a time and ends unsaved", async () => {
@@ -362,7 +362,7 @@ describe("ReelsScreen", () => {
     await waitFor(() => expect(screen.queryByText(copy.more.failed)).toBeNull());
     expect(app.transport.callsTo("GET /reels")).toHaveLength(3);
     expect(screen.getByLabelText(copy.video.playing)).toBeOnTheScreen();
-    expect(screen.getByText("Show 2")).toBeOnTheScreen();
+    expect(screen.getByText("Event 2")).toBeOnTheScreen();
   });
 
   test("says so when there are no reels", async () => {
