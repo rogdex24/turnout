@@ -1,6 +1,6 @@
 # Turnout mobile: what to do next
 
-Status: written 2026-12-09, after the first round of testing on the owner's iPhone and Android phone.
+Status: written 2026-12-09 (item 1 updated 2026-12-10), after the first round of testing on the owner's iPhone and Android phone.
 Pick it up from here. Each item lists the work, what it needs from the owner, and the order to do it in.
 
 Rule for the order: make what exists reliable and easy to test before building anything new. The flows
@@ -9,14 +9,13 @@ answer it.
 
 ## 1. Finish the open work
 
-About a day of engineering. Needs from the owner: a look at the glass build on the iPhone.
+Updated 2026-12-10. #86, #87 and #88 are merged, and so are the codebase review fixes (#90, #91; see
+`docs/review/codebase-review-2026-12-09.md`).
 
-| Item | State on 2026-12-09 | Next step |
+| Item | State on 2026-12-10 | Next step |
 |---|---|---|
-| #86 Liquid Glass on iOS 26 | Draft, based on main. #88 (plan bar above the tab bar, area pills no longer move the list) is merged into it | The owner checks it on the iPhone, then take it out of draft and merge to main |
-| #87 three fixes (Go sheet navigation after close, Meet haptic after success, Blocked screen read state) | Open, based on #86 | Retarget to main after #86 merges, then merge |
-| Codex task A: session refresh race, sign-in code guards, delete-code resend | Stopped on the Codex usage limit, edits uncommitted in the `t3/fix-session-otp-races` worktree | Resume. The refresh race matters most: two refreshes at once read as token reuse and sign the member out everywhere |
-| Codex task B: report target, ticket upload retry on 429, saved report drafts, per-person status after the show | Stopped on the usage limit, branch `t3/fix-report-ticket-retry-drafts` | Resume after A |
+| Codex task A: session refresh race, sign-in code guards, delete-code resend | Uncommitted edits in the `t3/fix-session-otp-races` worktree, based on an older main. Main already single-flights refresh (`api/auth.ts`) | Reconcile with main, keep what main lacks, test, PR |
+| Codex task B: report target, ticket upload retry on 429, saved report drafts, per-person status after the show | Uncommitted edits in `t3/fix-report-ticket-retry-drafts`. Overlaps the report form change in #90 (`leftMembers`) | After A: reconcile with main, PR |
 
 ## 2. Test builds that do not depend on the dev VM
 
