@@ -26,16 +26,15 @@ export interface ReportScreenProps {
 }
 
 /**
- * The report form on live data. The people come from the group read into memory (the after-show query, which is not kept on disk, as
- * it holds faces). A form that is open when the signal goes can still be sent: the report is saved and goes when the phone is back
- * online. What becomes of the person reported is never read or shown here.
+ * A message report uses the sender and message refs from the thread. A person report reads the memory-only group for its picker.
+ * A form that is open when the signal goes can still be sent. The report is saved and goes when the phone is back online.
  */
 export function ReportScreen({ groupId, memberRef, messageId, onBack, onDone }: ReportScreenProps) {
   const api = useApi();
   const { connectivity } = useDeps();
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
   // The faces are read from the memory-only after-show query, never from the meet card's copy on disk.
-  const group = useQuery(afterQuery(api, groupId));
+  const group = useQuery({ ...afterQuery(api, groupId), enabled: messageId === undefined });
 
   // The send function is registered by key (registerReport), so a report saved offline is sent after a restart.
   const report = useMutation<CreateReportResponse, Error, Replayable<ReportVariables>>({ mutationKey: reportMutationKey });
@@ -45,6 +44,8 @@ export function ReportScreen({ groupId, memberRef, messageId, onBack, onDone }: 
     state = { status: "sent" };
   } else if (report.isPaused) {
     state = { status: "queued" };
+  } else if (messageId !== undefined) {
+    state = { status: "form", people: [], initialMemberRef: memberRef ?? null, aboutMessage: true };
   } else if (group.data === undefined) {
     state = pendingRead(group);
   } else if (!isRevealed(group.data)) {
@@ -58,7 +59,7 @@ export function ReportScreen({ groupId, memberRef, messageId, onBack, onDone }: 
       status: "form",
       people,
       initialMemberRef: known ? (memberRef ?? null) : null,
-      aboutMessage: messageId !== undefined && known,
+      aboutMessage: false,
     };
   }
 
@@ -75,7 +76,7 @@ export function ReportScreen({ groupId, memberRef, messageId, onBack, onDone }: 
         const variables = replayable({
           groupId,
           memberRef: about,
-          ...(messageId !== undefined && about === memberRef ? { messageId } : {}),
+          ...(messageId !== undefined ? { messageId } : {}),
           body: reportBody(reasonLabel, details),
         });
         // The contract's own check runs first, so a report it would refuse is not saved to be replayed and refused again.

@@ -81,50 +81,53 @@ function Form({
   return (
     <>
       <ScrollView className="flex-1" contentContainerClassName="px-4 pb-6 pt-4" keyboardShouldPersistTaps="handled" testID="report-scroll">
-        <Text variant="title-large" accessibilityRole="header">
-          {copy.who}
-        </Text>
         {aboutMessage ? (
-          <Text variant="meta" className="mt-1 text-muted">
+          <Text variant="meta" className="text-muted">
             {copy.message}
           </Text>
-        ) : null}
-        {/* At a large text size a name under its avatar breaks inside the word, so each person becomes a row with the name beside the avatar. */}
-        <View
-          accessibilityRole="radiogroup"
-          className={cn("mt-3", large ? "gap-2" : "flex-row flex-wrap gap-x-3 gap-y-4")}
-          testID="report-people"
-        >
-          {people.map((person) => {
-            const picked = person.memberRef === memberRef;
-            return (
-              <Pressable
-                key={person.memberRef}
-                accessibilityRole="radio"
-                accessibilityLabel={copy.whoLabel(person.firstName)}
-                accessibilityState={{ checked: picked }}
-                onPress={() => setMemberRef(person.memberRef)}
-                className={cn("min-h-11 items-center", large ? "flex-row gap-3" : "w-[62px]")}
-                style={dimOnPress}
-                testID={`report-person-${person.memberRef}`}
-              >
-                <View
-                  importantForAccessibility="no-hide-descendants"
-                  className={picked ? "rounded-field border-2 border-ink p-0.5" : "rounded-field border-2 border-transparent p-0.5"}
-                >
-                  <PersonAvatar name={person.firstName} photoUrl={person.photoUrl} size="sm" memoryCacheKey={person.memoryCacheKey} />
-                </View>
-                <Text
-                  variant="meta"
-                  className={cn(large ? "shrink" : "mt-1.5", picked ? "font-semibold" : "text-muted")}
-                  importantForAccessibility="no"
-                >
-                  {person.firstName}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        ) : (
+          <>
+            <Text variant="title-large" accessibilityRole="header">
+              {copy.who}
+            </Text>
+            {/* At a large text size a name under its avatar breaks inside the word, so each person becomes a row with the name beside the avatar. */}
+            <View
+              accessibilityRole="radiogroup"
+              className={cn("mt-3", large ? "gap-2" : "flex-row flex-wrap gap-x-3 gap-y-4")}
+              testID="report-people"
+            >
+              {people.map((person) => {
+                const picked = person.memberRef === memberRef;
+                return (
+                  <Pressable
+                    key={person.memberRef}
+                    accessibilityRole="radio"
+                    accessibilityLabel={copy.whoLabel(person.firstName)}
+                    accessibilityState={{ checked: picked }}
+                    onPress={() => setMemberRef(person.memberRef)}
+                    className={cn("min-h-11 items-center", large ? "flex-row gap-3" : "w-[62px]")}
+                    style={dimOnPress}
+                    testID={`report-person-${person.memberRef}`}
+                  >
+                    <View
+                      importantForAccessibility="no-hide-descendants"
+                      className={picked ? "rounded-field border-2 border-ink p-0.5" : "rounded-field border-2 border-transparent p-0.5"}
+                    >
+                      <PersonAvatar name={person.firstName} photoUrl={person.photoUrl} size="sm" memoryCacheKey={person.memoryCacheKey} />
+                    </View>
+                    <Text
+                      variant="meta"
+                      className={cn(large ? "shrink" : "mt-1.5", picked ? "font-semibold" : "text-muted")}
+                      importantForAccessibility="no"
+                    >
+                      {person.firstName}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        )}
         <Text variant="title-large" accessibilityRole="header" className="mt-5">
           {copy.why}
         </Text>

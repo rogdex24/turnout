@@ -1107,6 +1107,9 @@ its width, and the plan steps stack in a column, each bar beside its label, so n
 faces, 16 cards, 20 the featured card, 24 sheet top, pill), spacing in
 dp, hit areas (44 minimum, 56 primary button, 48 secondary), the springs and the pressed feedback are in `native.ts` too.
 
+A report opened from chat is about the selected message and its sender. It shows the message context instead of a person picker
+and can be composed through the thread's reporting window.
+
 ## Verification
 
 1. `bun run design:lint` runs `@google/design.md lint` on this file (pinned version). It
