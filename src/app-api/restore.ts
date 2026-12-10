@@ -21,7 +21,7 @@ export interface RestoreReport {
  *   rejected-ticket notice tells them).
  *
  * What it cannot undo: an erasure, a ban or a lifted ban made after the restore point. Those live only in this database; see the
- * recovery drill in docs/deploy.md.
+ * recovery drill in docs/technical/deploy.md.
  */
 export async function afterRestore(app: AppContext): Promise<RestoreReport> {
   const { db } = app;

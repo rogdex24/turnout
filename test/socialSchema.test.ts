@@ -327,10 +327,10 @@ describe("M3 social tables", () => {
 });
 
 describe("data map", () => {
-  const map = fs.readFileSync(path.join(import.meta.dir, "..", "docs", "data-map.md"), "utf8");
+  const map = fs.readFileSync(path.join(import.meta.dir, "..", "docs", "technical", "data-map.md"), "utf8");
   const mapped = new Set([...map.matchAll(/^\| `([a-z_0-9]+\.[a-z_0-9]+)` \|/gm)].map((m) => m[1] as string));
 
-  test("every column of every social table is in docs/data-map.md", () => {
+  test("every column of every social table is in docs/technical/data-map.md", () => {
     const db = memoryDb();
     const actual: string[] = [];
     for (const table of SOCIAL_TABLES) {
@@ -341,7 +341,7 @@ describe("data map", () => {
     expect(actual.filter((name) => !mapped.has(name))).toEqual([]);
   });
 
-  test("docs/data-map.md lists no column that is gone", () => {
+  test("docs/technical/data-map.md lists no column that is gone", () => {
     const db = memoryDb();
     const actual = new Set<string>();
     for (const table of SOCIAL_TABLES) {

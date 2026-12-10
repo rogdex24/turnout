@@ -111,7 +111,7 @@ jobs:
           sudo install -m 0755 "$dl/gitleaks" /usr/local/bin/gitleaks
           gitleaks version
       # Scan the commits this event adds, not all history. Old history is cleaned once by the approved rewrite
-      # (docs/plans/public-repo-audit.md); until then a full scan would fail every PR on a value no PR can remove.
+      # (docs/technical/plans/public-repo-audit.md); until then a full scan would fail every PR on a value no PR can remove.
       # Run the full scan by hand with `gitleaks git --redact --log-opts="--all" .` after the rewrite.
       - name: Scan new commits
         env:
@@ -180,7 +180,7 @@ jobs:
         working-directory: apps/mobile
         run: bunx expo install --check
       # The production variant is exported the way EAS builds it, and the JS bundle is scanned for secrets and development
-      # settings (docs/security/masvs-app.md, MASVS-CODE). The values here are placeholders, not credentials.
+      # settings (docs/technical/security/masvs-app.md, MASVS-CODE). The values here are placeholders, not credentials.
       - name: Export the production bundle and scan it
         working-directory: apps/mobile
         env:

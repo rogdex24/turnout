@@ -27,7 +27,7 @@ export type EventDetail = ReturnType<typeof getEvent>;
 export type MutesResponse = ReturnType<typeof listMutes>;
 export type Mute = ReturnType<typeof createMute>;
 
-/** The harness writes this per agent source (docs/agent-harness.md). Every field is optional because the file is read, not trusted. */
+/** The harness writes this per agent source (docs/technical/agent-harness.md). Every field is optional because the file is read, not trusted. */
 export interface AgentReport {
   harness?: string;
   startedAt?: string;

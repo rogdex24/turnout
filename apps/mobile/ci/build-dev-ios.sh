@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the development client for the iOS Simulator (APP_VARIANT=development, bundle id com.turnout.app.dev) into
 # apps/mobile/build/turnout-dev-ios.tgz. It holds no JS bundle: it opens the dev launcher and loads the JS from Metro
-# (`bun run mobile:dev`). Needs macOS with Xcode and CocoaPods. A real iPhone needs a signed build instead (docs/mobile/try-the-app.md).
+# (`bun run mobile:dev`). Needs macOS with Xcode and CocoaPods. A real iPhone needs a signed build instead (docs/technical/mobile/try-the-app.md).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

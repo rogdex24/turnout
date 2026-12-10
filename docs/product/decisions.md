@@ -1,0 +1,57 @@
+# Product decisions
+
+The decisions that set what Turnout is, newest first. Each says what we chose, what we rejected, and why. When a later decision overrides an earlier one, the earlier entry stays and says so.
+
+Technical decisions live in [`../technical/decisions.md`](../technical/decisions.md).
+
+## P4. 2026-12-10: launch the community event guide; pause go-together
+
+**Decision.** Turnout launches as a guide to community events in Hyderabad: things you can show up to alone and be welcomed at (board games, run clubs, casual sport, workshops, meetups). The go-together vertical (ticket upload, group matching, group chat, meet card) comes out of the app and the server in the guide-first rewrite. The code as built is kept on the git tag `archive/go-together` and in history. When go-together returns it is rebuilt on the new schema, not switched back on. See [`go-together.md`](go-together.md).
+
+**Why.**
+
+- Cold start. The guide is useful to the first person who opens it. Go-together needs four or more people with tickets to the same performance, who all want company, before anyone gets a group. Ads would pay to reach that tiny slice.
+- Operations. The guide needs no ticket review, cafe picking, chat moderation or incident response.
+- Sources. Community events mostly come from open sources (Luma, MeraEvents, AllEvents, organiser pages) or can be had by asking the host. Go-together's events come from BookMyShow and District, which have no public API, and BookMyShow's terms forbid commercial reuse.
+- The promise is the answer to loneliness on its own. At a board game night the host seats you with strangers, so there is nothing to match.
+
+**Rejected.**
+
+- Launching both at once: the app loses its meaning and the ad message splits in two.
+- Hiding go-together behind a flag: every shared screen, route and ticker pass would need a branch, for a feature that will be redesigned anyway.
+- Go-together first: a sharper ad, but it fails on liquidity in month one. This reverses P3.
+
+**What it means.**
+
+- The one-line promise: "Find something in Hyderabad this weekend you can show up to alone, and know you'll be welcomed."
+- The asset is a list of recurring hosts with their newcomer details, not the number of scraped listings. See [`guide.md`](guide.md).
+- The BookMyShow feed is switched off before launch. District public pages may stay as linked-out listings. Communitie needs a partnership (its terms forbid scraping at scale).
+- Go-together comes back later as a feature on selected partner events, piloted with one organiser who puts the invite in their booking confirmation. It does not come back as a second tab.
+- Pass bar at day 90 (a judgement to tune to the ad budget, not a benchmark): 25 attributable arrivals a week for four weeks, 20% of first-time attendees going again within 30 days, five hosts sending their next date unprompted.
+
+**Inputs.** An independent product review by Codex (gpt-6.2-astra) and Claude reached the same answer. Sources: [Timeleft](https://timeleft.com/how-it-works/), [Luma discovery](https://help.luma.com/p/searching-for-events), [BookMyShow terms](https://in.bookmyshow.com/static/terms-and-conditions/), [District llms.txt](https://www.district.in/llms.txt), [Communitie terms](https://communitie.in/terms-and-conditions), [AllEvents city API](https://developer.allevents.in/docs/guides/city-events-page), [AllEvents promotion](https://support.allevents.in/article/99-how-does-allevents-promote-my-event).
+
+**Open.**
+
+- [`SPEC.md`](SPEC.md) section 4 assumes the operator cannot be in Hyderabad. The 90-day plan works best with someone attending sessions. If the operator is still remote, hosts supply the photos and clips, and newcomer details come from a call with each host.
+- [`go-to-market.md`](go-to-market.md) 7.3 says "curate, do not review". Member reviews (see [`guide.md`](guide.md)) are consistent with it, since the operator still writes no first-hand claims. The rule needs one line saying member reviews are allowed and labelled as such.
+
+## P3. 2026-10-26: tag-along first (reversed by P4)
+
+**Decision.** Build go-together ("tag-along") as v1: upload a ticket, get grouped with four to six strangers going to the same show, meet at a cafe first. Record: [`v1-tagalong.md`](v1-tagalong.md).
+
+**Why then.** A paid ticket is a trust filter. A group is a safer first meeting than a pair. The show gives everyone something to talk about.
+
+**What happened.** The full loop was built: server, admin and mobile app. P4 pauses it for the cold-start and operations reasons above.
+
+## P2. 2026-10-10: the name
+
+[`open-questions.md`](open-questions.md) Q1 recorded `Hyd Tonight` on 2026-10-10. The app, the store listing and the packages now say Turnout, and no entry records that change. **Open:** write down which name is the public brand before the first ad. The repository keeps `hydsocial` internally, and every user-visible string goes through one constant.
+
+## P1. 2026-09-08: an aggregator first, complete over curated
+
+**Decision.** Turnout starts as a complete, structured aggregator of Hyderabad events, with a hand-picked weekly digest on top. Tag-along is deferred to a later phase. Record: [`SPEC.md`](SPEC.md) section 4 and [`phases.md`](phases.md).
+
+**Why.** Completeness is machine work that a remote operator can do. Structured data pays three times: filters for people, `schema.org/Event` for search, and feeds for AI assistants. The audience is the asset that later verticals launch to.
+
+**Status.** P4 returns to this shape and narrows it to community events.

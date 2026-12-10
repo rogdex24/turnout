@@ -74,7 +74,7 @@ test("release builds drop the storage and overlay permissions, and the app asks 
     expect(configFor(variant).android?.blockedPermissions).toEqual(
       expect.arrayContaining(["android.permission.READ_MEDIA_IMAGES", "android.permission.READ_EXTERNAL_STORAGE"]),
     );
-    // Only what the plugins add on top of this is checked in docs/release-gate.md, on the built bundle.
+    // Only what the plugins add on top of this is checked in docs/technical/release-gate.md, on the built bundle.
     expect(configFor(variant).android?.permissions).toBeUndefined();
   }
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");

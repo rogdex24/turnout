@@ -59,8 +59,8 @@ describe("/privacy and the notice", () => {
     expect(NOTICE_TEXT).not.toMatch(/verified|id check|id-checked|kyc|—/i);
   });
 
-  test("docs/privacy-policy.md holds the same version and paragraphs", async () => {
-    const doc = await Bun.file(new URL("../docs/privacy-policy.md", import.meta.url)).text();
+  test("docs/product/privacy-policy.md holds the same version and paragraphs", async () => {
+    const doc = await Bun.file(new URL("../docs/product/privacy-policy.md", import.meta.url)).text();
     expect(doc).toContain(`Version ${NOTICE_VERSION}`);
     for (const paragraph of NOTICE_PARAGRAPHS) expect(doc).toContain(paragraph);
     expect(doc).not.toContain("—");

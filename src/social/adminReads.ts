@@ -368,7 +368,7 @@ export function reelList(db: Database): AdminReel[] {
   ).map((row) => ({ ...row, listed: row.listed === 1 }));
 }
 
-/** The v1 loop as counts (docs/plans/v1-tagalong.md, "Measures for v1"). Each step counts plans, except the two met counts. */
+/** The v1 loop as counts (docs/product/v1-tagalong.md, "Measures for v1"). Each step counts plans, except the two met counts. */
 export interface FunnelSteps {
   plans: number;
   ticketApproved: number;

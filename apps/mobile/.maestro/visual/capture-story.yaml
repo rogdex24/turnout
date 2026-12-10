@@ -3,7 +3,7 @@
 #   maestro test --test-output-dir /tmp/out -e STORY_ID=screens-home--loaded -e READY_TEXT="Shows coming up" \
 #     apps/mobile/.maestro/visual/capture-story.yaml
 # Maestro 2 keeps screenshots inside its output folder, so the shot lands at <out>/<flow>/takeScreenshot/capture.png.
-# ci/device-run.sh moves it to $SHOT_DIR/<story>/<theme>-<text>.png, the baseline layout in docs/plans/mobile-visual-testing.md.
+# ci/device-run.sh moves it to $SHOT_DIR/<story>/<theme>-<text>.png, the baseline layout in docs/technical/plans/mobile-visual-testing.md.
 appId: com.turnout.app.e2e
 name: capture story
 tags:

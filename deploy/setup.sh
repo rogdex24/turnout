@@ -106,7 +106,7 @@ write_env() {
 }
 write_env staging 3002 "STAGING_TEST_TOKEN=$(secret)$(secret)\nAPP_LINKS_HOST=staging.${TURNOUT_DOMAIN}\n"
 # Production refuses to start until the GRIEVANCE_*, WHATSAPP_* and REVIEWER_* values are added
-# (docs/deploy.md). That is on purpose: staging goes first.
+# (docs/technical/deploy.md). That is on purpose: staging goes first.
 write_env production 3000 "OTP_SENDER=whatsapp\nPUSH_SENDER=expo\nAPP_LINKS_HOST=go.${TURNOUT_DOMAIN}\n# Add: GRIEVANCE_*, SUPPORT_EMAIL, WHATSAPP_*, REVIEWER_PHONE, REVIEWER_OTP, APP_LINKS_ANDROID_*, PLAY_STORE_URL\n"
 
 # Caddy reads the domain from its own env file.

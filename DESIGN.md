@@ -1028,7 +1028,7 @@ justify it.
 The Turnout app (`apps/mobile`) has its own palette and type scale in this file, under the `app-` prefix. Every web and
 `/map` token above is unchanged; `primary` stays `#1f6f5c`. `src/web/map/tokens.ts` leaves the app tokens out of the page's
 CSS, and `scripts/build-mobile-tokens.ts` turns them into `packages/design-tokens` (`bun run tokens:mobile`). The reference
-mockups and the full spec are in `docs/design/mobile-final/`.
+mockups and the full spec are in `docs/product/design/mobile-final/`.
 
 Direction: Nightlife in Gallery Night. A warm near-black and a warm paper, ivory or ink for the one primary button,
 and a single orange that only ever means something is live. The app follows the system theme; there is no theme toggle.
@@ -1110,7 +1110,7 @@ Credit and privacy.
 
 - Every reel credits its source: under the show line, a text button with the Instagram glyph, "View on Instagram", opens
   the reel on Instagram. The crop still hides the creator's name in the embed; whether that meets Meta's embed terms is
-  the owner's call (docs/review/codebase-review-2026-12-09.md, R12).
+  the owner's call (docs/technical/review/codebase-review-2026-12-09.md, R12).
 - The embed keeps no third-party cookies and shares no cookies with the app. It contacts Instagram as soon as the tab
   is open, before a tap, which the privacy notice must say (S7).
 - Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or

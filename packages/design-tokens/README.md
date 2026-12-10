@@ -6,4 +6,4 @@ Design tokens for the Turnout mobile app. Data only: no React, no React Native, 
 - `native.ts`: written by hand. Spacing and radii in dp, hit areas, the display-face ranges, springs, pressed feedback and font scaling caps.
 - `theme.generated.css` uses the Uniwind theme syntax (`@layer theme`, `@variant light` and `@variant dark`).
 
-The values and their reasons are in the Mobile app section of `DESIGN.md` and in `docs/design/mobile-final/spec.md`.
+The values and their reasons are in the Mobile app section of `DESIGN.md` and in `docs/product/design/mobile-final/spec.md`.
