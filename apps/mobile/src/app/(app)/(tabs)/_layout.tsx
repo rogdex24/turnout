@@ -7,7 +7,7 @@ import { nav } from "@/copy/nav";
 import { useColors } from "@/ui/theme";
 
 /**
- * Three native tabs: Shows, Reels, You. They are the system's own tab bar, so they take SF Symbols on iOS and Material symbols on
+ * Four native tabs: Events, Saved, Reels, You. They are the system's own tab bar, so they take SF Symbols on iOS and Material symbols on
  * Android, not the Phosphor icons used inside screens.
  */
 export default function TabsLayout() {
@@ -29,7 +29,11 @@ export default function TabsLayout() {
     >
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: "ticket", selected: "ticket.fill" }} md="confirmation_number" />
-        <NativeTabs.Trigger.Label>{nav.tabs.shows}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{nav.tabs.events}</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="saved">
+        <NativeTabs.Trigger.Icon sf={{ default: "bookmark", selected: "bookmark.fill" }} md="bookmark" />
+        <NativeTabs.Trigger.Label>{nav.tabs.saved}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       {/* The stage stays dark behind iOS 26's glass bar, even before a reel draws. */}
       <NativeTabs.Trigger name="reels" contentStyle={{ backgroundColor: colors.marquee }}>
