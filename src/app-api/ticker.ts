@@ -11,7 +11,7 @@ import {
   releaseClaims,
 } from "../social/pushes.js";
 import { acquireLease, finishLease, markAlertSent, recordStep, TICK_LEASE, TRANSITION_STEP, tick } from "../social/tick.js";
-import { dueTicketFiles, markTicketFileDeleted } from "../social/tickets.js";
+import { dueTicketFiles, lateTickets, markTicketFileDeleted } from "../social/tickets.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
 import { housekeeping } from "./housekeeping.js";
@@ -39,6 +39,20 @@ function logFailure(app: AppContext, step: string, error: unknown): void {
 async function alertFailure(app: AppContext, step: string, error: unknown): Promise<void> {
   const name = error instanceof Error ? error.name : "unknown";
   await app.alerts.notify(`ticker_step ${step}`, `the ${step} step failed with ${describeFailure(name, sqliteCode(error))}`);
+}
+
+/**
+ * Tells the operator the ticket queue is running late: a count and the earliest lock, never who. Its own kind, so the hourly
+ * throttle repeats it while tickets wait and never hides another alert. Handles and reports already alert per item in `tick`.
+ */
+async function queueAlerts(app: AppContext): Promise<{ lateTickets: number }> {
+  const late = lateTickets(app.db, app.now(), app.config.tunables);
+  if (late === null) return { lateTickets: 0 };
+  await app.alerts.notify(
+    "queue_tickets",
+    `${late.count} ticket proof${late.count === 1 ? " is" : "s are"} still pending; the first plan ends as late_review at ${late.earliestLockAt}.`,
+  );
+  return { lateTickets: late.count };
 }
 
 /**
@@ -139,7 +153,7 @@ async function deleteTicketFiles(app: AppContext, now: Date, timeoutMs: number):
 }
 
 /**
- * One pass of the ticker: the clock-driven changes, the operator alerts, the pushes, the receipts, the ticket-file deletion and
+ * One pass of the ticker: the clock-driven changes, the operator alerts, the queue alerts, the pushes, the receipts, the ticket-file deletion and
  * the housekeeping. Only the process that holds the lease runs it. The lease is renewed before each step and each network call
  * is cut off after `networkTimeoutSeconds`, so a step never outlives the lease; a pass that finds the lease taken stops. The
  * lease is given up when the pass ends. Each step is independent, so one failing (the push service is down) does not stop the
@@ -164,6 +178,7 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
         return { ...counts, alerts: alerts.length };
       },
     ],
+    ["queue-alerts", () => queueAlerts(app)],
     ["feedback", () => closeFeedback(app.db, app.config.banPepper, app.now(), t)],
     ["push", () => sendPushes(app, app.now(), timeoutMs)],
     ["receipts", () => readReceipts(app, app.now(), timeoutMs)],

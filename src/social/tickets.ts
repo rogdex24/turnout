@@ -219,3 +219,15 @@ export function allTicketKeys(db: Database): Set<string> {
     ),
   );
 }
+
+/**
+ * Plans still in `checking_ticket` whose lock, where a pending ticket ends the plan as `late_review`, is within
+ * `ticketAlertHours` or already past (the lapse has not run yet). Counts and the earliest lock only, so an alert names no one.
+ */
+export function lateTickets(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): { count: number; earliestLockAt: string } | null {
+  const starts = db.query("SELECT show_starts_at FROM plan WHERE state = 'checking_ticket'").all() as Pick<PlanRow, "show_starts_at">[];
+  const from = now.getTime() + t.plan.ticketAlertHours * 60 * 60 * 1000;
+  const locks = starts.map((plan) => planLockAt(plan, t)).filter((lockAt) => Date.parse(lockAt) <= from);
+  if (locks.length === 0) return null;
+  return { count: locks.length, earliestLockAt: locks.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b)) };
+}
