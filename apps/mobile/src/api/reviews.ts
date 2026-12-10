@@ -41,3 +41,13 @@ export function updateCachedReviews(
 ): void {
   queryClient.setQueryData<EventReviewsResponse>(queryKeys.reviews(eventId), (data) => data && change(data));
 }
+
+/**
+ * After a write: show the member's review at once, then refetch the event's rollup and review list. Every cached host page goes
+ * stale too, since a host's rating covers this event and the review screen does not know which host runs it.
+ */
+export function reviewWritten(queryClient: QueryClient, eventId: string, review: ReviewWriteResponse["review"]): void {
+  updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, mine: review }));
+  void queryClient.invalidateQueries({ queryKey: queryKeys.reviews(eventId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.organisers() });
+}

@@ -20,6 +20,8 @@ export const queryKeys = {
   follows: () => ["follows"] as const,
   /** GET /api/organisers/:id, the host page. */
   organiser: (organiserId: string) => ["organiser", organiserId] as const,
+  /** Every cached host page, for invalidation. */
+  organisers: () => ["organiser"] as const,
   /** GET /events/:id/reviews, the first page. */
   reviews: (eventId: string) => ["reviews", eventId] as const,
   reels: () => ["reels"] as const,

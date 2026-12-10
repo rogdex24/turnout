@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EventReviewsResponse, ReviewWriteRequest } from "@turnout/contract/app/reviews";
 import { useState } from "react";
 import { telemetry } from "@/analytics";
-import { eventReviewsQuery, updateCachedReviews, writeReview } from "@/api/reviews";
+import { eventReviewsQuery, reviewWritten, writeReview } from "@/api/reviews";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { reviewAction } from "@/model/reviewAction";
 import { initialReviewForm, type ReviewForm, type ReviewProblem, reviewProblem, reviewRequest } from "@/model/reviewForm";
@@ -38,7 +38,7 @@ export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScr
   const post = useMutation({
     mutationFn: (body: ReviewWriteRequest) => writeReview(api, eventId, body),
     onSuccess: ({ review }, body) => {
-      updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, mine: review }));
+      reviewWritten(queryClient, eventId, review);
       telemetry(prefs).track("review_posted", { event_id: eventId, rating: body.rating });
     },
     onError: (error) => {
