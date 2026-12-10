@@ -27,8 +27,29 @@ describe("parsePushData", () => {
 });
 
 describe("routeForNotice", () => {
-  it("opens Home for every kind while the go-together screens are parked", () => {
-    for (const kind of NOTICE_KINDS) expect(routeForNotice(kind)).toBe("/");
+  it.each([
+    ["event_reminder", "/event/e1"],
+    ["new_date_from_followed", "/event/e1"],
+    ["host_reply", "/event/e1"],
+    ["review_request", "/event/e1/review"],
+  ] as const)("opens %s at %s", (kind, route) => {
+    expect(routeForNotice({ kind, eventId: "e1" })).toBe(route);
+  });
+
+  it("opens Home for a guide kind with no event id, or one that is not an id", () => {
+    expect(routeForNotice({ kind: "event_reminder", eventId: null })).toBe("/");
+    expect(routeForNotice({ kind: "review_request" })).toBe("/");
+    expect(routeForNotice({ kind: "host_reply", eventId: "../settings" })).toBe("/");
+    expect(routeForNotice({ kind: "host_reply", eventId: "e1?next=/x" })).toBe("/");
+  });
+
+  it("opens Home for every go-together kind while those screens are parked", () => {
+    const guide = new Set(["event_reminder", "new_date_from_followed", "host_reply", "review_request"]);
+    for (const kind of NOTICE_KINDS.filter((k) => !guide.has(k))) expect(routeForNotice({ kind, eventId: "e1" })).toBe("/");
     expect(UNKNOWN_PUSH_ROUTE).toBe("/");
+  });
+
+  it("reads the event id from the payload", () => {
+    expect(parsePushData({ kind: "event_reminder", noticeId: "n1", planId: null, eventId: "e1" })?.eventId).toBe("e1");
   });
 });

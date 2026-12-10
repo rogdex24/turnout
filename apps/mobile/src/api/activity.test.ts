@@ -38,8 +38,8 @@ describe("withSave", () => {
 
 describe("withFollow", () => {
   it("puts a new follow first and takes one out by kind and id", () => {
-    const old: FollowsResponse = { follows: [{ kind: "organiser", id: "a", followedAt: "2026-10-01T00:00:00.000Z" }] };
-    const follow = { kind: "organiser" as const, id: "b", followedAt: "2026-10-02T00:00:00.000Z" };
+    const old: FollowsResponse = { follows: [{ kind: "organiser", id: "a", name: "Host A", followedAt: "2026-10-01T00:00:00.000Z" }] };
+    const follow = { kind: "organiser" as const, id: "b", name: "Host B", followedAt: "2026-10-02T00:00:00.000Z" };
     const added = withFollow(old, { follow, followed: true });
     expect(added?.follows.map((f) => f.id)).toEqual(["b", "a"]);
     expect(isFollowing(added, "organiser", "b")).toBe(true);
@@ -83,7 +83,10 @@ describe("followMutation", () => {
       "GET /follows": json(200, { follows: [] }),
     });
     const observer = new MutationObserver(queryClient, followMutation(api, queryClient));
-    await observer.mutate({ follow: { kind: "organiser", id: "o1", followedAt: "2026-10-02T00:00:00.000Z" }, followed: true });
+    await observer.mutate({
+      follow: { kind: "organiser", id: "o1", name: "Host One", followedAt: "2026-10-02T00:00:00.000Z" },
+      followed: true,
+    });
     expect(new URL(net.calls[0]?.url ?? "").pathname).toBe("/api/app/v1/organisers/o1/follow");
   });
 });

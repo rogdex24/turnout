@@ -1,5 +1,5 @@
 import type { ApiEvent } from "@turnout/contract/events";
-import { areaLabel, dayGroups, istDate, listItems, mergePages } from "./showList";
+import { areaLabel, dayGroups, istDate, listItems, mergePages } from "./eventList";
 
 function show(id: string, startsAtLocal: string): ApiEvent {
   return {
@@ -19,7 +19,8 @@ function show(id: string, startsAtLocal: string): ApiEvent {
     source: { name: "Source", url: "https://example.com/source" },
     ticket_url: "https://example.com/tickets",
     image_url: null,
-    group_eligible: true,
+    tags: [],
+    organiser: null,
   };
 }
 

@@ -4,5 +4,5 @@ import { HomeScreen } from "@/screens/home/HomeScreen";
 
 export default function Home() {
   const router = useRouter();
-  return <HomeScreen onOpenShow={(publicId) => router.push({ pathname: "/show/[publicId]", params: { publicId } })} />;
+  return <HomeScreen onOpenEvent={(id) => router.push({ pathname: "/event/[id]", params: { id } })} />;
 }

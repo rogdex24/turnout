@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { eventFixture } from "@/api/eventFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
-import { FeaturedCard, ShowTile } from "./ShowCard";
+import { FeaturedCard, ShowTile } from "./EventCard";
 
-const meta: Meta = { title: "Screens/ShowCard", component: ShowTile };
+const meta: Meta = { title: "Screens/EventCard", component: ShowTile };
 
 export default meta;
 type Story = StoryObj;

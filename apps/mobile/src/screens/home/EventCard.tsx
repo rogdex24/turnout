@@ -1,13 +1,13 @@
 import type { ApiEvent } from "@turnout/contract/events";
 import { Pressable, View } from "react-native";
 import { home } from "@/copy/home";
-import { areaLabel } from "@/model/showList";
-import { formatShowShort, formatShowWhen, priceFrom } from "@/model/showTime";
+import { areaLabel } from "@/model/eventList";
+import { formatEventShort, formatEventWhen, priceFrom } from "@/model/eventTime";
 import { categoryLine, Poster } from "@/ui/Poster";
 import { dimOnPress } from "@/ui/primitives/press";
 import { Text } from "@/ui/primitives/Text";
 
-export interface ShowCardProps {
+export interface EventCardProps {
   show: ApiEvent;
   onPress: (publicId: string) => void;
 }
@@ -28,21 +28,21 @@ function cardLabel(show: ApiEvent): string {
   return home.cardLabel({
     title: show.title,
     category: categoryLine(show.category),
-    when: formatShowWhen(show.starts_at_local),
+    when: formatEventWhen(show.starts_at_local),
     place: placeText(show),
     price: priceText(show),
   });
 }
 
 /** The soonest show as a ticket: poster, a dashed tear line, then a stub with the time, the place and the price. No count of people. */
-export function FeaturedCard({ show, onPress }: ShowCardProps) {
+export function FeaturedCard({ show, onPress }: EventCardProps) {
   const price = priceFrom(show);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={cardLabel(show)}
       onPress={() => onPress(show.id)}
-      testID={`show-card-${show.id}`}
+      testID={`event-card-${show.id}`}
       className="mx-4 overflow-hidden rounded-featured border border-line bg-surface"
       style={dimOnPress}
     >
@@ -53,7 +53,7 @@ export function FeaturedCard({ show, onPress }: ShowCardProps) {
       <View accessible={false} className="flex-row items-center justify-between gap-3 px-4 py-3">
         <View className="min-w-0 flex-1">
           <Text variant="control" tabular>
-            {formatShowShort(show.starts_at_local)}
+            {formatEventShort(show.starts_at_local)}
           </Text>
           <Text variant="meta" className="text-muted" numberOfLines={2}>
             {placeText(show)}
@@ -77,14 +77,14 @@ export function FeaturedCard({ show, onPress }: ShowCardProps) {
 }
 
 /** A show as a poster tile with its time, place and price under it. Two sit side by side. */
-export function ShowTile({ show, onPress }: ShowCardProps) {
+export function ShowTile({ show, onPress }: EventCardProps) {
   const price = priceText(show);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={cardLabel(show)}
       onPress={() => onPress(show.id)}
-      testID={`show-card-${show.id}`}
+      testID={`event-card-${show.id}`}
       className="flex-1"
       style={dimOnPress}
     >
@@ -93,7 +93,7 @@ export function ShowTile({ show, onPress }: ShowCardProps) {
       </View>
       <View accessible={false} className="mt-2">
         <Text variant="control" tabular className="font-semibold">
-          {formatShowShort(show.starts_at_local)}
+          {formatEventShort(show.starts_at_local)}
         </Text>
         <Text variant="meta" className="text-muted" numberOfLines={2}>
           {placeText(show)}

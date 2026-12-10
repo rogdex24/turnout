@@ -154,7 +154,7 @@ describe("signed in", () => {
       },
     });
     await on("home");
-    await fireEvent.press(await screen.findByTestId("show-card-monsoon-theory"));
+    await fireEvent.press(await screen.findByTestId("event-card-monsoon-theory"));
     await on("show");
     expect(screen).toHavePathname("/show/monsoon-theory");
     expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();

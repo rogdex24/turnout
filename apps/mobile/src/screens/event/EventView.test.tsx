@@ -1,0 +1,183 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { eventDetailFixture } from "@/api/eventFixtures";
+import { event as copy } from "@/copy/event";
+import { EventView, type EventViewProps } from "./EventView";
+
+const base = (over: Partial<EventViewProps> = {}): EventViewProps => ({
+  detail: { status: "ready", event: eventDetailFixture() },
+  onBack: jest.fn(),
+  onRetry: jest.fn(),
+  onSeeEvents: jest.fn(),
+  onOpenLink: jest.fn(),
+  onBook: jest.fn(),
+  onOpenHost: jest.fn(),
+  saved: false,
+  onToggleSave: jest.fn(),
+  ...over,
+});
+
+const draw = async (over: Partial<EventViewProps> = {}) => {
+  const props = base(over);
+  await render(<EventView {...props} />);
+  return props;
+};
+
+describe("EventView, a ready event", () => {
+  it("shows the title, the date band, the venue and the price", async () => {
+    await draw();
+    expect(screen.getByTestId("event")).toBeOnTheScreen();
+    expect(screen.getByLabelText(/^The Monsoon Theory, /)).toBeOnTheScreen();
+    expect(screen.getByLabelText("FRI 30 OCT, 8:00 PM")).toBeOnTheScreen();
+    expect(screen.getByText("Phoenix Arena")).toBeOnTheScreen();
+    expect(screen.getByText("Hitec City")).toBeOnTheScreen();
+    expect(screen.getByText("₹1,499")).toBeOnTheScreen();
+    expect(screen.getByText(copy.from)).toBeOnTheScreen();
+  });
+
+  it("uses the area alone when the source gave no venue name, and says Free for a free event", async () => {
+    await draw({
+      detail: {
+        status: "ready",
+        event: eventDetailFixture({
+          is_free: true,
+          price_min: null,
+          price_max: null,
+          venue: { name: null, area: "jubilee-hills", lat: null, lng: null },
+        }),
+      },
+    });
+    expect(screen.getByText("Jubilee Hills")).toBeOnTheScreen();
+    expect(screen.getByText("Free")).toBeOnTheScreen();
+    expect(screen.queryByText(copy.from)).toBeNull();
+  });
+
+  it("leaves the price out when the source gave none", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ price_min: null, price_max: null }) } });
+    expect(screen.queryByText(copy.from)).toBeNull();
+  });
+
+  it("opens the ticket page in the browser from the book button", async () => {
+    const props = await draw();
+    const buy = screen.getByTestId("event-book");
+    expect(buy.props.accessibilityLabel).toBe(copy.bookLabel("BookMyShow"));
+    await fireEvent.press(buy);
+    expect(props.onBook).toHaveBeenCalledWith("https://example.com/tickets/monsoon-theory");
+  });
+
+  it("has no book button for a ticket address that is not a web page", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ ticket_url: "javascript:alert(1)" }) } });
+    expect(screen.queryByTestId("event-book")).toBeNull();
+  });
+
+  it("has no book button when the event has no ticket address", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ ticket_url: "" }) } });
+    expect(screen.queryByTestId("event-book")).toBeNull();
+  });
+
+  it("credits the source and opens its listing in the browser", async () => {
+    const props = await draw();
+    expect(screen.getByText(copy.creditPrefix)).toBeOnTheScreen();
+    const link = screen.getByTestId("event-source");
+    expect(link.props.accessibilityLabel).toBe(copy.creditLabel("BookMyShow"));
+    await fireEvent.press(link);
+    expect(props.onOpenLink).toHaveBeenCalledWith("https://example.com/source/monsoon-theory");
+  });
+
+  it("shows the credit as plain text when its address is not a web page", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ source: { name: "BookMyShow", url: "intent://x" } }) } });
+    expect(screen.getByText(copy.credit("BookMyShow"))).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-source")).toBeNull();
+  });
+
+  it("goes back from the back button", async () => {
+    const props = await draw();
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(props.onBack).toHaveBeenCalled();
+  });
+});
+
+describe("EventView, the guide parts", () => {
+  it("opens the host page from the host row", async () => {
+    const props = await draw();
+    const host = screen.getByTestId("event-host");
+    expect(host.props.accessibilityLabel).toBe(copy.hostLabel("Monsoon Collective"));
+    await fireEvent.press(host);
+    expect(props.onOpenHost).toHaveBeenCalledWith("org-monsoon");
+  });
+
+  it("says how the event repeats, and names its tags", async () => {
+    await draw();
+    expect(screen.getByText("Repeats every last Friday, 8 pm")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-tags").props.accessibilityLabel).toBe("Tags: Solo-friendly, Beginner-friendly");
+  });
+
+  it("shows the going-alone notes", async () => {
+    await draw();
+    expect(screen.getByText("Most people come on their own. Find the host at the door.")).toBeOnTheScreen();
+    expect(screen.getByLabelText(`${copy.goingAlone.skill}: ${copy.goingAlone.skillLevel.none_needed}`)).toBeOnTheScreen();
+    expect(screen.getByLabelText(`${copy.goingAlone.languages}: English, Telugu`)).toBeOnTheScreen();
+  });
+
+  it("leaves out the host row, the repeats line, the tags and the notes when there are none", async () => {
+    await draw({
+      detail: {
+        status: "ready",
+        event: eventDetailFixture({
+          organiser: null,
+          series: null,
+          tags: ["mood:unknown"],
+          newcomer: { note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] },
+        }),
+      },
+    });
+    expect(screen.queryByTestId("event-host")).toBeNull();
+    expect(screen.queryByTestId("event-repeats")).toBeNull();
+    expect(screen.queryByTestId("event-tags")).toBeNull();
+    expect(screen.queryByTestId("event-going-alone")).toBeNull();
+  });
+
+  it("saves and shows Saved", async () => {
+    const props = await draw();
+    await fireEvent.press(screen.getByTestId("event-save"));
+    expect(props.onToggleSave).toHaveBeenCalled();
+    await draw({ saved: true });
+    expect(screen.getByText(copy.saved)).toBeOnTheScreen();
+  });
+
+  it("draws the review slots it is given", async () => {
+    await draw({ reviewAction: <Text>action slot</Text>, reviews: <Text>reviews slot</Text> });
+    expect(screen.getByText("action slot")).toBeOnTheScreen();
+    expect(screen.getByText("reviews slot")).toBeOnTheScreen();
+  });
+});
+
+describe("EventView, go-together is parked", () => {
+  it("has no Go button, looking count or how-it-works section", async () => {
+    await draw();
+    expect(screen.queryByTestId("event-go")).toBeNull();
+    expect(screen.queryByTestId("event-looking")).toBeNull();
+    expect(screen.getByTestId("event-book")).toBeOnTheScreen();
+  });
+});
+
+describe("EventView, the other states", () => {
+  it("shows a loading placeholder with a back button", async () => {
+    await draw({ detail: { status: "loading" } });
+    expect(screen.getByTestId("event-loading")).toBeOnTheScreen();
+    expect(screen.getByTestId("back")).toBeOnTheScreen();
+  });
+
+  it("says the event is gone and offers the events", async () => {
+    const props = await draw({ detail: { status: "not_found" } });
+    expect(screen.getByText(copy.notFound.title)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(copy.notFound.action));
+    expect(props.onSeeEvents).toHaveBeenCalled();
+  });
+
+  it("shows a plain error and retries", async () => {
+    const props = await draw({ detail: { status: "error", kind: "server" } });
+    await fireEvent.press(screen.getByText("Try again"));
+    expect(props.onRetry).toHaveBeenCalled();
+  });
+});

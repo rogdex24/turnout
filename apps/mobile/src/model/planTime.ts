@@ -1,4 +1,4 @@
-import { formatShowDay, formatShowShort, formatShowTime, formatShowWhen } from "./showTime";
+import { formatEventDay, formatEventShort, formatEventTime, formatEventWhen } from "./eventTime";
 
 /** The server sends instants in UTC. People here read Indian time (UTC+5:30, no daylight saving), whatever zone the phone is in. */
 const IST_OFFSET_MS = 330 * 60_000;
@@ -16,13 +16,13 @@ function through(instant: string, format: (local: string) => string | null): str
 }
 
 /** "Sat 31 Oct, 7:00 PM" */
-export const istWhen = (instant: string): string => through(instant, formatShowWhen);
+export const istWhen = (instant: string): string => through(instant, formatEventWhen);
 /** "Sat 31 Oct" */
-export const istDay = (instant: string): string => through(instant, formatShowDay);
+export const istDay = (instant: string): string => through(instant, formatEventDay);
 /** "7:00 PM" */
-export const istTime = (instant: string): string => through(instant, formatShowTime);
+export const istTime = (instant: string): string => through(instant, formatEventTime);
 /** "Fri 7:00 PM", for a moment within the week. */
-export const istShort = (instant: string): string => through(instant, formatShowShort);
+export const istShort = (instant: string): string => through(instant, formatEventShort);
 
 /** From the reveal on, the group's names, photos and cafe are the server's to send. Before it, the app shows a count and nothing else. */
 export function isRevealed(now: Date, revealAt: string): boolean {
