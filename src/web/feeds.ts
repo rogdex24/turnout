@@ -187,6 +187,7 @@ and discovery sources. Always attribute the original source URL on each event.
 - Tools (thin HTTP; full MCP deferred): ${base}/tools/search_events , ${base}/tools/get_event?id= , ${base}/tools/whats_on_this_weekend , ${base}/tools/list_venues , ${base}/tools/list_areas
 - Programmatic: ${base}/today , ${base}/tonight , ${base}/this-weekend , ${base}/free , ${base}/in/{area} , ${base}/c/{category} , ${base}/v/{venue-slug}
 - Distance: ${base}/api/events?lat=17.44&lng=78.35&radius_km=5
+- Tags, one per facet (activity, audience, skill, language, setting, access): ${base}/api/events?skill=beginner&language=telugu
 - Single event ICS: ${base}/e/{slug}.ics
 
 Example:

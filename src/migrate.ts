@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { migrate as migrateCatalog } from "./catalog/schema.js";
+import { migrate as migrateTags } from "./catalog/tag.js";
 import { migrate as migrateCuration } from "./curation/schema.js";
 import { migrate as migrateIngestion } from "./ingestion/schema.js";
 import { migrate as migrateSocial } from "./social/schema.js";
@@ -56,6 +57,7 @@ export function migrate(db: Database): void {
     // An older build would run against a schema whose later steps it does not know. Refuse rather than misread it.
     if (version > STEPS.length) throw new Error(`database is at schema version ${version}, this build knows ${STEPS.length}`);
     migrateCatalog(db);
+    migrateTags(db);
     migrateIngestion(db);
     migrateCuration(db);
     migrateWeb(db);

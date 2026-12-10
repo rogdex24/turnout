@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
+import { findTag, TAG_FACETS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
@@ -54,6 +55,12 @@ export function readFilters(url: URL): ListingFilters {
   filters.lat = number("lat");
   filters.lng = number("lng");
   filters.radiusKm = number("radius_km");
+  for (const facet of TAG_FACETS) {
+    const slug = value(facet);
+    if (slug === null) continue;
+    if (!findTag(facet, slug)) throw new PublicInputError(`invalid ${facet}`);
+    filters.tags[facet] = slug;
+  }
   const free = value("free");
   if (free !== null && !["true", "1", "on", "false", "0", "off"].includes(free)) throw new PublicInputError("invalid free");
   filters.free = free === "true" || free === "1" || free === "on";
@@ -86,6 +93,7 @@ export function emptyFilters(): ListingFilters {
     lng: null,
     radiusKm: null,
     venueId: null,
+    tags: {},
   };
 }
 
@@ -135,6 +143,12 @@ function queryEvents(
   if (filters.venueId) {
     clauses.push("venue_id = ?");
     params.push(filters.venueId);
+  }
+  for (const facet of TAG_FACETS) {
+    const slug = filters.tags[facet];
+    if (!slug) continue;
+    clauses.push("id IN (SELECT event_id FROM event_tag WHERE tag_id = ?)");
+    params.push(tagId(facet, slug));
   }
 
   const wantDistance = filters.lat != null && filters.lng != null;
@@ -200,14 +214,14 @@ export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCu
 
 export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, defaultDays: number): FacetCounts {
   const { fromIso, toIso } = listingWindow(filters, now, defaultDays);
-  const countBy = (column: "category" | "source" | "area"): Map<string, number> => {
+  const inWindow = "(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?";
+  const windowParams = [fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso];
+  const countBy = (column: "category" | "source" | "area" | "tag_id"): Map<string, number> => {
+    // Tags are many per event, so they are counted through event_tag; the other facets are one column of the event.
+    const from = column === "tag_id" ? "listable_event JOIN event_tag ON event_tag.event_id = listable_event.id" : "listable_event";
     const rows = db
-      .prepare(
-        `SELECT ${column} AS value, COUNT(*) AS n FROM listable_event
-         WHERE (starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?
-         GROUP BY ${column}`,
-      )
-      .all(fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso) as {
+      .prepare(`SELECT ${column} AS value, COUNT(*) AS n FROM ${from} WHERE ${inWindow} GROUP BY ${column}`)
+      .all(...windowParams) as {
       value: string | null;
       n: number;
     }[];
@@ -217,7 +231,7 @@ export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, d
   const category = countBy("category");
   let total = 0;
   for (const n of category.values()) total += n;
-  return { category, source: countBy("source"), area: countBy("area"), total };
+  return { category, source: countBy("source"), area: countBy("area"), tags: countBy("tag_id"), total };
 }
 
 export function loadEligibleEvent(db: Database, publicId: string): EventCard | null {

@@ -4,6 +4,7 @@ import { inferArea } from "../catalog/area.js";
 import { classify } from "../catalog/category.js";
 import { groupDuplicates } from "../catalog/dedupe.js";
 import { LIVE_LISTING_SQL } from "../catalog/listability.js";
+import { eventTagWriter } from "../catalog/tag.js";
 import type { ListingRow } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import type { FetchLike } from "../utils/http.js";
@@ -419,6 +420,8 @@ function resolveEvents(db: Database, now: () => Date): void {
          OR event.state != 'active'))`,
   );
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
+  const primaryLabels = db.prepare("SELECT src_title, src_categories, src_tags FROM listing WHERE id = ?");
+  const writeTags = eventTagWriter(db);
   const link = db.prepare("UPDATE listing SET event_id = ?, is_primary = ? WHERE id = ?");
 
   // Primaries are chosen afresh each run, so clear them all before linking, or the one-primary index would trip mid-way.
@@ -439,6 +442,9 @@ function resolveEvents(db: Database, now: () => Date): void {
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
     refreshEvent.run(nowIso, primaryId, eventId);
+    // Tags follow the primary listing, decided here like category and never re-derived when serving.
+    const primary = primaryLabels.get(primaryId) as { src_title: string; src_categories: string; src_tags: string };
+    writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
   }
 
   db.prepare(
