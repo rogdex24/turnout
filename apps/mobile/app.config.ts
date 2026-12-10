@@ -37,7 +37,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: v.name,
     slug: v.slug,
-    version: "0.1.0",
+    version: "0.2.0",
     scheme: v.scheme,
     orientation: "portrait",
     userInterfaceStyle: "automatic",
