@@ -1,6 +1,6 @@
 import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
-import { myReviewFixture } from "@/api/reviewFixtures";
 import { ApiError } from "./apiError";
+import { myReviewFixture } from "./reviewFixtures";
 import { initialReviewForm, reviewProblem, reviewRequest } from "./reviewForm";
 
 const complete = { rating: 4, newcomerFriendly: "yes", wasWelcomed: true, wouldReturn: false, body: "" } as const;

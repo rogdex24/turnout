@@ -6,14 +6,12 @@ import { meFixture } from "../providers/testing";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
 import { queryKeys } from "./keys";
-import { PHOTO_UNREADABLE, runSave, SaveError } from "./saveProfile";
+import { runSave, SaveError } from "./saveProfile";
 import { clearTestClients, json, type RouteReply, routedTransport, testQueryClient } from "./testing";
 
 afterEach(() => clearTestClients());
 
-const PROFILE: SaveStep = { call: "profile", body: { firstName: "Ananya", gender: "woman", groupPref: "open" } };
-const PHOTO: SaveStep = { call: "photo" };
-const LINK = { url: "/files/new", expiresAt: "2026-10-26T10:05:00.000Z" };
+const PROFILE: SaveStep = { call: "profile", body: { firstName: "Ananya" } };
 
 function setup(routes: Record<string, RouteReply | RouteReply[]>, start: MeResponse = meFixture()) {
   const net = routedTransport(routes);
@@ -25,72 +23,32 @@ function setup(routes: Record<string, RouteReply | RouteReply[]>, start: MeRespo
   });
   const queryClient: QueryClient = testQueryClient();
   queryClient.setQueryData(queryKeys.me(), start);
-  const progress: number[] = [];
-  const env = { api, queryClient, loadPhoto: async () => new Blob(["x"]), onUploadProgress: (f: number) => progress.push(f) };
   const cachedMe = () => queryClient.getQueryData<MeResponse>(queryKeys.me());
-  return { net, env, cachedMe, progress };
+  return { net, env: { api, queryClient }, cachedMe };
 }
 
 describe("runSave", () => {
-  it("makes the calls in order and keeps the cached me current", async () => {
+  it("sends the first name alone and keeps the cached me current", async () => {
     const empty = meFixture({ profile: { firstName: null, gender: null, photo: null } });
     const { net, env, cachedMe } = setup(
-      {
-        "PATCH /me/profile": json(200, meFixture({ profile: { photo: null } })),
-        "PUT /me/photo": json(200, { photo: LINK }),
-      },
+      { "PATCH /me/profile": json(200, meFixture({ profile: { firstName: "Ananya", gender: null, photo: null } })) },
       empty,
     );
-    await runSave(env, [PROFILE, PHOTO]);
-    expect(net.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
-      "PATCH /api/app/v1/me/profile",
-      "PUT /api/app/v1/me/photo",
-    ]);
-    expect(JSON.parse(String(net.calls[0]?.body))).toEqual({ firstName: "Ananya", gender: "woman", groupPref: "open" });
-    expect(cachedMe()?.profile.photo).toEqual(LINK);
+    await runSave(env, [PROFILE]);
+    expect(JSON.parse(String(net.calls[0]?.body))).toEqual({ firstName: "Ananya" });
+    expect(cachedMe()?.profile.firstName).toBe("Ananya");
   });
 
-  it("sends the picture as a body of its own and reports progress from the transport", async () => {
-    const { net, env, progress } = setup({
-      "PUT /me/photo": (request) => {
-        request.onProgress?.(50, 200);
-        request.onProgress?.(200, 200);
-        return json(200, { photo: LINK });
-      },
-    });
-    await runSave(env, [PHOTO]);
-    expect(net.calls[0]?.body).toBeInstanceOf(Blob);
-    expect(net.calls[0]?.headers["content-type"]).toBeUndefined();
-    expect(progress).toEqual([0, 0.25, 1]);
-  });
-
-  it("stops at the call that failed, names it and keeps what went through", async () => {
-    const { net, env, cachedMe } = setup({
-      "PATCH /me/profile": json(200, meFixture({ profile: { firstName: "Ananya K" } })),
-      "PUT /me/photo": json(400, { error: { code: "unsupported_type", message: "no" } }),
-    });
-    const failure = await runSave(env, [PROFILE, PHOTO]).catch((error: unknown) => error);
+  it("names the step a refusal came from", async () => {
+    const { env } = setup({ "PATCH /me/profile": json(400, { error: { code: "validation", message: "no" } }) });
+    const failure = await runSave(env, [PROFILE]).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(SaveError);
-    expect((failure as SaveError).step).toBe("photo");
-    expect((failure as SaveError).reason.code).toBe("unsupported_type");
-    expect(net.calls).toHaveLength(2);
-    expect(cachedMe()?.profile.firstName).toBe("Ananya K");
-  });
-
-  it("reports a picture that cannot be read as a photo problem and sends nothing", async () => {
-    const { net, env } = setup({});
-    const failure = await runSave({ ...env, loadPhoto: async () => Promise.reject(new Error("gone")) }, [PHOTO]).catch(
-      (error: unknown) => error,
-    );
-    expect((failure as SaveError).step).toBe("photo");
-    expect((failure as SaveError).reason.code).toBe(PHOTO_UNREADABLE);
-    expect(net.calls).toHaveLength(0);
+    expect((failure as SaveError).step).toBe("profile");
   });
 
   it("says offline as an api error on the step that could not go", async () => {
     const { env } = setup({ "PATCH /me/profile": new Error("dead network") });
     const failure = await runSave(env, [PROFILE]).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(SaveError);
     expect(isApiError((failure as SaveError).reason)).toBe(true);
     expect((failure as SaveError).reason.kind).toBe("offline");
   });

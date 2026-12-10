@@ -9,7 +9,7 @@ export interface GateFlags {
   welcomeSeen: boolean;
   /** Signed out: this phone stored the current notice version. Signed in: `me.consent.current`. */
   noticeAccepted: boolean;
-  /** Signed in only: name, gender and photo are on the account. */
+  /** Signed in only: the first name is on the account. */
   profileComplete: boolean;
 }
 
@@ -26,10 +26,9 @@ export function onboardingStep(flags: GateFlags): OnboardingStep {
   return flags.profileComplete ? "done" : "profile";
 }
 
-/** Enough on the account to leave onboarding. The handle is not asked for any more, so it does not hold anyone here. */
+/** Enough on the account to leave onboarding: a first name. The guide asks for no gender, photo or handle. */
 export function profileComplete(me: Pick<MeResponse, "profile">): boolean {
-  const { firstName, gender, photo } = me.profile;
-  return !!firstName?.trim() && gender !== null && photo !== null;
+  return !!me.profile.firstName?.trim();
 }
 
 export type SessionPhase = "loading" | "signing_out" | "signed_out" | "signed_in";

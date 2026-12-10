@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { eventReviewsFixture, myReviewFixture } from "@/api/reviewFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { review } from "@/copy/review";
+import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { ReviewFormScreen } from "./ReviewFormScreen";

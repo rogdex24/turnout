@@ -47,15 +47,14 @@ const me = (over: Partial<MeResponse["profile"]> = {}, handle: Partial<MeRespons
 });
 
 describe("profileComplete", () => {
-  test("a name, a gender and a photo", () => {
+  test("a first name is enough: the guide asks for no gender or photo", () => {
     expect(profileComplete(me())).toBe(true);
+    expect(profileComplete(me({ gender: null, photo: null }))).toBe(true);
   });
 
   test.each([
     ["no name", me({ firstName: null })],
     ["a blank name", me({ firstName: "  " })],
-    ["no gender", me({ gender: null })],
-    ["no photo", me({ photo: null })],
   ])("is false with %s", (_name, value) => {
     expect(profileComplete(value)).toBe(false);
   });
@@ -69,7 +68,7 @@ describe("profileComplete", () => {
 
 const NOTICE = "2026-10-26";
 const meOf = (over: { consent?: boolean; complete?: boolean } = {}) => {
-  const value = me(over.complete === false ? { photo: null } : {});
+  const value = me(over.complete === false ? { firstName: null } : {});
   return { ...value, consent: { noticeVersion: NOTICE, current: over.consent ?? true } };
 };
 

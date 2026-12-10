@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { myReviewFixture } from "@/api/reviewFixtures";
+import { myReviewFixture } from "@/model/reviewFixtures";
 import { initialReviewForm } from "@/model/reviewForm";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { type ReviewFormState, ReviewFormView } from "./ReviewFormView";

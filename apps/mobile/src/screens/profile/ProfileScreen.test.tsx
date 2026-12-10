@@ -1,29 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { queryKeys } from "@/api/keys";
-import { deletePickedFile } from "@/api/pickedFiles";
-import { PHOTO_UNREADABLE } from "@/api/saveProfile";
 import { clearTestClients, json } from "@/api/testing";
 import { profile } from "@/copy/profile";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture, type TestAppOptions } from "@/providers/testing";
-import { newMember, SAMPLE_PICKED } from "./fixtures";
+import { newMember } from "./fixtures";
 import { ProfileScreen } from "./ProfileScreen";
-import { choosePhoto, readPhoto } from "./photoFile";
 
-jest.mock("./photoFile", () => ({ choosePhoto: jest.fn(), readPhoto: jest.fn(), preparePhoto: jest.fn() }));
-jest.mock("@/api/pickedFiles", () => ({ deletePickedFile: jest.fn() }));
-const deleteFile = jest.mocked(deletePickedFile);
-const choose = jest.mocked(choosePhoto);
-const read = jest.mocked(readPhoto);
-
-const PHOTO = { photo: { url: "/files/new", expiresAt: "2026-10-26T10:00:00.000Z" } };
-
-beforeEach(() => {
-  choose.mockReset().mockResolvedValue(SAMPLE_PICKED);
-  read.mockReset().mockResolvedValue(new Blob(["jpeg"]));
-  deleteFile.mockReset();
-});
 afterEach(() => clearTestClients());
 
 async function open(me: MeResponse, routes: TestAppOptions["routes"] = {}, onBack?: () => void) {
@@ -37,221 +21,69 @@ async function open(me: MeResponse, routes: TestAppOptions["routes"] = {}, onBac
   return app;
 }
 
-async function fillNew() {
-  await fireEvent.changeText(screen.getByTestId("first-name"), "Ananya");
-  await fireEvent.press(screen.getByTestId("gender-woman"));
-}
+const writes = (app: Awaited<ReturnType<typeof open>>) => app.transport.calls.filter((c) => c.method === "PATCH");
 
-const bodyOf = (call: { body?: unknown } | undefined) => JSON.parse(String(call?.body));
-
-describe("ProfileScreen, checks before sending", () => {
-  it("asks for each missing piece next to its field and sends nothing", async () => {
+describe("ProfileScreen, onboarding", () => {
+  it("asks for a first name only, and sends nothing without one", async () => {
     const app = await open(newMember());
+    expect(screen.queryByTestId("photo-tile")).toBeNull();
+    expect(screen.queryByTestId("gender-woman")).toBeNull();
     await fireEvent.press(screen.getByTestId("save"));
     expect(screen.getByText(profile.firstName.errors.required)).toBeOnTheScreen();
-    expect(screen.getByText(profile.gender.errors.required)).toBeOnTheScreen();
-    expect(screen.getByText(profile.photo.errors.required)).toBeOnTheScreen();
-    expect(app.transport.calls.filter((c) => c.method !== "GET" && !c.url.includes("/auth/"))).toHaveLength(0);
+    expect(writes(app)).toHaveLength(0);
   });
 
-  // The handle field and the women-only switch left with go-together.
-  it("asks for no handle and offers no women-only switch", async () => {
-    await open(newMember());
-    await fireEvent.press(screen.getByTestId("gender-woman"));
-    expect(screen.queryByTestId("handle")).not.toBeOnTheScreen();
-    expect(screen.queryByTestId("women-only")).not.toBeOnTheScreen();
-  });
-
-  it("clears an error as soon as the person edits that field", async () => {
+  it("clears the error as soon as the person edits the name", async () => {
     await open(newMember());
     await fireEvent.press(screen.getByTestId("save"));
     await fireEvent.changeText(screen.getByTestId("first-name"), "A");
-    expect(screen.queryByText(profile.firstName.errors.required)).not.toBeOnTheScreen();
-    expect(screen.getByText(profile.gender.errors.required)).toBeOnTheScreen();
-  });
-});
-
-describe("ProfileScreen, saving a new member", () => {
-  const routes = (me: MeResponse) => ({
-    "PATCH /me/profile": json(200, { ...me, profile: { ...me.profile, firstName: "Ananya", gender: "woman" } }),
-    "PUT /me/photo": json(200, PHOTO),
+    expect(screen.queryByText(profile.firstName.errors.required)).toBeNull();
   });
 
-  it("sends the profile, then the photo, and the cached me completes", async () => {
-    const me = newMember();
-    const app = await open(me, routes(me));
-    await fillNew();
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    expect(await screen.findByText(profile.photo.ready)).toBeOnTheScreen();
+  it("sends the first name alone and the cached me completes", async () => {
+    const done = meFixture({ profile: { firstName: "Ananya", gender: null, photo: null } });
+    const app = await open(newMember(), { "PATCH /me/profile": json(200, done) });
+    await fireEvent.changeText(screen.getByTestId("first-name"), " Ananya ");
     await fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(app.transport.callsTo("PUT /me/photo")).toHaveLength(1));
-    const order = app.transport.calls
-      .filter((c) => c.method !== "GET")
-      .map((c) => new URL(c.url).pathname.replace(/^\/api\/app\/v1/, ""))
-      .filter((path) => path !== "/auth/refresh");
-    expect(order).toEqual(["/me/profile", "/me/photo"]);
-    expect(bodyOf(app.transport.callsTo("PATCH /me/profile")[0])).toEqual({ firstName: "Ananya", gender: "woman", groupPref: "open" });
-    const cached = app.queryClient.getQueryData<MeResponse>(queryKeys.me());
-    expect(cached?.profile.photo?.url).toBe("/files/new");
-  });
-
-  it("deletes the prepared file once the picture is up, and not before", async () => {
-    const me = newMember();
-    const app = await open(me, routes(me));
-    await fillNew();
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    await screen.findByText(profile.photo.ready);
-    expect(deleteFile).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(app.transport.callsTo("PUT /me/photo")).toHaveLength(1));
-    await waitFor(() => expect(deleteFile).toHaveBeenCalledWith(SAMPLE_PICKED.uri));
-    expect(deleteFile).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the prepared file when the picture was refused, and deletes the one it replaces", async () => {
-    const me = newMember();
-    await open(me, {
-      "PATCH /me/profile": json(200, { ...me, profile: { ...me.profile, firstName: "Ananya", gender: "woman" } }),
-      "PUT /me/photo": json(400, { error: { code: "unsupported_type", message: "x" } }),
-    });
-    await fillNew();
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    await screen.findByText(profile.photo.ready);
-    await fireEvent.press(screen.getByTestId("save"));
-    await screen.findByTestId("photo-error");
-    expect(deleteFile).not.toHaveBeenCalled();
-    choose.mockResolvedValue({ ...SAMPLE_PICKED, uri: "file:///cache/second.jpg" });
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    await waitFor(() => expect(deleteFile).toHaveBeenCalledWith(SAMPLE_PICKED.uri));
-  });
-
-  it("shows the upload progress while the picture goes up", async () => {
-    const me = newMember();
-    let finish: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    const app = await open(me, {
-      ...routes(me),
-      "PUT /me/photo": async (request) => {
-        request.onProgress?.(25, 100);
-        await held;
-        return json(200, PHOTO);
-      },
-    });
-    await fillNew();
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    await screen.findByText(profile.photo.ready);
-    await fireEvent.press(screen.getByTestId("save"));
-    expect(await screen.findByText(profile.photo.uploading(25))).toBeOnTheScreen();
-    expect(screen.getByTestId("photo-progress").props.accessibilityValue).toMatchObject({ now: 25 });
-    finish();
-    await waitFor(() => expect(screen.queryByTestId("saved")).toBeOnTheScreen());
-    expect(app.transport.callsTo("PUT /me/photo")).toHaveLength(1);
-    expect(screen.queryByTestId("photo-progress")).not.toBeOnTheScreen();
-  });
-
-  it("does nothing when the picker is closed", async () => {
-    choose.mockResolvedValue(null);
-    await open(newMember());
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    expect(screen.queryByText(profile.photo.ready)).not.toBeOnTheScreen();
-  });
-});
-
-describe("ProfileScreen, the server says no", () => {
-  async function fillAndPick(me: MeResponse, routes: TestAppOptions["routes"]) {
-    const app = await open(me, routes);
-    await fillNew();
-    await fireEvent.press(screen.getByTestId("photo-button"));
-    await screen.findByText(profile.photo.ready);
-    await fireEvent.press(screen.getByTestId("save"));
-    return app;
-  }
-  const profileOk = (me: MeResponse) => json(200, { ...me, profile: { ...me.profile, firstName: "Ananya", gender: "woman" } });
-
-  it("puts a refused picture under the photo", async () => {
-    const me = newMember();
-    await fillAndPick(me, {
-      "PATCH /me/profile": profileOk(me),
-      "PUT /me/photo": json(400, { error: { code: "unsupported_type", message: "x" } }),
-    });
-    expect(await screen.findByText(profile.photo.errors.unreadable)).toBeOnTheScreen();
-    expect(screen.getByTestId("photo-error")).toBeOnTheScreen();
-  });
-
-  it("says too large for a picture the server will not take", async () => {
-    const me = newMember();
-    await fillAndPick(me, {
-      "PATCH /me/profile": profileOk(me),
-      "PUT /me/photo": json(413, { error: { code: "file_too_large", message: "x" } }),
-    });
-    expect(await screen.findByText(profile.photo.errors.tooLarge)).toBeOnTheScreen();
-  });
-
-  it("puts a refused name under the name", async () => {
-    const me = newMember();
-    await fillAndPick(me, { "PATCH /me/profile": json(400, { error: { code: "validation", message: "x" } }) });
-    expect(await screen.findByText(profile.firstName.errors.rejected)).toBeOnTheScreen();
-  });
-
-  it("says offline above Save when nothing could be sent", async () => {
-    const me = newMember();
-    await fillAndPick(me, { "PATCH /me/profile": new Error("dead network") });
-    expect(await screen.findByText(profile.errors.offline)).toBeOnTheScreen();
-  });
-
-  it("says so when the picture file cannot be read back", async () => {
-    read.mockRejectedValue(new Error("gone"));
-    const me = newMember();
-    await fillAndPick(me, { "PATCH /me/profile": profileOk(me) });
-    expect(await screen.findByText(profile.photo.errors.unreadable)).toBeOnTheScreen();
-    expect(PHOTO_UNREADABLE).toBe("photo_unreadable");
-  });
-
-  it("sends only what is left when the person saves again", async () => {
-    const me = newMember();
-    const app = await fillAndPick(me, {
-      "PATCH /me/profile": profileOk(me),
-      "PUT /me/photo": [json(500, { error: { code: "server_error", message: "x" } }), json(200, PHOTO)],
-    });
-    expect(await screen.findByText(profile.errors.server)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(app.transport.callsTo("PUT /me/photo")).toHaveLength(2));
-    expect(app.transport.callsTo("PATCH /me/profile")).toHaveLength(1);
-    await waitFor(() => expect(screen.queryByTestId("form-error")).not.toBeOnTheScreen());
-  });
-});
-
-describe("ProfileScreen in Settings", () => {
-  it("shows the stored values and says Saved without calling the server when nothing changed", async () => {
-    const app = await open(meFixture());
-    expect(screen.getByTestId("first-name").props.value).toBe("Ananya");
-    await fireEvent.press(screen.getByTestId("save"));
-    expect(screen.getByTestId("saved")).toBeOnTheScreen();
-    expect(app.transport.calls.filter((c) => c.method !== "GET" && !c.url.includes("/auth/"))).toHaveLength(0);
-  });
-
-  it("sends only the profile when only the name changed", async () => {
-    const me = meFixture();
-    const app = await open(me, { "PATCH /me/profile": json(200, { ...me, profile: { ...me.profile, firstName: "Ananya K" } }) });
-    await fireEvent.changeText(screen.getByTestId("first-name"), "Ananya K");
-    await fireEvent.press(screen.getByTestId("save"));
-    await waitFor(() => expect(app.transport.callsTo("PATCH /me/profile")).toHaveLength(1));
-    expect(bodyOf(app.transport.callsTo("PATCH /me/profile")[0])).toEqual({ firstName: "Ananya K", gender: "woman", groupPref: "open" });
-    expect(app.transport.callsTo("PUT /me/photo")).toHaveLength(0);
-    expect(await screen.findByTestId("saved")).toBeOnTheScreen();
-  });
-
-  it("has a back button only when given a way back", async () => {
-    const onBack = jest.fn();
-    await open(meFixture(), {}, onBack);
-    await fireEvent.press(screen.getByTestId("back"));
-    expect(onBack).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(app.queryClient.getQueryData<MeResponse>(queryKeys.me())?.profile.firstName).toBe("Ananya"));
+    expect(JSON.parse(String(writes(app)[0]?.body))).toEqual({ firstName: "Ananya" });
   });
 
   it("has no back button in onboarding", async () => {
     await open(newMember());
-    expect(screen.queryByTestId("back")).not.toBeOnTheScreen();
+    expect(screen.queryByTestId("back")).toBeNull();
+  });
+});
+
+describe("ProfileScreen, the server says no", () => {
+  it("puts a refused name under the name", async () => {
+    await open(newMember(), { "PATCH /me/profile": json(400, { error: { code: "validation", message: "no" } }) });
+    await fireEvent.changeText(screen.getByTestId("first-name"), "Ananya");
+    await fireEvent.press(screen.getByTestId("save"));
+    expect(await screen.findByText(profile.firstName.errors.rejected)).toBeOnTheScreen();
+  });
+
+  it("says offline above Save when nothing could be sent", async () => {
+    await open(newMember(), { "PATCH /me/profile": new Error("dead network") });
+    await fireEvent.changeText(screen.getByTestId("first-name"), "Ananya");
+    await fireEvent.press(screen.getByTestId("save"));
+    expect(await screen.findByText(profile.errors.offline)).toBeOnTheScreen();
+  });
+});
+
+describe("ProfileScreen in Settings", () => {
+  it("shows the stored name and says Saved without calling the server when nothing changed", async () => {
+    const app = await open(meFixture(), {}, jest.fn());
+    expect(screen.getByTestId("first-name").props.value).toBe("Ananya");
+    await fireEvent.press(screen.getByTestId("save"));
+    expect(screen.getByTestId("saved")).toBeOnTheScreen();
+    expect(writes(app)).toHaveLength(0);
+  });
+
+  it("has a back button when given a way back", async () => {
+    const onBack = jest.fn();
+    await open(meFixture(), {}, onBack);
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(onBack).toHaveBeenCalled();
   });
 });

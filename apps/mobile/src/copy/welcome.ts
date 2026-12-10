@@ -1,7 +1,7 @@
 export const welcome = {
   wordmark: "Turnout",
   /** What every card says about who is on the app. Plain about what is checked, and it does not use the word for a passed check. */
-  trust: "Everyone signs in with a phone number and a real photo.",
+  trust: "Everyone signs in with a phone number.",
   skip: "Skip",
   next: "Next",
   start: "Get started",

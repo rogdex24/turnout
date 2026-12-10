@@ -1,7 +1,6 @@
 # A fresh install walks the Welcome cards with the Next button, reads and agrees to the notice, signs in a new seeded member with the
-# code from the server's test route, and fills the profile form up to the photo. Written for CI; it has not run on a device yet.
-# The system photo picker is not scripted: choosing a picture needs a device-specific picker, so the flow checks that Save asks
-# for the photo and stops there (the photo path is covered by the Jest tests for the profile screen).
+# code from the server's test route, gives a first name (the only thing the guide asks for) and lands on Events. Written for CI;
+# it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: onboarding
 tags:
@@ -16,7 +15,7 @@ env:
       id: welcome
     timeout: 30000
 # On iOS the trust line is only part of the card's label, so match it anywhere in the text.
-- assertVisible: ".*Everyone signs in with a phone number and a real photo.*"
+- assertVisible: ".*Everyone signs in with a phone number.*"
 - assertVisible: ".*1 of 3"
 - tapOn:
     id: welcome-next
@@ -77,29 +76,20 @@ env:
       id: profile
     timeout: 15000
 
-# Save with nothing filled says what is missing, next to each field.
+# Save with nothing filled asks for the name, and nothing else.
 - tapOn:
     id: save
 - assertVisible: "Enter your first name."
-- assertVisible: "Choose one."
-- assertVisible: "Add a photo of your face to continue."
-
-# The error lines make the form longer than a small screen, and the keyboard covers the lower half, so the flow closes the keyboard
-# and scrolls to each control before it uses it.
+- assertNotVisible: "Choose one."
 - tapOn:
     id: first-name
 - inputText: "Ananya"
 # hideKeyboard fails on some iOS keyboards. A single-line field blurs on submit, so the return key closes the keyboard instead.
 - pressKey: Enter
-- scrollUntilVisible:
-    element:
-      id: gender-woman
-    direction: DOWN
-    centerElement: true
-- tapOn:
-    id: gender-woman
 - tapOn:
     id: save
-- scrollUntilVisible:
-    element: "Add a photo of your face to continue."
-    direction: UP
+# A first name completes the profile, so the router leaves onboarding for the Events tab.
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 15000

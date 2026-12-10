@@ -26,7 +26,7 @@ describe("WelcomeView", () => {
 
   it("says on every card what is checked, in the plan's words", async () => {
     await open();
-    expect(welcome.trust).toBe("Everyone signs in with a phone number and a real photo.");
+    expect(welcome.trust).toBe("Everyone signs in with a phone number.");
     for (const n of [1, 2, 3]) {
       expect(screen.getByTestId(`welcome-card-${n}`).props.accessibilityLabel).toContain(welcome.trust);
     }

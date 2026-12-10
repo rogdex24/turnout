@@ -1,5 +1,5 @@
-import { myReviewFixture } from "@/api/reviewFixtures";
 import { reviewAction } from "./reviewAction";
+import { myReviewFixture } from "./reviewFixtures";
 
 it("offers nothing when signed out, before the start and after the window", () => {
   expect(reviewAction({ reviewWindow: "open" })).toBe("none");

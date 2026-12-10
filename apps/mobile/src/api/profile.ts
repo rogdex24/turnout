@@ -15,10 +15,11 @@ export function postConsent(api: ApiClient, noticeVersion: string): Promise<Cons
   return api.request({ method: "POST", path: "/me/consent", body: { noticeVersion }, schema: consentResponseSchema });
 }
 
+/** The guide sends the first name alone; gender and group type stay optional for the parked go-together flow. */
 export interface ProfileBody {
   firstName: string;
-  gender: Gender;
-  groupPref: GroupPref;
+  gender?: Gender;
+  groupPref?: GroupPref;
 }
 
 /** PATCH /me/profile answers with the whole `me`. */
