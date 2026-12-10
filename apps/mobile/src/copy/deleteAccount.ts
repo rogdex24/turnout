@@ -29,6 +29,8 @@ export const deleteAccount = {
       last4 ? `We sent a 6-digit code on WhatsApp to your number ending ${last4}.` : "We sent a 6-digit code on WhatsApp.",
     submit: "Delete my account",
     resend: "Send a new code",
+    resendIn: (seconds: number) => `Send a new code in ${seconds}s`,
+    notDelivered: "The code didn't arrive. Send a new one.",
     change: "Keep my account",
     deleting: "Deleting your account",
   },

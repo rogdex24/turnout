@@ -147,4 +147,44 @@ describe("DeleteAccountScreen", () => {
     await open({ "GET /plans": json(200, { plans: [soon] }) });
     expect(await screen.findByText(copy.groupTold)).toBeOnTheScreen();
   });
+
+  describe("the code step", () => {
+    const advance = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+    beforeEach(() => jest.useFakeTimers({ now: Date.parse("2026-10-28T10:00:00.000Z") }));
+    afterEach(() => jest.useRealTimers());
+
+    it("waits 30 seconds before a new code can be sent, and counts down", async () => {
+      const app = await open();
+      await toCode();
+      const resend = screen.getByTestId("delete-resend");
+      expect(resend.props.accessibilityState.disabled).toBe(true);
+      expect(screen.getByText(copy.code.resendIn(30))).toBeOnTheScreen();
+      await fireEvent.press(resend);
+      expect(app.transport.callsTo("POST /me/delete-code")).toHaveLength(1);
+      await advance(30_000);
+      expect(screen.getByTestId("delete-resend").props.accessibilityState.disabled).toBe(false);
+      await fireEvent.press(screen.getByTestId("delete-resend"));
+      expect(app.transport.callsTo("POST /me/delete-code")).toHaveLength(2);
+    });
+
+    it("says when WhatsApp could not deliver the code, and lets a new one go at once", async () => {
+      const app = await open({ "GET /auth/otp/challenge-1": json(200, { deliveryStatus: "failed" }) });
+      await toCode();
+      await advance(3_100);
+      expect(app.transport.callsTo("GET /auth/otp/challenge-1")).toHaveLength(1);
+      expect(screen.getByText(copy.code.notDelivered)).toBeOnTheScreen();
+      expect(screen.getByTestId("delete-resend").props.accessibilityState.disabled).toBe(false);
+    });
+
+    it("checks a code handed over twice in the same moment only once", async () => {
+      const app = await open({ "DELETE /me": () => new Promise(() => {}) });
+      await toCode();
+      await act(async () => {
+        const field = screen.getByTestId("delete-code-field");
+        fireEvent.changeText(field, "123456");
+        fireEvent.changeText(field, "123456");
+      });
+      expect(app.transport.callsTo("DELETE /me")).toHaveLength(1);
+    });
+  });
 });

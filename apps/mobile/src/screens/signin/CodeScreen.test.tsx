@@ -80,6 +80,53 @@ describe("CodeScreen", () => {
     expect(transport.callsTo("POST /auth/otp/verify")).toHaveLength(0);
   });
 
+  test("typing, pasting and WhatsApp autofill in the same batch only verify once", async () => {
+    (Clipboard.getStringAsync as jest.Mock).mockResolvedValue("246810");
+    const { transport, whatsapp } = await open({ "POST /auth/otp/verify": () => new Promise(() => {}) });
+    await act(async () => {
+      // The events arrive before React has committed the checking state.
+      const pasted = fireEvent.press(screen.getByTestId("paste-code"));
+      const typed = typeCode("482913");
+      whatsapp.deliver("135790");
+      await Promise.all([pasted, typed]);
+    });
+    expect(transport.callsTo("POST /auth/otp/verify")).toHaveLength(1);
+  });
+
+  test.each(["change-number", "back", "unmount"])("a verification response after %s cannot sign in", async (exit) => {
+    const reply = json(200, tokenPairBody("u-1", "a", 900_000, SENT_AT));
+    let finish = () => {};
+    const pending = new Promise<typeof reply>((resolve) => {
+      finish = () => resolve(reply);
+    });
+    const { transport, secure } = await open({ "POST /auth/otp/verify": () => pending });
+    await typeCode("482913");
+    expect(transport.callsTo("POST /auth/otp/verify")).toHaveLength(1);
+    if (exit === "unmount") await screen.unmount();
+    else await fireEvent.press(screen.getByTestId(exit));
+    await act(async () => finish());
+    expect(await secure.get(SECRET_KEYS.refreshToken)).toBeNull();
+  });
+
+  test("changing number during the keychain write discards the verified pair", async () => {
+    const { secure, deps } = await open({ "POST /auth/otp/verify": json(200, tokenPairBody("u-1", "a", 900_000, SENT_AT)) });
+    const write = secure.set;
+    let finish = () => {};
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const set = jest.spyOn(secure, "set").mockImplementation(async (key, value) => {
+      await pending;
+      await write(key, value);
+    });
+    await typeCode("482913");
+    expect(set).toHaveBeenCalledWith(SECRET_KEYS.refreshToken, expect.any(String));
+    await fireEvent.press(screen.getByTestId("change-number"));
+    await act(async () => finish());
+    expect(deps.session.getState().status).toBe("signed_out");
+    expect(await secure.get(SECRET_KEYS.refreshToken)).toBeNull();
+  });
+
   test("a wrong code counts the tries left and clears the boxes", async () => {
     await open({ "POST /auth/otp/verify": json(401, errorBody("invalid_code")) });
     await typeCode("111111");

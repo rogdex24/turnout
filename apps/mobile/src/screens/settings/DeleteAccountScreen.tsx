@@ -1,14 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import type { DeleteCodeResponse } from "@turnout/contract/app/me";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler } from "react-native";
+import { otpDeliveryStatus } from "@/api/auth";
 import { deleteAccount as deleteAccountCall, requestDeleteCode } from "@/api/me";
 import { plansListQuery } from "@/api/plans";
 import { endAfterDeletion } from "@/api/signOut";
 import { deleteAccount } from "@/copy/deleteAccount";
 import { isApiError } from "@/model/apiError";
 import { groupWillBeTold } from "@/model/deletion";
-import { OTP, type SendFailure, sendFailure, type VerifyFailure, verifyFailure } from "@/model/otpFlow";
+import {
+  deliveryOutcome,
+  OTP,
+  pollRemainingMs,
+  resendAt,
+  type SendFailure,
+  sendFailure,
+  type VerifyFailure,
+  verifyFailure,
+} from "@/model/otpFlow";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
@@ -45,6 +55,7 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
   const me = useMe().data;
   const plans = useQuery(plansListQuery(api));
   const now = useNow(60_000);
+  const tick = useNow();
 
   const [step, setStep] = useState<DeleteStep>("explain");
   const [challenge, setChallenge] = useState<DeleteCodeResponse | null>(null);
@@ -53,25 +64,34 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [wrongTries, setWrongTries] = useState(0);
+  // When a new code may be asked for: 30 seconds after a send, later after a limit, at once when WhatsApp could not deliver it.
+  const [resendOpensAt, setResendOpensAt] = useState(0);
+  // A ref, not state: typing and autofill can hand over the code twice before a render, and only one DELETE may go.
+  const checking = useRef(false);
 
   const sendCode = async () => {
     if (sending) return;
     setSending(true);
     setMessage(null);
     try {
-      setChallenge(await requestDeleteCode(api));
+      const sent = await requestDeleteCode(api);
+      setChallenge(sent);
+      setResendOpensAt(resendAt(Date.now()));
       setCode("");
       setWrongTries(0);
       setStep("code");
     } catch (error) {
-      setMessage(deleteFailureText(sendFailure(error)));
+      const failure = sendFailure(error);
+      if (failure.kind === "wait") setResendOpensAt(Date.now() + failure.seconds * 1000);
+      setMessage(deleteFailureText(failure));
     } finally {
       setSending(false);
     }
   };
 
   const submit = async (digits: string) => {
-    if (deleting || challenge === null || digits.length !== OTP.codeLength) return;
+    if (checking.current || challenge === null || digits.length !== OTP.codeLength) return;
+    checking.current = true;
     setDeleting(true);
     setMessage(null);
     try {
@@ -82,6 +102,7 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
       setMessage(deleteFailureText(verifyFailure(error, tries)));
       setCode("");
       setDeleting(false);
+      checking.current = false;
       return;
     }
     // The account is gone, so every token is dead already. Forgetting on this phone can still fail (a keychain fault). Then the screen
@@ -92,8 +113,44 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
       setMessage(text.server);
       setCode("");
       setDeleting(false);
+      checking.current = false;
     }
   };
+
+  const pollDelivery = useEffectEvent((id: string) => otpDeliveryStatus(api, id));
+  const challengeId = challenge?.challengeId ?? null;
+  // As on sign-in: ask about the code every 3 seconds for 2 minutes, so a code WhatsApp could not deliver can be sent again at once.
+  useEffect(() => {
+    if (challengeId === null) return undefined;
+    const startedAt = Date.now();
+    let inFlight = false;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (inFlight || stopped) return;
+      if (pollRemainingMs(startedAt, Date.now()) === 0) {
+        clearInterval(timer);
+        return;
+      }
+      inFlight = true;
+      try {
+        const status = await pollDelivery(challengeId);
+        const outcome = status === null ? "waiting" : deliveryOutcome(status);
+        if (stopped || outcome === "waiting") return;
+        clearInterval(timer);
+        if (outcome === "done") return;
+        setMessage(deleteAccount.code.notDelivered);
+        setResendOpensAt(0);
+      } catch {
+        // Offline or a hiccup: the next tick asks again.
+      } finally {
+        inFlight = false;
+      }
+    }, OTP.pollEveryMs);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [challengeId]);
 
   const back = () => {
     if (deleting || sending) return;
@@ -132,6 +189,7 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
       onContinue={() => setStep("confirm")}
       onSend={() => void sendCode()}
       onSendAgain={() => void sendCode()}
+      resendInSeconds={Math.max(0, Math.ceil((resendOpensAt - tick) / 1000))}
       onKeep={onBack}
       onBack={back}
     />

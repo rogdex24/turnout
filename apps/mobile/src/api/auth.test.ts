@@ -326,3 +326,68 @@ test("subscribers hear about every change", async () => {
   // Load, sign-in, then signing out and signed out.
   expect(listener).toHaveBeenCalledTimes(4);
 });
+
+test("sign-out revokes the result of a pending rotation without refreshing again", async () => {
+  const pair = tokenPairBody("01USER", "n2", 900_000, NOW);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const transport = jest.fn(async () => {
+    await gate;
+    return json(200, pair);
+  });
+  const revoke = jest.fn(async (_token: string) => {});
+  const secure = memorySecretStore({ [SECRET_KEYS.refreshToken]: "refresh-old-0123456789abcdef" });
+  const session = createSession({ secure, prefs: memoryKv(), origin: "https://api.example.com", transport, startRevoke: () => revoke });
+
+  await session.load();
+  const pending = session.accessToken();
+  await session.signOut();
+  expect(session.getState().status).toBe("signed_out");
+  expect(secure.dump()[SECRET_KEYS.refreshToken]).toBeUndefined();
+  release();
+
+  expect(await pending).toBeNull();
+  await settle();
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(revoke).toHaveBeenCalledWith(pair.accessToken);
+});
+
+test("sign-out clears a refresh write already in progress without publishing signed in", async () => {
+  const pair = tokenPairBody("01USER", "n2", 900_000, NOW);
+  const { session, secure, prefs, revoke, calls } = setup([json(200, pair)], { stored: "refresh-old-0123456789abcdef" });
+  const write = secure.set;
+  let writing = () => {};
+  let release = () => {};
+  const started = new Promise<void>((resolve) => {
+    writing = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  jest.spyOn(secure, "set").mockImplementation(async (key, value) => {
+    writing();
+    await gate;
+    await write(key, value);
+  });
+  await session.load();
+  const statuses: string[] = [];
+  session.subscribe(() => statuses.push(session.getState().status));
+
+  const pending = session.accessToken();
+  await started;
+  const signOut = session.signOut();
+  expect(session.getState().status).toBe("signing_out");
+  await settle();
+  release();
+
+  await signOut;
+  expect(await pending).toBeNull();
+  expect(statuses).toEqual(["signing_out", "signed_out"]);
+  expect(secure.dump()[SECRET_KEYS.refreshToken]).toBeUndefined();
+  expect(prefs.getString(PREF_KEYS.userId)).toBeUndefined();
+  await settle();
+  expect(calls).toHaveLength(1);
+  expect(revoke).toHaveBeenCalledWith(pair.accessToken);
+});

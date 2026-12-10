@@ -32,6 +32,8 @@ export interface DeleteAccountViewProps {
   onContinue: () => void;
   onSend: () => void;
   onSendAgain: () => void;
+  /** Seconds until a new code can be sent; 0 when it can go now. */
+  resendInSeconds?: number;
   /** Leaves the flow with the account untouched. */
   onKeep: () => void;
   onBack: () => void;
@@ -53,6 +55,7 @@ export function DeleteAccountView({
   onContinue,
   onSend,
   onSendAgain,
+  resendInSeconds = 0,
   onKeep,
   onBack,
 }: DeleteAccountViewProps) {
@@ -132,9 +135,9 @@ export function DeleteAccountView({
               ) : null}
               <View className="items-start">
                 <TextButton
-                  title={copy.code.resend}
+                  title={resendInSeconds > 0 ? copy.code.resendIn(resendInSeconds) : copy.code.resend}
                   onPress={onSendAgain}
-                  disabled={deleting || sending}
+                  disabled={deleting || sending || resendInSeconds > 0}
                   className="-ml-3"
                   testID="delete-resend"
                 />
