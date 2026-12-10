@@ -595,7 +595,7 @@ column is added to a table here and not there.
 | `consent_record` | Notice version, purpose, given and withdrawn times | 1 year after the account ends, under the tombstone id |
 | `rate_bucket` | Keyed-hash key, window, count | One window (the `otp:sends` counter: 62 days, for the monthly spend alert) |
 | `device` | Member, the session that registered it (`NOT NULL`, deleted with the session), `expo_token` (unique), `platform`, `disabled_at` | Until sign-out, a failed receipt or deletion |
-| `notice` | ULID id, member, `kind`, plan and group ids (plain text that no live kind sets), a unique `dedupe_key`, `read_at`, `stale_after`, `push_state`, `claimed_at` | 30 days |
+| `notice` | ULID id, member, `kind`, plan and group ids (plain text that no live kind sets), the event id of a guide notice, a unique `dedupe_key`, `read_at`, `stale_after`, `push_state`, `claimed_at` | 30 days |
 | `push_delivery` | Notice, device, the Expo ticket id, `state`, `error_code`, receipt time | 30 days |
 | `operator_action` | Action name, `subject_kind` and id, short detail, time | 1 year |
 | `scheduler_lease` | Lease name, holder, expiry, last tick | One row per lease |
@@ -605,6 +605,9 @@ column is added to a table here and not there.
 | `ban_pepper_check` | One row: a keyed fingerprint of `BAN_PEPPER` (never the pepper), written when the app starts so the admin can refuse a different value | One row, overwritten at each start |
 | `reel` | ULID id, show, `source` (`instagram`), the post's `shortcode` (unique with source), time, `unpublished_at`. Never a video | Kept; the operator unpublishes, never deletes |
 | `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
+| `event_save` | Member and event (primary key), time, `reminded_at` (the reminder was written) | Until the member removes it or is deleted |
+| `follow` | Member and exactly one of organiser or series (`CHECK`, a partial unique index on each), time | Until the member unfollows or is deleted |
+| `outbound_click` | ULID id, event, member (app clicks), `anon_id` (web clicks: a random id from a cookie scoped to `/go`), `channel` (`web`, `app`), `ref_code`, time; index `(event_id, at)` | Kept; deletion sets `member_id` to null |
 
 Rules the schema encodes:
 

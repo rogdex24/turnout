@@ -14,6 +14,8 @@ export const NOTICE_KINDS = [
   "head_over",
   "thread_message",
   "morning_after",
+  "event_reminder",
+  "new_date_from_followed",
 ] as const;
 export const noticeKindSchema = z.enum(NOTICE_KINDS);
 export type NoticeKind = z.infer<typeof noticeKindSchema>;
@@ -35,6 +37,8 @@ export const NOTICE_PUSH_TEXT: Readonly<Record<NoticeKind, { title: string; body
   head_over: { title: "Turnout", body: "Time to head over." },
   thread_message: { title: "Turnout", body: "New message in your group." },
   morning_after: { title: "Turnout", body: "How did it go?" },
+  event_reminder: { title: "Turnout", body: "Something you saved is coming up." },
+  new_date_from_followed: { title: "Turnout", body: "A host you follow added a new date." },
 };
 
 /** The Android notification channels the app makes. `plans` is the default for a push that names no channel. */
@@ -55,6 +59,8 @@ export const NOTICE_CHANNEL: Readonly<Record<NoticeKind, PushChannel>> = {
   head_over: "show-day",
   thread_message: "thread",
   morning_after: "plans",
+  event_reminder: "plans",
+  new_date_from_followed: "plans",
 };
 
 /** Thread pushes of one plan share a key, so the phone shows them as one entry. Every other push stands alone. */
@@ -71,6 +77,8 @@ export const noticeSchema = z.object({
   kind: noticeKindSchema,
   planId: z.string().nullable(),
   groupId: z.string().nullable(),
+  /** The event a guide notice is about (a reminder, a new date). Optional so an older server still parses. */
+  eventId: z.string().nullable().optional(),
   createdAt: z.string(),
   readAt: z.string().nullable(),
 });

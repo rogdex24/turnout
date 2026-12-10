@@ -12,6 +12,13 @@ import {
   ticketRejectReasonSchema,
 } from "@turnout/contract";
 import {
+  activityListQuerySchema,
+  activityToggleRequestSchema,
+  clickRequestSchema,
+  followsResponseSchema,
+  savedEventsResponseSchema,
+} from "@turnout/contract/app/activity";
+import {
   otpChallengeResponseSchema,
   otpRequestSchema,
   otpStatusResponseSchema,
@@ -379,5 +386,23 @@ describe("app contract: reels", () => {
   test("the feed query is strict", () => {
     expect(reelFeedQuerySchema.safeParse({ after: "01abc" }).success).toBe(true);
     expect(reelFeedQuerySchema.safeParse({ limit: "5" }).success).toBe(false);
+  });
+});
+
+describe("app contract: saves, follows and clicks", () => {
+  test("requests are strict and a ref code is a short plain token", () => {
+    expect(activityToggleRequestSchema.safeParse({}).success).toBe(true);
+    expect(activityToggleRequestSchema.safeParse({ saved: true }).success).toBe(false);
+    expect(activityListQuerySchema.safeParse({ after: "x" }).success).toBe(false);
+    expect(clickRequestSchema.safeParse({}).success).toBe(true);
+    expect(clickRequestSchema.safeParse({ refCode: "ig_reel-01" }).success).toBe(true);
+    for (const refCode of ["", "has space", "a/b", "x".repeat(41)]) expect(clickRequestSchema.safeParse({ refCode }).success).toBe(false);
+    expect(clickRequestSchema.safeParse({ memberId: "m" }).success).toBe(false);
+  });
+
+  test("responses let the server add a field", () => {
+    expect(followsResponseSchema.safeParse({ follows: [{ kind: "series", id: "s", followedAt: "t", extra: 1 }] }).success).toBe(true);
+    expect(followsResponseSchema.safeParse({ follows: [{ kind: "venue", id: "s", followedAt: "t" }] }).success).toBe(false);
+    expect(savedEventsResponseSchema.safeParse({ saves: [], next: null }).success).toBe(true);
   });
 });

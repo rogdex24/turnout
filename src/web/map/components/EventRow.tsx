@@ -166,7 +166,12 @@ export function EventRow({
             <Organiser event={event} feature={feature} organisers={organisers} />
             <div className="actions">
               {event.sourceUrl ? (
-                <a className="button primary" href={event.sourceUrl} rel="noopener noreferrer" target="_blank">
+                <a
+                  className="button primary"
+                  href={`/go/${encodeURIComponent(event.publicId)}`}
+                  rel="nofollow noopener noreferrer"
+                  target="_blank"
+                >
                   View on {source}
                   <Icon as={ExternalLink} />
                 </a>

@@ -48,7 +48,7 @@ export function Detail({ row }: { row: EventCard }) {
       {row.description ? <p className="description">{row.description}</p> : null}
       <p className="actions">
         {sourceUrl ? (
-          <a className="button primary source" href={sourceUrl} rel="noopener noreferrer">
+          <a className="button primary source" href={`/go/${encodeURIComponent(row.publicId)}`} rel="nofollow noopener noreferrer">
             View source
             <Glyph as={ExternalLink} />
           </a>

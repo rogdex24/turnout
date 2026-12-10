@@ -151,6 +151,8 @@ CREATE TABLE IF NOT EXISTS notice (
   -- Go-together's plan and group. No live kind sets them; the app's notice shape still carries them.
   plan_id TEXT,
   group_id TEXT,
+  -- The event a guide notice is about. No foreign key, like plan_id and group_id.
+  event_id TEXT,
   -- Inserted in the same transaction as the change it reports; a second insert for the same milestone is ignored.
   dedupe_key TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL,

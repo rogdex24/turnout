@@ -1,3 +1,4 @@
+export * from "./app/activity.js";
 export * from "./app/auth.js";
 export * from "./app/config.js";
 export * from "./app/devices.js";
