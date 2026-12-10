@@ -119,7 +119,7 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
     if (requested.status !== 200) throw new Error(`otp request answered ${requested.status}`);
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const code = phone === REVIEWER_PHONE ? REVIEWER_CODE : sender.lastCode(phone);
-    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" }, ip });
+    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-10" }, ip });
     if (verified.status !== 200) throw new Error(`verify answered ${verified.status}`);
     return { ...((await verified.json()) as TokenPair), challengeId };
   };
