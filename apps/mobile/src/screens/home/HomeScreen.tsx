@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { areasQuery, refreshShowsList, showsListQuery } from "@/api/shows";
+import { areasQuery, eventsListQuery, refreshEventsList } from "@/api/events";
 import { pendingRead } from "@/model/apiError";
 import { dayGroups, listItems, mergePages } from "@/model/showList";
 import { useDeps } from "@/providers/AppProviders";
@@ -23,7 +23,8 @@ export function HomeScreen({ onOpenShow }: HomeScreenProps) {
   const [area, setArea] = useState<string | null>(null);
   const areas = useQuery(areasQuery(api));
   // The last area's list stays up while a new one loads, so the list and the pill row are not swapped for the loading view and reset.
-  const shows = useInfiniteQuery({ ...showsListQuery(api, area), placeholderData: keepPreviousData });
+  const filters = area === null ? {} : { area };
+  const shows = useInfiniteQuery({ ...eventsListQuery(api, filters), placeholderData: keepPreviousData });
 
   const list: HomeList = shows.data
     ? { status: "ready", items: listItems(dayGroups(mergePages(shows.data.pages), now)) }
@@ -37,13 +38,13 @@ export function HomeScreen({ onOpenShow }: HomeScreenProps) {
       onSelectArea={setArea}
       offline={offline}
       refreshing={shows.isRefetching && !shows.isFetchingNextPage}
-      onRefresh={() => void refreshShowsList(queryClient, area)}
+      onRefresh={() => void refreshEventsList(queryClient, filters)}
       onEndReached={() => {
         if (shows.hasNextPage && !shows.isFetchingNextPage && !shows.isFetchNextPageError) void shows.fetchNextPage();
       }}
       more={shows.isFetchingNextPage ? "loading" : shows.isFetchNextPageError ? "failed" : "idle"}
       onRetryMore={() => void shows.fetchNextPage()}
-      onRetry={() => void refreshShowsList(queryClient, area)}
+      onRetry={() => void refreshEventsList(queryClient, filters)}
       onOpenShow={onOpenShow}
     />
   );

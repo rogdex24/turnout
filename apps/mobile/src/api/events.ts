@@ -2,7 +2,9 @@ import { type InfiniteData, infiniteQueryOptions, type QueryClient } from "@tans
 import { type ApiEventDetail, type EventListResponse, eventDetailSchema, eventListResponseSchema } from "@turnout/contract/events";
 import { z } from "zod";
 import type { ApiClient } from "./client";
-import { queryKeys } from "./keys";
+import { type EventFilters, queryKeys } from "./keys";
+
+export type { EventFilters } from "./keys";
 
 /** GET /tools/list_areas. The catalogue's own answer, not part of the app API, so its schema lives here and not in the contract. */
 export const areaListSchema = z.object({
@@ -15,24 +17,24 @@ export function fetchAreas(api: ApiClient): Promise<AreaList> {
   return api.request({ root: "origin", path: "/tools/list_areas", schema: areaListSchema, auth: false });
 }
 
-/** The areas that have shows, for the pills on Home. Barely changes, so it is kept a day and on disk. */
+/** The areas that have events, for the pills on Home. Barely changes, so it is kept a day and on disk. */
 export const areasQuery = (api: ApiClient) => ({ queryKey: queryKeys.areas(), queryFn: () => fetchAreas(api) });
 
-/** One page of shows a group can be made for, in the order the server gives them. `area` null is every area. */
-export function fetchShowsPage(api: ApiClient, area: string | null, cursor: string | null): Promise<EventListResponse> {
+/** One page of listed events for these filters, in the order the server gives them. */
+export function fetchEventsPage(api: ApiClient, filters: EventFilters, cursor: string | null): Promise<EventListResponse> {
   return api.request({
     root: "origin",
     path: "/api/events",
-    query: { group_eligible: 1, area: area ?? undefined, cursor: cursor ?? undefined },
+    query: { ...filters, cursor: cursor ?? undefined },
     schema: eventListResponseSchema,
     auth: false,
   });
 }
 
-export const showsListQuery = (api: ApiClient, area: string | null) =>
+export const eventsListQuery = (api: ApiClient, filters: EventFilters) =>
   infiniteQueryOptions({
-    queryKey: queryKeys.showsList(area),
-    queryFn: ({ pageParam }) => fetchShowsPage(api, area, pageParam),
+    queryKey: queryKeys.eventsList(filters),
+    queryFn: ({ pageParam }) => fetchEventsPage(api, filters, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
   });
@@ -41,8 +43,8 @@ export const showsListQuery = (api: ApiClient, area: string | null) =>
  * A pull to refresh (or a retry) reads the first page again and drops the rest. Refetching the infinite query would read every page
  * the person scrolled through, one after another. `maxPages` cannot bound it: the server's cursor only goes forward.
  */
-export async function refreshShowsList(queryClient: QueryClient, area: string | null): Promise<void> {
-  const queryKey = queryKeys.showsList(area);
+export async function refreshEventsList(queryClient: QueryClient, filters: EventFilters): Promise<void> {
+  const queryKey = queryKeys.eventsList(filters);
   queryClient.setQueryData<InfiniteData<EventListResponse, string | null>>(
     queryKey,
     (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
@@ -50,12 +52,12 @@ export async function refreshShowsList(queryClient: QueryClient, area: string | 
   await queryClient.refetchQueries({ queryKey, exact: true });
 }
 
-export function fetchShow(api: ApiClient, publicId: string): Promise<ApiEventDetail> {
-  return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(publicId)}`, schema: eventDetailSchema, auth: false });
+export function fetchEvent(api: ApiClient, eventId: string): Promise<ApiEventDetail> {
+  return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(eventId)}`, schema: eventDetailSchema, auth: false });
 }
 
-/** One show. The server answers 404 for a show that is gone, which the screen reads as "not found". */
-export const showDetailQuery = (api: ApiClient, publicId: string) => ({
-  queryKey: queryKeys.showDetail(publicId),
-  queryFn: () => fetchShow(api, publicId),
+/** One event. The server answers 404 for an event that is gone, which the screen reads as "not found". */
+export const eventDetailQuery = (api: ApiClient, eventId: string) => ({
+  queryKey: queryKeys.eventDetail(eventId),
+  queryFn: () => fetchEvent(api, eventId),
 });

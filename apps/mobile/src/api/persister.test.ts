@@ -16,7 +16,7 @@ describe("dehydrate allowlist", () => {
     const client = testQueryClient();
     client.setQueryData(queryKeys.me(), { id: "u1" });
     client.setQueryData(queryKeys.areas(), ["Bandra"]);
-    client.setQueryData(queryKeys.showDetail("abc"), { title: "x" });
+    client.setQueryData(queryKeys.eventDetail("abc"), { title: "x" });
     client.setQueryData(["after", "g1"], { answers: "a private answer" });
     client.setQueryData(["thread", "g1"], { messages: [] });
     const keys = snapshot(client).clientState.queries.map((query) => query.queryKey[0]);
@@ -42,10 +42,10 @@ describe("dehydrate allowlist", () => {
   });
 });
 
-describe("shows list on disk", () => {
+describe("events list on disk", () => {
   it("keeps the first page only", () => {
     const client = testQueryClient();
-    client.setQueryData(queryKeys.showsList("Bandra"), {
+    client.setQueryData(queryKeys.eventsList({ area: "Bandra" }), {
       pages: [{ items: [1] }, { items: [2] }, { items: [3] }],
       pageParams: [null, "c1", "c2"],
     });

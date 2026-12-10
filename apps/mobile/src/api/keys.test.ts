@@ -6,8 +6,12 @@ describe("query keys", () => {
       queryKeys.me(),
       queryKeys.config(),
       queryKeys.areas(),
-      queryKeys.showsList("Bandra"),
-      queryKeys.showDetail("abc"),
+      queryKeys.eventsList({ area: "Bandra" }),
+      queryKeys.eventDetail("abc"),
+      queryKeys.saves(),
+      queryKeys.follows(),
+      queryKeys.organiser("o1"),
+      queryKeys.reviews("abc"),
       queryKeys.reels(),
     ];
     for (const key of keys) {
@@ -20,8 +24,8 @@ describe("query keys", () => {
     const staleFor = (key: readonly unknown[]) => STALE_TIMES.find(({ prefix }) => keyStartsWith(key, prefix))?.staleTime;
     expect(staleFor(queryKeys.me())).toBe(5 * minute);
     expect(staleFor(queryKeys.config())).toBe(60 * minute);
-    expect(staleFor(queryKeys.showsList(null))).toBe(5 * minute);
-    expect(staleFor(queryKeys.showDetail("x"))).toBe(minute);
+    expect(staleFor(queryKeys.eventsList({}))).toBe(5 * minute);
+    expect(staleFor(queryKeys.eventDetail("x"))).toBe(minute);
     expect(staleFor(queryKeys.areas())).toBe(24 * 60 * minute);
   });
 
@@ -29,8 +33,11 @@ describe("query keys", () => {
     expect(isPersistedKey(queryKeys.me())).toBe(true);
     expect(isPersistedKey(queryKeys.config())).toBe(true);
     expect(isPersistedKey(queryKeys.areas())).toBe(true);
-    expect(isPersistedKey(queryKeys.showsList("Bandra"))).toBe(true);
-    expect(isPersistedKey(queryKeys.showDetail("abc"))).toBe(false);
+    expect(isPersistedKey(queryKeys.eventsList({ area: "Bandra" }))).toBe(true);
+    expect(isPersistedKey(queryKeys.saves())).toBe(true);
+    expect(isPersistedKey(queryKeys.follows())).toBe(true);
+    expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(false);
+    expect(isPersistedKey(queryKeys.reviews("abc"))).toBe(false);
     expect(isPersistedKey(["something", "new"])).toBe(false);
   });
 });

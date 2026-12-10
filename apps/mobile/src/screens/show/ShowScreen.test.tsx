@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
+import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { showDetailFixture } from "@/api/showFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { show as copy } from "@/copy/show";
@@ -29,7 +29,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publ
   const app = await createTestApp({
     me: meFixture({ handle: { state: "approved" } }),
     welcomeSeen: true,
-    routes: { [`GET /api/events/${publicId}`]: json(200, showDetailFixture()), ...routes },
+    routes: { [`GET /api/events/${publicId}`]: json(200, eventDetailFixture()), ...routes },
   });
   await render(
     <AppProviders deps={app.deps}>
@@ -56,7 +56,7 @@ describe("ShowScreen", () => {
     await open({
       "GET /api/events/monsoon-theory": async () => {
         await held;
-        return json(200, showDetailFixture());
+        return json(200, eventDetailFixture());
       },
     });
     expect(screen.getByTestId("show-loading")).toBeOnTheScreen();
@@ -74,7 +74,7 @@ describe("ShowScreen", () => {
 
   it("does not hand anything but a web address to the browser", async () => {
     await open({
-      "GET /api/events/monsoon-theory": json(200, showDetailFixture({ source: { name: "BookMyShow", url: "tel:+910000000100" } })),
+      "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ source: { name: "BookMyShow", url: "tel:+910000000100" } })),
     });
     await screen.findByTestId("show-ticket");
     expect(screen.queryByTestId("show-source")).toBeNull();
@@ -91,16 +91,16 @@ describe("ShowScreen", () => {
   it("counts the funnel: the show once it is on screen, and Buy", async () => {
     await open();
     await screen.findByTestId("show-ticket");
-    expect(mockTrack).toHaveBeenCalledWith("show_viewed", { show_id: "monsoon-theory" });
+    expect(mockTrack).toHaveBeenCalledWith("event_viewed", { event_id: "monsoon-theory" });
     await fireEvent.press(screen.getByTestId("show-buy"));
-    expect(mockTrack).toHaveBeenCalledWith("buy_tapped", { show_id: "monsoon-theory" });
-    expect(mockTrack.mock.calls.filter(([name]) => name === "show_viewed")).toHaveLength(1);
+    expect(mockTrack).toHaveBeenCalledWith("book_tapped", { event_id: "monsoon-theory" });
+    expect(mockTrack.mock.calls.filter(([name]) => name === "event_viewed")).toHaveLength(1);
   });
 
   it("does not count a view for a show that did not load", async () => {
     await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
     expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
-    expect(mockTrack).not.toHaveBeenCalledWith("show_viewed", expect.anything());
+    expect(mockTrack).not.toHaveBeenCalledWith("event_viewed", expect.anything());
   });
 
   it("says so when the show is gone (404) and sends the person to the shows", async () => {
@@ -112,10 +112,10 @@ describe("ShowScreen", () => {
 
   it("shows a plain error with Try again for another failure, and the retry loads the show", async () => {
     const app = await open({ "GET /api/events/monsoon-theory": json(400, { error: "bad" }) });
-    app.queryClient.setQueryDefaults(queryKeys.showDetail(app.publicId), { retry: false });
-    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.showDetail(app.publicId) }));
+    app.queryClient.setQueryDefaults(queryKeys.eventDetail(app.publicId), { retry: false });
+    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail(app.publicId) }));
     expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    app.transport.set("GET /api/events/monsoon-theory", json(200, showDetailFixture()));
+    app.transport.set("GET /api/events/monsoon-theory", json(200, eventDetailFixture()));
     await fireEvent.press(screen.getByText(common.retry));
     expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
   });

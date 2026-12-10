@@ -1,8 +1,8 @@
 import type { ApiEvent, ApiEventDetail, EventListResponse } from "@turnout/contract/events";
-import type { AreaList } from "./shows";
+import type { AreaList } from "./events";
 
-/** Made-up shows for tests and stories. Nothing here is a real event, venue or link. */
-export function showFixture(overrides: Partial<ApiEvent> = {}): ApiEvent {
+/** Made-up events for tests and stories. Nothing here is a real event, venue or link. */
+export function eventFixture(overrides: Partial<ApiEvent> = {}): ApiEvent {
   return {
     id: "monsoon-theory",
     url: "https://go.example.com/e/monsoon-theory",
@@ -25,19 +25,19 @@ export function showFixture(overrides: Partial<ApiEvent> = {}): ApiEvent {
   };
 }
 
-export function showDetailFixture(overrides: Partial<ApiEventDetail> = {}): ApiEventDetail {
+export function eventDetailFixture(overrides: Partial<ApiEventDetail> = {}): ApiEventDetail {
   return {
-    ...showFixture(),
+    ...eventFixture(),
     description: "Eight musicians, one rainy-season set list.",
     alternate_ticket_urls: [],
     ...overrides,
   };
 }
 
-/** Five shows over three days, the way the list comes back from the server. */
-export const SHOWS: ApiEvent[] = [
-  showFixture(),
-  showFixture({
+/** Five events over three days, the way the list comes back from the server. */
+export const EVENTS: ApiEvent[] = [
+  eventFixture(),
+  eventFixture({
     id: "biryani-wars",
     title: "The Biryani Wars",
     category: "theatre",
@@ -46,7 +46,7 @@ export const SHOWS: ApiEvent[] = [
     price_min: 500,
     price_max: null,
   }),
-  showFixture({
+  eventFixture({
     id: "telugu-standup",
     title: "Telugu Stand-up Night",
     category: "comedy",
@@ -55,7 +55,7 @@ export const SHOWS: ApiEvent[] = [
     price_min: 599,
     price_max: null,
   }),
-  showFixture({
+  eventFixture({
     id: "open-mic",
     title: "Open Mic Evening",
     category: "comedy",
@@ -65,7 +65,7 @@ export const SHOWS: ApiEvent[] = [
     price_max: null,
     venue: { name: "Lamakaan", area: "banjara-hills", lat: null, lng: null },
   }),
-  showFixture({
+  eventFixture({
     id: "jazz-night",
     title: "Jazz at the Lawn",
     category: "music",

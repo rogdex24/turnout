@@ -2,10 +2,10 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import type { RawResponse } from "@/api/client";
+import { areasBody, EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { holdIfGated } from "@/api/pendingLink";
 import { SECRET_KEYS } from "@/api/secureStorage";
-import { areasBody, eventPage, SHOWS, showDetailFixture } from "@/api/showFixtures";
 import { json } from "@/api/testing";
 import { common } from "@/copy/common";
 import { you } from "@/copy/you";
@@ -148,9 +148,9 @@ describe("signed in", () => {
     await launch({
       me: meFixture(),
       routes: {
-        "GET /api/events": json(200, eventPage(SHOWS)),
+        "GET /api/events": json(200, eventPage(EVENTS)),
         "GET /tools/list_areas": json(200, areasBody()),
-        "GET /api/events/monsoon-theory": json(200, showDetailFixture()),
+        "GET /api/events/monsoon-theory": json(200, eventDetailFixture()),
       },
     });
     await on("home");
@@ -165,7 +165,10 @@ describe("signed in", () => {
   });
 
   test("a show link that is opened cold shows the show, and back goes Home", async () => {
-    await launch({ me: meFixture(), routes: { "GET /api/events/monsoon-theory": json(200, showDetailFixture()) } }, "/show/monsoon-theory");
+    await launch(
+      { me: meFixture(), routes: { "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) } },
+      "/show/monsoon-theory",
+    );
     await on("show");
     expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("back"));
@@ -174,7 +177,7 @@ describe("signed in", () => {
   });
 
   test("a show link opened during onboarding opens once the profile is done, over Home", async () => {
-    const show = { "GET /api/events/monsoon-theory": json(200, showDetailFixture()) };
+    const show = { "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) };
     await launch({ me: meFixture({ profile: { photo: null } }), routes: show });
     await on("profile");
     // The native intent holds the link while onboarding is open; renderRouter does not run +native-intent itself.

@@ -1,6 +1,23 @@
 /** Query keys, how long each answer stays fresh, and which ones are written to disk. One place, so a screen cannot invent a key. */
 export type QueryKey = readonly unknown[];
 
+/**
+ * What a list of events is filtered by, as `/api/events` takes it: dates are IST days (YYYY-MM-DD), each tag facet one slug, and
+ * `organiser` an organiser id. A field left out is not filtered on. Plain strings only, so the object is a stable query key.
+ */
+export interface EventFilters {
+  area?: string;
+  from?: string;
+  to?: string;
+  activity?: string;
+  audience?: string;
+  skill?: string;
+  language?: string;
+  setting?: string;
+  access?: string;
+  organiser?: string;
+}
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -8,8 +25,16 @@ export const queryKeys = {
   me: () => ["me"] as const,
   config: () => ["config"] as const,
   areas: () => ["areas"] as const,
-  showsList: (area: string | null) => ["shows", "list", { area }] as const,
-  showDetail: (publicId: string) => ["shows", "detail", publicId] as const,
+  /** Pages of `/api/events` for these filters. Home and the host page both read it, with different filters. */
+  eventsList: (filters: EventFilters) => ["events", "list", filters] as const,
+  eventDetail: (eventId: string) => ["events", "detail", eventId] as const,
+  /** The signed-in member's saved events (GET /saves) and follows (GET /follows). */
+  saves: () => ["saves"] as const,
+  follows: () => ["follows"] as const,
+  /** GET /api/organisers/:id, the host page. */
+  organiser: (organiserId: string) => ["organiser", organiserId] as const,
+  /** GET /events/:id/reviews, the first page. */
+  reviews: (eventId: string) => ["reviews", eventId] as const,
   reels: () => ["reels"] as const,
 };
 
@@ -17,17 +42,21 @@ export const queryKeys = {
 export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["me"], staleTime: 5 * MINUTE },
   { prefix: ["config"], staleTime: HOUR },
-  { prefix: ["shows", "list"], staleTime: 5 * MINUTE },
-  { prefix: ["shows", "detail"], staleTime: MINUTE },
+  { prefix: ["events", "list"], staleTime: 5 * MINUTE },
+  { prefix: ["events", "detail"], staleTime: MINUTE },
+  { prefix: ["saves"], staleTime: 5 * MINUTE },
+  { prefix: ["follows"], staleTime: 5 * MINUTE },
+  { prefix: ["organiser"], staleTime: 5 * MINUTE },
+  { prefix: ["reviews"], staleTime: MINUTE },
   { prefix: ["areas"], staleTime: 24 * HOUR },
   { prefix: ["reels"], staleTime: 5 * MINUTE },
 ];
 
 /**
- * Only these are written to disk, so an offline start shows the shows and the person's own account. The cache is emptied at
- * sign-out. A key that is not listed is never persisted; a new one is added here by the task that builds its screen.
+ * Only these are written to disk, so an offline start shows the events, the person's saves and follows, and their own account. The
+ * cache is emptied at sign-out. A key that is not listed is never persisted; a new one is added here by the task that builds its screen.
  */
-export const PERSISTED_PREFIXES: readonly QueryKey[] = [["me"], ["config"], ["areas"], ["shows", "list"]];
+export const PERSISTED_PREFIXES: readonly QueryKey[] = [["me"], ["config"], ["areas"], ["events", "list"], ["saves"], ["follows"]];
 
 export function keyStartsWith(key: QueryKey, prefix: QueryKey): boolean {
   return prefix.length <= key.length && prefix.every((part, index) => part === key[index]);

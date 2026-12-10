@@ -1,9 +1,9 @@
 import { dehydrate } from "@tanstack/react-query";
 import { renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { areasBody, EVENTS, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { CACHE_STORE_KEY, dehydrateOptions } from "@/api/persister";
 import { memoryKv } from "@/api/prefs";
-import { areasBody, eventPage, SHOWS } from "@/api/showFixtures";
 import { clearTestClients, testQueryClient } from "@/api/testing";
 import { releaseSplash } from "@/providers/splash";
 import { createTestApp, meFixture, TEST_USER, type TestApp } from "@/providers/testing";
@@ -27,7 +27,7 @@ function lastRunsDisk() {
   client.setQueryData(queryKeys.me(), meFixture(), { updatedAt });
   client.setQueryData(queryKeys.config(), SAMPLE_CONFIG, { updatedAt });
   client.setQueryData(queryKeys.areas(), areasBody(), { updatedAt });
-  client.setQueryData(queryKeys.showsList(null), { pages: [eventPage(SHOWS)], pageParams: [null] }, { updatedAt });
+  client.setQueryData(queryKeys.eventsList({}), { pages: [eventPage(EVENTS)], pageParams: [null] }, { updatedAt });
   const clientState = dehydrate(client, dehydrateOptions);
   store.set(CACHE_STORE_KEY, JSON.stringify({ timestamp: Date.now(), buster: `0.0.0-test:${TEST_USER}`, clientState }));
   return store;
@@ -51,12 +51,12 @@ describe("a warm start", () => {
 
     await renderRouter("./src/app", { initialUrl: "/" });
 
-    expect(await screen.findByTestId(`show-card-${SHOWS[0]?.id}`)).toBeOnTheScreen();
+    expect(await screen.findByTestId(`show-card-${EVENTS[0]?.id}`)).toBeOnTheScreen();
     expect(screen.getByTestId("home")).toBeOnTheScreen();
     expect(releaseSplash).toHaveBeenCalled();
     // The stale answers were asked for again, behind the screen, and none has come back.
     await waitFor(() => expect(mockApp.transport.callsTo("GET /api/events").length).toBeGreaterThan(0));
-    expect(mockApp.queryClient.isFetching({ queryKey: queryKeys.showsList(null) })).toBe(1);
+    expect(mockApp.queryClient.isFetching({ queryKey: queryKeys.eventsList({}) })).toBe(1);
   });
 
   test("a different member's disk cache is not shown", async () => {
@@ -72,6 +72,6 @@ describe("a warm start", () => {
     await renderRouter("./src/app", { initialUrl: "/" });
 
     await screen.findByTestId("home");
-    expect(screen.queryByTestId(`show-card-${SHOWS[0]?.id}`)).not.toBeOnTheScreen();
+    expect(screen.queryByTestId(`show-card-${EVENTS[0]?.id}`)).not.toBeOnTheScreen();
   });
 });
