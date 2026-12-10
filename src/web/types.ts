@@ -1,4 +1,5 @@
 import type { Category } from "../catalog/category.js";
+import type { TagFacet } from "../catalog/tagVocabulary.js";
 
 /** One event as the site reads it: the listing, detail, API and ICS shape. */
 export interface EventCard {
@@ -41,6 +42,8 @@ export interface ListingFilters {
   lng: number | null;
   radiusKm: number | null;
   venueId: string | null;
+  /** At most one tag slug per facet (`?skill=beginner&language=telugu`); an event must carry every one. */
+  tags: Partial<Record<TagFacet, string>>;
 }
 
 /**
@@ -55,6 +58,8 @@ export interface FacetCounts {
   category: Map<string, number>;
   source: Map<string, number>;
   area: Map<string, number>;
+  /** Keyed by tag id (`skill:beginner`). */
+  tags: Map<string, number>;
   total: number;
 }
 

@@ -154,7 +154,28 @@ of the strongest recurring free-event categories in Hyderabad and deserve their
 own filter and their own page. `heritage` covers Old City walks and Golconda
 tours, which serve the migrant primary ICP specifically.
 
-### 4.3 `extraction_method` and trust
+### 4.3 Tags
+
+Many per event, in six facets, beside the one category. The vocabulary is code
+(`src/catalog/tagVocabulary.ts`), seeded into `tag` on every migrate: a tag
+removed from the code is deleted with its `event_tag` rows. Each `tag.id` is
+`facet:slug` (`skill:beginner`), fixed like the city's id.
+
+| Facet | Slugs |
+|---|---|
+| `activity` | running, cycling, trekking, yoga, dance, board-games, quiz, open-mic, karaoke, pottery, painting, book-club, writing, photography, walks, networking, tech, chess, volunteering |
+| `audience` | solo-friendly, family, women, students, professionals, lgbtq |
+| `skill` | beginner (labelled Beginner-friendly), all-levels, intermediate, advanced |
+| `language` | english, hindi, telugu, urdu, tamil, kannada, malayalam |
+| `setting` | outdoor, rooftop, cafe |
+| `access` | women-only, adults-only, members-only, wheelchair |
+
+Sync decides an event's tags from its primary listing's categories, source tags
+and title, every rule that matches, and replaces the event's `event_tag` rows.
+Serving never re-derives them. `event_tag` is keyed `(event_id, tag_id)` with an
+index on `(tag_id, event_id)` for the filter.
+
+### 4.4 `extraction_method` and trust
 
 Not stored: no column holds the method today. The agent source
 (`src/ingestion/agent/`) publishes a record only after `verify.ts` finds its
@@ -395,7 +416,9 @@ Rules:
 ### 10.1 JSON endpoint
 `GET /api/events` with query parameters, all optional and combinable:
 `from`, `to` (ISO dates, IST), `area`, `category`, `free` (bool),
-`max_price` (rupees), `lat`, `lng`, `radius_km`, `group_eligible` (`1` keeps only
+`max_price` (rupees), `lat`, `lng`, `radius_km`, one slug per tag facet
+(`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
+an event must carry every one given, an unknown slug is a 400), `group_eligible` (`1` keeps only
 shows a group can be made for), `limit` (default 50, max 200), `cursor`.
 
 ```json

@@ -1,5 +1,6 @@
 import { AREAS } from "../../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../../catalog/category.js";
+import { FACET_LABEL, TAG_FACETS, TAGS, tagId } from "../../catalog/tagVocabulary.js";
 import { formatIst, formatIstDate, nextSevenDaysIst, weekendRangeIst } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import type { FacetCounts, ListingEntry, ListingFilters } from "../types.js";
@@ -43,11 +44,46 @@ function Select({
   );
 }
 
+/** One dropdown per tag facet that has an event behind it in this window, named by the facet so the URL reads `?skill=beginner`. */
+function TagSelects({ filters, facets }: { filters: ListingFilters; facets: FacetCounts }) {
+  const selects = TAG_FACETS.flatMap((facet) => {
+    const tags = TAGS.filter((tag) => tag.facet === facet);
+    const counts = new Map<string, number>();
+    for (const tag of tags) {
+      const n = facets.tags.get(tagId(facet, tag.slug));
+      if (n) counts.set(tag.slug, n);
+    }
+    const selected = filters.tags[facet] ?? null;
+    if (counts.size === 0 && !selected) return [];
+    const label = new Map(tags.map((tag) => [tag.slug, tag.label]));
+    return [
+      <Select
+        key={facet}
+        name={facet}
+        label={FACET_LABEL[facet]}
+        values={tags.map((tag) => tag.slug)}
+        selected={selected}
+        counts={counts}
+        all="Any"
+        optionLabel={(slug) => label.get(slug) ?? slug}
+      />,
+    ];
+  });
+  return selects.length ? <div className="filter-row">{selects}</div> : null;
+}
+
 function FilterForm({ filters, facets, now }: { filters: ListingFilters; facets: FacetCounts; now: Date }) {
   const week = nextSevenDaysIst(now);
   const weekend = weekendRangeIst(now);
   const active =
-    filters.area || filters.category || filters.source || filters.free || filters.from || filters.to || filters.maxPrice != null;
+    filters.area ||
+    filters.category ||
+    filters.source ||
+    filters.free ||
+    filters.from ||
+    filters.to ||
+    filters.maxPrice != null ||
+    Object.keys(filters.tags).length > 0;
   return (
     <>
       <form action="/" method="get" className="filters">
@@ -71,6 +107,7 @@ function FilterForm({ filters, facets, now }: { filters: ListingFilters; facets:
           />
           <Select name="area" label="Area" values={AREAS} selected={filters.area} counts={facets.area} all="All areas" />
         </div>
+        <TagSelects filters={filters} facets={facets} />
         <div className="filter-row">
           <label>
             From <input type="date" name="from" defaultValue={filters.from ?? ""} />
