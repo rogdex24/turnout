@@ -3,6 +3,7 @@ import { reviewAction } from "./reviewAction";
 
 it("offers nothing when signed out, before the start and after the window", () => {
   expect(reviewAction({ reviewWindow: "open" })).toBe("none");
+  expect(reviewAction({ attended: false, mine: null })).toBe("none");
   expect(reviewAction({ attended: false, mine: null, reviewWindow: "not_started" })).toBe("none");
   expect(reviewAction({ attended: true, mine: null, reviewWindow: "closed" })).toBe("none");
 });
