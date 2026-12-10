@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
+import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
 import { collapseRuns, facetCounts, loadEligibleEvent, queryListingEvents, readFilters } from "./queries.js";
-import { Detail, NotFound } from "./site/Detail.js";
+import { Detail, type DetailReviews, NotFound } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { Listing } from "./site/Listing.js";
 import { publicSourceUrl } from "./source-url.js";
@@ -179,8 +180,12 @@ export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog
 export function detailPage(db: Database, publicId: string, origin: string): Response {
   const row = loadEligibleEvent(db, publicId);
   if (!row) return htmlResponse(notFoundPage(), 404);
-  return htmlResponse(renderDetail(row, origin));
+  const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
+  return htmlResponse(renderDetail(row, origin, { rollup: reviewRollup(db, row.id), reviews }));
 }
+
+/** The latest visible reviews an event page shows under its rating. */
+const DETAIL_REVIEWS = 5;
 
 export function venuePage(db: Database, url: URL, now: NowFn, slug: string): Response {
   const nameKey = slug.replace(/-/g, " ");
@@ -209,8 +214,8 @@ function renderListing(
   });
 }
 
-function renderDetail(row: EventCard, origin: string): string {
-  return renderDocument({ title: row.title, jsonLd: buildEventJsonLd(row, origin), children: <Detail row={row} /> });
+function renderDetail(row: EventCard, origin: string, reviews: DetailReviews): string {
+  return renderDocument({ title: row.title, jsonLd: buildEventJsonLd(row, origin), children: <Detail row={row} reviews={reviews} /> });
 }
 
 /** data-model.md §10.3 schema.org/Event — only for listing-eligible (active canonical) detail pages. */

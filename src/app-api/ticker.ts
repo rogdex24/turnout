@@ -9,6 +9,7 @@ import {
   recordReceipt,
   releaseClaims,
 } from "../social/pushes.js";
+import { queueReviewRequests } from "../social/reviews.js";
 import { acquireLease, finishLease, HEALTH_STEP, recordStep, TICK_LEASE } from "../social/tick.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
@@ -125,7 +126,7 @@ async function readReceipts(app: AppContext, now: Date, timeoutMs: number): Prom
 }
 
 /**
- * One pass of the ticker: the pushes, the receipts and the housekeeping. Only the process that holds the lease runs it. The lease is renewed before each step and each network call
+ * One pass of the ticker: the review requests, the pushes, the receipts and the housekeeping. Only the process that holds the lease runs it. The lease is renewed before each step and each network call
  * is cut off after `networkTimeoutSeconds`, so a step never outlives the lease; a pass that finds the lease taken stops. The
  * lease is given up when the pass ends. Each step is independent, so one failing (the push service is down) does not stop the
  * others, and each step's last success and failure are recorded for the health check.
@@ -136,6 +137,7 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
   const renew = () => acquireLease(app.db, TICK_LEASE, holder, app.now(), t.ticker.leaseSeconds);
   if (!renew()) return { ran: false };
   const steps: [string, () => unknown][] = [
+    ["review-requests", () => ({ added: queueReviewRequests(app.db, app.now(), t) })],
     ["push", () => sendPushes(app, app.now(), timeoutMs)],
     ["receipts", () => readReceipts(app, app.now(), timeoutMs)],
     [HEALTH_STEP, () => housekeeping(app)],

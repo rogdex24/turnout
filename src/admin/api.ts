@@ -6,6 +6,7 @@
 import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
 import { z } from "zod";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
@@ -16,11 +17,14 @@ import {
   banMember,
   eraseMemberOnRequest,
   liftBan,
+  moderateReview,
   publishReel,
   reinstateMember,
+  replyToReview,
   suspendMember,
   unpublishReel,
 } from "../social/operator.js";
+import { moderationList } from "../social/reviews.js";
 import { endOfDayIst, startOfDayIst } from "../utils/time.js";
 import { isUuid } from "../utils/uuid.js";
 import type { AdminFiles } from "./files.js";
@@ -475,4 +479,35 @@ export function addReelAction(db: Database, body: unknown, now: Date) {
 export function unpublishReelAction(db: Database, reelId: string, now: Date) {
   if (!unpublishReel(db, reelId, now)) throw new HttpError(404, "no such reel");
   return { reelId, unpublished: true as const };
+}
+
+// ---- reviews ----
+
+const REVIEW_STATE_LIST = ["visible", "hidden", "removed"] as const;
+
+/** Member reviews for moderation, newest first, optionally one state. */
+export function listAdminReviews(db: Database, params: URLSearchParams) {
+  return { reviews: moderationList(db, enumParam(params, "state", REVIEW_STATE_LIST) ?? null) };
+}
+
+const MODERATE = { hide: "hidden", remove: "removed", restore: "visible" } as const;
+
+/** Hide, remove or restore a review. Each change is an operator_action row. */
+export function moderateReviewAction(db: Database, reviewId: string, verb: string, now: Date) {
+  if (!Object.hasOwn(MODERATE, verb)) throw bad("action must be hide, remove or restore");
+  const state = MODERATE[verb as keyof typeof MODERATE];
+  if (!moderateReview(db, reviewId, state, now)) throw new HttpError(404, "no such review");
+  return { reviewId, state };
+}
+
+const replyBody = z.strictObject({ reply: z.string().trim().min(1).max(REVIEW_BODY_MAX) });
+
+/** The host's one reply, entered by the operator on the host's behalf. The reviewer gets a host_reply notice. */
+export function replyToReviewAction(db: Database, reviewId: string, body: unknown, now: Date) {
+  const { reply } = parseBody(replyBody, body);
+  const result = replyToReview(db, reviewId, reply, now);
+  if (!result.ok) {
+    throw result.error === "not_found" ? new HttpError(404, "no such review") : new HttpError(409, "this review already has a reply");
+  }
+  return { reviewId, replied: true as const };
 }

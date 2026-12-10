@@ -5,6 +5,7 @@ import type {
   getEvent,
   getRun,
   listAdminReels,
+  listAdminReviews,
   listEvents,
   listFailedNotices,
   listMutes,
@@ -38,3 +39,5 @@ export type AccountResponse = ReturnType<typeof getAccount>;
 export type NoticesResponse = ReturnType<typeof listFailedNotices>;
 
 export type ReelsResponse = ReturnType<typeof listAdminReels>;
+
+export type ReviewsResponse = ReturnType<typeof listAdminReviews>;

@@ -66,8 +66,14 @@ describe("S19 audit, routes that take an id", () => {
   test("every member route with an id in its path has a row here", async () => {
     const w = await world();
     const withId = appRoutes(w.t.app)
-      // The reels are the same catalog for every member, and a save is the caller's own row, keyed by the caller.
-      .filter((route) => route.auth === "member" && !route.pattern.startsWith("/reels/") && route.pattern.includes(":"))
+      // Reels and events are the same catalog for every member; a save, an attendance or a review is the caller's own row, keyed by the caller.
+      .filter(
+        (route) =>
+          route.auth === "member" &&
+          !route.pattern.startsWith("/reels/") &&
+          !route.pattern.startsWith("/events/") &&
+          route.pattern.includes(":"),
+      )
       .map(key);
     expect([...new Set(ID_ROWS.map(key))].sort()).toEqual([...new Set(withId)].sort());
   });

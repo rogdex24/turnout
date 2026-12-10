@@ -10,6 +10,7 @@ export * from "./app/notices.js";
 export * from "./app/plans.js";
 export * from "./app/reels.js";
 export * from "./app/reports.js";
+export * from "./app/reviews.js";
 export * from "./app/thread.js";
 export * from "./category.js";
 export * from "./events.js";

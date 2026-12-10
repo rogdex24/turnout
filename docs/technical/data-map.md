@@ -129,6 +129,7 @@ An in-app notice. The push, if any, carries only the kind and two ids.
 | `notice.kind` | What happened, from a fixed list | The app picks the screen and the text from it | The member | 30 days |
 | `notice.plan_id` | The plan it is about | The app opens the plan | The member | 30 days |
 | `notice.group_id` | The group it is about | Loss notices name the group and the kind only | The member | 30 days |
+| `notice.event_id` | The event a guide notice is about (`review_request`, `host_reply`) | The app opens the event | The member | 30 days |
 | `notice.dedupe_key` | One key per milestone | The same milestone never makes a second notice | Server | 30 days |
 | `notice.created_at` | When it was made | Ordering and the stale rule | The member | 30 days |
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
@@ -238,6 +239,39 @@ A member's like on a reel, kept as a save.
 | `reel_save.member_id` | The member | Shows the member their own saves | The member; the operator sees only a count per reel | Until the member removes it or is deleted |
 | `reel_save.reel_id` | The reel | Same | Same | Same |
 | `reel_save.created_at` | When it was saved | Order | Server | Same |
+
+### `attendance`
+
+"I went": one row per member per event. Only a member's own report today (`self_report`); door codes and host marks come later.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `attendance.id` | Attendance id (ULID) | The review points at it | Server | Until the member is deleted |
+| `attendance.event_id` | The event | Which event they went to | The member; the operator | Same |
+| `attendance.member_id` | The member | Only someone who went can review | The member; the operator | Same |
+| `attendance.method` | `self_report`, `door_code` or `host_marked` | How sure we are that they went | The member; the operator | Same |
+| `attendance.at` | When it was recorded | Audit | The member; the operator | Same |
+
+### `review`
+
+A member's review of an event they went to. The public sees visible reviews with the reviewer's first name only. Hidden and removed reviews stay for moderation and are never shown or counted.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `review.id` | Review id (ULID) | Pages and moderation | Anyone, while visible | Until the member is deleted |
+| `review.event_id` | The event | Reviews attach to the event and roll up to the host | Anyone, while visible | Same |
+| `review.member_id` | The reviewer | One review per member per event; the first name is read through it | The member; the operator. Never in a public response | Same |
+| `review.attendance_id` | The reviewer's attendance at that event | Only people who went can review (composite foreign key) | Server | Same |
+| `review.rating` | 1 to 5 | The event's and host's rating | Anyone, while visible | Same |
+| `review.newcomer_friendly` | `yes`, `somewhat` or `no` | The newcomer-friendly share | Anyone, while visible | Same |
+| `review.was_welcomed` | Whether someone welcomed them | Helps the next newcomer | Anyone, while visible | Same |
+| `review.would_return` | Whether they would go again | Same | Anyone, while visible | Same |
+| `review.body` | Up to 500 characters for the next person going alone | Same | Anyone, while visible | Same |
+| `review.state` | `visible`, `hidden` or `removed` | Moderation | The member sees their own; the operator | Same |
+| `review.host_reply` | The host's one reply, entered by the operator for now | The host's answer | Anyone, while visible | Same |
+| `review.host_replied_at` | When the reply was stored | Order and audit | Anyone, while visible | Same |
+| `review.created_at` | When it was written | Order | Anyone, while visible | Same |
+| `review.updated_at` | When the member last edited it | Audit | The member; the operator | Same |
 
 ### Other rows in `rate_bucket`
 

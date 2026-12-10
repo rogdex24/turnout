@@ -143,6 +143,14 @@ export interface Tunables {
     handleSubmitPerDay: RateRule;
     photoUploadPerMemberDay: RateRule;
   };
+  review: {
+    /** A review can be written or edited for this many days after the event ends. */
+    windowDays: number;
+    /** A timed event with no end time is taken to end this many hours after it starts. */
+    assumedDurationHours: number;
+    /** The review request goes out at this hour (IST) the morning after the event ends. */
+    requestHourIst: number;
+  };
 }
 
 export const DEFAULT_TUNABLES: Tunables = {
@@ -153,6 +161,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   genderCaps: { 4: 3, 5: 3, 6: 4 },
   morningAfterHourIst: 10,
   feedbackWindowHours: 72,
+  review: { windowDays: 14, assumedDurationHours: 3, requestHourIst: 10 },
   stopRule: { voters: 3, shows: 3 },
   thread: { awayMinutes: 10, presenceWriteSeconds: 30, noticeEveryMinutes: 5 },
   report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365, suspendAfterReporters: 2 },
@@ -206,6 +215,8 @@ export const DEFAULT_TUNABLES: Tunables = {
     head_over: 20,
     thread_message: 30,
     morning_after: 12 * 60,
+    review_request: 12 * 60,
+    host_reply: 24 * 60,
   },
   noticeRetentionDays: 30,
   fileLinkMinutes: 5,
@@ -247,6 +258,7 @@ export function tunables(overrides: DeepPartial<Tunables> = {}): Tunables {
     session: { ...base.session, ...overrides.session },
     plan: { ...base.plan, ...overrides.plan },
     ticker: { ...base.ticker, ...overrides.ticker },
+    review: { ...base.review, ...overrides.review },
     noticeStaleMinutes: { ...base.noticeStaleMinutes, ...(overrides.noticeStaleMinutes as Partial<Tunables["noticeStaleMinutes"]>) },
     rate: { ...base.rate, ...(overrides.rate as Partial<Tunables["rate"]>) },
   };

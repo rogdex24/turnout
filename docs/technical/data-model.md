@@ -574,7 +574,7 @@ The people tables live in `src/social/schema.ts`, migrated last by `src/migrate.
 (ISO UTC `Z` times, lowercase ULID ids where a table has its own id, `CHECK` enums) with one difference: `rate_bucket.window_start` is epoch
 seconds. Every table is `STRICT`. Foreign keys are enforced (`openDb` turns `foreign_keys` on). `member` is the tombstone
 and holds nothing personal; `member_private` holds everything personal. Erasing a member (`eraseMember`) deletes the
-sessions (their devices go by cascade), notices, reel saves and `member_private`, then sets `member.state = 'deleted'`
+sessions (their devices go by cascade), notices, reel saves, reviews, attendance and `member_private`, then sets `member.state = 'deleted'`
 with `deleted_at`. `consent_record` has no cascade: it outlives the member under the tombstone id for a year.
 
 Go-together is parked (`AGENTS.md`, "Parked: go-together"). Its tables (`social_handle`, `start_override`, `plan`,
@@ -605,6 +605,8 @@ column is added to a table here and not there.
 | `ban_pepper_check` | One row: a keyed fingerprint of `BAN_PEPPER` (never the pepper), written when the app starts so the admin can refuse a different value | One row, overwritten at each start |
 | `reel` | ULID id, show, `source` (`instagram`), the post's `shortcode` (unique with source), time, `unpublished_at`. Never a video | Kept; the operator unpublishes, never deletes |
 | `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
+| `attendance` | ULID id, event, member, `method` (`self_report`, `door_code`, `host_marked`), `at`. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
+| `review` | ULID id, event, member, `attendance_id`, `rating` 1 to 5, `newcomer_friendly`, `was_welcomed`, `would_return`, `body` (500 characters), `state` (`visible`, `hidden`, `removed`), `host_reply`, `host_replied_at`, created and updated times. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 
 Rules the schema encodes:
 
@@ -618,5 +620,9 @@ Rules the schema encodes:
 - `phone_hash` is `HMAC-SHA256(OTP_PEPPER, "phone:" + e164)`.
 - A notice is inserted in the same transaction as the change it reports, and `dedupe_key` makes a second insert for the
   same milestone fail instead of repeating.
+- A review's `(attendance_id, event_id, member_id)` is a foreign key to the same three columns of `attendance`, so a review
+  exists only for a member who went to that very event. The time rules (after the event ends, within
+  `tunables.review.windowDays`, 14 days) are pure code in `src/social/model/review.ts`.
+- Only `visible` reviews reach a list, a rollup or a page (`src/catalog/reviews.ts`).
 - `ban` has no member column. Erasing a member for deletion never touches it; erasing for a ban writes one row with the
   hash of the number in the `member_private` row it deletes.

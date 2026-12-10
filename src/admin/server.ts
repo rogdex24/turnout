@@ -13,12 +13,15 @@ import {
   HttpError,
   liftBanAction,
   listAdminReels,
+  listAdminReviews,
   listEvents,
   listFailedNotices,
   listMutes,
   listRuns,
   listSources,
+  moderateReviewAction,
   reinstateAction,
+  replyToReviewAction,
   suspendAction,
   unpublishReelAction,
 } from "./api.js";
@@ -149,6 +152,17 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read))],
   ["POST", /^\/api\/reels$/, async (c, r) => json(addReelAction(c.write, await readJson(r), clock(c)()), 201)],
   ["POST", /^\/api\/reels\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishReelAction(c.write, id, clock(c)()))],
+  ["GET", /^\/api\/reviews$/, (c, _r, url) => json(listAdminReviews(c.read, url.searchParams))],
+  [
+    "POST",
+    /^\/api\/reviews\/([^/]+)\/(hide|remove|restore)$/,
+    (c, _r, _u, [id, verb]) => json(moderateReviewAction(c.write, id, verb ?? "", clock(c)())),
+  ],
+  [
+    "POST",
+    /^\/api\/reviews\/([^/]+)\/reply$/,
+    async (c, r, _u, [id]) => json(replyToReviewAction(c.write, id, await readJson(r), clock(c)())),
+  ],
 ];
 
 const clock = (ctx: AdminContext): (() => Date) => ctx.now ?? (() => new Date());

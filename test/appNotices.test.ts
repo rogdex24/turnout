@@ -34,7 +34,7 @@ describe("notices", () => {
       [first, "ticket_approved", null],
       [second, "group_confirmed", null],
     ]);
-    expect(Object.keys(notices[0] ?? {}).sort()).toEqual(["createdAt", "groupId", "id", "kind", "planId", "readAt"]);
+    expect(Object.keys(notices[0] ?? {}).sort()).toEqual(["createdAt", "eventId", "groupId", "id", "kind", "planId", "readAt"]);
   });
 
   test("`after` gives only the newer ones, and an unknown parameter is 400", async () => {

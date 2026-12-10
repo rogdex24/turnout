@@ -42,6 +42,8 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--spacing-2
 dt { color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); padding-top: var(--spacing-1); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
 .description { white-space: pre-line; max-width: 65ch; }
+.section-heading { margin: var(--spacing-6) 0 var(--spacing-2); font: var(--weight-title) var(--font-body); }
+.card .lede { margin: var(--spacing-1) 0 0; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: center; margin: var(--spacing-4) 0; }
 .app-status { display: grid; gap: var(--spacing-2); max-width: calc(var(--spacing-8) * 10); margin: var(--spacing-4) 0; }
 .foot { padding-top: var(--spacing-6); padding-bottom: var(--spacing-6); color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); }

@@ -26,6 +26,8 @@ const SOCIAL_TABLES = [
   "ban_pepper_check",
   "reel",
   "reel_save",
+  "attendance",
+  "review",
 ];
 const NOW = "2026-01-01T00:00:00.000Z";
 

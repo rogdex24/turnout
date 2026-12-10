@@ -7,6 +7,7 @@ import { healthRoutes } from "./health.js";
 import { meRoutes } from "./me.js";
 import { noticeRoutes } from "./notices.js";
 import { reelRoutes } from "./reels.js";
+import { reviewRoutes } from "./reviews.js";
 import { testOnlyRoutes } from "./testOnly.js";
 import { whatsappWebhookRoutes } from "./whatsappWebhook.js";
 
@@ -23,6 +24,7 @@ export function appRoutes(app: AppContext): Route[] {
     ...fileRoutes,
     ...meRoutes,
     ...reelRoutes,
+    ...reviewRoutes,
     ...noticeRoutes,
     ...deviceRoutes,
   ];

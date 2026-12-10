@@ -4,7 +4,9 @@ import { ulid } from "../utils/ulid.js";
 import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
 import { getMember } from "./members.js";
+import { addNotice } from "./notices.js";
 import { addReel } from "./reels.js";
+import { type HostReplyResult, type ModerationState, setHostReply, setReviewState } from "./reviews.js";
 import { revokeAllSessions } from "./sessions.js";
 
 /**
@@ -15,7 +17,7 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectKind: "member" | "ban" | "reel";
+    subjectKind: "member" | "ban" | "reel" | "review";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;
@@ -141,6 +143,43 @@ export function unpublishReel(db: Database, reelId: string, now: Date): boolean 
       db.query("UPDATE reel SET unpublished_at = ? WHERE id = ?").run(now.toISOString(), reelId);
       recordAction(db, { action: "reel_unpublish", subjectKind: "reel", subjectId: reelId, now });
       return true;
+    })
+    .immediate();
+}
+
+/** Hide, remove or restore a review. False when there is no such review; setting the state it already has writes nothing. */
+export function moderateReview(db: Database, reviewId: string, state: ModerationState, now: Date): boolean {
+  return db
+    .transaction((): boolean => {
+      const previous = setReviewState(db, reviewId, state);
+      if (previous === null) return false;
+      if (previous !== state)
+        recordAction(db, { action: `review_${state}`, subjectKind: "review", subjectId: reviewId, detail: { from: previous }, now });
+      return true;
+    })
+    .immediate();
+}
+
+/**
+ * Stores the host's reply on a review, as the host gave it to the operator (organiser accounts come later), and tells the
+ * reviewer with a host_reply notice. A review takes one reply.
+ */
+export function replyToReview(db: Database, reviewId: string, reply: string, now: Date): HostReplyResult {
+  return db
+    .transaction((): HostReplyResult => {
+      const result = setHostReply(db, reviewId, reply, now);
+      if (!result.ok) return result;
+      addNotice(db, {
+        memberId: result.memberId,
+        kind: "host_reply",
+        planId: null,
+        groupId: null,
+        eventId: result.eventId,
+        dedupeKey: `host_reply:${reviewId}`,
+        now,
+      });
+      recordAction(db, { action: "review_host_reply", subjectKind: "review", subjectId: reviewId, now });
+      return result;
     })
     .immediate();
 }
