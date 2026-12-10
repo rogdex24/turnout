@@ -42,7 +42,7 @@ const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string 
   app.transport.callsTo("GET /api/events").map((call) => new URL(call.url).searchParams);
 
 describe("HomeScreen", () => {
-  it("shows the skeleton while the list loads, then the shows by day", async () => {
+  it("shows the skeleton while the list loads, then the events by day", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -76,7 +76,7 @@ describe("HomeScreen", () => {
     expect(card.props.accessibilityLabel).not.toMatch(/looking|going|interested|people/i);
   });
 
-  it("lists the areas that have shows and hides the empty ones", async () => {
+  it("lists the areas that have events and hides the empty ones", async () => {
     await open();
     expect(await screen.findByTestId("area-all")).toBeOnTheScreen();
     expect(screen.getByTestId("area-hitec-city")).toBeOnTheScreen();
@@ -114,26 +114,61 @@ describe("HomeScreen", () => {
     await act(async () => release());
   });
 
-  it("opens a show with its public id", async () => {
+  it("opens an event with its id", async () => {
     const { onOpenEvent } = await open();
     await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
     expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
   });
 
-  it("says so when there are no shows, with a way back to every area when one is chosen", async () => {
+  it("says so when there are no events, with no filter to clear", async () => {
     await open({ "GET /api/events": json(200, eventPage([])) });
     expect(await screen.findByText(home.empty.title)).toBeOnTheScreen();
     expect(screen.getByText(home.empty.body)).toBeOnTheScreen();
-    expect(screen.queryByText(home.empty.allAreas)).toBeNull();
+    expect(screen.queryByText(home.empty.clear)).toBeNull();
   });
 
-  it("offers Show all areas when an area has nothing", async () => {
-    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
+  it("offers Clear filters when the filters match nothing, and clearing shows everything again", async () => {
+    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([])), json(200, eventPage(EVENTS))] });
     await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-hitec-city"));
-    expect(await screen.findByText(home.empty.areaBody)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText(home.empty.allAreas));
+    expect(await screen.findByText(home.empty.narrowedBody)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(home.empty.clear));
     expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+    expect(screen.getByTestId("area-all").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("asks for this weekend's IST dates when the weekend is picked, and offers upcoming when it is empty", async () => {
+    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
+    await screen.findByTestId("event-card-monsoon-theory");
+    await fireEvent.press(screen.getByTestId("window-weekend"));
+    await waitFor(() => expect(eventCalls(app).some((p) => p.has("from") && p.has("to"))).toBe(true));
+    const params = eventCalls(app).find((p) => p.has("from"));
+    expect(params?.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(await screen.findByText(home.empty.weekendBody)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(home.empty.upcoming));
+    expect(screen.getByTestId("window-upcoming").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("sends each tag chip as its facet, one activity at a time", async () => {
+    const app = await open();
+    await screen.findByTestId("event-card-monsoon-theory");
+    await fireEvent.press(screen.getByTestId("chip-solo"));
+    await waitFor(() => expect(eventCalls(app).some((p) => p.get("audience") === "solo-friendly")).toBe(true));
+    await fireEvent.press(screen.getByTestId("chip-beginner"));
+    await waitFor(() =>
+      expect(eventCalls(app).some((p) => p.get("skill") === "beginner" && p.get("audience") === "solo-friendly")).toBe(true),
+    );
+    await fireEvent.press(screen.getByTestId("chip-running"));
+    await fireEvent.press(screen.getByTestId("chip-quiz"));
+    await waitFor(() => expect(eventCalls(app).at(-1)?.get("activity")).toBe("quiz"));
+    expect(screen.getByTestId("chip-running").props.accessibilityState).toMatchObject({ selected: false });
+  });
+
+  it("shows the host name and the newcomer badges on a card", async () => {
+    await open();
+    const card = await screen.findByTestId("event-card-monsoon-theory");
+    expect(card.props.accessibilityLabel).toContain("Hosted by Monsoon Collective");
+    expect(card.props.accessibilityLabel).toContain("Solo-friendly, Beginner-friendly");
   });
 
   it("shows a plain error with Try again, and the retry loads the list", async () => {

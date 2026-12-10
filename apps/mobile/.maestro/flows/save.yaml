@@ -1,0 +1,54 @@
+# A seeded member saves an event from its page: Save turns to Saved at once and stays after the page is opened again, and a
+# second tap takes it back out, so the seeded state is the same after the flow. Written for CI; it has not run on a device yet.
+appId: com.turnout.app.e2e
+name: save
+tags:
+  - save
+env:
+  MATCHABLE_MEMBER: "+12025550104"
+  EVENT_ID: seed-event-games-1
+---
+- runFlow:
+    file: ../subflows/sign-in-seed.yaml
+    env:
+      PHONE: ${MATCHABLE_MEMBER}
+      SERVER_URL: ${SERVER_URL}
+      TEST_TOKEN: ${TEST_TOKEN}
+
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://event/${EVENT_ID}
+      SCREEN: event
+- scrollUntilVisible:
+    element:
+      id: event-save
+    centerElement: true
+- tapOn:
+    id: event-save
+- extendedWaitUntil:
+    visible: "Saved"
+    timeout: 10000
+
+# Back to the list and in again: the server kept the save.
+- runFlow:
+    file: ../subflows/back-to.yaml
+    env:
+      SCREEN: home
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://event/${EVENT_ID}
+      SCREEN: event
+- scrollUntilVisible:
+    element:
+      id: event-save
+    centerElement: true
+- assertVisible: "Saved"
+
+# Unsave, so the seed is as it was.
+- tapOn:
+    id: event-save
+- extendedWaitUntil:
+    visible: "Save"
+    timeout: 10000

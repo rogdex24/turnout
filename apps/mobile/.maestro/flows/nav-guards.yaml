@@ -1,4 +1,4 @@
-# The route guards: a signed-out phone stays in onboarding even when a show link opens the app, a signed-in member lands on Home
+# The route guards: a signed-out phone stays in onboarding even when an event link opens the app, a signed-in member lands on Home
 # with the three tabs, a pushed screen goes back to the tab it came from, and a cold start skips onboarding. Written for CI.
 appId: com.turnout.app.e2e
 name: nav-guards
@@ -6,9 +6,9 @@ tags:
   - navigation
 env:
   MATCHABLE_MEMBER: "+12025550104"
-  SHOW_ID: seed-show-t2d
+  EVENT_ID: seed-event-games-1
 ---
-# Signed out, a show link does not open the show. The app stays at Welcome.
+# Signed out, an event link does not open the event. The app stays at Welcome.
 - launchApp:
     clearState: true
 - extendedWaitUntil:
@@ -18,14 +18,14 @@ env:
 - runFlow:
     file: ../subflows/open-link.yaml
     env:
-      LINK: turnout-e2e://show/${SHOW_ID}
+      LINK: turnout-e2e://event/${EVENT_ID}
 # Nothing should move, so there is no screen to wait for. The flow lets the link settle and checks that Welcome is still in front.
 - waitForAnimationToEnd:
     timeout: 5000
 - assertVisible:
     id: welcome
 - assertNotVisible:
-    id: show
+    id: event
 - assertNotVisible:
     id: home
 
@@ -47,19 +47,19 @@ env:
     visible:
       id: you
     timeout: 10000
-- tapOn: "Shows"
+- tapOn: "Events"
 - extendedWaitUntil:
     visible:
       id: home
     timeout: 10000
 
-# A show is pushed over Shows, and Back returns to the list.
+# An event is pushed over Events, and Back returns to the list.
 - tapOn:
-    id: "show-card-.*"
+    id: "event-card-.*"
     index: 0
 - extendedWaitUntil:
     visible:
-      id: show
+      id: event
     timeout: 10000
 - runFlow:
     file: ../subflows/back-to.yaml

@@ -46,7 +46,7 @@ describe("dayGroups", () => {
       ],
       NOW,
     );
-    expect(groups.map((g) => [g.date, g.relative, g.shows.map((s) => s.id)])).toEqual([
+    expect(groups.map((g) => [g.date, g.relative, g.events.map((s) => s.id)])).toEqual([
       ["2026-10-30", "today", ["a"]],
       ["2026-10-31", "tomorrow", ["d", "b"]],
       ["2026-11-02", null, ["c"]],
@@ -55,7 +55,7 @@ describe("dayGroups", () => {
 
   it("puts a show that only has a date before the timed ones that day", () => {
     const groups = dayGroups([show("t", "2026-11-03T19:00:00+05:30"), show("d", "2026-11-03")], NOW);
-    expect(groups[0]?.shows.map((s) => s.id)).toEqual(["d", "t"]);
+    expect(groups[0]?.events.map((s) => s.id)).toEqual(["d", "t"]);
   });
 
   it("skips a show whose time cannot be read", () => {
@@ -80,8 +80,8 @@ describe("listItems", () => {
         i.kind === "day"
           ? `day:${i.date}:${i.count}`
           : i.kind === "featured"
-            ? `featured:${i.show.id}`
-            : `tiles:${i.shows.map((s) => s.id).join("+")}`,
+            ? `featured:${i.event.id}`
+            : `tiles:${i.events.map((s) => s.id).join("+")}`,
       ),
     ).toEqual(["day:2026-10-30:1", "featured:a", "day:2026-10-31:3", "tiles:b+c", "tiles:d"]);
   });

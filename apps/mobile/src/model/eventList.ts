@@ -13,23 +13,23 @@ export interface DayGroup {
   /** `YYYY-MM-DD`, as written in `starts_at_local`. */
   date: string;
   relative: "today" | "tomorrow" | null;
-  shows: ApiEvent[];
+  events: ApiEvent[];
 }
 
-/** Groups shows by the day the server wrote, soonest first. A show whose time cannot be read is left out, not guessed. */
-export function dayGroups(shows: readonly ApiEvent[], now: number): DayGroup[] {
+/** Groups events by the day the server wrote, soonest first. An event whose time cannot be read is left out, not guessed. */
+export function dayGroups(events: readonly ApiEvent[], now: number): DayGroup[] {
   const today = istDate(now);
   const tomorrow = istDate(now + DAY_MS);
-  const readable = shows.filter((show) => parseLocal(show.starts_at_local) !== null);
+  const readable = events.filter((event) => parseLocal(event.starts_at_local) !== null);
   const sorted = [...readable].sort((a, b) => (a.starts_at_local < b.starts_at_local ? -1 : a.starts_at_local > b.starts_at_local ? 1 : 0));
   const groups: DayGroup[] = [];
-  for (const show of sorted) {
-    const date = show.starts_at_local.slice(0, 10);
+  for (const event of sorted) {
+    const date = event.starts_at_local.slice(0, 10);
     const last = groups[groups.length - 1];
     if (last?.date === date) {
-      last.shows.push(show);
+      last.events.push(event);
     } else {
-      groups.push({ date, relative: date === today ? "today" : date === tomorrow ? "tomorrow" : null, shows: [show] });
+      groups.push({ date, relative: date === today ? "today" : date === tomorrow ? "tomorrow" : null, events: [event] });
     }
   }
   return groups;
@@ -37,32 +37,32 @@ export function dayGroups(shows: readonly ApiEvent[], now: number): DayGroup[] {
 
 export type ListItem =
   | { kind: "day"; key: string; date: string; relative: DayGroup["relative"]; count: number }
-  | { kind: "featured"; key: string; show: ApiEvent }
-  | { kind: "tiles"; key: string; shows: [ApiEvent] | [ApiEvent, ApiEvent] };
+  | { kind: "featured"; key: string; event: ApiEvent }
+  | { kind: "tiles"; key: string; events: [ApiEvent] | [ApiEvent, ApiEvent] };
 
-/** The flat rows of the list: a day label, the one featured ticket card (the soonest show), then tiles two to a row. */
+/** The flat rows of the list: a day label, the one featured ticket card (the soonest event), then tiles two to a row. */
 export function listItems(groups: readonly DayGroup[]): ListItem[] {
   const items: ListItem[] = [];
   let featured = false;
   for (const group of groups) {
-    items.push({ kind: "day", key: `day-${group.date}`, date: group.date, relative: group.relative, count: group.shows.length });
-    let rest = group.shows;
-    const first = group.shows[0];
+    items.push({ kind: "day", key: `day-${group.date}`, date: group.date, relative: group.relative, count: group.events.length });
+    let rest = group.events;
+    const first = group.events[0];
     if (!featured && first) {
       featured = true;
-      items.push({ kind: "featured", key: `featured-${first.id}`, show: first });
-      rest = group.shows.slice(1);
+      items.push({ kind: "featured", key: `featured-${first.id}`, event: first });
+      rest = group.events.slice(1);
     }
     for (let i = 0; i < rest.length; i += 2) {
       const a = rest[i] as ApiEvent;
       const b = rest[i + 1];
-      items.push({ kind: "tiles", key: `tiles-${a.id}`, shows: b ? [a, b] : [a] });
+      items.push({ kind: "tiles", key: `tiles-${a.id}`, events: b ? [a, b] : [a] });
     }
   }
   return items;
 }
 
-/** The shows of every loaded page in order, without a repeat if the catalogue moved between two pages. */
+/** The events of every loaded page in order, without a repeat if the catalogue moved between two pages. */
 export function mergePages(pages: readonly { events: readonly ApiEvent[] }[]): ApiEvent[] {
   const seen = new Set<string>();
   const merged: ApiEvent[] = [];

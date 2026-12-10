@@ -10,11 +10,12 @@ Flows run against the e2e variant (`com.turnout.app.e2e`, scheme `turnout-e2e`),
 | `flows/smoke.yaml` | Checks the seeded server answers, then does the launch check |
 | `flows/onboarding.yaml` | The Welcome cards, the notice, sign-in with a code, and the profile form up to the photo |
 | `flows/otp-errors.yaml` | The code step when it goes wrong: a wrong code, too many tries, a refusal, a number not on WhatsApp |
-| `flows/browse.yaml` | Shows tab: the list, area pills, and a card opening its show with the ticket stub |
-| `flows/deeplink-show.yaml` | A custom-scheme link to a show opens it (`show/<id>` and `e/<id>`), and a link to any other screen lands on Home |
+| `flows/browse.yaml` | Events tab: the list, the window toggle, area pills and tag chips, Clear filters, and a card opening its event with the host row and the ticket stub |
+| `flows/deeplink-event.yaml` | A custom-scheme link to an event opens it (`event/<id>`, the old `show/<id>` and `e/<id>`), and a link to any other screen lands on Home |
+| `flows/save.yaml` | Save on an event page turns to Saved, stays after the page opens again, and a second tap takes it back |
 | `flows/settings.yaml` | The You tab and its pages: notifications, the privacy notice with its WhatsApp (Meta) and banned-only phone hash lines, and the grievance page ("Details not set" on this server) |
 | `flows/delete-account.yaml` | Delete account: what goes and what stays, Keep my account, a wrong code, the right code ending at Welcome, then a relaunch and the same number starting fresh at the profile form |
-| `flows/push-routing.yaml` | A tap on a push goes through the e2e build's `turnout-e2e://push` link and lands on Home: every notice kind today is a parked go-together one, and an unknown kind or a bad id goes Home too |
+| `flows/push-routing.yaml` | A tap on a push goes through the e2e build's `turnout-e2e://push` link: a reminder opens its event, a review request opens the review form, and a parked go-together kind, an unknown kind or a bad id goes Home |
 | `subflows/` | Steps the flows share: open the phone step, send a code, enter a code, sign in as a seeded member, open a link, and go back |
 | `visual/capture-story.yaml` | Opens one Storybook story and takes a screenshot (see `visual/README.md`) |
 | `scripts/expect-events.js` | Fails a flow when the seeded server does not answer |
