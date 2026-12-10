@@ -14,6 +14,7 @@ import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
 import {
   accountDetail,
   failedNotices,
+  funnel,
   memberIdByPhone,
   pendingHandles,
   reelList,
@@ -43,7 +44,7 @@ import {
   unpublishReel,
 } from "../social/operator.js";
 import { ticketQueue } from "../social/tickets.js";
-import { endOfDayIst, startOfDayIst } from "../utils/time.js";
+import { addDaysToDate, endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { isUuid } from "../utils/uuid.js";
 import { type AdminFiles, signAdminLink } from "./files.js";
 import { hiddenReasons, IS_LISTED_SQL } from "./reasons.js";
@@ -663,6 +664,14 @@ export function liftBanAction(db: Database, pepper: string | null | undefined, b
 export function listFailedNotices(db: Database, params: URLSearchParams) {
   enumParam(params, "status", ["failed"] as const);
   return { notices: failedNotices(db) };
+}
+
+/** The v1 funnel for shows on IST dates `from` to `to`, both included. The last 90 days when not given. */
+export function listFunnel(db: Database, params: URLSearchParams, now: Date) {
+  const to = dateParam(params, "to") ?? istCalendarDate(now);
+  const from = dateParam(params, "from") ?? addDaysToDate(to, -90);
+  if (from > to) throw bad("from must not be after to");
+  return { from, to, ...funnel(db, startOfDayIst(from), startOfDayIst(addDaysToDate(to, 1))) };
 }
 
 /** Every reel, published or not, with its show. */

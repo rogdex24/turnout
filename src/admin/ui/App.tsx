@@ -1,4 +1,18 @@
-import { Ban, BellOff, CalendarDays, Clapperboard, Database, Flag, History, IdCard, Ticket, UserCog, Users, VolumeX } from "lucide-react";
+import {
+  Ban,
+  BellOff,
+  CalendarDays,
+  Clapperboard,
+  Database,
+  Flag,
+  Funnel,
+  History,
+  IdCard,
+  Ticket,
+  UserCog,
+  Users,
+  VolumeX,
+} from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import {
   Sidebar,
@@ -17,6 +31,7 @@ import { ThemeToggle } from "./components/theme-toggle";
 import { AccountPage, AccountsPage } from "./pages/accounts";
 import { BansPage } from "./pages/bans";
 import { EventsPage } from "./pages/events";
+import { FunnelPage } from "./pages/funnel";
 import { HandlesPage } from "./pages/handles";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
@@ -42,6 +57,7 @@ const NAV = [
   { to: "/bans", label: "Ban list", icon: Ban },
   { to: "/notices", label: "Failed notices", icon: BellOff },
   { to: "/reels", label: "Reels", icon: Clapperboard },
+  { to: "/funnel", label: "Funnel", icon: Funnel },
 ];
 
 function Page({ path }: { path: string }): ReactNode {
@@ -75,6 +91,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <NoticesPage />;
     case "/reels":
       return <ReelsPage />;
+    case "/funnel":
+      return <FunnelPage />;
     default:
       return <p className="text-muted-foreground text-sm">No such page. Pick one from the sidebar.</p>;
   }
