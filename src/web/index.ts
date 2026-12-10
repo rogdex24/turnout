@@ -1,5 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { eventsApiDetail, eventsApiList, jsonResponse, listAreasTool, listVenuesTool, whatsOnThisWeekendTool } from "./api.js";
+import {
+  eventsApiDetail,
+  eventsApiList,
+  jsonResponse,
+  listAreasTool,
+  listVenuesTool,
+  organiserApiDetail,
+  whatsOnThisWeekendTool,
+} from "./api.js";
 import { type AppLinksConfig, aasaResponse, assetlinksResponse } from "./appLinks.js";
 import { faviconResponse } from "./brand.js";
 import { deleteAccountPage } from "./deleteAccount.js";
@@ -95,6 +103,7 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/map$/, ({ db, url, now }) => mapPage(db, url, now, mapAssetsNow())],
   [/^\/api\/map$/, ({ db, url, now }) => mapApi(db, url, now)],
   [/^\/api\/events\/([^/]+)$/, ({ db, url, params }) => eventsApiDetail(db, params[0], url.origin)],
+  [/^\/api\/organisers\/([^/]+)$/, ({ db, url, params }) => organiserApiDetail(db, params[0], url.origin)],
 
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],

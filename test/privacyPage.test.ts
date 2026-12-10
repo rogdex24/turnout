@@ -41,14 +41,16 @@ describe("/privacy and the notice", () => {
       "phone number",
       "first name",
       "gender",
-      "one photo",
+      "a photo",
       "handle",
+      "the events you save",
+      "the booking links you open",
+      "the reviews you write",
       "WhatsApp, a service of Meta",
       "one-way scrambled form of your phone number",
       "delete your account",
       "do not sell your data",
       "grievance officer",
-      "30 days after the show",
       "for one year",
     ]) {
       expect(NOTICE_TEXT).toContain(phrase);

@@ -36,7 +36,7 @@ Everything personal about a member, one row per live account. Erasure deletes th
 | --- | --- | --- | --- | --- |
 | `member_private.member_id` | Owner | Links the row to a member | Server | Until deletion |
 | `member_private.phone` | Phone number, E.164 | The sign-in identity and where the code is sent | The member, the operator. Never a co-member | Until deletion |
-| `member_private.first_name` | First name | Shown to a group from three hours before the show | The member; co-members from T-3h; operator | Until deletion |
+| `member_private.first_name` | First name, the only profile field the guide app asks for | Shown with the member's public reviews; shown to a group from three hours before the show (go-together, parked) | The member; co-members from T-3h; operator | Until deletion |
 | `member_private.gender` | `woman`, `man` or `non_binary` | Women-only groups and the mix cap | The member, operator. Never shown to co-members | Until deletion |
 | `member_private.group_kind_pref` | `open` or `women_only` | Which groups the person can join | The member, operator | Until deletion |
 | `member_private.photo_key` | Key of the photo in the object store | Co-members see a face from T-3h | Server; the file goes only to the owner, the operator and co-members from T-3h through a 5 minute link | Until deletion or replacement |
@@ -120,7 +120,7 @@ A phone that can get push notices.
 
 ### `notice`
 
-An in-app notice. The push, if any, carries only the kind and two ids.
+An in-app notice. The push, if any, carries only the kind and ids: the notice, the plan and, for a guide notice, the event.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
@@ -224,7 +224,7 @@ A short video that already lives on Instagram, linked to one show. It holds the 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
 | `reel.id` | ULID | Feed order and the page cursor | Signed-in members | Kept |
-| `reel.event_id` | The show | The feed shows a reel only while its show is listed and still to come | Signed-in members | Kept |
+| `reel.event_id` | The event | The feed shows a reel only while its event is listed and still to come | Signed-in members | Kept |
 | `reel.source` | Always `instagram` | Where the shortcode points | Server | Kept |
 | `reel.shortcode` | The Instagram post's shortcode | The app embeds the post from it | Signed-in members | Kept |
 | `reel.created_at` | When the operator added it | Audit | Operator | Kept |
