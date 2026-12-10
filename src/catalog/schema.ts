@@ -118,16 +118,19 @@ export function migrate(db: Database): void {
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_area_starts_at ON event(area, starts_at)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_event_category_starts_at ON event(category, starts_at)");
-  // One-shot / idempotent: attach venue rows for events that predate venue_id.
+}
+
+/**
+ * Migration step 1 (see src/migrate.ts): attach venue rows for events that predate venue_id, re-apply the coordinate rules to
+ * venues stored before them, and classify events stored before `category`. New rows get all three at ingest.
+ */
+export function backfillCatalog(db: Database): void {
   backfillVenueIds(db);
   backfillVenueLocations(db);
   backfillCategories(db);
 }
 
-/**
- * Classifies events stored before `category` existed. Idempotent, and cheap
- * after the first run because it only reads rows still sitting on the default.
- */
+/** Classifies events stored before `category` existed. Idempotent: it only reads rows still sitting on the default. */
 function backfillCategories(db: Database): void {
   const rows = db.prepare("SELECT id, title, categories, tags FROM event WHERE category = 'other'").all() as {
     id: string;

@@ -473,8 +473,6 @@ LEFT JOIN start_override o ON o.event_id = (
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
   if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
-  // Devices left without a session before the trigger above existed can never be pushed to again.
-  db.exec("DELETE FROM device WHERE session_id IS NULL");
   if (!hasColumn(db, "reel", "unpublished_at")) db.exec("ALTER TABLE reel ADD COLUMN unpublished_at TEXT");
   if (!hasColumn(db, "notice", "retry_at")) db.exec("ALTER TABLE notice ADD COLUMN retry_at TEXT");
   replaceIfChanged(db, "view", "eligible_show", eligibleShowSql());

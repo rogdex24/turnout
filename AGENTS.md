@@ -37,6 +37,17 @@ These hold for every change. The checks below enforce most of them; the rest are
 - **Done means.** `bun run check` and `bun run e2e` pass, and for UI work you have looked at the result in a browser at 1280×800 and 390×844, light and dark.
 - **Writing.** Comments, commits and docs: plain sentences, no em dashes. Commit messages say what changed and why.
 
+## Schema changes
+
+Each module's `migrate` is the base: idempotent DDL that runs on every start (`CREATE TABLE/INDEX IF NOT EXISTS`, `hasColumn` before an `ALTER TABLE ... ADD COLUMN`, `replaceIfChanged` for views and triggers). Anything that must run once goes in `STEPS` in `src/migrate.ts`: a rename, a type change, a table rewrite, a backfill or a data fix.
+
+- Add a step by appending a function to `STEPS` with a comment naming its number and why. `PRAGMA user_version` counts the steps that have run, and the runner writes it in the same transaction as the steps.
+- Never edit, reorder or remove a step that has shipped. Fix a bad step with a new one.
+- A step runs on a fresh database too, right after the base has made empty tables, so it must be correct there.
+- A database whose version is above `STEPS.length` was migrated by a newer build, and `migrate` refuses it.
+- New tables are `STRICT`. Existing tables stay as they are until a step rewrites them.
+- Test a step from version 0 with old data, as `test/migrate.test.ts` does.
+
 ## Workspaces
 
 The root is still the server package. `apps/*` and `packages/*` are Bun workspaces (`workspaces` in `package.json`).
@@ -72,7 +83,7 @@ To try the app on a phone or simulator, run `bun run mobile:dev` from the root: 
 ## Module map
 
 - `src/cli.ts`: composition root. Opens the DB, calls `migrate`, dispatches sync, serve, mute, geocode, admin.
-- `src/migrate.ts`: WAL pragma, then each module's `migrate` in order (`social` last: its foreign keys point at `event` and `venue`).
+- `src/migrate.ts`: WAL pragma, then each module's `migrate` in order (`social` last: its foreign keys point at `event` and `venue`), then the numbered one-off steps in `STEPS`, all in one transaction (see "Schema changes").
 - `src/social/`: the people tables and the DB layer over them (members, sessions, OTP challenges, profile, handle, rate buckets). `schema.ts` owns the tables. `model/` is pure: `tunables.ts` (every number the rules and rate limits use), `eligibility.ts` (`isEligible`), `matchable.ts`, `phone.ts`, `schedule.ts` (the T-24h, T-3h, T-90m and T-60m rules). Handle normalization is not here: `normalizeHandle` is in `packages/contract/profile.ts`. No I/O in `model/`, and time comes in as an argument. Plans, tickets, groups, notices, devices, `operator.ts` (every operator write) and `tick.ts` (the ticker passes) sit beside the DB files. From M4 so do `thread.ts` (the group thread), `feedback.ts` (downvotes, met edges, the stop rule), `reports.ts`, `bans.ts` (the ban list: `BAN_PEPPER` hashes, never a user id), `deletion.ts` (`eraseMember`, the one erase path for self, request, ban and stop; `request` is the operator erasing on the member's written request, with no ban row) and `adminReads.ts` (read-only views for the admin). `social` imports no `web`, `admin`, `app-api`, `ingestion` or `curation`.
 - `src/app-api/`: the HTTP layer for the app, mounted at `/api/app/` by `cli.ts`. `index.ts` builds the `AppContext` (writable db, clock, env-derived config, senders, stores) and `appResponse`; `routes/` holds one file per area (plans, groups, notices, devices, files and the rest); `ticker.ts` runs the 30 s tick with a lease; `vendors/` holds the WhatsApp and push senders behind interfaces with fakes. Only `cli.ts` imports it.
 - `src/utils/`: FetchLike, USER_AGENT, sleep, IST time helpers, sqlite helpers, `openDb.ts` (the one place a SQLite file is opened: WAL, `busy_timeout`, `foreign_keys`), `clock.ts` (`Clock`, `fixedClock`, `adjustableClock`: time is injected, never read inline), and the cross-surface design helpers: `theme.ts` (the one theme preference protocol, used by `web` and by `admin/ui`; the admin's pre-paint script is `bootScript("class")` injected into its shell by `admin/themeBoot.ts`, not a copy), `design.ts` (reads DESIGN.md's front matter), `brandMark.ts` (the logo mark, colors from DESIGN.md).

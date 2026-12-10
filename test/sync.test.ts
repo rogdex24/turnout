@@ -31,6 +31,7 @@ test("migration backfills venue IDs from existing venue names", async () => {
   });
   db.prepare("UPDATE event SET venue_id = NULL").run();
   db.prepare("DELETE FROM venue").run();
+  db.exec("PRAGMA user_version = 0"); // the backfill is a one-off step, so act as a database from before it
 
   migrate(db);
 
