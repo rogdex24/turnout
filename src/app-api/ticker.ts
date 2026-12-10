@@ -15,7 +15,7 @@ import { dueTicketFiles, markTicketFileDeleted } from "../social/tickets.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
 import { housekeeping } from "./housekeeping.js";
-import { sqliteCode } from "./http.js";
+import { describeFailure, sqliteCode } from "./http.js";
 import type { PushMessage } from "./vendors/push.js";
 
 export interface PassResult {
@@ -33,6 +33,12 @@ function logFailure(app: AppContext, step: string, error: unknown): void {
     error: error instanceof Error ? error.name : "unknown",
     code: sqliteCode(error),
   });
+}
+
+/** Tells the operator a ticker step failed: the step and the error class only. The alert kind repeats at most once an hour. */
+async function alertFailure(app: AppContext, step: string, error: unknown): Promise<void> {
+  const name = error instanceof Error ? error.name : "unknown";
+  await app.alerts.notify(`ticker_step ${step}`, `the ${step} step failed with ${describeFailure(name, sqliteCode(error))}`);
 }
 
 /**
@@ -176,6 +182,7 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
         if (error instanceof LeaseLost) break;
         recordStep(app.db, name, false, app.now());
         logFailure(app, name, error);
+        await alertFailure(app, name, error);
       }
     }
   } finally {
@@ -211,7 +218,10 @@ export function startTicker(app: AppContext): () => void {
     if (running) return;
     running = true;
     runTickerPass(app, holder)
-      .catch((error) => logFailure(app, "pass", error))
+      .catch((error) => {
+        logFailure(app, "pass", error);
+        return alertFailure(app, "pass", error);
+      })
       .finally(() => {
         running = false;
       });

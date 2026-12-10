@@ -18,6 +18,34 @@ export function sniffImage(bytes: Uint8Array): ImageKind | null {
   return null;
 }
 
+/** How many uploads are decoded, re-encoded or inflated at the same time. A 40 megapixel picture decodes to about 160 MB. */
+export const UPLOAD_CONCURRENCY = 2;
+
+/** Runs `job` once fewer than `limit` jobs are running; the rest wait in order. */
+export function limitConcurrency(limit: number): <T>(job: () => Promise<T>) => Promise<T> {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async (job) => {
+    if (running >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+    else running += 1;
+    try {
+      return await job();
+    } finally {
+      // The slot passes straight to the next job in line, so `running` only drops when nobody waits.
+      const next = waiting.shift();
+      if (next === undefined) running -= 1;
+      else next();
+    }
+  };
+}
+
+/**
+ * The work is already off the JS thread (Bun.Image decodes and encodes on its own threads, zlib's async inflate on the thread
+ * pool), so a request never stalls the site or the ticker. This bounds how much of it runs at once, so a burst of uploads cannot
+ * take every core or the memory.
+ */
+export const uploadSlots = limitConcurrency(UPLOAD_CONCURRENCY);
+
 export const PHOTO_MAX_SIDE = 1080;
 const PHOTO_QUALITY = 85;
 /** A ticket screenshot keeps more detail than a face, so the operator can read the small print. */
@@ -29,7 +57,11 @@ const TICKET_QUALITY = 85;
  * position) and every other piece of metadata is dropped, because the file is made again from the decoded picture. Anything the
  * decoder cannot read is `unsupported_type`; one with more than `maxPixels` pixels is `file_too_large`.
  */
-async function reencodeJpeg(bytes: Uint8Array, maxPixels: number, maxSide: number, quality: number): Promise<Uint8Array> {
+function reencodeJpeg(bytes: Uint8Array, maxPixels: number, maxSide: number, quality: number): Promise<Uint8Array> {
+  return uploadSlots(() => reencodeNow(bytes, maxPixels, maxSide, quality));
+}
+
+async function reencodeNow(bytes: Uint8Array, maxPixels: number, maxSide: number, quality: number): Promise<Uint8Array> {
   try {
     const source = new Bun.Image(bytes);
     const { width, height } = await source.metadata();

@@ -39,6 +39,7 @@ other people in a group.
 | `auth_session.replaced_by` | The session that took over on rotation | Recognises reuse of an old token | Server | Same |
 | `auth_session.replaced_at` | When it was rotated | Reuse detection and the sweep | Server | Same |
 | `auth_session.used_at` | First time an access token from the session was accepted | Closes the refresh grace once the new pair is in use | Server | Same |
+| `auth_session.chain_started_at` | Sign-in time that started the refresh chain, carried through rotation | Ends the chain 90 days after sign-in | Server | Same |
 
 ### `otp_challenge`
 

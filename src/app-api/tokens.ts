@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { errors, jwtVerify, SignJWT } from "jose";
-import { addDays, addMinutes } from "../social/dates.js";
+import { addMinutes } from "../social/dates.js";
 import type { AppConfig } from "./env.js";
 
 const ISSUER = "turnout";
@@ -53,8 +53,4 @@ export function newRefreshToken(): { token: string; hash: string } {
 
 export function hashRefreshToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-export function refreshExpiry(config: AppConfig, now: Date): Date {
-  return addDays(now, config.tunables.session.refreshDays);
 }

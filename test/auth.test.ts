@@ -409,6 +409,22 @@ describe("issuance safety", () => {
 });
 
 describe("verify", () => {
+  test("per address: past the minute limit a verify is a 429 with Retry-After, whatever the challenge; another address still works", async () => {
+    const t = await testApp();
+    const rule = t.app.config.tunables.rate.verifyPerIpMinute;
+    // Twice the request limit, so one typo per sign-in never trips it for a network the request limit lets through.
+    expect(rule.limit).toBe(2 * t.app.config.tunables.rate.otpPerIpMinute.limit);
+    expect(t.app.config.tunables.rate.verifyPerIpDay.limit).toBe(2 * t.app.config.tunables.rate.otpPerIpDay.limit);
+    const body = { challengeId: "01J00000000000000000000000", phone: PHONES[0], code: "000000", noticeVersion: NOTICE };
+    for (let i = 0; i < rule.limit; i += 1)
+      expect((await t.call("POST", "/auth/otp/verify", { body, ip: "203.0.113.9" })).status).not.toBe(429);
+    const refused = await t.call("POST", "/auth/otp/verify", { body, ip: "203.0.113.9" });
+    expect(await errorOf(refused)).toEqual({ status: 429, code: "rate_limited" });
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    // A real sign-in from another address on the same minute is not held up.
+    await t.signIn(PHONES[1] as string, "203.0.113.10");
+  });
+
   test("a failure between the code and the session leaves the code unspent", async () => {
     const t = await testApp();
     const phone = PHONES[0] as string;
@@ -636,6 +652,58 @@ describe("sessions", () => {
       expect(await errorOf(await refresh(t, first.refreshToken))).toEqual({ status: 401, code: "unauthorized" });
       expect(openSessions(t)).toBe(0);
     });
+  });
+
+  test("a refresh chain ends 90 days after the sign-in, however often it was refreshed", async () => {
+    const t = await testApp();
+    const DAY = 24 * 60 * 60 * 1000;
+    expect(t.app.config.tunables.session.chainMaxDays).toBe(90);
+    let tokens = await t.signIn(PHONES[0] as string);
+    const signedIn = t.clock().getTime();
+    const end = new Date(signedIn + 90 * DAY).toISOString();
+    for (const day of [25, 50, 75, 89]) {
+      t.clock.set(new Date(signedIn + day * DAY));
+      const response = await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken } });
+      expect(response.status).toBe(200);
+      tokens = { ...tokens, ...tokenPairSchema.parse(await response.json()) };
+    }
+    // The last two refreshes could not slide the full 30 days: the pair says when the chain ends.
+    expect(tokens.refreshExpiresAt).toBe(end);
+    t.clock.set(new Date(signedIn + 90 * DAY));
+    expect(await errorOf(await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken } }))).toEqual({
+      status: 401,
+      code: "unauthorized",
+    });
+    // A new sign-in starts a new chain.
+    const again = await t.signIn(PHONES[0] as string);
+    expect(again.refreshExpiresAt).toBe(new Date(signedIn + 120 * DAY).toISOString());
+  });
+
+  test("a session stored before chains had a start counts its chain from its own sign-in", async () => {
+    const t = await testApp();
+    const tokens = await t.signIn(PHONES[0] as string);
+    const signedIn = t.clock().toISOString();
+    t.db.query("UPDATE auth_session SET chain_started_at = NULL").run();
+    t.clock.advance(29 * 24 * 60 * 60 * 1000);
+    const response = await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken } });
+    expect(response.status).toBe(200);
+    const next = tokenPairSchema.parse(await response.json());
+    const row = t.db.query("SELECT chain_started_at FROM auth_session WHERE refresh_hash = ?").get(hashRefreshToken(next.refreshToken));
+    expect(row).toEqual({ chain_started_at: signedIn });
+  });
+
+  test("per address: past the minute limit a refresh is a 429 with Retry-After and does not sign anyone out", async () => {
+    const t = await testApp();
+    const tokens = await t.signIn(PHONES[0] as string);
+    const rule = t.app.config.tunables.rate.refreshPerIpMinute;
+    expect(rule.limit).toBe(60);
+    for (let i = 0; i < rule.limit; i += 1)
+      expect((await t.call("POST", "/auth/refresh", { body: { refreshToken: "A".repeat(43) }, ip: "203.0.113.7" })).status).toBe(401);
+    const refused = await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken }, ip: "203.0.113.7" });
+    expect(await errorOf(refused)).toEqual({ status: 429, code: "rate_limited" });
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
+    // The refused token was never looked at, so it still works from another address or after the minute.
+    expect((await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken }, ip: "203.0.113.8" })).status).toBe(200);
   });
 
   test("an unknown, expired or malformed refresh token is 401 or 400", async () => {

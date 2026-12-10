@@ -49,6 +49,9 @@ function fakeSender(config: AppConfig): OtpSender {
   return sender;
 }
 
+const DISK_STORE_WARNING =
+  "Photos and ticket files are on the local disk (OBJECT_STORE=disk) and nothing backs them up. Set OBJECT_STORE=s3 (docs/deploy.md, File storage).";
+
 /** Reads the settings (refusing to start on a bad one) and builds everything a handler needs. */
 export async function createAppContext(options: AppContextOptions): Promise<AppContext> {
   const config: AppConfig = await loadAppConfig(options.env, { requireEnv: options.requireEnv });
@@ -82,12 +85,17 @@ export async function createAppContext(options: AppContextOptions): Promise<AppC
     store,
     sender,
     push,
-    alerts: createAlerts({ now, fetch, webhookUrl: config.alertWebhookUrl }),
+    alerts: createAlerts({ db: options.db, now, fetch, webhookUrl: config.alertWebhookUrl }),
     fetch,
     log: options.log ?? (config.env === "test" ? () => {} : defaultLog),
     extraRoutes: options.extraRoutes,
     adjustClock: adjust,
   };
+  if (config.env === "production" && options.store === undefined && config.objectStore === "disk") {
+    // Litestream backs up the database only, so a lost disk takes every photo and ticket file with it.
+    console.warn(DISK_STORE_WARNING);
+    await context.alerts.notify("files_not_backed_up", DISK_STORE_WARNING);
+  }
   return context;
 }
 

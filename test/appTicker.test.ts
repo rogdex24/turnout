@@ -333,6 +333,7 @@ describe("operator alerts", () => {
     let status = 500;
     const posted: string[] = [];
     t.app.alerts = createAlerts({
+      db: t.db,
       now: t.clock,
       webhookUrl: "https://hooks.example.com/alert",
       write: () => {},
@@ -342,18 +343,21 @@ describe("operator alerts", () => {
         return new Response("", { status });
       },
     });
-    const sent = () => t.db.query("SELECT COUNT(*) AS n FROM alert_sent").get() as { n: number };
+    // The failed step also raises a ticker_step alert of its own; only the milestone alert is counted here.
+    const milestones = () => posted.filter((body) => !body.includes("ticker_step"));
+    // The hourly throttle keeps its own rows in the same table; only milestone markers are counted here.
+    const sent = () => t.db.query("SELECT COUNT(*) AS n FROM alert_sent WHERE alert_key NOT LIKE 'throttle:%'").get() as { n: number };
     await pass(t);
-    expect(posted).toHaveLength(1);
+    expect(milestones()).toHaveLength(1);
     expect(sent().n).toBe(0);
     status = 200;
     t.clock.advance(30_000);
     await pass(t);
-    expect(posted).toHaveLength(2);
+    expect(milestones()).toHaveLength(2);
     expect(sent().n).toBe(1);
     t.clock.advance(30_000);
     await pass(t);
-    expect(posted).toHaveLength(2);
+    expect(milestones()).toHaveLength(2);
   });
 
   test("an alert whose delivery failed is sent again on the next pass, and once it went out never again", async () => {
@@ -368,7 +372,9 @@ describe("operator alerts", () => {
       return real(kind, text);
     };
     await pass(t);
-    expect(t.alerts.sent).toEqual([]);
+    // The failed step raises its own alert through notify; the milestone alert itself did not go out.
+    expect(t.alerts.sent.map((a) => a.kind)).toEqual(["ticker_step tick"]);
+    t.alerts.sent.length = 0;
     failing = false;
     t.clock.advance(30_000);
     await pass(t);
@@ -449,6 +455,7 @@ describe("the lease", () => {
     }
     const stale = await health();
     expect(stale.status).toBe(503);
+    expect(t.alerts.sent).toContainEqual({ kind: "ticker_step tick", text: "the tick step failed with SQLiteError (SQLITE_ERROR)" });
     expect(leaseStatus(t.db)?.lastTickAt).toBe(t.clock().toISOString());
     t.db.exec("ALTER TABLE show_group_gone RENAME TO show_group");
     t.clock.advance(30_000);

@@ -1,18 +1,29 @@
 import type { TokenPair } from "@turnout/contract/app/auth";
 import { getMember } from "../social/members.js";
-import { getSession, getSessionByRefreshHash, insertSession, revokeAllSessions, revokeSession, rotateSession } from "../social/sessions.js";
+import {
+  chainStart,
+  getSession,
+  getSessionByRefreshHash,
+  insertSession,
+  revokeAllSessions,
+  revokeSession,
+  rotateSession,
+} from "../social/sessions.js";
 import { ulid } from "../utils/ulid.js";
 import type { AppContext } from "./context.js";
 import { unauthorized } from "./errors.js";
-import { hashRefreshToken, newRefreshToken, refreshExpiry, signAccessToken } from "./tokens.js";
+import { hashRefreshToken, newRefreshToken, signAccessToken } from "./tokens.js";
 
+/** The pair for a session just written. The refresh expiry is the row's, so it shows the end of the chain once that is nearer. */
 export async function tokenPair(app: AppContext, memberId: string, sessionId: string, refreshToken: string, now: Date): Promise<TokenPair> {
   const access = await signAccessToken(app.config, { memberId, sessionId }, now);
+  // Invariant: the caller has just inserted this session.
+  const session = getSession(app.db, sessionId) as NonNullable<ReturnType<typeof getSession>>;
   return {
     accessToken: access.token,
     accessExpiresAt: access.expiresAt.toISOString(),
     refreshToken,
-    refreshExpiresAt: refreshExpiry(app.config, now).toISOString(),
+    refreshExpiresAt: session.expires_at,
   };
 }
 
@@ -26,7 +37,8 @@ export function startSession(app: AppContext, memberId: string, now: Date): { id
 
 /**
  * Trades a refresh token for a new pair. The old token stops working. A token that was already traded in is a stolen or replayed
- * one, so it signs the member out everywhere. The 30 days start again at each refresh.
+ * one, so it signs the member out everywhere. The 30 days start again at each refresh, but the chain ends `chainMaxDays` (90) after
+ * the sign-in that started it, so a stolen token cannot be kept alive for ever.
  *
  * One exception: a phone that lost the response to a refresh sends the same token again. Inside a short grace window, while the
  * replacement it never saw is still unused (neither refreshed nor its access token accepted), that repeat rotates the chain once
@@ -68,6 +80,7 @@ export async function refreshSession(app: AppContext, refreshToken: string, now:
     refreshHash: next.hash,
     now,
     refreshDays: app.config.tunables.session.refreshDays,
+    chain: { startedAt: chainStart(row), maxDays: app.config.tunables.session.chainMaxDays },
   });
   if (!rotated) {
     // Two requests used the same token at once: only one can win, and the other looks like a replay.
