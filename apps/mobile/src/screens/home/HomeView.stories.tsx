@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { EVENTS, eventFixture } from "@/api/eventFixtures";
-import { dayGroups, listItems } from "@/model/showList";
+import { dayGroups, listItems } from "@/model/eventList";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { type HomeList, HomeView, type HomeViewProps } from "./HomeView";
 
@@ -32,7 +32,7 @@ const base: HomeViewProps = {
   more: "idle",
   onRetryMore: noop,
   onRetry: noop,
-  onOpenShow: noop,
+  onOpenEvent: noop,
 };
 
 const framed = (props: Partial<HomeViewProps>) => () => (

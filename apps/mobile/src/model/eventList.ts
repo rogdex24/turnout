@@ -1,5 +1,5 @@
 import type { ApiEvent } from "@turnout/contract/events";
-import { parseLocal } from "./showTime";
+import { parseLocal } from "./eventTime";
 
 const IST_OFFSET_MS = 5.5 * 3_600_000;
 const DAY_MS = 86_400_000;

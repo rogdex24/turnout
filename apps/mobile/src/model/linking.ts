@@ -1,6 +1,6 @@
 /**
  * Which links may open which screen. Every link the phone hands the app goes through `resolveSystemPath`, which returns an app route
- * or "/" (Home). Nothing the link says is passed on except a show id that has been checked and, for Storybook, a plain story id.
+ * or "/" (Home). Nothing the link says is passed on except an event id that has been checked and, for Storybook, a plain story id.
  */
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 
@@ -11,16 +11,18 @@ export interface LinkContext {
   scheme: string;
   /** True in a development build, which needs the dev client launcher's own links. */
   devClient: boolean;
-  /** True only in the e2e build, which has a link that acts as a tapped notification (`push?kind=..&noticeId=..&planId=..`) so a flow can test the routing. */
+  /** True only in the e2e build, which has a link that acts as a tapped notification (`push?kind=..&noticeId=..&planId=..&eventId=..`) so a flow can test the routing. */
   pushHook?: boolean;
 }
 
 const MAX_LINK_LENGTH = 2048;
-// A show id or slug: letters, digits, `_` and `-`, starting with a letter or digit. No dots, so no `..` and no file suffix.
-const SHOW_ID = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
-const WEB_PATH = new RegExp(`^/e/(${SHOW_ID})(/go)?/?$`);
-const SCHEME_PATH = new RegExp(`^(?:show|e)/(${SHOW_ID})(/go)?/?$`);
-const APP_PATH = new RegExp(`^/show/(${SHOW_ID})(/go)?/?$`);
+// An event id or slug: letters, digits, `_` and `-`, starting with a letter or digit. No dots, so no `..` and no file suffix.
+const EVENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]{0,127}";
+const EVENT_ID_ONLY = new RegExp(`^${EVENT_ID}$`);
+const WEB_PATH = new RegExp(`^/e/(${EVENT_ID})(/go)?/?$`);
+const SCHEME_PATH = new RegExp(`^(?:event|show|e)/(${EVENT_ID})(/go)?/?$`);
+// `/show/x` is the route before the guide app; a link or a saved path that still names it opens the event.
+const APP_PATH = new RegExp(`^/(?:event|show)/(${EVENT_ID})(/go)?/?$`);
 const PUSH_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const STORY_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const LINK_HOST = /^go(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?){2,}$/;
@@ -31,9 +33,9 @@ export function normalizeLinkHost(value: string | undefined): string | null {
   return host && LINK_HOST.test(host) ? host : null;
 }
 
-/** A shared `/go` link from the go-together days still opens its show. */
-function showRoute(id: string): string {
-  return `/show/${id}`;
+/** A shared `/go` link from the go-together days, or an old `show/` link, still opens its event. */
+function eventRoute(id: string): string {
+  return `/event/${id}`;
 }
 
 function fromWeb(input: string, ctx: LinkContext): string | null {
@@ -42,18 +44,20 @@ function fromWeb(input: string, ctx: LinkContext): string | null {
   const parts = /^https:\/\/([^/?#]*)([^?#]*)(?:\?[^#]*)?(?:#.*)?$/i.exec(input);
   if (parts === null || parts[1]?.toLowerCase() !== ctx.linkHost) return null;
   const match = WEB_PATH.exec(parts[2] ?? "");
-  return match === null ? null : showRoute(match[1] as string);
+  return match === null ? null : eventRoute(match[1] as string);
 }
 
-/** The e2e push link, as a route with only the three fields a push carries. Anything that is not one of ours is Home. */
+/** The e2e push link, as a route with only the fields a push carries. Anything that is not one of ours is Home. */
 function pushHookRoute(query: string): string {
   const params = new URLSearchParams(query);
   const kind = params.get("kind");
   const noticeId = params.get("noticeId");
   const planId = params.get("planId");
+  const eventId = params.get("eventId");
   if (kind === null || !NOTICE_KINDS.some((known) => known === kind)) return "/";
   if (noticeId === null || !PUSH_ID.test(noticeId) || (planId !== null && !PUSH_ID.test(planId))) return "/";
-  return `/push?${new URLSearchParams({ kind, noticeId, ...(planId === null ? {} : { planId }) }).toString()}`;
+  if (eventId !== null && !EVENT_ID_ONLY.test(eventId)) return "/";
+  return `/push?${new URLSearchParams({ kind, noticeId, ...(planId === null ? {} : { planId }), ...(eventId === null ? {} : { eventId }) }).toString()}`;
 }
 
 function fromScheme(input: string, rest: string, ctx: LinkContext): string | null {
@@ -72,7 +76,7 @@ function fromScheme(input: string, rest: string, ctx: LinkContext): string | nul
   }
   if (path === "push" && ctx.pushHook) return pushHookRoute(query);
   const match = SCHEME_PATH.exec(path);
-  return match === null ? null : showRoute(match[1] as string);
+  return match === null ? null : eventRoute(match[1] as string);
 }
 
 // A path inside the app, as the router hands it back for a link it has already read. It needs the same checks as any other link.
@@ -81,7 +85,7 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
   if (path === "/") return "/";
   if (path === "/push" && ctx.pushHook) return pushHookRoute(input.split("#")[0]?.split("?")[1] ?? "");
   const match = APP_PATH.exec(path);
-  return match === null ? null : showRoute(match[1] as string);
+  return match === null ? null : eventRoute(match[1] as string);
 }
 
 /** The app route for a link the system opened, or "/" for anything not on the list. */

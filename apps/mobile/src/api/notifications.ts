@@ -158,7 +158,7 @@ export function removeDeviceOnSignOut(api: ApiClient, prefs: KeyValueStore): (ac
 /** Where a tap goes. Push data that is not ours opens Home. */
 export function resolveTapRoute(data: unknown): string {
   const payload = parsePushData(data);
-  return payload === null ? UNKNOWN_PUSH_ROUTE : routeForNotice(payload.kind);
+  return payload === null ? UNKNOWN_PUSH_ROUTE : routeForNotice(payload);
 }
 
 export interface ForegroundBehavior {

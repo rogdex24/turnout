@@ -20,7 +20,8 @@ export function eventFixture(overrides: Partial<ApiEvent> = {}): ApiEvent {
     source: { name: "BookMyShow", url: "https://example.com/source/monsoon-theory" },
     ticket_url: "https://example.com/tickets/monsoon-theory",
     image_url: null,
-    group_eligible: true,
+    tags: ["audience:solo-friendly", "skill:beginner"],
+    organiser: { id: "org-monsoon", name: "Monsoon Collective" },
     ...overrides,
   };
 }
@@ -30,6 +31,15 @@ export function eventDetailFixture(overrides: Partial<ApiEventDetail> = {}): Api
     ...eventFixture(),
     description: "Eight musicians, one rainy-season set list.",
     alternate_ticket_urls: [],
+    organiser: { id: "org-monsoon", slug: "monsoon-collective", name: "Monsoon Collective", instagram: null, website: null },
+    series: { id: "series-monsoon", repeats: "Every last Friday, 8 pm" },
+    newcomer: {
+      note: "Most people come on their own. Find the host at the door.",
+      skill_level: "none_needed",
+      what_to_bring: "Earplugs if you like it quieter",
+      typical_size: "medium",
+      languages: ["English", "Telugu"],
+    },
     ...overrides,
   };
 }
@@ -40,6 +50,8 @@ export const EVENTS: ApiEvent[] = [
   eventFixture({
     id: "biryani-wars",
     title: "The Biryani Wars",
+    tags: [],
+    organiser: null,
     category: "theatre",
     starts_at_local: "2026-10-31T19:30:00+05:30",
     venue: { name: "Ravindra Bharathi", area: "banjara-hills", lat: null, lng: null },
@@ -58,6 +70,8 @@ export const EVENTS: ApiEvent[] = [
   eventFixture({
     id: "open-mic",
     title: "Open Mic Evening",
+    tags: ["activity:open-mic", "audience:solo-friendly"],
+    organiser: { id: "org-lamakaan", name: "Lamakaan Open House" },
     category: "comedy",
     starts_at_local: "2026-11-01T18:00:00+05:30",
     is_free: true,

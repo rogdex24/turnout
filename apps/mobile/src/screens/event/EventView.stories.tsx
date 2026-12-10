@@ -1,29 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { eventFixture } from "@/api/eventFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
-import { ShowView, type ShowViewProps } from "./ShowView";
+import { EventView, type EventViewProps } from "./EventView";
 
-const meta: Meta = { title: "Screens/Show", component: ShowView };
+const meta: Meta = { title: "Screens/Show", component: EventView };
 
 export default meta;
 type Story = StoryObj;
 
 const noop = () => undefined;
 
-const base: ShowViewProps = {
+const base: EventViewProps = {
   detail: { status: "ready", show: eventFixture() },
   onBack: noop,
   onRetry: noop,
-  onSeeShows: noop,
+  onSeeEvents: noop,
   onOpenLink: noop,
   onBuy: noop,
 };
 
-const ready = (show = eventFixture(), over: Partial<ShowViewProps> = {}) => framed({ detail: { status: "ready", show }, ...over });
+const ready = (show = eventFixture(), over: Partial<EventViewProps> = {}) => framed({ detail: { status: "ready", show }, ...over });
 
-const framed = (props: Partial<ShowViewProps>) => () => (
+const framed = (props: Partial<EventViewProps>) => () => (
   <Matrix framed>
-    <ShowView {...base} {...props} />
+    <EventView {...base} {...props} />
   </Matrix>
 );
 

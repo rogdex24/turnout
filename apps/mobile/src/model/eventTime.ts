@@ -24,7 +24,7 @@ export function parseLocal(value: string): LocalTime | null {
 }
 
 /** "Sat 7 Nov" */
-export function formatShowDay(value: string): string {
+export function formatEventDay(value: string): string {
   const t = parseLocal(value);
   if (!t) return value;
   const weekday = WEEKDAYS[new Date(Date.UTC(t.year, t.month - 1, t.day)).getUTCDay()];
@@ -32,7 +32,7 @@ export function formatShowDay(value: string): string {
 }
 
 /** "7:00 PM", or null for a show that only has a date. */
-export function formatShowTime(value: string): string | null {
+export function formatEventTime(value: string): string | null {
   const t = parseLocal(value);
   if (!t || t.dateOnly) return null;
   const hour12 = t.hour % 12 === 0 ? 12 : t.hour % 12;
@@ -40,17 +40,17 @@ export function formatShowTime(value: string): string | null {
 }
 
 /** "Sat 7 Nov, 7:00 PM". Day and time are joined with a comma, never a middle dot. */
-export function formatShowWhen(value: string): string {
-  const time = formatShowTime(value);
-  return time ? `${formatShowDay(value)}, ${time}` : formatShowDay(value);
+export function formatEventWhen(value: string): string {
+  const time = formatEventTime(value);
+  return time ? `${formatEventDay(value)}, ${time}` : formatEventDay(value);
 }
 
 /** "Sat 7:00 PM" for a card under a day label, or "Sat 7 Nov" for a show that only has a date. Falls back to the text as written. */
-export function formatShowShort(value: string): string {
+export function formatEventShort(value: string): string {
   const t = parseLocal(value);
   if (!t) return value;
-  const time = formatShowTime(value);
-  if (!time) return formatShowDay(value);
+  const time = formatEventTime(value);
+  if (!time) return formatEventDay(value);
   return `${WEEKDAYS[new Date(Date.UTC(t.year, t.month - 1, t.day)).getUTCDay()]} ${time}`;
 }
 

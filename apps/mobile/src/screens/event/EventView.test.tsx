@@ -1,25 +1,25 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { eventFixture } from "@/api/eventFixtures";
-import { show as copy } from "@/copy/show";
-import { ShowView, type ShowViewProps } from "./ShowView";
+import { event as copy } from "@/copy/event";
+import { EventView, type EventViewProps } from "./EventView";
 
-const base = (over: Partial<ShowViewProps> = {}): ShowViewProps => ({
+const base = (over: Partial<EventViewProps> = {}): EventViewProps => ({
   detail: { status: "ready", show: eventFixture() },
   onBack: jest.fn(),
   onRetry: jest.fn(),
-  onSeeShows: jest.fn(),
+  onSeeEvents: jest.fn(),
   onOpenLink: jest.fn(),
   onBuy: jest.fn(),
   ...over,
 });
 
-const draw = async (over: Partial<ShowViewProps> = {}) => {
+const draw = async (over: Partial<EventViewProps> = {}) => {
   const props = base(over);
-  await render(<ShowView {...props} />);
+  await render(<EventView {...props} />);
   return props;
 };
 
-describe("ShowView, a ready show", () => {
+describe("EventView, a ready show", () => {
   it("shows the title, the date band, the venue and the price", async () => {
     await draw();
     expect(screen.getByTestId("show")).toBeOnTheScreen();
@@ -93,7 +93,7 @@ describe("ShowView, a ready show", () => {
   });
 });
 
-describe("ShowView, go-together is parked", () => {
+describe("EventView, go-together is parked", () => {
   it("has no Go button, looking count or how-it-works section", async () => {
     await draw();
     expect(screen.queryByTestId("show-go")).toBeNull();
@@ -102,7 +102,7 @@ describe("ShowView, go-together is parked", () => {
   });
 });
 
-describe("ShowView, the other states", () => {
+describe("EventView, the other states", () => {
   it("shows a loading placeholder with a back button", async () => {
     await draw({ detail: { status: "loading" } });
     expect(screen.getByTestId("show-loading")).toBeOnTheScreen();
@@ -113,7 +113,7 @@ describe("ShowView, the other states", () => {
     const props = await draw({ detail: { status: "not_found" } });
     expect(screen.getByText(copy.notFound.title)).toBeOnTheScreen();
     await fireEvent.press(screen.getByText(copy.notFound.action));
-    expect(props.onSeeShows).toHaveBeenCalled();
+    expect(props.onSeeEvents).toHaveBeenCalled();
   });
 
   it("shows a plain error and retries", async () => {

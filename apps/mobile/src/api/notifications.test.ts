@@ -142,5 +142,6 @@ describe("resolveTapRoute", () => {
     expect(resolveTapRoute({ kind: "meet_card_live", noticeId: "n1", planId: "p1" })).toBe("/");
     expect(resolveTapRoute({ kind: "promo", noticeId: "x", planId: null })).toBe("/");
     expect(resolveTapRoute(null)).toBe("/");
+    expect(resolveTapRoute({ kind: "review_request", noticeId: "n1", planId: null, eventId: "e1" })).toBe("/event/e1/review");
   });
 });

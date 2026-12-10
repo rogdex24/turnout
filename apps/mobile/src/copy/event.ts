@@ -1,5 +1,5 @@
 /** Every user-facing string lives under src/copy. The show page. */
-export const show = {
+export const event = {
   back: "Back",
   buy: (source: string) => `Buy on ${source}`,
   buyFallback: "Buy tickets",

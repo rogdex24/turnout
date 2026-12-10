@@ -1,4 +1,4 @@
-import { formatShowDay, formatShowTime, formatShowWhen } from "@/model/showTime";
+import { formatEventDay, formatEventTime, formatEventWhen } from "@/model/eventTime";
 import { type AppTextProps, Text } from "./primitives/Text";
 
 export interface TimeTextProps extends Omit<AppTextProps, "children" | "tabular"> {
@@ -10,7 +10,7 @@ export interface TimeTextProps extends Omit<AppTextProps, "children" | "tabular"
 
 /** A show time or date in tabular figures. */
 export function TimeText({ value, part = "when", variant = "meta", ...rest }: TimeTextProps) {
-  const text = part === "day" ? formatShowDay(value) : part === "time" ? formatShowTime(value) : formatShowWhen(value);
+  const text = part === "day" ? formatEventDay(value) : part === "time" ? formatEventTime(value) : formatEventWhen(value);
   if (!text) return null;
   return (
     <Text variant={variant} tabular {...rest}>

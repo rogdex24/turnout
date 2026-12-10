@@ -4,10 +4,10 @@ import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
-import { show as copy } from "@/copy/show";
+import { event as copy } from "@/copy/event";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
-import { ShowScreen } from "./ShowScreen";
+import { EventScreen } from "./EventScreen";
 
 const mockTrack = jest.fn();
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
@@ -25,7 +25,7 @@ afterEach(() => {
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publicId = "monsoon-theory") {
   const onBack = jest.fn();
-  const onSeeShows = jest.fn();
+  const onSeeEvents = jest.fn();
   const app = await createTestApp({
     me: meFixture({ handle: { state: "approved" } }),
     welcomeSeen: true,
@@ -33,13 +33,13 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publ
   });
   await render(
     <AppProviders deps={app.deps}>
-      <ShowScreen publicId={publicId} onBack={onBack} onSeeShows={onSeeShows} />
+      <EventScreen publicId={publicId} onBack={onBack} onSeeEvents={onSeeEvents} />
     </AppProviders>,
   );
-  return { ...app, onBack, onSeeShows, publicId };
+  return { ...app, onBack, onSeeEvents, publicId };
 }
 
-describe("ShowScreen", () => {
+describe("EventScreen", () => {
   it("loads the show by its public id with no token, and shows it", async () => {
     const app = await open();
     expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
@@ -104,10 +104,10 @@ describe("ShowScreen", () => {
   });
 
   it("says so when the show is gone (404) and sends the person to the shows", async () => {
-    const { onSeeShows } = await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
+    const { onSeeEvents } = await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
     expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
     await fireEvent.press(screen.getByText(copy.notFound.action));
-    expect(onSeeShows).toHaveBeenCalled();
+    expect(onSeeEvents).toHaveBeenCalled();
   });
 
   it("shows a plain error with Try again for another failure, and the retry loads the show", async () => {

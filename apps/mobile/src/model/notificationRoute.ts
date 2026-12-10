@@ -16,12 +16,22 @@ export function parsePushData(data: unknown): PushPayload | null {
   return parsed.success ? parsed.data : null;
 }
 
-/**
- * The screen for a kind. Every kind the contract has today belongs to go-together, whose screens are parked (AGENTS.md, "Parked:
- * go-together"), so each one opens Home.
- */
-export function routeForNotice(_kind: NoticeKind): string {
-  return HOME;
+// The same id rule as an event link (`linking.ts`): letters, digits, `_` and `-`, so nothing in the payload can add a path segment.
+const EVENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+/** The guide kinds, each with the event screen it opens. Every other kind belongs to the parked go-together screens and opens Home. */
+const EVENT_ROUTES: Partial<Record<NoticeKind, (eventId: string) => string>> = {
+  event_reminder: (id) => `/event/${id}`,
+  new_date_from_followed: (id) => `/event/${id}`,
+  host_reply: (id) => `/event/${id}`,
+  review_request: (id) => `/event/${id}/review`,
+};
+
+/** The screen a tapped push opens. A guide kind without a usable event id opens Home. */
+export function routeForNotice({ kind, eventId }: Pick<PushPayload, "kind" | "eventId">): string {
+  const route = EVENT_ROUTES[kind];
+  if (route === undefined || eventId == null || !EVENT_ID.test(eventId)) return HOME;
+  return route(eventId);
 }
 
 /** The route for push data that failed to parse (a kind this build does not know, or a payload that is not ours). */

@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useState, useSyncExternalStore } from "react";
 import { areasQuery, eventsListQuery, refreshEventsList } from "@/api/events";
 import { pendingRead } from "@/model/apiError";
-import { dayGroups, listItems, mergePages } from "@/model/showList";
+import { dayGroups, listItems, mergePages } from "@/model/eventList";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
@@ -11,11 +11,11 @@ import { type HomeList, HomeView } from "./HomeView";
 const CLOCK_EVERY_MS = 60_000;
 
 export interface HomeScreenProps {
-  onOpenShow: (publicId: string) => void;
+  onOpenEvent: (publicId: string) => void;
 }
 
 /** The Shows tab on live data: the shows by day and the area pills from the catalogue. */
-export function HomeScreen({ onOpenShow }: HomeScreenProps) {
+export function HomeScreen({ onOpenEvent }: HomeScreenProps) {
   const api = useApi();
   const { connectivity, queryClient } = useDeps();
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
@@ -45,7 +45,7 @@ export function HomeScreen({ onOpenShow }: HomeScreenProps) {
       more={shows.isFetchingNextPage ? "loading" : shows.isFetchNextPageError ? "failed" : "idle"}
       onRetryMore={() => void shows.fetchNextPage()}
       onRetry={() => void refreshEventsList(queryClient, filters)}
-      onOpenShow={onOpenShow}
+      onOpenEvent={onOpenEvent}
     />
   );
 }

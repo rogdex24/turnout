@@ -3,10 +3,10 @@ import { ArrowSquareOut, CaretLeft, Compass } from "phosphor-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { common } from "@/copy/common";
-import { show as copy } from "@/copy/show";
+import { event as copy } from "@/copy/event";
+import { areaLabel } from "@/model/eventList";
+import { formatEventWhen, priceFrom } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
-import { areaLabel } from "@/model/showList";
-import { formatShowWhen, priceFrom } from "@/model/showTime";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
@@ -18,17 +18,17 @@ import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { displayFaceStyle } from "@/ui/textScale";
 
-export type ShowDetailState =
+export type EventDetailState =
   | { status: "loading" }
   | { status: "not_found" }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
   | { status: "ready"; show: ApiEvent };
 
-export interface ShowViewProps {
-  detail: ShowDetailState;
+export interface EventViewProps {
+  detail: EventDetailState;
   onBack: () => void;
   onRetry: () => void;
-  onSeeShows: () => void;
+  onSeeEvents: () => void;
   /** Opens a web address in the browser: the listing. */
   onOpenLink: (url: string) => void;
   /** Opens the ticket page in the browser. Kept apart from `onOpenLink` so the screen can count the tap. */
@@ -166,7 +166,7 @@ function Credit({ show, onOpenLink }: { show: ApiEvent; onOpenLink: (url: string
   );
 }
 
-function ReadyShow({ show, ...props }: ShowViewProps & { show: ApiEvent }) {
+function ReadyShow({ show, ...props }: EventViewProps & { show: ApiEvent }) {
   const insets = useSafeAreaInsets();
   return (
     <View className="flex-1 bg-bg">
@@ -177,7 +177,7 @@ function ReadyShow({ show, ...props }: ShowViewProps & { show: ApiEvent }) {
             <IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />
           </View>
         </View>
-        <Marquee when={formatShowWhen(show.starts_at_local).toUpperCase()} />
+        <Marquee when={formatEventWhen(show.starts_at_local).toUpperCase()} />
         <View className="px-4 pt-3.5">
           <TicketStub show={show} onBuy={props.onBuy} />
           <Credit show={show} onOpenLink={props.onOpenLink} />
@@ -190,7 +190,7 @@ function ReadyShow({ show, ...props }: ShowViewProps & { show: ApiEvent }) {
 }
 
 /** The show page: poster, date band, ticket stub with the buy link and the listing credit. */
-export function ShowView(props: ShowViewProps) {
+export function EventView(props: EventViewProps) {
   const { detail } = props;
   if (detail.status === "ready") {
     return (
@@ -213,7 +213,7 @@ export function ShowView(props: ShowViewProps) {
           icon={Compass}
           title={copy.notFound.title}
           body={copy.notFound.body}
-          action={{ title: copy.notFound.action, onPress: props.onSeeShows }}
+          action={{ title: copy.notFound.action, onPress: props.onSeeEvents }}
         />
       ) : (
         <ErrorState kind={detail.kind} onRetry={props.onRetry} />

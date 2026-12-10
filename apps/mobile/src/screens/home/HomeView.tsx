@@ -3,8 +3,8 @@ import { sizes, spacing } from "@turnout/design-tokens";
 import { CalendarBlank, MapPin } from "phosphor-react-native";
 import { ActivityIndicator, View } from "react-native";
 import { home } from "@/copy/home";
-import type { ListItem } from "@/model/showList";
-import { formatShowDay } from "@/model/showTime";
+import type { ListItem } from "@/model/eventList";
+import { formatEventDay } from "@/model/eventTime";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { OfflineBar } from "@/ui/OfflineBar";
@@ -14,7 +14,7 @@ import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { AreaPills, type AreaPillsProps } from "./AreaPills";
-import { FeaturedCard, ShowTile } from "./ShowCard";
+import { FeaturedCard, ShowTile } from "./EventCard";
 
 export type HomeList =
   | { status: "loading" }
@@ -35,16 +35,16 @@ export interface HomeViewProps {
   more: "idle" | "loading" | "failed";
   onRetryMore: () => void;
   onRetry: () => void;
-  onOpenShow: (publicId: string) => void;
+  onOpenEvent: (publicId: string) => void;
 }
 
 function dayTitle(item: Extract<ListItem, { kind: "day" }>): string {
-  return item.relative === "today" ? home.days.today : item.relative === "tomorrow" ? home.days.tomorrow : formatShowDay(item.date);
+  return item.relative === "today" ? home.days.today : item.relative === "tomorrow" ? home.days.tomorrow : formatEventDay(item.date);
 }
 
 function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
   const count = home.days.shows(item.count);
-  return item.relative === null ? count : `${formatShowDay(item.date)}, ${count}`;
+  return item.relative === null ? count : `${formatEventDay(item.date)}, ${count}`;
 }
 
 /** The Shows tab: wordmark, area pills and the list by day. */
@@ -102,12 +102,12 @@ export function HomeView(props: HomeViewProps) {
                 </View>
               );
             }
-            if (item.kind === "featured") return <FeaturedCard show={item.show} onPress={props.onOpenShow} />;
+            if (item.kind === "featured") return <FeaturedCard show={item.show} onPress={props.onOpenEvent} />;
             const [first, second] = item.shows;
             return (
               <View className="flex-row gap-3 px-4 pb-4">
-                <ShowTile show={first} onPress={props.onOpenShow} />
-                {second ? <ShowTile show={second} onPress={props.onOpenShow} /> : <View className="flex-1" />}
+                <ShowTile show={first} onPress={props.onOpenEvent} />
+                {second ? <ShowTile show={second} onPress={props.onOpenEvent} /> : <View className="flex-1" />}
               </View>
             );
           }}

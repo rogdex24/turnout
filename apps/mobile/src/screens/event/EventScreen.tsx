@@ -7,12 +7,12 @@ import { isApiError, pendingRead } from "@/model/apiError";
 import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
-import { type ShowDetailState, ShowView } from "./ShowView";
+import { type EventDetailState, EventView } from "./EventView";
 
-export interface ShowScreenProps {
+export interface EventScreenProps {
   publicId: string;
   onBack: () => void;
-  onSeeShows: () => void;
+  onSeeEvents: () => void;
 }
 
 /** Hands a web address to the browser. A link that is not http or https never leaves the app. */
@@ -22,7 +22,7 @@ function openInBrowser(url: string) {
 }
 
 /** One show on live data. */
-export function ShowScreen({ publicId, onBack, onSeeShows }: ShowScreenProps) {
+export function EventScreen({ publicId, onBack, onSeeEvents }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, publicId));
   const { prefs } = useDeps();
@@ -33,17 +33,17 @@ export function ShowScreen({ publicId, onBack, onSeeShows }: ShowScreenProps) {
     if (shown) telemetry(prefs).track("event_viewed", { event_id: publicId });
   }, [shown, prefs, publicId]);
 
-  let detail: ShowDetailState;
+  let detail: EventDetailState;
   if (query.data) detail = { status: "ready", show: query.data };
   else if (isApiError(query.error) && query.error.kind === "not_found") detail = { status: "not_found" };
   else detail = pendingRead(query);
 
   return (
-    <ShowView
+    <EventView
       detail={detail}
       onBack={onBack}
       onRetry={() => void query.refetch()}
-      onSeeShows={onSeeShows}
+      onSeeEvents={onSeeEvents}
       onOpenLink={openInBrowser}
       onBuy={(url) => {
         telemetry(prefs).track("book_tapped", { event_id: publicId });

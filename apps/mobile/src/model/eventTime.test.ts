@@ -1,4 +1,4 @@
-import { formatPrice, formatShowDay, formatShowShort, formatShowTime, formatShowWhen, parseLocal, priceFrom } from "./showTime";
+import { formatEventDay, formatEventShort, formatEventTime, formatEventWhen, formatPrice, parseLocal, priceFrom } from "./eventTime";
 
 describe("parseLocal", () => {
   it("reads a timed value with an offset", () => {
@@ -18,27 +18,27 @@ describe("parseLocal", () => {
 
 describe("show time text", () => {
   it("writes the day with its weekday", () => {
-    expect(formatShowDay("2026-11-07T19:00:00+05:30")).toBe("Sat 7 Nov");
-    expect(formatShowDay("2026-12-01")).toBe("Tue 1 Dec");
+    expect(formatEventDay("2026-11-07T19:00:00+05:30")).toBe("Sat 7 Nov");
+    expect(formatEventDay("2026-12-01")).toBe("Tue 1 Dec");
   });
 
   it("writes the time on a 12 hour clock", () => {
-    expect(formatShowTime("2026-11-07T19:00:00+05:30")).toBe("7:00 PM");
-    expect(formatShowTime("2026-11-07T00:05:00+05:30")).toBe("12:05 AM");
-    expect(formatShowTime("2026-11-07T12:30:00+05:30")).toBe("12:30 PM");
+    expect(formatEventTime("2026-11-07T19:00:00+05:30")).toBe("7:00 PM");
+    expect(formatEventTime("2026-11-07T00:05:00+05:30")).toBe("12:05 AM");
+    expect(formatEventTime("2026-11-07T12:30:00+05:30")).toBe("12:30 PM");
   });
 
   it("has no time for a date-only show", () => {
-    expect(formatShowTime("2026-11-07")).toBeNull();
-    expect(formatShowWhen("2026-11-07")).toBe("Sat 7 Nov");
+    expect(formatEventTime("2026-11-07")).toBeNull();
+    expect(formatEventWhen("2026-11-07")).toBe("Sat 7 Nov");
   });
 
   it("joins day and time with a comma, never a middle dot", () => {
-    expect(formatShowWhen("2026-11-07T19:00:00+05:30")).toBe("Sat 7 Nov, 7:00 PM");
+    expect(formatEventWhen("2026-11-07T19:00:00+05:30")).toBe("Sat 7 Nov, 7:00 PM");
   });
 
   it("falls back to the raw text when it cannot be read", () => {
-    expect(formatShowWhen("soon")).toBe("soon");
+    expect(formatEventWhen("soon")).toBe("soon");
   });
 });
 
@@ -84,10 +84,10 @@ describe("priceFrom", () => {
   });
 });
 
-describe("formatShowShort", () => {
+describe("formatEventShort", () => {
   it("writes the weekday and the clock, or the day for a date-only show", () => {
-    expect(formatShowShort("2026-11-07T19:00:00+05:30")).toBe("Sat 7:00 PM");
-    expect(formatShowShort("2026-11-07")).toBe("Sat 7 Nov");
-    expect(formatShowShort("soon")).toBe("soon");
+    expect(formatEventShort("2026-11-07T19:00:00+05:30")).toBe("Sat 7:00 PM");
+    expect(formatEventShort("2026-11-07")).toBe("Sat 7 Nov");
+    expect(formatEventShort("soon")).toBe("soon");
   });
 });

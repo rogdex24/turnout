@@ -51,7 +51,7 @@ describe("a warm start", () => {
 
     await renderRouter("./src/app", { initialUrl: "/" });
 
-    expect(await screen.findByTestId(`show-card-${EVENTS[0]?.id}`)).toBeOnTheScreen();
+    expect(await screen.findByTestId(`event-card-${EVENTS[0]?.id}`)).toBeOnTheScreen();
     expect(screen.getByTestId("home")).toBeOnTheScreen();
     expect(releaseSplash).toHaveBeenCalled();
     // The stale answers were asked for again, behind the screen, and none has come back.
@@ -72,6 +72,6 @@ describe("a warm start", () => {
     await renderRouter("./src/app", { initialUrl: "/" });
 
     await screen.findByTestId("home");
-    expect(screen.queryByTestId(`show-card-${EVENTS[0]?.id}`)).not.toBeOnTheScreen();
+    expect(screen.queryByTestId(`event-card-${EVENTS[0]?.id}`)).not.toBeOnTheScreen();
   });
 });

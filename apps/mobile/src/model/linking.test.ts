@@ -5,19 +5,19 @@ const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSyste
 
 describe("https links on the link host", () => {
   it.each([
-    ["https://go.example.com/e/abc123", "/show/abc123"],
-    ["https://go.example.com/e/abc123/", "/show/abc123"],
-    ["https://go.example.com/e/abc123/go", "/show/abc123"],
-    ["https://go.example.com/e/some-long_Show-2026-10-30/go", "/show/some-long_Show-2026-10-30"],
-    ["HTTPS://GO.EXAMPLE.COM/e/abc123", "/show/abc123"],
-    ["https://go.example.com/e/abc123?src=web", "/show/abc123"],
-    ["https://go.example.com/e/abc123/go?src=web#top", "/show/abc123"],
+    ["https://go.example.com/e/abc123", "/event/abc123"],
+    ["https://go.example.com/e/abc123/", "/event/abc123"],
+    ["https://go.example.com/e/abc123/go", "/event/abc123"],
+    ["https://go.example.com/e/some-long_Show-2026-10-30/go", "/event/some-long_Show-2026-10-30"],
+    ["HTTPS://GO.EXAMPLE.COM/e/abc123", "/event/abc123"],
+    ["https://go.example.com/e/abc123?src=web", "/event/abc123"],
+    ["https://go.example.com/e/abc123/go?src=web#top", "/event/abc123"],
   ])("opens %s at %s", (input, route) => {
     expect(resolve(input)).toBe(route);
   });
 
-  it("opens the show for an old go link, since the go route is parked", () => {
-    expect(resolve("https://go.example.com/e/abc123/go")).toBe("/show/abc123");
+  it("opens the event for an old go link, since the go route is parked", () => {
+    expect(resolve("https://go.example.com/e/abc123/go")).toBe("/event/abc123");
   });
 });
 
@@ -71,12 +71,13 @@ describe("hostile or unknown links go Home", () => {
 
 describe("the custom scheme", () => {
   it.each([
-    ["turnout://show/abc123", "/show/abc123"],
-    ["turnout:///show/abc123", "/show/abc123"],
-    ["turnout://show/abc123/go", "/show/abc123"],
-    ["turnout://e/abc123", "/show/abc123"],
-    ["turnout://e/abc123/go", "/show/abc123"],
-    ["TURNOUT://show/abc123?x=1", "/show/abc123"],
+    ["turnout://show/abc123", "/event/abc123"],
+    ["turnout://event/abc123", "/event/abc123"],
+    ["turnout:///show/abc123", "/event/abc123"],
+    ["turnout://show/abc123/go", "/event/abc123"],
+    ["turnout://e/abc123", "/event/abc123"],
+    ["turnout://e/abc123/go", "/event/abc123"],
+    ["TURNOUT://show/abc123?x=1", "/event/abc123"],
     ["turnout://", "/"],
     ["turnout:///", "/"],
   ])("opens %s at %s", (input, route) => {
@@ -84,7 +85,7 @@ describe("the custom scheme", () => {
   });
 
   it("works with no link host at all, which is how the e2e build and a build before DNS opens a show", () => {
-    expect(resolve("turnout://show/abc123", { linkHost: null })).toBe("/show/abc123");
+    expect(resolve("turnout://show/abc123", { linkHost: null })).toBe("/event/abc123");
   });
 
   it.each([
@@ -125,25 +126,26 @@ describe("the custom scheme", () => {
   it("keeps the scheme exact", () => {
     expect(resolve("turnout-dev://show/abc123")).toBe("/");
     expect(resolve("turnout2://show/abc123")).toBe("/");
-    expect(resolve("turnout-dev://show/abc123", { scheme: "turnout-dev" })).toBe("/show/abc123");
+    expect(resolve("turnout-dev://show/abc123", { scheme: "turnout-dev" })).toBe("/event/abc123");
   });
 });
 
 describe("a path the router already holds", () => {
   it.each([
-    ["/show/abc123", "/show/abc123"],
-    ["/show/abc123/go", "/show/abc123"],
+    ["/event/abc123", "/event/abc123"],
+    ["/show/abc123", "/event/abc123"],
+    ["/show/abc123/go", "/event/abc123"],
     ["/", "/"],
   ])("keeps %s as %s", (input, route) => {
     expect(resolve(input)).toBe(route);
   });
 
   it("applies the same checks as any other link", () => {
-    expect(resolve("/show/abc123/go")).toBe("/show/abc123");
+    expect(resolve("/show/abc123/go")).toBe("/event/abc123");
     expect(resolve("/show/../settings")).toBe("/");
     expect(resolve("/settings")).toBe("/");
     expect(resolve("//evil.example.net/show/abc123")).toBe("/");
-    expect(resolve("/show/abc123?next=/settings")).toBe("/show/abc123");
+    expect(resolve("/show/abc123?next=/settings")).toBe("/event/abc123");
   });
 });
 
@@ -200,5 +202,12 @@ describe("the e2e push link", () => {
     expect(resolve("turnout://push?noticeId=n1", hooked)).toBe("/");
     expect(resolve("turnout://push?kind=no_group&noticeId=../x", hooked)).toBe("/");
     expect(resolve("turnout://push?kind=no_group&noticeId=n1&planId=a/b", hooked)).toBe("/");
+    expect(resolve("turnout://push?kind=event_reminder&noticeId=n1&eventId=../x", hooked)).toBe("/");
+  });
+
+  it("carries the event id of a guide push", () => {
+    expect(resolve("turnout://push?kind=review_request&noticeId=n1&eventId=e1", hooked)).toBe(
+      "/push?kind=review_request&noticeId=n1&eventId=e1",
+    );
   });
 });

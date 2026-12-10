@@ -18,7 +18,7 @@ afterEach(async () => {
 });
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: MeResponse = meFixture({ handle: { state: "approved" } })) {
-  const onOpenShow = jest.fn();
+  const onOpenEvent = jest.fn();
   const app = await createTestApp({
     me,
     welcomeSeen: true,
@@ -31,11 +31,11 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: 
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenShow={onOpenShow} />
+      <HomeScreen onOpenEvent={onOpenEvent} />
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenShow };
+  return { ...app, onOpenEvent };
 }
 
 const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string }[] } }) =>
@@ -55,15 +55,15 @@ describe("HomeScreen", () => {
     });
     expect(screen.getByTestId("home-loading")).toBeOnTheScreen();
     await act(async () => release());
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-loading")).toBeNull();
     expect(screen.getByText(home.title)).toBeOnTheScreen();
-    expect(screen.getByTestId("show-card-biryani-wars")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-biryani-wars")).toBeOnTheScreen();
   });
 
   it("asks the catalogue for every listed event and sends no token", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     const [params] = eventCalls(app);
     expect(params?.has("group_eligible")).toBe(false);
     const call = app.transport.callsTo("GET /api/events")[0] as unknown as { headers: Record<string, string> };
@@ -72,7 +72,7 @@ describe("HomeScreen", () => {
 
   it("never puts a count of people on a card", async () => {
     await open();
-    const card = await screen.findByTestId("show-card-monsoon-theory");
+    const card = await screen.findByTestId("event-card-monsoon-theory");
     expect(card.props.accessibilityLabel).not.toMatch(/looking|going|interested|people/i);
   });
 
@@ -86,7 +86,7 @@ describe("HomeScreen", () => {
 
   it("picking an area asks for that area, and All areas goes back", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-banjara-hills"));
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("area") === "banjara-hills")).toBe(true));
     await fireEvent.press(screen.getByTestId("area-all"));
@@ -107,17 +107,17 @@ describe("HomeScreen", () => {
         },
       ],
     });
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-banjara-hills"));
     expect(screen.queryByTestId("home-loading")).toBeNull();
-    expect(screen.getByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
     await act(async () => release());
   });
 
   it("opens a show with its public id", async () => {
-    const { onOpenShow } = await open();
-    await fireEvent.press(await screen.findByTestId("show-card-telugu-standup"));
-    expect(onOpenShow).toHaveBeenCalledWith("telugu-standup");
+    const { onOpenEvent } = await open();
+    await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
+    expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
   });
 
   it("says so when there are no shows, with a way back to every area when one is chosen", async () => {
@@ -129,11 +129,11 @@ describe("HomeScreen", () => {
 
   it("offers Show all areas when an area has nothing", async () => {
     await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-hitec-city"));
     expect(await screen.findByText(home.empty.areaBody)).toBeOnTheScreen();
     await fireEvent.press(screen.getByText(home.empty.allAreas));
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
   });
 
   it("shows a plain error with Try again, and the retry loads the list", async () => {
@@ -143,20 +143,20 @@ describe("HomeScreen", () => {
     expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
     app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
     await fireEvent.press(screen.getByText(common.retry));
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
   });
 
   it("follows the cursor when the list reaches its end", async () => {
     const app = await open({
       "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 2), "c2")), json(200, eventPage(EVENTS.slice(2), null))],
     });
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("cursor") === "c2")).toBe(true));
   });
 
   it("reads the offline bar from the connection", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     expect(screen.queryByText(common.offlineBar)).toBeNull();
     await act(async () => app.deps.connectivity.report(false));
     expect(screen.getByText(common.offlineBar)).toBeOnTheScreen();
