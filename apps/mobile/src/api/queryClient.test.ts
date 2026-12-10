@@ -20,7 +20,7 @@ describe("defaults", () => {
   it("applies the stale time by key", () => {
     const client = testQueryClient();
     expect(client.getQueryDefaults(queryKeys.config()).staleTime).toBe(3_600_000);
-    expect(client.getQueryDefaults(queryKeys.showDetail("g")).staleTime).toBe(60_000);
+    expect(client.getQueryDefaults(queryKeys.eventDetail("g")).staleTime).toBe(60_000);
   });
 });
 
@@ -47,7 +47,7 @@ describe("followConnectivity", () => {
     connectivity.report(false);
     let calls = 0;
     const data = await client.fetchQuery({
-      queryKey: ["shows", "list", "probe"],
+      queryKey: ["events", "list", "probe"],
       queryFn: () => {
         calls += 1;
         connectivity.report(true);

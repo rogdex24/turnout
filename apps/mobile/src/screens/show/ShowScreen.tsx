@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
-import { showDetailQuery } from "@/api/shows";
+import { eventDetailQuery } from "@/api/events";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
@@ -24,13 +24,13 @@ function openInBrowser(url: string) {
 /** One show on live data. */
 export function ShowScreen({ publicId, onBack, onSeeShows }: ShowScreenProps) {
   const api = useApi();
-  const query = useQuery(showDetailQuery(api, publicId));
+  const query = useQuery(eventDetailQuery(api, publicId));
   const { prefs } = useDeps();
   const shown = query.data !== undefined;
 
   // The top of the funnel: counted once per show page, when the show is on screen.
   useEffect(() => {
-    if (shown) telemetry(prefs).track("show_viewed", { show_id: publicId });
+    if (shown) telemetry(prefs).track("event_viewed", { event_id: publicId });
   }, [shown, prefs, publicId]);
 
   let detail: ShowDetailState;
@@ -46,7 +46,7 @@ export function ShowScreen({ publicId, onBack, onSeeShows }: ShowScreenProps) {
       onSeeShows={onSeeShows}
       onOpenLink={openInBrowser}
       onBuy={(url) => {
-        telemetry(prefs).track("buy_tapped", { show_id: publicId });
+        telemetry(prefs).track("book_tapped", { event_id: publicId });
         openInBrowser(url);
       }}
     />

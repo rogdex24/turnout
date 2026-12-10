@@ -4,7 +4,7 @@ import type { GroupBeforeReveal, GroupRevealed } from "@turnout/contract/app/gro
 import type { Plan, ShowResponse } from "@turnout/contract/app/plans";
 
 /**
- * Made-up plans for tests and stories. The show is the one in `src/api/showFixtures.ts`: 30 Oct 2026, 8:00 PM IST, which is 14:30 UTC. The
+ * Made-up plans for tests and stories. The show is the one in `src/api/eventFixtures.ts`: 30 Oct 2026, 8:00 PM IST, which is 14:30 UTC. The
  * reveal is 3 hours before (5:00 PM IST, 11:30 UTC), the join deadline 24 hours before.
  */
 export const SHOW_STARTS_AT = "2026-10-30T14:30:00.000Z";

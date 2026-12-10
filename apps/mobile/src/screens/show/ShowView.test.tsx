@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { showFixture } from "@/api/showFixtures";
+import { eventFixture } from "@/api/eventFixtures";
 import { show as copy } from "@/copy/show";
 import { ShowView, type ShowViewProps } from "./ShowView";
 
 const base = (over: Partial<ShowViewProps> = {}): ShowViewProps => ({
-  detail: { status: "ready", show: showFixture() },
+  detail: { status: "ready", show: eventFixture() },
   onBack: jest.fn(),
   onRetry: jest.fn(),
   onSeeShows: jest.fn(),
@@ -35,7 +35,7 @@ describe("ShowView, a ready show", () => {
     await draw({
       detail: {
         status: "ready",
-        show: showFixture({
+        show: eventFixture({
           is_free: true,
           price_min: null,
           price_max: null,
@@ -49,7 +49,7 @@ describe("ShowView, a ready show", () => {
   });
 
   it("leaves the price out when the source gave none", async () => {
-    await draw({ detail: { status: "ready", show: showFixture({ price_min: null, price_max: null }) } });
+    await draw({ detail: { status: "ready", show: eventFixture({ price_min: null, price_max: null }) } });
     expect(screen.queryByText(copy.from)).toBeNull();
   });
 
@@ -62,12 +62,12 @@ describe("ShowView, a ready show", () => {
   });
 
   it("has no buy button for a ticket address that is not a web page", async () => {
-    await draw({ detail: { status: "ready", show: showFixture({ ticket_url: "javascript:alert(1)" }) } });
+    await draw({ detail: { status: "ready", show: eventFixture({ ticket_url: "javascript:alert(1)" }) } });
     expect(screen.queryByTestId("show-buy")).toBeNull();
   });
 
   it("has no buy button when the show has no ticket address", async () => {
-    await draw({ detail: { status: "ready", show: showFixture({ ticket_url: "" }) } });
+    await draw({ detail: { status: "ready", show: eventFixture({ ticket_url: "" }) } });
     expect(screen.queryByTestId("show-buy")).toBeNull();
   });
 
@@ -81,7 +81,7 @@ describe("ShowView, a ready show", () => {
   });
 
   it("shows the credit as plain text when its address is not a web page", async () => {
-    await draw({ detail: { status: "ready", show: showFixture({ source: { name: "BookMyShow", url: "intent://x" } }) } });
+    await draw({ detail: { status: "ready", show: eventFixture({ source: { name: "BookMyShow", url: "intent://x" } }) } });
     expect(screen.getByText(copy.credit("BookMyShow"))).toBeOnTheScreen();
     expect(screen.queryByTestId("show-source")).toBeNull();
   });

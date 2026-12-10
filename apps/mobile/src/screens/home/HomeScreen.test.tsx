@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
+import { areasBody, EVENTS, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { areasBody, eventPage, SHOWS } from "@/api/showFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { home } from "@/copy/home";
@@ -23,7 +23,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: 
     me,
     welcomeSeen: true,
     routes: {
-      "GET /api/events": json(200, eventPage(SHOWS)),
+      "GET /api/events": json(200, eventPage(EVENTS)),
       "GET /tools/list_areas": json(200, areasBody()),
       ...routes,
     },
@@ -50,7 +50,7 @@ describe("HomeScreen", () => {
     await open({
       "GET /api/events": async () => {
         await held;
-        return json(200, eventPage(SHOWS));
+        return json(200, eventPage(EVENTS));
       },
     });
     expect(screen.getByTestId("home-loading")).toBeOnTheScreen();
@@ -61,11 +61,11 @@ describe("HomeScreen", () => {
     expect(screen.getByTestId("show-card-biryani-wars")).toBeOnTheScreen();
   });
 
-  it("asks the catalogue for group-eligible shows and sends no token", async () => {
+  it("asks the catalogue for every listed event and sends no token", async () => {
     const app = await open();
     await screen.findByTestId("show-card-monsoon-theory");
     const [params] = eventCalls(app);
-    expect(params?.get("group_eligible")).toBe("1");
+    expect(params?.has("group_eligible")).toBe(false);
     const call = app.transport.callsTo("GET /api/events")[0] as unknown as { headers: Record<string, string> };
     expect(call.headers.authorization).toBeUndefined();
   });
@@ -100,10 +100,10 @@ describe("HomeScreen", () => {
     });
     await open({
       "GET /api/events": [
-        json(200, eventPage(SHOWS)),
+        json(200, eventPage(EVENTS)),
         async () => {
           await held;
-          return json(200, eventPage(SHOWS));
+          return json(200, eventPage(EVENTS));
         },
       ],
     });
@@ -128,7 +128,7 @@ describe("HomeScreen", () => {
   });
 
   it("offers Show all areas when an area has nothing", async () => {
-    await open({ "GET /api/events": [json(200, eventPage(SHOWS)), json(200, eventPage([]))] });
+    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
     await screen.findByTestId("show-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-hitec-city"));
     expect(await screen.findByText(home.empty.areaBody)).toBeOnTheScreen();
@@ -138,17 +138,17 @@ describe("HomeScreen", () => {
 
   it("shows a plain error with Try again, and the retry loads the list", async () => {
     const app = await open({ "GET /api/events": json(400, { error: "bad" }) });
-    app.queryClient.setQueryDefaults(queryKeys.showsList(null), { retry: false });
-    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.showsList(null) }));
+    app.queryClient.setQueryDefaults(queryKeys.eventsList({}), { retry: false });
+    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventsList({}) }));
     expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    app.transport.set("GET /api/events", json(200, eventPage(SHOWS)));
+    app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
     await fireEvent.press(screen.getByText(common.retry));
     expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
   });
 
   it("follows the cursor when the list reaches its end", async () => {
     const app = await open({
-      "GET /api/events": [json(200, eventPage(SHOWS.slice(0, 2), "c2")), json(200, eventPage(SHOWS.slice(2), null))],
+      "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 2), "c2")), json(200, eventPage(EVENTS.slice(2), null))],
     });
     await screen.findByTestId("show-card-monsoon-theory");
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("cursor") === "c2")).toBe(true));

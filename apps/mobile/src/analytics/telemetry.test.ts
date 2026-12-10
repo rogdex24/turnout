@@ -15,7 +15,7 @@ describe("before consent", () => {
   it("builds no client, starts no Sentry and sends nothing", () => {
     const h = harness();
     h.telemetry.start();
-    h.telemetry.track("show_viewed", { show_id: "abc123" });
+    h.telemetry.track("event_viewed", { event_id: "abc123" });
     expect(h.makeClient).not.toHaveBeenCalled();
     expect(h.makeSentry).not.toHaveBeenCalled();
     expect(h.client.capture).not.toHaveBeenCalled();
@@ -29,8 +29,8 @@ describe("with consent", () => {
     expect(analyticsConsent(h.prefs)).toBe(true);
     expect(h.makeSentry).toHaveBeenCalledTimes(1);
     expect(h.client.optIn).toHaveBeenCalled();
-    h.telemetry.track("buy_tapped", { show_id: "abc123" });
-    expect(h.client.capture).toHaveBeenCalledWith("buy_tapped", { show_id: "abc123" });
+    h.telemetry.track("book_tapped", { event_id: "abc123" });
+    expect(h.client.capture).toHaveBeenCalledWith("book_tapped", { event_id: "abc123" });
   });
 
   it("starts on the next launch from the saved choice", () => {
@@ -66,7 +66,7 @@ describe("with consent", () => {
   it("drops an event that carries a location, handle or person", () => {
     const h = harness();
     h.telemetry.setConsent(true);
-    h.telemetry.track("show_viewed", { show_id: "abc123", lat: 12.9 } as never);
+    h.telemetry.track("event_viewed", { event_id: "abc123", lat: 12.9 } as never);
     expect(h.client.capture).not.toHaveBeenCalled();
   });
 
@@ -77,7 +77,7 @@ describe("with consent", () => {
     expect(analyticsConsent(h.prefs)).toBe(false);
     expect(h.client.optOut).toHaveBeenCalled();
     expect(h.sentry.stop).toHaveBeenCalled();
-    h.telemetry.track("show_viewed", { show_id: "abc123" });
+    h.telemetry.track("event_viewed", { event_id: "abc123" });
     expect(h.client.capture).not.toHaveBeenCalled();
   });
 

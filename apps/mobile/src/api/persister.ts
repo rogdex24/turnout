@@ -19,10 +19,10 @@ export const dehydrateOptions: DehydrateOptions = {
   shouldDehydrateMutation: () => false,
 };
 
-/** The shows list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. */
+/** The events list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. */
 export function trimForDisk(client: PersistedClient): PersistedClient {
   const queries = client.clientState.queries.map(asLastGoodAnswer).map((query) => {
-    if (!keyStartsWith(query.queryKey, ["shows", "list"])) return query;
+    if (!keyStartsWith(query.queryKey, ["events", "list"])) return query;
     const data = query.state.data as { pages?: unknown[]; pageParams?: unknown[] } | undefined;
     if (!data?.pages) return query;
     return {
