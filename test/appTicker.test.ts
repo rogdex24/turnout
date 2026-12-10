@@ -251,7 +251,7 @@ describe("pushes", () => {
     };
     await pass(t);
     const steps = (t.db.query("SELECT step FROM ticker_step ORDER BY step").all() as { step: string }[]).map((r) => r.step);
-    expect(steps).toEqual(["feedback", "push", "tick"]);
+    expect(steps).toEqual(["feedback", "push", "queue-alerts", "tick"]);
     expect(leaseStatus(t.db)?.holder).toBe("other-process");
   });
 

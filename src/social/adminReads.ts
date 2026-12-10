@@ -367,3 +367,76 @@ export function reelList(db: Database): AdminReel[] {
       .all() as (Omit<AdminReel, "listed"> & { listed: number })[]
   ).map((row) => ({ ...row, listed: row.listed === 1 }));
 }
+
+/** The v1 loop as counts (docs/plans/v1-tagalong.md, "Measures for v1"). Each step counts plans, except the two met counts. */
+export interface FunnelSteps {
+  plans: number;
+  ticketApproved: number;
+  /** Placed in a group at least once. */
+  grouped: number;
+  /** In the group when it went live (T-3h). */
+  live: number;
+  checkedIn: number;
+  /** `met_edge` pairs. */
+  metPairs: number;
+  /** Groups with at least one met pair. */
+  groupsMet: number;
+  /** Checked in, and the same member has a plan for a later show within 60 days that reached a group. */
+  wentAgain: number;
+}
+
+export interface FunnelShow extends FunnelSteps {
+  eventId: string;
+  title: string;
+  startsAt: string;
+}
+
+export interface Funnel {
+  shows: FunnelShow[];
+  total: FunnelSteps;
+  /** Members still in a group that was not called off or dissolved, by gender. */
+  genders: Record<string, number>;
+  /** How plans that did not reach a show ended (`plan.reason`). */
+  reasons: Record<string, number>;
+}
+
+const GOES_AGAIN_DAYS = 60;
+
+/**
+ * The funnel for shows starting in [fromIso, toIso): counts only, never a person. Times are compared with julianday, so a start
+ * written with an offset and one written in UTC still order right. A show inside the last 60 days can still gain `wentAgain`.
+ * Each query scans `plan` once (no index on the start); fine for an on-demand admin page at v1 size.
+ */
+export function funnel(db: Database, fromIso: string, toIso: string): Funnel {
+  const inRange = "julianday(p.show_starts_at) >= julianday(?) AND julianday(p.show_starts_at) < julianday(?)";
+  const shows = db
+    .query(
+      `SELECT p.event_id AS eventId, MAX(p.show_title) AS title, MIN(p.show_starts_at) AS startsAt, COUNT(*) AS plans,
+         SUM(EXISTS (SELECT 1 FROM ticket_proof tp WHERE tp.plan_id = p.id AND tp.status = 'approved')) AS ticketApproved,
+         SUM(EXISTS (SELECT 1 FROM group_member gm WHERE gm.plan_id = p.id)) AS grouped,
+         SUM(EXISTS (SELECT 1 FROM group_member gm JOIN show_group g ON g.id = gm.group_id
+           WHERE gm.plan_id = p.id AND g.live_at IS NOT NULL AND (gm.left_at IS NULL OR gm.left_at > g.live_at))) AS live,
+         SUM(EXISTS (SELECT 1 FROM group_member gm WHERE gm.plan_id = p.id AND gm.checked_in_at IS NOT NULL)) AS checkedIn,
+         SUM(EXISTS (SELECT 1 FROM group_member gm WHERE gm.plan_id = p.id AND gm.checked_in_at IS NOT NULL)
+           AND EXISTS (SELECT 1 FROM plan q JOIN group_member qm ON qm.plan_id = q.id
+             WHERE q.member_id = p.member_id AND julianday(q.show_starts_at) > julianday(p.show_starts_at)
+               AND julianday(q.show_starts_at) <= julianday(p.show_starts_at) + ${GOES_AGAIN_DAYS})) AS wentAgain,
+         (SELECT COUNT(*) FROM met_edge me JOIN show_group g ON g.id = me.group_id WHERE g.event_id = p.event_id) AS metPairs,
+         (SELECT COUNT(DISTINCT me.group_id) FROM met_edge me JOIN show_group g ON g.id = me.group_id WHERE g.event_id = p.event_id) AS groupsMet
+       FROM plan p WHERE ${inRange} GROUP BY p.event_id ORDER BY startsAt, p.event_id`,
+    )
+    .all(fromIso, toIso) as FunnelShow[];
+  const total: FunnelSteps = { plans: 0, ticketApproved: 0, grouped: 0, live: 0, checkedIn: 0, metPairs: 0, groupsMet: 0, wentAgain: 0 };
+  for (const show of shows) for (const key of Object.keys(total) as (keyof FunnelSteps)[]) total[key] += show[key];
+  const counts = (sql: string) =>
+    Object.fromEntries((db.query(sql).all(fromIso, toIso) as { k: string; n: number }[]).map((r) => [r.k, r.n]));
+  const genders = counts(
+    `SELECT COALESCE(pr.gender, 'unknown') AS k, COUNT(*) AS n FROM group_member gm
+     JOIN show_group g ON g.id = gm.group_id JOIN plan p ON p.id = gm.plan_id LEFT JOIN profile pr ON pr.member_id = gm.member_id
+     WHERE gm.left_at IS NULL AND g.state NOT IN ('called_off', 'dissolved') AND ${inRange} GROUP BY k ORDER BY k`,
+  );
+  const reasons = counts(
+    `SELECT p.reason AS k, COUNT(*) AS n FROM plan p WHERE p.reason IS NOT NULL AND ${inRange} GROUP BY k ORDER BY n DESC, k`,
+  );
+  return { shows, total, genders, reasons };
+}

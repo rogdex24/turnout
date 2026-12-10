@@ -23,6 +23,8 @@ const PAGES = [
   "/accounts/:id",
   "/bans",
   "/notices",
+  "/reels",
+  "/funnel",
 ];
 
 export interface AdminOptions {

@@ -100,6 +100,8 @@ export interface Tunables {
     handleAlertHours: number;
     /** Alert the operator about a missing cafe this many hours before the start (the second one, after the lock). */
     cafeAlertHoursBefore: number;
+    /** The operator is alerted, hourly, while a ticket is pending and its plan's lock (where it ends as `late_review`) is this close. */
+    ticketAlertHours: number;
   };
   ticker: {
     intervalSeconds: number;
@@ -180,6 +182,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     ticketDeleteHoursAfterStart: 24,
     handleAlertHours: 12,
     cafeAlertHoursBefore: 6,
+    ticketAlertHours: 2,
   },
   ticker: {
     intervalSeconds: 30,

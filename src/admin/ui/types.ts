@@ -7,6 +7,7 @@ import type {
   listAdminReels,
   listEvents,
   listFailedNotices,
+  listFunnel,
   listHandles,
   listMutes,
   listReports,
@@ -49,5 +50,7 @@ export type ReportsResponse = ReturnType<typeof listReports>;
 export type ReportCard = ReportsResponse["reports"][number];
 export type AccountResponse = ReturnType<typeof getAccount>;
 export type NoticesResponse = ReturnType<typeof listFailedNotices>;
+
+export type FunnelResponse = ReturnType<typeof listFunnel>;
 
 export type ReelsResponse = ReturnType<typeof listAdminReels>;
