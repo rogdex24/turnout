@@ -21,7 +21,7 @@ interface OccurrenceFields {
 
 export type Occurrence = OccurrenceFields & ({ timeKind: "timed"; endsAt: string | null } | { timeKind: "date-only"; endsAt: null });
 
-export interface EventRow {
+export interface ListingRow {
   id: string;
   source: string;
   sourceEventId: string;

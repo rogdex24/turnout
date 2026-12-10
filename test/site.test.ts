@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { AREA_CENTRES } from "../src/catalog/area.js";
+import { resolveVenueId } from "../src/catalog/venue.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { siteResponse } from "../src/web/index.js";
@@ -161,7 +163,8 @@ test("listing prefers canonical rows and hides fuzzy-dedupe losers", async () =>
   // Title appears once (one card), not twice for the fuzzy pair
   expect(body.split("Same Show Night").length - 1).toBe(1);
 
-  const loser = db.prepare("SELECT slug FROM event WHERE is_canonical = 0").get() as { slug: string };
+  // The other source's listing is not the primary, so its slug names no event page.
+  const loser = db.prepare("SELECT src_slug AS slug FROM listing WHERE is_primary = 0").get() as { slug: string };
   expect(loser?.slug).toBeTruthy();
   const detail = siteResponse(db, new Request(`http://localhost/e/${loser.slug}`));
   expect(detail.status).toBe(404);
@@ -255,7 +258,7 @@ test("listing and detail hold empty-venue rows (SPEC: no TBD venues)", async () 
 
   // Rows remain in DB (do not invent / delete venues).
   const kept = db
-    .prepare("SELECT COUNT(*) AS c FROM event WHERE state = 'active' AND slug IN ('empty-venue-show', 'tbd-venue-show')")
+    .prepare("SELECT COUNT(*) AS c FROM listing WHERE state = 'active' AND src_slug IN ('empty-venue-show', 'tbd-venue-show')")
     .get() as { c: number };
   expect(kept.c).toBe(2);
 
@@ -411,7 +414,7 @@ test("GET /api/events/:slug returns one event and 404s empty venues", async () =
   const okBody = (await ok.json()) as { title: string; description: string; url: string };
   expect(okBody.title).toBe("Named Venue Show");
   expect(okBody.description).toBe("A fun night");
-  expect(okBody.url).toMatch(/\/e\/[0-9a-f-]{36}$/);
+  expect(okBody.url).toMatch(/\/e\/[0-9a-z]{26}$/);
 
   const missing = siteResponse(db, new Request("http://localhost/api/events/empty-venue-show"));
   expect(missing.status).toBe(404);
@@ -626,7 +629,7 @@ test("llms.txt robots.txt and sitemap stubs point at the JSON feed", async () =>
   const sm = await sitemap.text();
   expect(sm).toContain("<urlset");
   expect(sm).toContain("/api/events");
-  expect(sm).toMatch(/\/e\/[0-9a-f-]{36}/);
+  expect(sm).toMatch(/\/e\/[0-9a-z]{26}/);
   expect(sm).toContain("/v/gachibowli-arena");
   expect(sm).toContain("/in/gachibowli");
   expect(sm).toContain("/c/comedy");
@@ -664,7 +667,7 @@ test("sitemap never links an /in/{area} or /in/{area}/c/{category} page that wou
 
   const sm = await siteResponse(db, new Request("http://localhost/sitemap.xml"), now).text();
   // The event page itself is always linkable...
-  expect(sm).toMatch(/\/e\/[0-9a-f-]{36}/);
+  expect(sm).toMatch(/\/e\/[0-9a-z]{26}/);
   // ...but the area/category listing pages 404 outside the 7-day window, so they must not be linked.
   expect(sm).not.toContain("/in/kompally</loc>");
   expect(sm).not.toContain("/c/music</loc>");
@@ -697,7 +700,7 @@ test("sync resolves venue_name_raw into venue rows and venue_id", async () => {
   expect(venues[0]!.geocode_state).toBe("approximate");
   expect(venues[0]!.lat).toBe(AREA_CENTRES.gachibowli.lat);
 
-  const row = db.prepare("SELECT venue_id, venue_name FROM event").get() as { venue_id: string; venue_name: string };
+  const row = db.prepare("SELECT venue_id, venue_name FROM event_summary").get() as { venue_id: string; venue_name: string };
   expect(row.venue_id).toBe(venues[0]!.id);
   expect(row.venue_name).toBe("Gachibowli Arena");
 
@@ -751,7 +754,7 @@ test("ICS uses an IST timezone and folds escaped long descriptions", async () =>
   expect(body).toContain("DTSTART;TZID=Asia/Kolkata:20260912T190000");
   expect(body).toContain("DESCRIPTION:Line one\\, with punctuation\\;");
   expect(body).toContain("\r\n ");
-  expect(body).toMatch(/URL:http:\/\/localhost\/e\/[0-9a-f-]{36}/);
+  expect(body).toMatch(/URL:http:\/\/localhost\/e\/[0-9a-z]{26}/);
   db.close();
 });
 
@@ -796,7 +799,7 @@ test("ICS clamps DTEND when end <= start and keeps absolute event URL", async ()
   // end <= start → default +2h from start (14:00Z + 2h = 16:00Z = 21:30 IST)
   expect(body).toContain("DTEND;TZID=Asia/Kolkata:20260910T213000");
   expect(body).not.toContain("DTEND;TZID=Asia/Kolkata:20260910T183000");
-  expect(body).toMatch(/URL:http:\/\/localhost:3000\/e\/[0-9a-f-]{36}/);
+  expect(body).toMatch(/URL:http:\/\/localhost:3000\/e\/[0-9a-z]{26}/);
   db.close();
 });
 
@@ -1052,7 +1055,7 @@ test("the listing collapses a run while the API keeps every occurrence", async (
   await runSync({
     db,
     fetchedBySource: {
-      bookmyshow: [
+      district: [
         {
           id: "run-1",
           raw: { id: "run-1" },
@@ -1096,7 +1099,7 @@ test("the event type filter works on the classified category, not the source's l
     db,
     now: NOW,
     fetchedBySource: {
-      bookmyshow: [
+      district: [
         fetchedItem("bms-1", { title: "Standup Night", categories: ["Comedy Shows"] }),
         fetchedItem("bms-2", { title: "Rock Gig", categories: ["Music Shows"] }),
       ],
@@ -1122,7 +1125,7 @@ test("the source filter narrows to one source", async () => {
     db,
     now: NOW,
     fetchedBySource: {
-      bookmyshow: [fetchedItem("bms-1", { title: "Standup Night", categories: ["Comedy Shows"] })],
+      district: [fetchedItem("bms-1", { title: "Standup Night", categories: ["Comedy Shows"] })],
       luma: [fetchedItem("luma-1", { title: "Founders Meetup" })],
     },
   });
@@ -1139,7 +1142,7 @@ test("the filter form offers every filter, with counts, and only values that hav
     db,
     now: NOW,
     fetchedBySource: {
-      bookmyshow: [
+      district: [
         fetchedItem("bms-1", { title: "Standup Night", categories: ["Comedy Shows"] }),
         fetchedItem("bms-2", { title: "Another Standup", categories: ["Comedy Shows"] }),
       ],
@@ -1151,7 +1154,7 @@ test("the filter form offers every filter, with counts, and only values that hav
     expect(body).toContain(field);
   }
   expect(body).toContain("Comedy (2)");
-  expect(body).toContain("Bookmyshow (2)");
+  expect(body).toContain("District (2)");
   // Nothing is filed under music, so offering it would be a dead end.
   expect(body).not.toContain(">Music (");
   db.close();
@@ -1239,7 +1242,7 @@ test("API and sitemap use stored classified categories rather than source labels
 test("public rendering refuses unsafe source URLs already in the database", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: { district: [fetchedItem("unsafe")] } });
-  db.exec("UPDATE event SET source_url = 'javascript:alert(1)'");
+  db.exec("UPDATE event SET booking_url = 'javascript:alert(1)'");
   const id = (db.query("SELECT id FROM event").get() as { id: string }).id;
   const html = await siteResponse(db, new Request(`http://localhost/e/${id}`), NOW).text();
   expect(html).not.toContain("javascript:");
@@ -1257,7 +1260,7 @@ test("public rendering refuses unsafe source URLs already in the database", asyn
 test("the map page and /api/map refuse unsafe source URLs too", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: { district: [fetchedItem("unsafe")] } });
-  db.exec("UPDATE event SET source_url = 'javascript:alert(1)'");
+  db.exec("UPDATE event SET booking_url = 'javascript:alert(1)'");
   const id = (db.query("SELECT id FROM event").get() as { id: string }).id;
   const when = () => new Date("2026-10-12T00:00:00Z");
   const wide = "from=2020-01-01&to=2099-01-01";
@@ -1312,8 +1315,18 @@ test("malformed public paths and filters return 400 without throwing", () => {
 
 test("API keyset pagination visits tied occurrences exactly once and ends with a null cursor", async () => {
   const db = memoryDb();
-  await runSync({ db, fetchedBySource: { district: Array.from({ length: 205 }, (_, i) => fetchedItem(`page-${i}`)) } });
-  db.exec("UPDATE event SET is_canonical = 1");
+  // Placed directly: a sync would merge 205 look-alike listings at one venue and minute into a few events.
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  for (let i = 0; i < 205; i += 1) {
+    putEvent(db, {
+      id: `page-${i}`,
+      source: "district",
+      title: `Event page-${i}`,
+      startsAt: "2026-09-12T13:30:00.000Z",
+      venueId,
+      at: NOW().toISOString(),
+    });
+  }
   const expected = (db.query("SELECT id FROM listable_event ORDER BY starts_at, id").all() as { id: string }[]).map((row) => row.id);
   const visited: string[] = [];
   let cursor: string | null = null;
@@ -1341,16 +1354,24 @@ test("API keyset pagination visits tied occurrences exactly once and ends with a
 
 test("distance pagination covers the complete candidate set with stable ties", async () => {
   const db = memoryDb();
-  await runSync({ db, fetchedBySource: { district: Array.from({ length: 505 }, (_, i) => fetchedItem(`distance-${i}`)) } });
-  db.exec("UPDATE event SET is_canonical = 1, latitude = 18, longitude = 78");
-  db.exec("UPDATE event SET latitude = 17 WHERE source_event_id IN ('distance-503', 'distance-504')");
-  const expected = (db.query("SELECT id FROM listable_event WHERE latitude = 17 ORDER BY starts_at, id").all() as { id: string }[]).map(
-    (row) => row.id,
-  );
+  // Distance is measured from the venue's point, never from what a listing claims. Two events sit at the near venue.
+  const near = resolveVenueId(db, { name: "Near Hall", area: "other", latitude: 17.4, longitude: 78.4 });
+  const far = resolveVenueId(db, { name: "Far Hall", area: "other", latitude: 17.6, longitude: 78.6 });
+  for (let i = 0; i < 505; i += 1) {
+    putEvent(db, {
+      id: `distance-${i}`,
+      source: "district",
+      title: `Event distance-${i}`,
+      startsAt: "2026-09-12T13:30:00.000Z",
+      venueId: i >= 503 ? near : far,
+      at: NOW().toISOString(),
+    });
+  }
+  const expected = ["distance-503", "distance-504"];
   const visited: string[] = [];
   let cursor: string | null = null;
   do {
-    const url = new URL("http://localhost/api/events?lat=17&lng=78&radius_km=1&limit=1");
+    const url = new URL("http://localhost/api/events?lat=17.4&lng=78.4&radius_km=1&limit=1");
     if (cursor) url.searchParams.set("cursor", cursor);
     const page = (await siteResponse(db, new Request(url.toString()), NOW).json()) as {
       events: { id: string }[];

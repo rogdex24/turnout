@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { addMuteRule } from "../src/curation/mute.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import { siteResponse } from "../src/web/index.js";
 import { assetResponse, buildMapAssets, mapAssetsNow } from "../src/web/map/assets.js";
 import { memoryDb } from "./helpers.js";
@@ -12,12 +13,28 @@ function seed() {
   const db = memoryDb();
   const hall = resolveVenueId(db, { name: "Exact Hall", area: "other", latitude: 17.4165, longitude: 78.4392 })!;
   const cafe = resolveVenueId(db, { name: "Rough Cafe", area: "gachibowli" })!;
-  const insert = db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, is_free, source_url, content_hash,
-       first_seen_at, last_seen_at, last_seen_run_id, updated_at) VALUES (?, ?, 's', ?, ?, ?, ?, ?, ?, 'https://example.com/e', 'h', ?, ?, 'r', ?)`,
-  );
-  insert.run("a", "a", "Jazz <night>", at(1), hall, "Exact Hall", "music", 0, at(0), at(0), at(0));
-  insert.run("b", "b", "Free comedy", at(2), cafe, "Rough Cafe", "comedy", 1, at(0), at(0), at(0));
+  const url = "https://example.com/e";
+  putEvent(db, {
+    id: "a",
+    title: "Jazz <night>",
+    startsAt: at(1),
+    venueId: hall,
+    venueName: "Exact Hall",
+    category: "music",
+    url,
+    at: at(0),
+  });
+  putEvent(db, {
+    id: "b",
+    title: "Free comedy",
+    startsAt: at(2),
+    venueId: cafe,
+    venueName: "Rough Cafe",
+    category: "comedy",
+    isFree: true,
+    url,
+    at: at(0),
+  });
   return db;
 }
 const BOOT = /<script type="application\/json" id="map-boot">[\s\S]*?<\/script>/;
@@ -208,10 +225,7 @@ test("the open event renders as one card: a close link and a cover, no thumbnail
 test("events without a known location are counted in the panel heading, which a phone shows (S6 follow-up)", async () => {
   const db = seed();
   const nowhere = resolveVenueId(db, { name: "Nowhere", area: "other" })!;
-  db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, is_free, source_url, content_hash,
-       first_seen_at, last_seen_at, last_seen_run_id, updated_at) VALUES ('c', 'c', 's', 'Lost gig', ?, ?, 'Nowhere', 'music', 0, 'https://example.com/e', 'h', ?, ?, 'r', ?)`,
-  ).run(at(1), nowhere, at(0), at(0), at(0));
+  putEvent(db, { id: "c", title: "Lost gig", startsAt: at(1), venueId: nowhere, venueName: "Nowhere", category: "music", at: at(0) });
   const html = (await page(db, "/map")).replaceAll("<!-- -->", "");
   expect(html).toMatch(/<h2 class="vh inset">2 events<span class="unplaced"[^>]*> \+1 unplaced<\/span><\/h2>/);
 });

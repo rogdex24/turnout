@@ -254,8 +254,11 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 
 | Table | What it holds | Personal data | How long |
 | --- | --- | --- | --- |
-| `event` | One row per show occurrence: title, times, venue, price, source link, image link, `organiser_name` | An organiser's or promoter's name as the source printed it, which is public listing text | Kept; a show that drops off the source is marked delisted, not deleted |
-| `venue` | Venue name, address, coordinates, Instagram handle of the venue | A business's public handle, not a member's | Kept |
+| `city` | One row per city we cover: slug, name, timezone, bounding box and centre. Hyderabad only for now | None | Kept |
+| `venue` | Venue name, address, area, the one point the map and "near me" use, and how that point was found | None | Kept |
+| `source` | One row per feed: its key, kind, terms state (`allowed`, `partner`, `restricted`) and whether it is enabled | None | Kept |
+| `listing` | One row per occurrence a source printed, as it printed it (`src_*`), and the event it was resolved to | An organiser's or promoter's name as the source printed it (`src_organiser`), which is public listing text | Kept; a listing that drops off its source is marked delisted, not deleted |
+| `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, booking link, image link | None | Kept; an event with no live listing left is marked delisted, not deleted |
 | `raw_payload` | The source's page or JSON for each record, so a parse can be replayed | Whatever the public listing held, which can include an organiser's name | 30 days, except the newest copy for each record |
 | `sync_run`, `sync_run_source` | One row per sync and per source: counts, status, error text | None | Kept |
 | `mute_rule` | The operator's rules that hide shows | None | Kept |

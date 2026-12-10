@@ -48,7 +48,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string): MapCollec
       `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
               e.id AS publicId,
               e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree,
-              e.source_url AS sourceUrl, e.image_url AS imageUrl, e.organiser_name AS organiser,
+              e.booking_url AS sourceUrl, e.image_url AS imageUrl, e.organiser_name AS organiser,
               v.id AS venueId, v.name AS venueName, v.area, v.lat, v.lng, v.geocode_state AS state
        FROM listable_event e LEFT JOIN venue v ON v.id = e.venue_id
        WHERE (e.starts_at >= ? OR (e.time_kind = 'date-only' AND e.starts_at >= ?)) AND e.starts_at < ?

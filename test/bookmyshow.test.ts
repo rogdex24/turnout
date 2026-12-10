@@ -116,8 +116,33 @@ test("holds non-Hyderabad venues and emits one occurrence per date", () => {
   expect(occ[0]!.venueName).toContain("Hyderabad");
 });
 
-test("sync stores BookMyShow rows under source=bookmyshow", async () => {
+/** BookMyShow's terms are restricted, so its source row is disabled and cannot be enabled. A partner agreement would change that. */
+function asPartner(db: ReturnType<typeof memoryDb>): void {
+  expect(() => db.prepare("UPDATE source SET is_enabled = 1 WHERE key = 'bookmyshow'").run()).toThrow("CHECK");
+  db.prepare("UPDATE source SET terms_state = 'partner', is_enabled = 1 WHERE key = 'bookmyshow'").run();
+}
+
+test("BookMyShow is disabled: a sync skips it, stores nothing and says so", async () => {
   const db = memoryDb();
+  const items = parseQuickbookPayload(page).map((r) => ({
+    id: r.id,
+    raw: r,
+    occurrences: toOccurrences(r, new Date("2026-09-08T12:00:00Z")),
+  }));
+  const result = await runSync({ db, fetchedBySource: { bookmyshow: items }, now: () => new Date("2026-09-08T12:00:00Z") });
+  expect(result.created).toBe(0);
+  expect(db.prepare("SELECT terms_state, is_enabled FROM source WHERE key = 'bookmyshow'").get()).toEqual({
+    terms_state: "restricted",
+    is_enabled: 0,
+  });
+  expect(db.prepare("SELECT COUNT(*) AS n FROM listing").get()).toEqual({ n: 0 });
+  expect(db.prepare("SELECT outcome FROM sync_run_source WHERE source = 'bookmyshow'").get()).toEqual({ outcome: "skipped" });
+  db.close();
+});
+
+test("under a partner agreement, sync stores BookMyShow rows under source=bookmyshow", async () => {
+  const db = memoryDb();
+  asPartner(db);
   const events = parseQuickbookPayload(page);
   const items = events.map((r) => ({
     id: r.id,
@@ -130,13 +155,15 @@ test("sync stores BookMyShow rows under source=bookmyshow", async () => {
     now: () => new Date("2026-09-08T12:00:00Z"),
   });
   expect(result.created).toBeGreaterThan(0);
-  const count = db.prepare("SELECT COUNT(*) AS c FROM event WHERE source = 'bookmyshow' AND state = 'active'").get() as { c: number };
-  expect(count.c).toBeGreaterThan(0);
-  const row = db.prepare("SELECT title, source_url FROM event WHERE source = 'bookmyshow' LIMIT 1").get() as {
-    title: string;
-    source_url: string;
+  const count = db.prepare("SELECT COUNT(*) AS c FROM event_summary WHERE source = 'bookmyshow' AND state = 'active'").get() as {
+    c: number;
   };
-  expect(row.source_url).toContain("bookmyshow.com");
+  expect(count.c).toBeGreaterThan(0);
+  const row = db.prepare("SELECT title, booking_url FROM event_summary WHERE source = 'bookmyshow' LIMIT 1").get() as {
+    title: string;
+    booking_url: string;
+  };
+  expect(row.booking_url).toContain("bookmyshow.com");
   expect(row.title.length).toBeGreaterThan(0);
 });
 
@@ -179,6 +206,7 @@ test("BookMyShow date-only records expose dates without invented times on every 
   const record = raw();
   const occurrences = toOccurrences(record, now());
   expect(occurrences[0]).toMatchObject({ timeKind: "date-only", endsAt: null });
+  asPartner(db);
   await runSync({ db, fetchedBySource: { bookmyshow: [{ id: record.id, raw: record, occurrences }] } });
   const list = (await siteResponse(db, new Request("http://localhost/api/events"), now).json()) as { events: Array<{ url: string }> };
   expect(list.events).toHaveLength(2);

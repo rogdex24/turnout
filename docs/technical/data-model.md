@@ -14,20 +14,23 @@ stable; do not renumber.
   null when the price is unknown. `is_free` is a separate boolean, not
   `price == 0`, because "free entry, pay for food" and "price unknown" are
   different states.
-- **IDs.** `TEXT` primary keys. The catalog and pipeline rows (`event`, `venue`,
-  `raw_payload`, `sync_run`, `mute_rule`) use `randomUUID()`. The social tables
-  (section 13) use lowercase ULIDs, so id order is time order where a cursor
-  pages on it.
+- **IDs.** `TEXT` primary keys. `venue`, `source`, `listing`, `event` and the
+  social tables (section 13) use lowercase ULIDs, so id order is time order
+  where a cursor pages on it. `raw_payload`, `sync_run` and `mute_rule` use
+  `randomUUID()`.
 - **Enums.** Stored as lowercase kebab-case `TEXT` with a `CHECK` constraint.
-  Never integers; readable rows are worth more than four bytes.
-- **Nullability.** On `event`, the source's identity, `title`, `starts_at`,
-  `source_url`, the content hash, the status and the bookkeeping times are
-  non-null. Descriptive fields (description, end, venue, address, point, price,
+  Never integers; readable rows are worth more than four bytes. A row's
+  lifecycle column is `state`, a type column `kind`, a flag `is_*`, a time
+  `*_at`, and a value copied from a source `src_*`. Every table is `STRICT`, and
+  rules are `CHECK` constraints, not triggers.
+- **Nullability.** On `listing`, the source's identity, `src_title`,
+  `src_starts_at`, `src_url`, the content hash, the state and the bookkeeping
+  times are non-null. Descriptive fields (description, end, venue, address, point, price,
   image, organiser) are optional, because real sources are incomplete and
   holding an event back for a missing end time is worse than publishing
   without one.
-- **Never delete.** Events that vanish from a source are marked
-  `status = 'delisted'`, not removed. Deleting loses the audit trail and breaks
+- **Never delete.** Listings that vanish from a source, and events with no live
+  listing left, are marked `state = 'delisted'`, not removed. Deleting loses the audit trail and breaks
   already-shared links.
 
 ## 2. Digest issue (Phase 0 archive shape)
@@ -53,55 +56,72 @@ seven rows per issue.
 `editor_note` is the whole point of the digest and the only column a machine can
 never fill. If a pick has no note, it is not a pick.
 
-## 3. `event`
+## 3. `listing` and `event`
 
-The canonical entity, in `src/catalog/schema.ts`. One row per occurrence: a
-source record that sells several dates is several rows.
+A **listing** is what one source printed about one occurrence, kept as printed.
+An **event** is the one row everything else points at: plans, groups, reels,
+public pages and the API. Dedupe decides which listings are the same show and
+links them to one event; one of them is its **primary** listing, and the event's
+fields are copied from it. `listing` and `source` live in
+`src/ingestion/schema.ts`, `event` in `src/catalog/schema.ts`.
+
+### `listing`
 
 | Field | Type | Null | Notes |
 |---|---|---|---|
-| `id` | text | no | `randomUUID()`. The public id in URLs. |
-| `source` | text | no | The source's name in `src/ingestion/sources/registry.ts`, default `communitie` |
-| `source_event_id` | text | no | The source's own id |
-| `source_slot_id` | text | no | The occurrence within that record. Unique with `source` and `source_event_id`. |
-| `slug` | text | yes | The source's slug. Not unique; an event page resolves a slug only when exactly one row holds it. |
-| `title` | text | no | |
-| `description` | text | yes | |
-| `starts_at` | text | no | UTC ISO 8601. For a date-only show, IST midnight of that day. |
-| `time_kind` | text | no | `timed` or `date-only` (`CHECK`) |
-| `ends_at` | text | yes | |
-| `venue_id` | text | yes | FK `venue.id`. Set at ingest from the venue name. |
-| `venue_name` | text | yes | As the source wrote it |
-| `address` | text | yes | |
-| `latitude`, `longitude` | real | yes | The source's point. The map reads the venue's point, never these. |
-| `area` | text | no | Enum, section 4.1. Decided at ingest, default `other`. |
-| `categories` | text | no | JSON array of the source's own category labels |
-| `category` | text | no | Enum, section 4.2. Decided at ingest, default `other`. |
-| `tags` | text | no | JSON array |
-| `price_min` | real | yes | Rupees. Null when unknown. |
-| `is_free` | int | no | 0/1 |
-| `source_url` | text | no | Canonical link out. Always rendered. |
-| `image_url` | text | yes | The source's image link |
-| `organiser_name` | text | yes | As the source printed it |
+| `id` | text | no | ULID |
+| `source_id` | text | no | FK `source.id` |
+| `src_event_id`, `src_slot_id` | text | no | The source's own id and the occurrence within that record. Unique with `source_id`. |
+| `event_id` | text | yes | FK `event.id`. The dedupe decision. Null only between storing and resolving in one run. |
+| `is_primary` | int | no | 0/1. At most one per event (partial unique index), and only with an `event_id` (`CHECK`). |
+| `state` | text | no | `active` or `delisted` |
+| `src_slug`, `src_title`, `src_description` | text | | As the source wrote them. The slug is not unique; an event page resolves a slug only when exactly one event's primary listing holds it. |
+| `src_starts_at`, `src_time_kind`, `src_ends_at` | text | | UTC ISO 8601. A date-only show starts at IST midnight and has no end (`CHECK`). |
+| `src_venue_name`, `src_address` | text | yes | |
+| `src_lat`, `src_lng` | real | yes | The source's point. Only venue resolution reads it; the map and "near me" read the venue's point. |
+| `src_categories`, `src_tags` | text | no | JSON arrays (`json_valid`) |
+| `src_price_min`, `src_is_free` | real, int | | Rupees, null when unknown; 0/1 |
+| `src_url`, `src_image_url`, `src_organiser` | text | | Booking link (required), image link, organiser as printed |
+| `venue_id` | text | yes | FK `venue.id`, resolved at ingest from the venue name |
+| `category`, `area` | text | no | Sections 4.1 and 4.2, decided once at ingest |
 | `content_hash` | text | no | Hash of the stored fields, so `updated_at` moves only when the record changed |
-| `dedupe_group_id` | text | yes | Shared by duplicates, section 8 |
-| `is_canonical` | int | no | 0/1, default 1. One per dedupe group. |
-| `status` | text | no | `active` or `delisted` |
 | `missed_runs` | int | no | Successful runs of its source in a row that did not list it |
-| `first_seen_at` | text | no | |
-| `last_seen_at` | text | no | Updated every run the source still lists it |
-| `last_seen_run_id` | text | no | The `sync_run` that last saw it |
-| `updated_at` | text | no | |
+| `first_seen_at`, `last_seen_at`, `last_seen_run_id`, `updated_at` | text | no | `last_seen_run_id` is FK `sync_run.id` |
 
-**Status semantics.** A row is `active` while its source lists it. After two
-successful runs of that source without it, sync marks it `delisted`. A source
-that failed or is unhealthy never delists its rows. Every public surface reads
-the `listable_event` view (`src/web/schema.ts`), which keeps only `active` rows
-and drops muted ones, so nothing outside the view decides visibility.
+### `event`
 
-**Indexes.** `(status, starts_at)` for the listing query, `(area, starts_at)`,
-`(category, starts_at)`, `(dedupe_group_id)`, `(venue_id)`, `(slug)`, and
-unique on `(source, source_event_id, source_slot_id)`.
+| Field | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | ULID. The public id in URLs and the id the app API calls a show. Kept across runs while any of its listings stays in the group. |
+| `title`, `description` | text | | From the primary listing |
+| `starts_at`, `time_kind`, `ends_at` | text | | Same rules as the listing |
+| `venue_id` | text | yes | FK `venue.id` |
+| `category`, `area` | text | no | |
+| `price_min`, `is_free` | real, int | | |
+| `booking_url`, `image_url` | text | yes | The primary listing's links |
+| `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
+| `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |
+| `created_at`, `updated_at` | text | no | `updated_at` moves only when a copied field changed |
+
+**State semantics.** A listing is `active` while its source lists it. After two
+successful, healthy runs of that source without it, sync marks it `delisted`. A
+source that failed or is unhealthy never delists its listings. A listing is
+**live** when it is active and its source is enabled. A `source` event is
+`delisted` only when no live listing remains, and comes back under the same id
+when a source lists it again.
+
+**Views.** `event_summary` (`src/web/schema.ts`) is each event with its primary
+listing's source key, slug, venue name, address, labels and organiser.
+`listable_event` is `event_summary` filtered to what the public may see: state
+`active`, a venue, at least one live listing, and not muted. Every public
+surface reads `listable_event`, and `src/admin/reasons.ts` names the rule that
+hides an event, checked against the view by `test/adminReasons.test.ts`.
+
+**Indexes.** On `event`: `(starts_at, id)`, `(category, starts_at, id)` and
+`(area, starts_at, id)`, each partial on `state = 'active'`, and `(venue_id)`.
+On `listing`: unique `(event_id) WHERE is_primary = 1`, `(event_id)`,
+`(source_id, state)`, `(src_slug)`, and unique
+`(source_id, src_event_id, src_slot_id)`.
 
 ## 4. Enums
 
@@ -152,35 +172,45 @@ policy for when a method becomes a column.
 
 ## 5. Supporting entities
 
+### `city`
+`id`, `slug`, `name`, `timezone`, the bounding box (`min_lat`, `max_lat`,
+`min_lng`, `max_lng`) and the centre (`centre_lat`, `centre_lng`), with `CHECK`s
+that the box is a box and the centre is inside it. Seeded with Hyderabad
+(`src/catalog/city.ts`), the only city for now.
+
 ### `venue`
 | Field | Type | Notes |
 |---|---|---|
-| `id` | text | `randomUUID()` |
+| `id` | text | ULID |
+| `city_id` | text | FK `city.id` |
 | `name` | text | Display name |
-| `name_key` | text | Normalised name, unique. How an event's venue name finds its row. |
-| `aliases` | text | JSON array |
+| `name_key` | text | Normalised name, unique per city. How a listing's venue name finds its row. |
 | `area` | text | Enum |
 | `address` | text | Free text |
-| `lat`, `lng` | real | Only a point inside the Hyderabad box and off the city-centre placeholder is stored as exact |
-| `google_place_id` | text | |
-| `geocode_state` | text | `pending`, `resolved`, `approximate`, `failed`, `manual` (enforced by a trigger) |
-| `geocode_source` | text | `source`, `nominatim`, `google`, `area`, `manual` (same trigger) |
+| `lat`, `lng` | real | Both or neither (`CHECK`). Set exactly when `geocode_state` is `resolved`, `approximate` or `manual` (`CHECK`). Only a point inside the city box and off the centre placeholder is stored as exact. |
+| `geocode_state` | text | `pending`, `resolved`, `approximate`, `failed`, `manual` (`CHECK`) |
+| `geocode_source` | text | `source`, `nominatim`, `google`, `area`, `manual` (`CHECK`) |
 | `geocoded_at` | text | |
-| `venue_type` | text | Default `other` |
-| `instagram_handle` | text | |
-| `is_verified` | int | Operator or organiser confirmed the location |
 | `created_at`, `updated_at` | text | |
 
 Geocode **venues, not events**. Roughly 300 venues cover the large majority of
 Hyderabad events, so the geocoding bill is paid once and the map is free
 afterwards. Never geocode per event. Automation never overwrites a `manual`
-venue.
+venue. The map, "near me" and distance sorting read the venue's point only, and
+only when it is `resolved` or `manual`.
 
 ### Sources and runs
-There is no `source` table. A source is a file in `src/ingestion/sources/` and
-a line in `registry.ts`; rows carry its name as text. `sync_run` holds one row
-per sync (status, counts, error), and `sync_run_source` one row per source per
-run, which is what source health reads.
+`source` holds one row per feed: `key` (the adapter's name in
+`src/ingestion/sources/registry.ts`), `kind` (`api`, `scrape`,
+`host_submitted`, `manual`), `terms_state` (`allowed`, `partner`, `restricted`)
+and `is_enabled`. A `CHECK` keeps a restricted source disabled. A disabled
+source is never fetched, and its listings stop counting as live, so its events
+leave the public view without losing a row. BookMyShow is seeded `restricted`.
+A new adapter is seeded in `SEEDED_SOURCES` (`src/ingestion/schema.ts`).
+
+`sync_run` holds one row per sync (`state`, listing counts, error), and
+`sync_run_source` one row per source per run (`outcome` is `ok`, `unhealthy`,
+`failed` or `skipped`), which is what source health reads.
 
 ### `raw_payload`
 `id`, `sync_run_id`, `source`, `source_event_id`, `fetched_at`, `body` (text),
@@ -256,14 +286,14 @@ so any stage can be replayed from `raw_payload`.
 3. **normalise.** Dates to UTC from IST, prices to paise, category mapped through
    a per-source lookup, `is_free` derived, title cleaned per 8.1, description
    summarised to 400 chars.
-4. **resolve venue.** Match `venue_name_raw` against `venue.name` and
-   `venue.aliases` (case-folded, punctuation-stripped, then trigram similarity
-   above 0.88). No match creates a `venue` row with `geocode_state = 'pending'`.
+4. **resolve venue.** Match the venue name against `venue.name_key`
+   (case-folded, punctuation-stripped). No match creates a `venue` row with `geocode_state = 'pending'`.
 5. **dedupe.** Section 8.
 6. **review.** Phase 3 only. Rows with `review_state = 'pending'` stop here.
-7. **store.** Upsert on `(source_id, source_event_id)`. Bump `last_seen_at`. Any
-   event not seen for two consecutive runs on a source that succeeded gets
-   `status = 'delisted'`.
+7. **store.** Upsert the listing on `(source_id, src_event_id, src_slot_id)`. Bump `last_seen_at`. Any
+   listing not seen for two consecutive runs on a source that succeeded gets
+   `state = 'delisted'`. Then resolve: dedupe links every live listing to an
+   event (section 8), and an event with no live listing left is delisted.
 8. **publish.** Recompute the ISR pages, sitemap, JSON feed and ICS feeds.
 
 Run budget: under 10 minutes end to end. If it exceeds that, the fix is fetching
@@ -299,14 +329,16 @@ whitespace, and remove these noise patterns:
    computed once per event and stored as a blob on the row. No vector database.
 5. Everything else is distinct.
 
-### 8.3 Canonical selection
-Within a dedupe group, the canonical record is the one from the source with the
-lowest `source.priority`, tie-broken by field completeness (count of non-null
-optional fields), then by earliest `first_seen_at`.
+### 8.3 Primary listing
+Within a dedupe group, the primary listing is the one with a real venue, then
+from the most trusted source (`sourceTrustTier` in
+`src/catalog/listability.ts`), then the earliest `first_seen_at`. The group's
+event takes its fields from the primary listing.
 
-Non-canonical rows stay in the database. Their `ticket_url` values are collected
-onto the canonical event as `alternate_ticket_urls`, so an event booked on three
-platforms shows three ways to book without showing three events.
+The other listings stay in the database, linked to the same event, so the admin
+shows every place the show is listed and the event stays live while any of them
+does. A group keeps the event id one of its listings already had, so a public
+link and a member's plan survive a change of primary.
 
 ### 8.4 Acceptance
 Manual audit of 100 random published events in a week finds fewer than 5 visible

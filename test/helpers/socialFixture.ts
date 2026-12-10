@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Gender } from "@turnout/contract/profile";
+import { putEvent } from "../../src/ingestion/putEvent.js";
 import { createMember } from "../../src/social/members.js";
 import { insertSession } from "../../src/social/sessions.js";
 import { PHONES } from "../appHelpers.js";
@@ -13,7 +14,6 @@ export interface SeedShow {
   category?: string;
   priceMin?: number | null;
   source?: string;
-  dedupeGroupId?: string | null;
   timeKind?: "timed" | "date-only";
 }
 
@@ -24,27 +24,20 @@ export function seedShow(db: Database, show: SeedShow): string {
   db.query(
     `INSERT OR IGNORE INTO venue (id, city_id, name, name_key, geocode_state, lat, lng, created_at, updated_at) VALUES (?, '00000000000000000000000hyd', ?, ?, 'resolved', 17.4165, 78.4392, ?, ?)`,
   ).run(venueId, `Hall ${show.id}`, `hall-${show.id}`, stamp, stamp);
-  db.query(
-    `INSERT INTO event (id, source, source_event_id, source_slot_id, title, starts_at, time_kind, venue_id, venue_name, category, price_min, is_free,
-       dedupe_group_id, source_url, content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-     VALUES (?, ?, ?, '0', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'h', ?, ?, 'run', ?)`,
-  ).run(
-    show.id,
-    show.source ?? "communitie",
-    show.id,
-    show.title ?? `Show ${show.id}`,
-    show.startsAt ?? SHOW_START,
-    show.timeKind ?? "timed",
+  // A restricted source (BookMyShow) is disabled; a test that names one is a show from it under a partner agreement.
+  if (show.source) db.query("UPDATE source SET terms_state = 'partner', is_enabled = 1 WHERE key = ? AND is_enabled = 0").run(show.source);
+  putEvent(db, {
+    id: show.id,
+    source: show.source ?? "communitie",
+    title: show.title ?? `Show ${show.id}`,
+    startsAt: show.startsAt ?? SHOW_START,
+    timeKind: show.timeKind ?? "timed",
     venueId,
-    `Hall ${show.id}`,
-    show.category ?? "comedy",
-    show.priceMin === undefined ? 999 : show.priceMin,
-    show.dedupeGroupId ?? null,
-    `https://example.test/${show.id}`,
-    stamp,
-    stamp,
-    stamp,
-  );
+    venueName: `Hall ${show.id}`,
+    category: show.category ?? "comedy",
+    priceMin: show.priceMin === undefined ? 999 : show.priceMin,
+    at: stamp,
+  });
   return show.id;
 }
 

@@ -15,8 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { groupDuplicates as candidate } from "../src/catalog/dedupe.js";
-import type { EventRow } from "../src/catalog/types.js";
-import { hasColumn } from "../src/utils/db.js";
+import type { ListingRow } from "../src/catalog/types.js";
 
 const ref = process.argv[2] ?? "HEAD";
 const dbPath = process.argv[3] ?? "data/hydsocial.sqlite";
@@ -29,7 +28,7 @@ writeFileSync(join(dir, "baseline.tar"), archive.stdout);
 const extract = Bun.spawnSync(["tar", "-xf", join(dir, "baseline.tar"), "-C", dir]);
 assert.equal(extract.exitCode, 0, extract.stderr.toString());
 const { groupDuplicates: baseline } = (await import(join(dir, "src/catalog/dedupe.ts"))) as {
-  groupDuplicates: (rows: EventRow[]) => Map<string, string[]>;
+  groupDuplicates: (rows: ListingRow[]) => Map<string, string[]>;
 };
 rmSync(dir, { recursive: true, force: true });
 
@@ -48,11 +47,11 @@ function mergedPairs(groups: Map<string, string[]>): Set<string> {
 const db = new Database(dbPath, { readonly: true, strict: true });
 const rows = db
   .prepare(
-    `SELECT id, source, source_event_id AS sourceEventId, title, venue_name AS venueName,
-            starts_at AS startsAt, ${hasColumn(db, "event", "time_kind") ? "time_kind" : "'timed'"} AS timeKind, first_seen_at AS firstSeenAt
-     FROM event WHERE state = 'active'`,
+    `SELECT l.id, s.key AS source, l.src_event_id AS sourceEventId, l.src_title AS title, l.src_venue_name AS venueName,
+            l.src_starts_at AS startsAt, l.src_time_kind AS timeKind, l.first_seen_at AS firstSeenAt
+     FROM listing l JOIN source s ON s.id = l.source_id WHERE l.state = 'active'`,
   )
-  .all() as EventRow[];
+  .all() as ListingRow[];
 const byId = new Map(rows.map((row) => [row.id, row]));
 
 const before = mergedPairs(baseline(rows));
@@ -63,7 +62,7 @@ const removed = [...before].filter((pair) => !after.has(pair));
 const describe = (pair: string): string => {
   const [a, b] = pair.split("\u0000").map((id) => byId.get(id));
   if (!a || !b) return pair;
-  const when = (row: EventRow) => row.startsAt.slice(5, 16).replace("T", " ");
+  const when = (row: ListingRow) => row.startsAt.slice(5, 16).replace("T", " ");
   return `    ${a.source}/${b.source}\n      A ${when(a)} "${a.title}" @ ${a.venueName ?? "(none)"}\n      B ${when(b)} "${b.title}" @ ${b.venueName ?? "(none)"}`;
 };
 

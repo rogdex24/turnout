@@ -74,7 +74,7 @@ export function countMuted(db: Database, field: MuteField, value: string): numbe
   return (
     db
       .prepare(
-        `SELECT COUNT(*) c FROM event, (SELECT ? AS field, ? AS value) r
+        `SELECT COUNT(*) c FROM event_summary AS event, (SELECT ? AS field, ? AS value) r
          WHERE event.state = 'active' AND ${RULE_MATCHES_EVENT}`,
       )
       .get(field, value) as { c: number }

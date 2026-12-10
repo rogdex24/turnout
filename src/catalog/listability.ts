@@ -1,19 +1,20 @@
-/** Catalog facts shared by canonical selection, the public view and admin reasons. */
-const PLACEHOLDERS = ["tbd", "tba", "venue tbd", "venue tba"];
-const PLACEHOLDER_PHRASES = ["to be announced", "to be decided"];
+import { isPlaceholderVenueName, normalizeVenueKey } from "./venue.js";
 
-export const NO_VENUE_SQL = "(venue_name IS NULL OR TRIM(venue_name) = '')";
-export const PLACEHOLDER_VENUE_SQL = `(
-  LOWER(TRIM(venue_name)) IN (${PLACEHOLDERS.map((name) => `'${name}'`).join(", ")})
-  OR ${PLACEHOLDER_PHRASES.map((phrase) => `LOWER(venue_name) LIKE '%${phrase}%'`).join(" OR ")}
-)`;
-export const REAL_VENUE_SQL = `(NOT ${NO_VENUE_SQL} AND NOT ${PLACEHOLDER_VENUE_SQL})`;
+/** Catalog facts shared by primary selection, the public view, sync and admin reasons. */
 
+/** Whether a source's venue name names a place: exactly the names sync attaches a venue row to (resolveVenueId). */
 export function hasRealVenue(name: string | null): boolean {
-  // SQLite TRIM removes ASCII spaces, so canonical ranking uses exactly that rule.
-  const value = name?.replace(/^ +| +$/g, "").toLowerCase();
-  return !!value && !PLACEHOLDERS.includes(value) && !PLACEHOLDER_PHRASES.some((phrase) => value.includes(phrase));
+  const key = normalizeVenueKey(name ?? "");
+  return key !== "" && !isPlaceholderVenueName(key);
 }
+
+/** A listing that counts: active and from an enabled source. Needs `l` for the listing and `s` for its source in scope. */
+export const LIVE_LISTING_SQL = "l.state = 'active' AND s.is_enabled = 1";
+
+/** True when `event` has a live listing. Needs `event` in scope. An event without one is delisted at the next sync. */
+export const HAS_LIVE_LISTING_SQL = `EXISTS (
+    SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id
+    WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`;
 
 const SOURCE_TIERS = [
   // Townscript shut down in December 2026; its rows stay until they pass, so it keeps its tier.

@@ -114,7 +114,7 @@ test("sync stores MeraEvents rows under source=meraevents without breaking sibli
   });
   expect(result.created).toBe(1);
   expect(result.sourceErrors).toEqual({});
-  const row = db.prepare("SELECT source, title, source_url AS sourceUrl FROM event WHERE state = 'active'").get() as {
+  const row = db.prepare("SELECT source, title, booking_url AS sourceUrl FROM event_summary WHERE state = 'active'").get() as {
     source: string;
     title: string;
     sourceUrl: string;

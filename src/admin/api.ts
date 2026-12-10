@@ -182,7 +182,7 @@ interface EventListRow {
   category: string;
   price_min: number | null;
   is_free: number;
-  source_url: string;
+  booking_url: string | null;
   status: string;
   listed: number;
 }
@@ -196,7 +196,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
   };
 
   const source = textParam(params, "source");
-  if (source) add("event.source = ?", source);
+  if (source) add("EXISTS (SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = event.id AND s.key = ?)", source);
   const status = enumParam(params, "status", STATUSES);
   if (status) add("event.state = ?", status);
   const visibility = enumParam(params, "visibility", VISIBILITIES);
@@ -219,12 +219,12 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const pageSize = intParam(params, "pageSize", 50, 1, 200);
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (db.prepare(`SELECT COUNT(*) c FROM event ${clause}`).get(...values) as { c: number }).c;
+  const total = (db.prepare(`SELECT COUNT(*) c FROM event_summary AS event ${clause}`).get(...values) as { c: number }).c;
   const rows = db
     .prepare(
       `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
-              event.category, event.price_min, event.is_free, event.source_url, event.state AS status, ${IS_LISTED_SQL} AS listed
-       FROM event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
+              event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed
+       FROM event_summary AS event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
     )
     .all(...values, pageSize, (page - 1) * pageSize) as EventListRow[];
 
@@ -243,7 +243,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
       category: row.category,
       priceMin: row.price_min,
       isFree: row.is_free === 1,
-      sourceUrl: row.source_url,
+      sourceUrl: row.booking_url,
       status: row.status,
       listed: row.listed === 1,
       hiddenReasons: row.listed === 1 ? [] : hiddenReasons(db, row.id),
@@ -251,30 +251,31 @@ export function listEvents(db: Database, params: URLSearchParams) {
   };
 }
 
-interface DedupeMember {
+interface ListingSummary {
   id: string;
   source: string;
   title: string;
   startsAt: string;
   venueName: string | null;
-  isCanonical: number;
+  url: string;
+  isPrimary: number;
   status: string;
 }
 
 export function getEvent(db: Database, id: string) {
-  const row = db.prepare(`SELECT event.*, ${IS_LISTED_SQL} AS listed FROM event WHERE event.id = ?`).get(id) as
-    | (Record<string, unknown> & { listed: number; source: string; source_event_id: string; dedupe_group_id: string | null })
+  const row = db.prepare(`SELECT event.*, ${IS_LISTED_SQL} AS listed FROM event_summary AS event WHERE event.id = ?`).get(id) as
+    | (Record<string, unknown> & { listed: number; source: string | null; source_event_id: string | null })
     | null;
   if (!row) throw new HttpError(404, "no such event");
 
-  const group: DedupeMember[] = row.dedupe_group_id
-    ? (db
-        .prepare(
-          `SELECT id, source, title, starts_at AS startsAt, venue_name AS venueName, is_canonical AS isCanonical, state AS status
-           FROM event WHERE dedupe_group_id = ? AND id != ? ORDER BY is_canonical DESC, source, id`,
-        )
-        .all(row.dedupe_group_id, id) as DedupeMember[])
-    : [];
+  // Every listing dedupe linked to this event, the primary first: what each source said about it.
+  const listings = db
+    .prepare(
+      `SELECT l.id, s.key AS source, l.src_title AS title, l.src_starts_at AS startsAt, l.src_venue_name AS venueName,
+              l.src_url AS url, l.is_primary AS isPrimary, l.state AS status
+       FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = ? ORDER BY l.is_primary DESC, s.key, l.id`,
+    )
+    .all(id) as ListingSummary[];
 
   const payload = db
     .prepare(
@@ -295,7 +296,7 @@ export function getEvent(db: Database, id: string) {
     event: { ...event, categories: parseList(row.categories), tags: parseList(row.tags) },
     listed: listed === 1,
     hiddenReasons: listed === 1 ? [] : hiddenReasons(db, id),
-    dedupeGroup: group,
+    listings,
     rawPayload,
   };
 }

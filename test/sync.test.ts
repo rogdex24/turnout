@@ -39,17 +39,19 @@ function occurrenceForVenueBackfill(sourceEventId: string, venueName: string): i
   };
 }
 
-function activeEvents(db: Database) {
-  return db.prepare("SELECT * FROM event WHERE state = 'active' ORDER BY starts_at, source_event_id").all() as Record<string, unknown>[];
+function activeListings(db: Database) {
+  return db.prepare("SELECT * FROM listing WHERE state = 'active' ORDER BY src_starts_at, src_event_id").all() as Record<string, unknown>[];
 }
 
-test("a first sync creates one row per occurrence and skips unapproved events", async () => {
+test("a first sync creates one listing per occurrence and skips unapproved events", async () => {
   const db = openDb();
   const result = await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
 
   expect(result.created).toBe(5);
   expect(result.updated).toBe(0);
-  expect(activeEvents(db).length).toBe(5);
+  expect(activeListings(db).length).toBe(5);
+  // The fixture lists one session twice, so five listings are four events.
+  expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE state = 'active'").get()).toEqual({ n: 4 });
   db.close();
 });
 
@@ -60,7 +62,8 @@ test("re-running with the same payload is idempotent: no new rows, no false upda
 
   expect(second.created).toBe(0);
   expect(second.updated).toBe(5);
-  expect(activeEvents(db).length).toBe(5);
+  expect(activeListings(db).length).toBe(5);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 4 });
   db.close();
 });
 
@@ -70,7 +73,7 @@ test("a changed field is reflected without creating a duplicate row", async () =
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-2.json")) });
 
   const boulderJam = db
-    .prepare("SELECT price_min AS priceMin FROM event WHERE source_event_id = ? AND source_slot_id = ?")
+    .prepare("SELECT src_price_min AS priceMin FROM listing WHERE src_event_id = ? AND src_slot_id = ?")
     .get("6767a79f-3c9a-4cfb-8434-930cf88fdf95", "74a6903c-c933-46cd-8b05-0439233ecb61") as { priceMin: number };
   expect(boulderJam.priceMin).toBe(750);
   db.close();
@@ -81,21 +84,21 @@ test("events missing for one run get a strike but stay active; missing for two r
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-2.json")) });
   const afterSecondRun = db
-    .prepare("SELECT state AS status, missed_runs FROM event WHERE source_event_id = ?")
+    .prepare("SELECT state AS status, missed_runs FROM listing WHERE src_event_id = ?")
     .get("90a734a9-898a-43ab-8312-6eaa908d339c") as { status: string; missed_runs: number };
   expect(afterSecondRun.status).toBe("active");
   expect(afterSecondRun.missed_runs).toBe(1);
 
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-3.json")) });
   const afterThirdRun = db
-    .prepare("SELECT state AS status FROM event WHERE source_event_id = ?")
+    .prepare("SELECT state AS status FROM listing WHERE src_event_id = ?")
     .get("90a734a9-898a-43ab-8312-6eaa908d339c") as {
     status: string;
   };
   expect(afterThirdRun.status).toBe("delisted");
 
   const quizNight = db
-    .prepare("SELECT state AS status, missed_runs FROM event WHERE source_event_id = ?")
+    .prepare("SELECT state AS status, missed_runs FROM listing WHERE src_event_id = ?")
     .get("unrelated-event-same-night") as {
     status: string;
     missed_runs: number;
@@ -103,12 +106,12 @@ test("events missing for one run get a strike but stay active; missing for two r
   expect(quizNight.status).toBe("active");
   expect(quizNight.missed_runs).toBe(1);
 
-  const total = db.prepare("SELECT COUNT(*) AS count FROM event").get() as { count: number };
+  const total = db.prepare("SELECT COUNT(*) AS count FROM listing").get() as { count: number };
   expect(total.count).toBe(5);
   db.close();
 });
 
-test("the fuzzy dedupe pass groups the same real event across two sources under one canonical row", async () => {
+test("the fuzzy dedupe pass links the same real event from two sources to one event, the better source primary", async () => {
   // Same-source near-duplicates must stay separate (primary key / never second-guess
   // one source). Cross-source fuzzy match is what this pass is for: 90-min window,
   // venue + title similarity, earliest first_seen becomes canonical (data-model.md 8).
@@ -166,35 +169,30 @@ test("the fuzzy dedupe pass groups the same real event across two sources under 
     },
   });
 
-  const first = db
-    .prepare("SELECT id, dedupe_group_id AS groupId, is_canonical AS isCanonical FROM event WHERE source = ?")
-    .get("communitie") as { id: string; groupId: string; isCanonical: number };
-  const second = db
-    .prepare("SELECT dedupe_group_id AS groupId, is_canonical AS isCanonical FROM event WHERE source = ?")
-    .get("allevents") as { groupId: string; isCanonical: number };
+  const bySource = db.prepare(
+    "SELECT l.event_id AS eventId, l.is_primary AS isPrimary FROM listing l JOIN source s ON s.id = l.source_id WHERE s.key = ?",
+  );
+  const first = bySource.get("communitie") as { eventId: string; isPrimary: number };
+  const second = bySource.get("allevents") as { eventId: string; isPrimary: number };
 
-  expect(first.isCanonical).toBe(1);
-  expect(second.isCanonical).toBe(0);
-  expect(first.groupId).toBe(second.groupId);
-  expect(first.groupId).toBe(first.id);
+  expect(first.isPrimary).toBe(1);
+  expect(second.isPrimary).toBe(0);
+  expect(first.eventId).toBe(second.eventId);
+  expect(db.prepare("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 1 });
   db.close();
 });
 
-test("the fuzzy dedupe pass also groups a same-source resubmit under one canonical row", async () => {
+test("the fuzzy dedupe pass also links a same-source resubmit to one event", async () => {
   const db = openDb();
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
 
-  const merakee = db
-    .prepare("SELECT id, dedupe_group_id AS groupId, is_canonical AS isCanonical FROM event WHERE source_event_id = ?")
-    .get("90a734a9-898a-43ab-8312-6eaa908d339c") as { id: string; groupId: string; isCanonical: number };
-  const duplicate = db
-    .prepare("SELECT dedupe_group_id AS groupId, is_canonical AS isCanonical FROM event WHERE source_event_id = ?")
-    .get("duplicate-listing-id-0000") as { groupId: string; isCanonical: number };
+  const listing = db.prepare("SELECT event_id AS eventId, is_primary AS isPrimary FROM listing WHERE src_event_id = ?");
+  const merakee = listing.get("90a734a9-898a-43ab-8312-6eaa908d339c") as { eventId: string; isPrimary: number };
+  const duplicate = listing.get("duplicate-listing-id-0000") as { eventId: string; isPrimary: number };
 
-  expect(merakee.isCanonical).toBe(1);
-  expect(duplicate.isCanonical).toBe(0);
-  expect(merakee.groupId).toBe(duplicate.groupId);
-  expect(merakee.groupId).toBe(merakee.id);
+  expect(merakee.isPrimary).toBe(1);
+  expect(duplicate.isPrimary).toBe(0);
+  expect(merakee.eventId).toBe(duplicate.eventId);
   db.close();
 });
 
@@ -240,8 +238,8 @@ describe("storing in batches", () => {
     expect(result.created).toBe(many.length);
     // Three store batches, then reconcile with dedupe, then the prune.
     expect(transactions).toBe(5);
-    // Dedupe saw every new row: none is left hidden outside a group.
-    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE is_canonical = 0 AND dedupe_group_id IS NULL").get()).toEqual({ n: 0 });
+    // Dedupe saw every new listing: none is left without an event.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM listing WHERE event_id IS NULL").get()).toEqual({ n: 0 });
     db.close();
   });
 
@@ -254,11 +252,14 @@ describe("storing in batches", () => {
     // A broken record in the second batch: starts_at may not be null.
     const broken = [...fresh, item(999, null)];
     await expect(runSync({ db, fetchedBySource: { communitie: broken } })).rejects.toThrow();
-    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE source_event_id LIKE 'batch-1__'").get()).toEqual({
+    expect(db.prepare("SELECT COUNT(*) AS n FROM listing WHERE src_event_id LIKE 'batch-1__'").get()).toEqual({
       n: STORE_BATCH_ITEMS,
     });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM listable_event WHERE source_event_id LIKE 'batch-1__'").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE state = 'active' AND is_canonical = 1").get()).toEqual({ n: 10 });
+    // The stored listings of the failed run have no event, so nothing of theirs is public.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM listing WHERE src_event_id LIKE 'batch-1__' AND event_id IS NOT NULL").get()).toEqual({
+      n: 0,
+    });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE state = 'active'").get()).toEqual({ n: 10 });
     db.close();
   });
 });

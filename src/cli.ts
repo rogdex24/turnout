@@ -237,7 +237,7 @@ async function main(): Promise<void> {
       count: number;
     };
     const bySource = db
-      .prepare("SELECT source, COUNT(*) AS count FROM event WHERE state = 'active' GROUP BY source ORDER BY source")
+      .prepare("SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' GROUP BY source ORDER BY source")
       .all() as { source: string; count: number }[];
     console.log(`Active events in ${dbPath}: ${row.count}`);
     for (const entry of bySource) console.log(`  ${entry.source}: ${entry.count}`);

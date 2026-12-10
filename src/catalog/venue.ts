@@ -19,8 +19,8 @@ export function normalizeVenueKey(name: string): string {
  * publish these before a venue is confirmed, and an event whose venue is a
  * placeholder cannot be filtered by area or shown on a venue page.
  *
- * The listable_event view (web/schema.ts) encodes the same rule in SQL. test/venue.test.ts
- * checks the two agree.
+ * resolveVenueId attaches no venue to one, so listable_event (venue_id IS NOT NULL) hides it. hasRealVenue
+ * in listability.ts is the same rule for dedupe ranking.
  */
 export function isPlaceholderVenueName(nameKey: string): boolean {
   return (

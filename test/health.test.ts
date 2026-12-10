@@ -64,7 +64,12 @@ const items = (count: number, tag: string): FetchedItem[] =>
 
 test("a source whose parser silently returns nothing keeps its events", async () => {
   const db = memoryDb();
-  const active = () => (db.prepare("SELECT COUNT(*) c FROM event WHERE source='district' AND state = 'active'").get() as { c: number }).c;
+  const active = () =>
+    (
+      db
+        .prepare("SELECT COUNT(*) c FROM listing l JOIN source s ON s.id = l.source_id WHERE s.key = 'district' AND l.state = 'active'")
+        .get() as { c: number }
+    ).c;
 
   for (let run = 0; run < 3; run += 1) {
     await runSync({ db, fetchedBySource: { district: items(40, "d"), luma: items(5, "l") } });
@@ -77,20 +82,26 @@ test("a source whose parser silently returns nothing keeps its events", async ()
 
   expect(active()).toBe(40);
   expect(Object.keys(result.unhealthySources)).toEqual(["district"]);
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE source='luma' AND state = 'active'").get() as { c: number }).c).toBe(5);
+  expect(
+    (
+      db
+        .prepare("SELECT COUNT(*) c FROM listing l JOIN source s ON s.id = l.source_id WHERE s.key = 'luma' AND l.state = 'active'")
+        .get() as { c: number }
+    ).c,
+  ).toBe(5);
   db.close();
 });
 
 test("a healthy source still delists an event that genuinely disappeared", async () => {
   const db = memoryDb();
   for (let run = 0; run < 2; run += 1) await runSync({ db, fetchedBySource: { district: items(40, "d") } });
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE state = 'active'").get() as { c: number }).c).toBe(40);
+  expect((db.prepare("SELECT COUNT(*) c FROM listing WHERE state = 'active'").get() as { c: number }).c).toBe(40);
 
   // 39 of 40 is well inside the band, so the run stays healthy and reconciles.
   await runSync({ db, fetchedBySource: { district: items(39, "d") } });
   await runSync({ db, fetchedBySource: { district: items(39, "d") } });
 
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE state = 'delisted'").get() as { c: number }).c).toBe(1);
+  expect((db.prepare("SELECT COUNT(*) c FROM listing WHERE state = 'delisted'").get() as { c: number }).c).toBe(1);
   db.close();
 });
 
@@ -98,7 +109,7 @@ test("an unchanged record is not re-archived and does not move updated_at", asyn
   const db = memoryDb();
   const payloads = () => (db.prepare("SELECT COUNT(*) c FROM raw_payload").get() as { c: number }).c;
   const updatedAt = () =>
-    (db.prepare("SELECT updated_at FROM event WHERE source_event_id = 'd-0'").get() as { updated_at: string }).updated_at;
+    (db.prepare("SELECT updated_at FROM listing WHERE src_event_id = 'd-0'").get() as { updated_at: string }).updated_at;
 
   for (let run = 0; run < 5; run += 1) await runSync({ db, fetchedBySource: { district: items(20, "d") } });
   expect(payloads()).toBe(20);
@@ -116,14 +127,14 @@ test("a changed record is archived again and moves updated_at", async () => {
   // updated_at whether or not the content changed, so the check would pass by
   // accident in one direction and fail by accident in the other.
   await runSync({ db, fetchedBySource: { district: items(3, "d") }, now: () => new Date("2026-01-01T00:00:00Z") });
-  const before = (db.prepare("SELECT updated_at FROM event WHERE source_event_id = 'd-0'").get() as { updated_at: string }).updated_at;
+  const before = (db.prepare("SELECT updated_at FROM listing WHERE src_event_id = 'd-0'").get() as { updated_at: string }).updated_at;
 
   const revised = items(3, "d");
   revised[0]!.raw = { id: "d-0", note: "changed upstream" };
   await runSync({ db, fetchedBySource: { district: revised }, now: () => new Date("2026-01-02T00:00:00Z") });
 
   expect((db.prepare("SELECT COUNT(*) c FROM raw_payload WHERE source_event_id = 'd-0'").get() as { c: number }).c).toBe(2);
-  expect((db.prepare("SELECT updated_at FROM event WHERE source_event_id = 'd-0'").get() as { updated_at: string }).updated_at).not.toBe(
+  expect((db.prepare("SELECT updated_at FROM listing WHERE src_event_id = 'd-0'").get() as { updated_at: string }).updated_at).not.toBe(
     before,
   );
   db.close();

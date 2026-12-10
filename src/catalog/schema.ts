@@ -43,50 +43,32 @@ CREATE TABLE IF NOT EXISTS venue (
 CREATE INDEX IF NOT EXISTS idx_venue_area ON venue(area);
 CREATE INDEX IF NOT EXISTS idx_venue_geocode_state ON venue(geocode_state);
 
--- One row per occurrence a source published. Dedupe marks one row of each group canonical.
+-- The one row everything points at: the real occurrence people go to. Listings (ingestion/schema.ts) are what sources said
+-- about it; dedupe links them here and the primary listing's claims fill these columns. Category and area are decided at ingest.
 CREATE TABLE IF NOT EXISTS event (
   id TEXT PRIMARY KEY,
-  source TEXT NOT NULL DEFAULT 'communitie',
-  source_event_id TEXT NOT NULL,
-  source_slot_id TEXT NOT NULL,
-  slug TEXT,
   title TEXT NOT NULL,
   description TEXT,
   starts_at TEXT NOT NULL,
-  time_kind TEXT NOT NULL DEFAULT 'timed' CHECK (time_kind IN ('timed', 'date-only')),
+  time_kind TEXT NOT NULL CHECK (time_kind IN ('timed', 'date-only')),
   ends_at TEXT,
   venue_id TEXT REFERENCES venue(id),
-  venue_name TEXT,
-  address TEXT,
-  latitude REAL,
-  longitude REAL,
-  area TEXT NOT NULL DEFAULT 'other',
-  categories TEXT NOT NULL DEFAULT '[]',
-  category TEXT NOT NULL DEFAULT 'other',
-  tags TEXT NOT NULL DEFAULT '[]',
+  category TEXT NOT NULL,
+  area TEXT NOT NULL,
   price_min REAL,
-  is_free INTEGER NOT NULL DEFAULT 0 CHECK (is_free IN (0, 1)),
-  source_url TEXT NOT NULL,
+  is_free INTEGER NOT NULL CHECK (is_free IN (0, 1)),
+  booking_url TEXT,
   image_url TEXT,
-  organiser_name TEXT,
-  content_hash TEXT NOT NULL,
-  dedupe_group_id TEXT,
-  is_canonical INTEGER NOT NULL DEFAULT 1 CHECK (is_canonical IN (0, 1)),
-  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'delisted')),
-  missed_runs INTEGER NOT NULL DEFAULT 0,
-  first_seen_at TEXT NOT NULL,
-  last_seen_at TEXT NOT NULL,
-  last_seen_run_id TEXT NOT NULL,
+  origin TEXT NOT NULL CHECK (origin IN ('source', 'organiser', 'operator', 'member')),
+  state TEXT NOT NULL CHECK (state IN ('pending_review', 'active', 'delisted', 'cancelled')),
+  created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  UNIQUE (source, source_event_id, source_slot_id),
+  -- A source that gives only a day gives no time to end at either.
   CHECK (time_kind = 'timed' OR ends_at IS NULL)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS idx_event_state_starts_at ON event(state, starts_at);
-CREATE INDEX IF NOT EXISTS idx_event_area_starts_at ON event(area, starts_at);
-CREATE INDEX IF NOT EXISTS idx_event_category_starts_at ON event(category, starts_at);
-CREATE INDEX IF NOT EXISTS idx_event_dedupe_group ON event(dedupe_group_id);
--- An event page is looked up by slug, and a slug counts only when one row holds it.
-CREATE INDEX IF NOT EXISTS idx_event_slug ON event(slug);
+CREATE INDEX IF NOT EXISTS idx_event_active_starts_at ON event(starts_at, id) WHERE state = 'active';
+CREATE INDEX IF NOT EXISTS idx_event_active_category ON event(category, starts_at, id) WHERE state = 'active';
+CREATE INDEX IF NOT EXISTS idx_event_active_area ON event(area, starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id);
 `;
 

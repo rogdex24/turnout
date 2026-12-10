@@ -12,6 +12,7 @@ export interface EventCard {
   venueName: string | null;
   address: string | null;
   area: string;
+  /** The venue's point when it is exact (resolved or set by hand), never a listing's own claim. "Near me" measures from it. */
   latitude: number | null;
   longitude: number | null;
   categories: string;

@@ -39,7 +39,7 @@ test("write benchmark actually uses DELETE for plain and transaction cases", () 
       expect(file).toBeDefined();
       const db = new Database(join(dir, file!), { readonly: true });
       expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: label.startsWith("wal") ? "wal" : "delete" });
-      expect(db.query("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 800 });
+      expect(db.query("SELECT COUNT(*) AS n FROM listing").get()).toEqual({ n: 800 });
       db.close();
     }
   } finally {

@@ -6,11 +6,15 @@ import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
 import type { EventCard, EventCursor, FacetCounts, ListingFilters, NowFn } from "./types.js";
 
+// latitude and longitude are the venue's point, and only when it is exact: a listing's own coordinates are a claim, and an
+// area centre is not a place to give as a location or to measure "near me" from.
 const EVENT_SELECT = `SELECT id, source_event_id AS sourceEventId,
               id AS publicId,
               title, time_kind AS timeKind, starts_at AS startsAt, ends_at AS endsAt, venue_name AS venueName, address,
-              area, latitude, longitude,
-              categories, category, is_free AS isFree, price_min AS priceMin, source, source_url AS sourceUrl,
+              area,
+              (SELECT v.lat FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
+              (SELECT v.lng FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
+              categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl,
               description
        FROM listable_event`;
 
@@ -220,7 +224,7 @@ export function loadEligibleEvent(db: Database, publicId: string): EventCard | n
   return db
     .prepare(
       `${EVENT_SELECT}
-       WHERE id = ? OR (slug = ? AND (SELECT COUNT(*) FROM event WHERE slug = ?) = 1)
+       WHERE id = ? OR (slug = ? AND (SELECT COUNT(*) FROM event_summary WHERE slug = ?) = 1)
        LIMIT 1`,
     )
     .get(publicId, publicId, publicId) as EventCard | null;

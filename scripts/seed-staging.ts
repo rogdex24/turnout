@@ -17,6 +17,7 @@ import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
 import { resolveVenueId } from "../src/catalog/venue.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
 import { getMemberByPhone, type MemberStatus, recordConsent } from "../src/social/members.js";
 import { addReel } from "../src/social/reels.js";
@@ -163,16 +164,19 @@ function seedShows(db: Database, now: Date): SeededShow[] {
     { id: SEED_SHOW_IDS.in26Hours, title: "Seed live music", category: "music", hours: 26 },
     { id: SEED_SHOW_IDS.in2Hours, title: "Seed theatre evening", category: "theatre", hours: 2 },
   ];
-  const upsert = db.query(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, is_free, price_min, source_url,
-       content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-     VALUES (?1, ?1, 's', ?2, ?3, ?4, 'Seed Hall', ?5, 0, 799, 'https://example.com/e', 'seed', ?6, ?6, 'seed', ?6)
-     ON CONFLICT(id) DO UPDATE SET title = excluded.title, starts_at = excluded.starts_at, venue_id = excluded.venue_id, category = excluded.category,
-       last_seen_at = excluded.last_seen_at, updated_at = excluded.updated_at`,
-  );
   return shows.map((show) => {
     const startsAt = new Date(now.getTime() + show.hours * HOUR).toISOString();
-    upsert.run(show.id, show.title, startsAt, venueId, show.category, at);
+    putEvent(db, {
+      id: show.id,
+      title: show.title,
+      startsAt,
+      venueId,
+      venueName: "Seed Hall",
+      category: show.category,
+      priceMin: 799,
+      url: "https://example.com/e",
+      at,
+    });
     return { id: show.id, title: show.title, startsAt };
   });
 }
