@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { eventReviewsFixture } from "@/api/reviewFixtures";
+import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { EventReviewsView } from "./EventReviews";
 
