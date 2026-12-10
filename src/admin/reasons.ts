@@ -11,7 +11,7 @@ import { RULE_MATCHES_EVENT } from "../curation/mute.js";
  * every reason and fails when the view changes without this file.
  */
 const VENUE_FLAGS_SQL = `
-  SELECT status, is_canonical, dedupe_group_id,
+  SELECT state, is_canonical, dedupe_group_id,
          ${NO_VENUE_SQL} AS no_venue,
          ${PLACEHOLDER_VENUE_SQL} AS placeholder_venue
   FROM event WHERE id = ?`;
@@ -22,7 +22,7 @@ const MUTED_BY_SQL = `
   ORDER BY r.field, r.value`;
 
 interface Flags {
-  status: string;
+  state: string;
   is_canonical: number;
   dedupe_group_id: string | null;
   no_venue: number;
@@ -34,7 +34,7 @@ export function hiddenReasons(db: Database, eventId: string): string[] {
   if (!flags) return [];
 
   const reasons: string[] = [];
-  if (flags.status !== "active") reasons.push("delisted");
+  if (flags.state !== "active") reasons.push("delisted");
   if (!flags.is_canonical) reasons.push(`duplicate of ${flags.dedupe_group_id ?? "unknown"}`);
   if (flags.no_venue) reasons.push("no venue");
   else if (flags.placeholder_venue) reasons.push("placeholder venue");

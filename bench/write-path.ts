@@ -37,7 +37,7 @@ function writePath({ label, wal, batched }: WriteCase): number {
 
   const runId = randomUUID();
   const now = new Date().toISOString();
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES (?, ?, 'running')").run(runId, now);
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES (?, ?, 'running')").run(runId, now);
 
   const insertRaw = db.prepare(
     "INSERT INTO raw_payload (id, sync_run_id, source, source_event_id, fetched_at, body, content_hash) VALUES (?, ?, 'district', ?, ?, ?, ?)",
@@ -46,8 +46,8 @@ function writePath({ label, wal, batched }: WriteCase): number {
     INSERT INTO event (
       id, source, source_event_id, source_slot_id, slug, title, description, starts_at, ends_at,
       venue_id, venue_name, address, latitude, longitude, area, categories, tags, price_min, is_free,
-      source_url, content_hash, status, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'active',0,?,?,?,?)
+      source_url, content_hash, state, time_kind, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'active','timed',0,?,?,?,?)
     ON CONFLICT(source, source_event_id, source_slot_id) DO UPDATE SET title = excluded.title`);
 
   const work = () => {
@@ -112,7 +112,7 @@ if (dbPath) {
                          starts_at AS startsAt, ${hasColumn(db, "event", "time_kind") ? "time_kind" : "'timed'"} AS timeKind, first_seen_at AS firstSeenAt FROM event`;
   console.log(`\nDedupe scaling against ${dbPath}\n`);
   for (const [label, sql] of [
-    ["active only", `${select} WHERE status='active'`],
+    ["active only", `${select} WHERE state='active'`],
     ["all rows", select],
   ] as const) {
     const rows = db.prepare(sql).all() as EventRow[];

@@ -113,7 +113,7 @@ describe("reels", () => {
     const r = rig();
     seedShow(r.db, { id: "ev-a" });
     seedShow(r.db, { id: "ev-b" });
-    r.db.query("UPDATE event SET status = 'delisted' WHERE id = 'ev-b'").run();
+    r.db.query("UPDATE event SET state = 'delisted' WHERE id = 'ev-b'").run();
     seedShow(r.db, { id: "ev-c" });
     clearActions(r.db);
     expect((await r.authed("POST", "/api/reels", { eventId: "ev-a", link: "https://example.test/reel/ABCDE12" })).status).toBe(400);

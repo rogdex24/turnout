@@ -169,7 +169,7 @@ test("countMuted agrees with NOT_MUTED for every field, so the two cannot drift"
     const db = await seed();
     const predicted = countMuted(db, field, value);
     addMuteRule(db, field, value);
-    const hidden = (db.prepare(`SELECT COUNT(*) c FROM event WHERE status = 'active' AND NOT ${NOT_MUTED}`).get() as { c: number }).c;
+    const hidden = (db.prepare(`SELECT COUNT(*) c FROM event WHERE state = 'active' AND NOT ${NOT_MUTED}`).get() as { c: number }).c;
     expect(predicted).toBeGreaterThan(0);
     expect(predicted).toBe(hidden);
     db.close();

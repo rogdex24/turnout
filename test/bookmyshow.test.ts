@@ -14,7 +14,6 @@ import {
   toOccurrences,
 } from "../src/ingestion/sources/bookmyshow.js";
 import { runSync } from "../src/ingestion/sync.js";
-import { migrate } from "../src/migrate.js";
 import { siteResponse } from "../src/web/index.js";
 import { memoryDb } from "./helpers.js";
 
@@ -131,7 +130,7 @@ test("sync stores BookMyShow rows under source=bookmyshow", async () => {
     now: () => new Date("2026-09-08T12:00:00Z"),
   });
   expect(result.created).toBeGreaterThan(0);
-  const count = db.prepare("SELECT COUNT(*) AS c FROM event WHERE source = 'bookmyshow' AND status = 'active'").get() as { c: number };
+  const count = db.prepare("SELECT COUNT(*) AS c FROM event WHERE source = 'bookmyshow' AND state = 'active'").get() as { c: number };
   expect(count.c).toBeGreaterThan(0);
   const row = db.prepare("SELECT title, source_url FROM event WHERE source = 'bookmyshow' LIMIT 1").get() as {
     title: string;
@@ -197,25 +196,6 @@ test("BookMyShow date-only records expose dates without invented times on every 
   db.close();
 });
 
-test("date-only migration upgrades the old event schema and clears invented BookMyShow times", async () => {
-  const db = memoryDb();
-  const record = raw();
-  await runSync({
-    db,
-    fetchedBySource: { bookmyshow: [{ id: record.id, raw: record, occurrences: toOccurrences(record, new Date("2026-09-08T12:00:00Z")) }] },
-  });
-  db.exec("UPDATE event SET starts_at = '2026-09-08T13:30:00.000Z', ends_at = '2026-09-08T15:00:00.000Z'");
-  db.exec("DROP VIEW listable_event; ALTER TABLE event DROP COLUMN time_kind");
-  migrate(db);
-  migrate(db);
-  expect(db.query("SELECT time_kind, starts_at, ends_at FROM event LIMIT 1").get()).toEqual({
-    time_kind: "date-only",
-    starts_at: "2026-09-07T18:30:00.000Z",
-    ends_at: null,
-  });
-  db.close();
-});
-
 test("bookmyshow rejects non-http source URLs at normalization", () => {
   const now = new Date("2026-09-08T12:00:00Z");
   for (const sourceUrl of [
@@ -229,34 +209,6 @@ test("bookmyshow rejects non-http source URLs at normalization", () => {
     expect(toOccurrences(raw({ sourceUrl }), now)).toEqual([]);
   }
   expect(toOccurrences(raw({ sourceUrl: "http://example.test/event" }), now)).not.toEqual([]);
-});
-
-test("date-only migration releases legacy groups formed against invented times", async () => {
-  const db = memoryDb();
-  const record = raw();
-  await runSync({
-    db,
-    fetchedBySource: { bookmyshow: [{ id: record.id, raw: record, occurrences: toOccurrences(record, new Date("2026-09-08T12:00:00Z")) }] },
-  });
-  const timed = toOccurrences(record, new Date("2026-09-08T12:00:00Z"))[0]!;
-  await runSync({
-    db,
-    fetchedBySource: {
-      luma: [
-        {
-          id: "timed",
-          raw: {},
-          occurrences: [{ ...timed, timeKind: "timed", sourceEventId: "timed", startsAt: "2026-09-08T13:30:00.000Z" }],
-        },
-      ],
-    },
-  });
-  db.exec("UPDATE event SET dedupe_group_id = 'legacy', is_canonical = CASE WHEN source = 'bookmyshow' THEN 1 ELSE 0 END");
-  db.exec("UPDATE event SET starts_at = '2026-09-08T13:30:00.000Z' WHERE source = 'bookmyshow'");
-  db.exec("DROP VIEW listable_event; ALTER TABLE event DROP COLUMN time_kind");
-  migrate(db);
-  expect(db.query("SELECT COUNT(*) AS n FROM event WHERE is_canonical = 1 AND dedupe_group_id IS NULL").get()).toEqual({ n: 3 });
-  db.close();
 });
 
 test("a BookMyShow banner is kept only when it is an absolute https URL", () => {

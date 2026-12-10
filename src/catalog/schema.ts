@@ -1,29 +1,49 @@
 import type { Database } from "bun:sqlite";
-import { hasColumn, replaceIfChanged } from "../utils/db.js";
-import { classify } from "./category.js";
-import { backfillVenueIds, backfillVenueLocations, GEOCODE_SOURCES, GEOCODE_STATES } from "./venue.js";
+import { HYDERABAD } from "./city.js";
+import { GEOCODE_SOURCES, GEOCODE_STATES, PLACED_GEOCODE_STATES } from "./venue.js";
+
+const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
 
 const SCHEMA_SQL = `
+-- One row per city we run. Venues belong to a city, and areas are named within it.
+CREATE TABLE IF NOT EXISTS city (
+  id TEXT PRIMARY KEY,
+  slug TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  timezone TEXT NOT NULL,
+  min_lat REAL NOT NULL,
+  max_lat REAL NOT NULL,
+  min_lng REAL NOT NULL,
+  max_lng REAL NOT NULL,
+  centre_lat REAL NOT NULL,
+  centre_lng REAL NOT NULL,
+  CHECK (min_lat < max_lat AND min_lng < max_lng),
+  CHECK (centre_lat BETWEEN min_lat AND max_lat AND centre_lng BETWEEN min_lng AND max_lng)
+) STRICT;
+
+-- The venue owns coordinates. A point exists exactly when the geocode state vouches for one.
 CREATE TABLE IF NOT EXISTS venue (
   id TEXT PRIMARY KEY,
+  city_id TEXT NOT NULL REFERENCES city(id),
   name TEXT NOT NULL,
-  name_key TEXT NOT NULL UNIQUE,
-  aliases TEXT NOT NULL DEFAULT '[]',
+  name_key TEXT NOT NULL,
   area TEXT NOT NULL DEFAULT 'other',
   address TEXT,
   lat REAL,
   lng REAL,
-  google_place_id TEXT,
-  geocode_state TEXT NOT NULL DEFAULT 'pending',
-  venue_type TEXT NOT NULL DEFAULT 'other',
-  instagram_handle TEXT,
-  is_verified INTEGER NOT NULL DEFAULT 0,
+  geocode_state TEXT NOT NULL DEFAULT 'pending' CHECK (geocode_state IN (${quoted(GEOCODE_STATES)})),
+  geocode_source TEXT CHECK (geocode_source IS NULL OR geocode_source IN (${quoted(GEOCODE_SOURCES)})),
+  geocoded_at TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
+  updated_at TEXT NOT NULL,
+  UNIQUE (city_id, name_key),
+  CHECK ((lat IS NULL) = (lng IS NULL)),
+  CHECK ((lat IS NOT NULL) = (geocode_state IN (${quoted(PLACED_GEOCODE_STATES)})))
+) STRICT;
 CREATE INDEX IF NOT EXISTS idx_venue_area ON venue(area);
 CREATE INDEX IF NOT EXISTS idx_venue_geocode_state ON venue(geocode_state);
 
+-- One row per occurrence a source published. Dedupe marks one row of each group canonical.
 CREATE TABLE IF NOT EXISTS event (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL DEFAULT 'communitie',
@@ -45,117 +65,46 @@ CREATE TABLE IF NOT EXISTS event (
   category TEXT NOT NULL DEFAULT 'other',
   tags TEXT NOT NULL DEFAULT '[]',
   price_min REAL,
-  is_free INTEGER NOT NULL DEFAULT 0,
+  is_free INTEGER NOT NULL DEFAULT 0 CHECK (is_free IN (0, 1)),
   source_url TEXT NOT NULL,
   image_url TEXT,
   organiser_name TEXT,
   content_hash TEXT NOT NULL,
   dedupe_group_id TEXT,
-  is_canonical INTEGER NOT NULL DEFAULT 1,
-  status TEXT NOT NULL DEFAULT 'active',
+  is_canonical INTEGER NOT NULL DEFAULT 1 CHECK (is_canonical IN (0, 1)),
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'delisted')),
   missed_runs INTEGER NOT NULL DEFAULT 0,
   first_seen_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
   last_seen_run_id TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  UNIQUE(source, source_event_id, source_slot_id)
-);
-CREATE INDEX IF NOT EXISTS idx_event_status_starts_at ON event(status, starts_at);
+  UNIQUE (source, source_event_id, source_slot_id),
+  CHECK (time_kind = 'timed' OR ends_at IS NULL)
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_event_state_starts_at ON event(state, starts_at);
+CREATE INDEX IF NOT EXISTS idx_event_area_starts_at ON event(area, starts_at);
+CREATE INDEX IF NOT EXISTS idx_event_category_starts_at ON event(category, starts_at);
 CREATE INDEX IF NOT EXISTS idx_event_dedupe_group ON event(dedupe_group_id);
 -- An event page is looked up by slug, and a slug counts only when one row holds it.
 CREATE INDEX IF NOT EXISTS idx_event_slug ON event(slug);
+CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id);
 `;
-
-/**
- * SQLite cannot add a CHECK to a column that already exists, so a trigger
- * rejects values outside the geocode vocabulary from every writer, including
- * ones added later (the admin panel). Recreated on each migrate so the lists
- * in venue.ts stay the single definition.
- */
-const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
-const GEOCODE_TRIGGERS = ["INSERT", "UPDATE OF geocode_state, geocode_source"].map((event, index) => ({
-  name: `venue_geocode_check_${index}`,
-  sql: `CREATE TRIGGER venue_geocode_check_${index} BEFORE ${event} ON venue
-WHEN NEW.geocode_state NOT IN (${quoted(GEOCODE_STATES)})
-  OR (NEW.geocode_source IS NOT NULL AND NEW.geocode_source NOT IN (${quoted(GEOCODE_SOURCES)}))
-BEGIN SELECT RAISE(ABORT, 'invalid venue geocode_state or geocode_source'); END`,
-}));
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
-  // Additive columns for DBs created before these fields existed.
-  if (!hasColumn(db, "event", "time_kind")) {
-    db.exec("ALTER TABLE event ADD COLUMN time_kind TEXT NOT NULL DEFAULT 'timed' CHECK (time_kind IN ('timed', 'date-only'))");
-    // Legacy BookMyShow rows used a fabricated 19:00 IST start and duration.
-    // Release groups formed using that invented time before the next sync.
-    db.exec(
-      "UPDATE event SET dedupe_group_id = NULL, is_canonical = 1 WHERE source = 'bookmyshow' OR dedupe_group_id IN (SELECT dedupe_group_id FROM event WHERE source = 'bookmyshow')",
-    );
-    db.exec(
-      "UPDATE event SET time_kind = 'date-only', starts_at = strftime('%Y-%m-%dT%H:%M:%fZ', starts_at, '-19 hours'), ends_at = NULL WHERE source = 'bookmyshow'",
-    );
-  }
-  if (!hasColumn(db, "event", "area")) {
-    db.exec("ALTER TABLE event ADD COLUMN area TEXT NOT NULL DEFAULT 'other'");
-  }
-  if (!hasColumn(db, "event", "venue_id")) {
-    db.exec("ALTER TABLE event ADD COLUMN venue_id TEXT");
-  }
-  if (!hasColumn(db, "event", "category")) {
-    db.exec("ALTER TABLE event ADD COLUMN category TEXT NOT NULL DEFAULT 'other'");
-  }
-  if (!hasColumn(db, "venue", "geocode_source")) {
-    db.exec("ALTER TABLE venue ADD COLUMN geocode_source TEXT");
-  }
-  if (!hasColumn(db, "venue", "geocoded_at")) {
-    db.exec("ALTER TABLE venue ADD COLUMN geocoded_at TEXT");
-  }
-  if (!hasColumn(db, "event", "image_url")) {
-    db.exec("ALTER TABLE event ADD COLUMN image_url TEXT");
-  }
-  if (!hasColumn(db, "event", "organiser_name")) {
-    db.exec("ALTER TABLE event ADD COLUMN organiser_name TEXT");
-  }
-  for (const trigger of GEOCODE_TRIGGERS) replaceIfChanged(db, "trigger", trigger.name, trigger.sql);
-  db.exec("CREATE INDEX IF NOT EXISTS idx_event_area_starts_at ON event(area, starts_at)");
-  db.exec("CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id)");
-  db.exec("CREATE INDEX IF NOT EXISTS idx_event_category_starts_at ON event(category, starts_at)");
-}
-
-/**
- * Migration step 1 (see src/migrate.ts): attach venue rows for events that predate venue_id, re-apply the coordinate rules to
- * venues stored before them, and classify events stored before `category`. New rows get all three at ingest.
- */
-export function backfillCatalog(db: Database): void {
-  backfillVenueIds(db);
-  backfillVenueLocations(db);
-  backfillCategories(db);
-}
-
-/** Classifies events stored before `category` existed. Idempotent: it only reads rows still sitting on the default. */
-function backfillCategories(db: Database): void {
-  const rows = db.prepare("SELECT id, title, categories, tags FROM event WHERE category = 'other'").all() as {
-    id: string;
-    title: string;
-    categories: string;
-    tags: string;
-  }[];
-  if (rows.length === 0) return;
-
-  const update = db.prepare("UPDATE event SET category = ? WHERE id = ?");
-  db.transaction(() => {
-    for (const row of rows) {
-      const category = classify(parseJsonArray(row.categories), row.title, parseJsonArray(row.tags));
-      if (category !== "other") update.run(category, row.id);
-    }
-  })();
-}
-
-function parseJsonArray(value: string): string[] {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === "string") : [];
-  } catch {
-    return [];
-  }
+  db.prepare(
+    `INSERT INTO city (id, slug, name, timezone, min_lat, max_lat, min_lng, max_lng, centre_lat, centre_lng)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+  ).run(
+    HYDERABAD.id,
+    HYDERABAD.slug,
+    HYDERABAD.name,
+    HYDERABAD.timezone,
+    HYDERABAD.box.minLat,
+    HYDERABAD.box.maxLat,
+    HYDERABAD.box.minLng,
+    HYDERABAD.box.maxLng,
+    HYDERABAD.centre.lat,
+    HYDERABAD.centre.lng,
+  );
 }

@@ -75,7 +75,7 @@ function report(runId: string) {
 }
 
 const rows = (db: ReturnType<typeof memoryDb>) =>
-  db.prepare("SELECT source, title, status, price_min FROM event").all() as {
+  db.prepare("SELECT source, title, state AS status, price_min FROM event").all() as {
     source: string;
     title: string;
     status: string;

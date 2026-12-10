@@ -255,7 +255,7 @@ test("listing and detail hold empty-venue rows (SPEC: no TBD venues)", async () 
 
   // Rows remain in DB (do not invent / delete venues).
   const kept = db
-    .prepare("SELECT COUNT(*) AS c FROM event WHERE status = 'active' AND slug IN ('empty-venue-show', 'tbd-venue-show')")
+    .prepare("SELECT COUNT(*) AS c FROM event WHERE state = 'active' AND slug IN ('empty-venue-show', 'tbd-venue-show')")
     .get() as { c: number };
   expect(kept.c).toBe(2);
 
@@ -279,7 +279,7 @@ test("listing and detail hold empty-venue rows (SPEC: no TBD venues)", async () 
 test("delisted events are not available through detail routes", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: communitieItems([event()]) });
-  db.prepare("UPDATE event SET status = 'delisted'").run();
+  db.prepare("UPDATE event SET state = 'delisted'").run();
 
   const response = siteResponse(db, new Request("http://localhost/e/comedy-in-gachibowli"));
 

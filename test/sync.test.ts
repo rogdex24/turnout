@@ -5,7 +5,6 @@ import path from "node:path";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import type { SourceAdapter } from "../src/ingestion/sources/types.js";
 import { runSync, STORE_BATCH_ITEMS, selectAdapters } from "../src/ingestion/sync.js";
-import { migrate } from "../src/migrate.js";
 import { communitieItems, memoryDb } from "./helpers.js";
 
 const fixturesDir = path.join(import.meta.dir, "fixtures");
@@ -17,30 +16,6 @@ function loadFixture(name: string): RawEvent[] {
 function openDb(): Database {
   return memoryDb();
 }
-
-test("migration backfills venue IDs from existing venue names", async () => {
-  const db = openDb();
-  await runSync({
-    db,
-    fetchedBySource: {
-      communitie: [
-        { id: "one", raw: { id: "one" }, occurrences: [occurrenceForVenueBackfill("one", "Lamakaan")] },
-        { id: "two", raw: { id: "two" }, occurrences: [occurrenceForVenueBackfill("two", "Lamakaan")] },
-      ],
-    },
-  });
-  db.prepare("UPDATE event SET venue_id = NULL").run();
-  db.prepare("DELETE FROM venue").run();
-  db.exec("PRAGMA user_version = 0"); // the backfill is a one-off step, so act as a database from before it
-
-  migrate(db);
-
-  const rows = db.prepare("SELECT venue_id AS venueId FROM event ORDER BY source_event_id").all() as { venueId: string }[];
-  expect(rows[0]!.venueId).toBeTruthy();
-  expect(rows[0]!.venueId).toBe(rows[1]!.venueId);
-  expect(db.prepare("SELECT COUNT(*) AS count FROM venue").get()).toEqual({ count: 1 });
-  db.close();
-});
 
 function occurrenceForVenueBackfill(sourceEventId: string, venueName: string): import("../src/catalog/types.js").Occurrence {
   return {
@@ -65,7 +40,7 @@ function occurrenceForVenueBackfill(sourceEventId: string, venueName: string): i
 }
 
 function activeEvents(db: Database) {
-  return db.prepare("SELECT * FROM event WHERE status = 'active' ORDER BY starts_at, source_event_id").all() as Record<string, unknown>[];
+  return db.prepare("SELECT * FROM event WHERE state = 'active' ORDER BY starts_at, source_event_id").all() as Record<string, unknown>[];
 }
 
 test("a first sync creates one row per occurrence and skips unapproved events", async () => {
@@ -106,18 +81,22 @@ test("events missing for one run get a strike but stay active; missing for two r
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-2.json")) });
   const afterSecondRun = db
-    .prepare("SELECT status, missed_runs FROM event WHERE source_event_id = ?")
+    .prepare("SELECT state AS status, missed_runs FROM event WHERE source_event_id = ?")
     .get("90a734a9-898a-43ab-8312-6eaa908d339c") as { status: string; missed_runs: number };
   expect(afterSecondRun.status).toBe("active");
   expect(afterSecondRun.missed_runs).toBe(1);
 
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-3.json")) });
-  const afterThirdRun = db.prepare("SELECT status FROM event WHERE source_event_id = ?").get("90a734a9-898a-43ab-8312-6eaa908d339c") as {
+  const afterThirdRun = db
+    .prepare("SELECT state AS status FROM event WHERE source_event_id = ?")
+    .get("90a734a9-898a-43ab-8312-6eaa908d339c") as {
     status: string;
   };
   expect(afterThirdRun.status).toBe("delisted");
 
-  const quizNight = db.prepare("SELECT status, missed_runs FROM event WHERE source_event_id = ?").get("unrelated-event-same-night") as {
+  const quizNight = db
+    .prepare("SELECT state AS status, missed_runs FROM event WHERE source_event_id = ?")
+    .get("unrelated-event-same-night") as {
     status: string;
     missed_runs: number;
   };
@@ -237,7 +216,7 @@ test("a caller-supplied runId names the sync_run row", async () => {
   const runId = "11111111-2222-4333-8444-555555555555";
   const result = await runSync({ db, runId, fetchedBySource: {} });
   expect(result.runId).toBe(runId);
-  expect((db.prepare("SELECT status FROM sync_run WHERE id = ?").get(runId) as { status: string }).status).toBe("success");
+  expect((db.prepare("SELECT state AS status FROM sync_run WHERE id = ?").get(runId) as { status: string }).status).toBe("success");
   db.close();
 });
 
@@ -279,7 +258,7 @@ describe("storing in batches", () => {
       n: STORE_BATCH_ITEMS,
     });
     expect(db.prepare("SELECT COUNT(*) AS n FROM listable_event WHERE source_event_id LIKE 'batch-1__'").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE status = 'active' AND is_canonical = 1").get()).toEqual({ n: 10 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE state = 'active' AND is_canonical = 1").get()).toEqual({ n: 10 });
     db.close();
   });
 });

@@ -43,11 +43,14 @@ These hold for every change. The checks below enforce most of them; the rest are
 
 Each module's `migrate` is the base: idempotent DDL that runs on every start (`CREATE TABLE/INDEX IF NOT EXISTS`, `hasColumn` before an `ALTER TABLE ... ADD COLUMN`, `replaceIfChanged` for views and triggers). Anything that must run once goes in `STEPS` in `src/migrate.ts`: a rename, a type change, a table rewrite, a backfill or a data fix.
 
+The baseline of 2026-12-10 replaced the earlier history (there was no production data to keep; `docs/technical/schema-target.md`). `STEPS` started empty again, and the base DDL is the target schema for catalog, ingestion, curation and web.
+
+- A fresh file is stamped with `PRAGMA application_id` (`BASELINE_APPLICATION_ID`). A file that has tables but not that id was made by the schema before the baseline, and `migrate` refuses it with a message to start from a fresh file. Moving such a database is a separate, operator-approved step: events re-sync and members sign in again.
 - Add a step by appending a function to `STEPS` with a comment naming its number and why. `PRAGMA user_version` counts the steps that have run, and the runner writes it in the same transaction as the steps.
 - Never edit, reorder or remove a step that has shipped. Fix a bad step with a new one.
 - A step runs on a fresh database too, right after the base has made empty tables, so it must be correct there.
 - A database whose version is above `STEPS.length` was migrated by a newer build, and `migrate` refuses it.
-- New tables are `STRICT`. Existing tables stay as they are until a step rewrites them.
+- Tables are `STRICT`. A rule a CHECK can express is a CHECK, not a trigger. Names follow the conventions in `schema-target.md`: `state` for a lifecycle and `kind` for a discriminator, `src_` for a source's claim, `is_*` for a 0 or 1 flag, `*_at` for an instant.
 - Test a step from version 0 with old data, as `test/migrate.test.ts` does.
 
 ## Parked: go-together
@@ -104,11 +107,11 @@ To try the app on a phone or simulator, run `bun run mobile:dev` from the root: 
 ## Module map
 
 - `src/cli.ts`: composition root. Opens the DB, calls `migrate`, dispatches sync, serve, mute, geocode, admin.
-- `src/migrate.ts`: WAL pragma, then each module's `migrate` in order (`social` last: its foreign keys point at `event` and `venue`), then the numbered one-off steps in `STEPS`, all in one transaction (see "Schema changes").
+- `src/migrate.ts`: WAL pragma, the old-schema refusal, then each module's `migrate` in order (`catalog` first, `social` last: its foreign keys point at `event` and `venue`), then the numbered one-off steps in `STEPS`, all in one transaction (see "Schema changes").
 - `src/social/`: the people tables and the DB layer over them (members, sessions, OTP challenges, profile, consent, rate buckets, devices, notices, reels). `schema.ts` owns the tables. `model/` is pure: `tunables.ts` (every number the rules and rate limits use) and `phone.ts` are live; the rest of `model/` is parked go-together (see above). No I/O in `model/`, and time comes in as an argument. Beside the DB files sit `operator.ts` (every operator write), `tick.ts` (the ticker's lease and step bookkeeping), `bans.ts` (the ban list: `BAN_PEPPER` hashes, never a user id), `deletion.ts` (`eraseMember`, the one erase path for self, request and ban; `request` is the operator erasing on the member's written request, with no ban row) and `adminReads.ts` (read-only views for the admin). `social` imports no `web`, `admin`, `app-api`, `ingestion` or `curation`.
 - `src/app-api/`: the HTTP layer for the app, mounted at `/api/app/` by `cli.ts`. `index.ts` builds the `AppContext` (writable db, clock, env-derived config, senders, stores) and `appResponse`; `routes/` holds one file per area (auth, me, notices, devices, reels, files and the rest); `ticker.ts` runs the 30 s tick with a lease (pushes, receipts, housekeeping); `vendors/` holds the WhatsApp and push senders behind interfaces with fakes. Only `cli.ts` imports it.
 - `src/utils/`: FetchLike, USER_AGENT, sleep, IST time helpers, sqlite helpers, `openDb.ts` (the one place a SQLite file is opened: WAL, `busy_timeout`, `foreign_keys`), `clock.ts` (`Clock`, `fixedClock`, `adjustableClock`: time is injected, never read inline), and the cross-surface design helpers: `theme.ts` (the one theme preference protocol, used by `web` and by `admin/ui`; the admin's pre-paint script is `bootScript("class")` injected into its shell by `admin/themeBoot.ts`, not a copy), `design.ts` (reads DESIGN.md's front matter), `brandMark.ts` (the logo mark, colors from DESIGN.md).
-- `src/catalog/`: what an event and a venue are. Types, area (with area centres), category, venue (coordinate rules), dedupe, and the venue and event tables.
+- `src/catalog/`: what an event and a venue are. Types, area (with area centres), category, `city.ts` (the one city we run, seeded into `city`), venue (coordinate rules), dedupe, and the city, venue and event tables.
 - `src/ingestion/`: sync run, source health, run tables, `sources/` (one file per source plus registry), and `geocode/` (the `Geocoder` interface, one file per provider, `runGeocode.ts`).
 - `src/ingestion/agent/`: the `agent:grok` source. Opt-in, never delist on absence. A coding-agent CLI writes `events.jsonl` in `agent-runs/<syncRunId>-<harness>/` next to the `--db` file (the admin reads the same place); `verify.ts` re-fetches each record's page; `report.json` lists what was quarantined or rejected.
 - `src/curation/`: mute rules and their table.

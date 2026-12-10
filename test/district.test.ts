@@ -102,7 +102,7 @@ test("sync stores District rows under source=district without breaking Communiti
   });
   expect(result.created).toBe(1);
   expect(result.sourceErrors).toEqual({});
-  const row = db.prepare("SELECT source, title FROM event WHERE status = 'active'").get() as {
+  const row = db.prepare("SELECT source, title FROM event WHERE state = 'active'").get() as {
     source: string;
     title: string;
   };
@@ -140,7 +140,7 @@ test("a failing source does not fail the whole sync or delist a sibling source",
   });
   expect(second.sourceErrors.communitie).toMatch(/boom/);
   expect(second.delisted).toBe(0);
-  const still = db.prepare("SELECT status, missed_runs AS missed FROM event WHERE source = 'district'").get() as {
+  const still = db.prepare("SELECT state AS status, missed_runs AS missed FROM event WHERE source = 'district'").get() as {
     status: string;
     missed: number;
   };
@@ -198,7 +198,7 @@ test("incomplete District details cannot authorize delisting at the health thres
     expect(result.sourceErrors.district).toContain("503");
     expect(result.delisted).toBe(0);
   }
-  expect(db.query("SELECT COUNT(*) AS n FROM event WHERE status = 'active' AND missed_runs = 0").get()).toEqual({ n: 4 });
+  expect(db.query("SELECT COUNT(*) AS n FROM event WHERE state = 'active' AND missed_runs = 0").get()).toEqual({ n: 4 });
   db.close();
 });
 

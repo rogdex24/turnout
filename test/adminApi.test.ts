@@ -50,7 +50,7 @@ test("listEvents filters by source, status, category, area, dates and text, and 
   // 2026-09-13T13:30Z is 19:00 IST on the 13th; the twins are on the 20th.
   expect(listEvents(db, q("from=2026-09-13&to=2026-09-13")).total).toBe(4);
   expect(listEvents(db, q("from=2026-09-14")).total).toBe(2);
-  db.prepare("UPDATE event SET status = 'delisted' WHERE source_event_id = 'listed'").run();
+  db.prepare("UPDATE event SET state = 'delisted' WHERE source_event_id = 'listed'").run();
   expect(listEvents(db, q("status=delisted")).events.map((e) => e.hiddenReasons)).toEqual([["delisted"]]);
   expect(listEvents(db, q("status=active")).total).toBe(5);
 
@@ -136,9 +136,9 @@ test("mutes: create validates, lists a hide count, delete is by id", async () =>
 
 test("sources lists every registry adapter with its last 7 runs, newest first", async () => {
   const db = await seedAdmin();
-  const insertRun = db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES (?, ?, 'success')");
+  const insertRun = db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES (?, ?, 'success')");
   const insertSource = db.prepare(
-    "INSERT INTO sync_run_source (sync_run_id, source, status, occurrences) VALUES (?, 'communitie', 'ok', ?)",
+    "INSERT INTO sync_run_source (sync_run_id, source, outcome, occurrences) VALUES (?, 'communitie', 'ok', ?)",
   );
   for (let i = 0; i < 9; i += 1) {
     const id = `00000000-0000-4000-8000-00000000000${i}`;
@@ -162,8 +162,8 @@ test("runs: list newest first with per-source rows; detail reads an agent report
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "admin-runs-"));
   const runId = runs[0]!.id;
-  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, status) VALUES (?, 'agent:grok', 'ok')").run(runId);
-  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, status) VALUES (?, 'agent:other', 'ok')").run(runId);
+  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, outcome) VALUES (?, 'agent:grok', 'ok')").run(runId);
+  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, outcome) VALUES (?, 'agent:other', 'ok')").run(runId);
   fs.mkdirSync(path.join(dir, `${runId}-grok`));
   fs.writeFileSync(
     path.join(dir, `${runId}-grok`, "report.json"),

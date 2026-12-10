@@ -32,9 +32,9 @@ test("each reason is reported for the condition that hides the event, and the vi
   const canonical = (db.prepare("SELECT id FROM event WHERE is_canonical = 1 AND title = 'Twin Concert'").get() as { id: string }).id;
   expect(duplicate).toEqual([`duplicate of ${canonical}`]);
 
-  db.prepare("UPDATE event SET status = 'delisted' WHERE id = ?").run(idOf(db, "listed"));
+  db.prepare("UPDATE event SET state = 'delisted' WHERE id = ?").run(idOf(db, "listed"));
   expect(hiddenReasons(db, idOf(db, "listed"))).toEqual(["delisted"]);
-  db.prepare("UPDATE event SET status = 'active' WHERE id = ?").run(idOf(db, "listed"));
+  db.prepare("UPDATE event SET state = 'active' WHERE id = ?").run(idOf(db, "listed"));
 
   for (const [field, value] of [
     ["source", "bookmyshow"],
@@ -59,7 +59,7 @@ test("reasons stack when several conditions apply", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: { bookmyshow: [item("x", { venueName: "tba" })] } });
   addMuteRule(db, "source", "bookmyshow");
-  db.prepare("UPDATE event SET status = 'delisted'").run();
+  db.prepare("UPDATE event SET state = 'delisted'").run();
   expect(hiddenReasons(db, idOf(db, "x"))).toEqual(["delisted", "placeholder venue", "muted by source=bookmyshow"]);
   expectAgreement(db);
   db.close();
@@ -71,7 +71,7 @@ test("an unknown event has no reasons", () => {
 
 test("the agreement check fails when the view changes without the reasons", async () => {
   const db = await seedAdmin();
-  db.exec("DROP VIEW listable_event; CREATE VIEW listable_event AS SELECT * FROM event WHERE status = 'active' AND is_canonical = 1");
+  db.exec("DROP VIEW listable_event; CREATE VIEW listable_event AS SELECT * FROM event WHERE state = 'active' AND is_canonical = 1");
   expect(() => expectAgreement(db)).toThrow();
   db.close();
 });

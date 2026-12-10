@@ -22,7 +22,7 @@ export function seedShow(db: Database, show: SeedShow): string {
   const stamp = "2026-10-01T00:00:00.000Z";
   const venueId = `venue-${show.id}`;
   db.query(
-    `INSERT OR IGNORE INTO venue (id, name, name_key, geocode_state, lat, lng, created_at, updated_at) VALUES (?, ?, ?, 'resolved', 17.4165, 78.4392, ?, ?)`,
+    `INSERT OR IGNORE INTO venue (id, city_id, name, name_key, geocode_state, lat, lng, created_at, updated_at) VALUES (?, '00000000000000000000000hyd', ?, ?, 'resolved', 17.4165, 78.4392, ?, ?)`,
   ).run(venueId, `Hall ${show.id}`, `hall-${show.id}`, stamp, stamp);
   db.query(
     `INSERT INTO event (id, source, source_event_id, source_slot_id, title, starts_at, time_kind, venue_id, venue_name, category, price_min, is_free,

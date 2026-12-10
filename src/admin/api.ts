@@ -107,7 +107,7 @@ interface RunRow {
 function runView(db: Database, row: RunRow) {
   const sources = db
     .prepare(
-      "SELECT source, status, items_fetched, occurrences, missing_venue, error FROM sync_run_source WHERE sync_run_id = ? ORDER BY source",
+      "SELECT source, outcome AS status, items_fetched, occurrences, missing_venue, error FROM sync_run_source WHERE sync_run_id = ? ORDER BY source",
     )
     .all(row.id) as SourceRunRow[];
   return {
@@ -126,7 +126,7 @@ function runView(db: Database, row: RunRow) {
 
 export function listSources(db: Database) {
   const recent = db.prepare(
-    `SELECT s.sync_run_id, r.started_at, s.source, s.status, s.items_fetched, s.occurrences, s.missing_venue, s.error
+    `SELECT s.sync_run_id, r.started_at, s.source, s.outcome AS status, s.items_fetched, s.occurrences, s.missing_venue, s.error
      FROM sync_run_source s JOIN sync_run r ON r.id = s.sync_run_id
      WHERE s.source = ? ORDER BY r.started_at DESC LIMIT 7`,
   );
@@ -139,7 +139,7 @@ export function listSources(db: Database) {
 
 export function listRuns(db: Database, params: URLSearchParams) {
   const limit = intParam(params, "limit", 20, 1, 200);
-  const rows = db.prepare("SELECT * FROM sync_run ORDER BY started_at DESC LIMIT ?").all(limit) as RunRow[];
+  const rows = db.prepare("SELECT *, state AS status FROM sync_run ORDER BY started_at DESC LIMIT ?").all(limit) as RunRow[];
   return { runs: rows.map((row) => runView(db, row)) };
 }
 
@@ -156,7 +156,7 @@ function readAgentReport(agentRunsDir: string, runId: string, source: string): u
 
 export function getRun(db: Database, id: string, agentRunsDir: string) {
   if (!isUuid(id)) throw bad("run id must be a uuid");
-  const row = db.prepare("SELECT * FROM sync_run WHERE id = ?").get(id) as RunRow | null;
+  const row = db.prepare("SELECT *, state AS status FROM sync_run WHERE id = ?").get(id) as RunRow | null;
   if (!row) throw new HttpError(404, "no such run");
   const run = runView(db, row);
   const agentReports: Record<string, unknown> = {};
@@ -198,7 +198,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const source = textParam(params, "source");
   if (source) add("event.source = ?", source);
   const status = enumParam(params, "status", STATUSES);
-  if (status) add("event.status = ?", status);
+  if (status) add("event.state = ?", status);
   const visibility = enumParam(params, "visibility", VISIBILITIES);
   if (visibility) add(visibility === "listed" ? IS_LISTED_SQL : `NOT ${IS_LISTED_SQL}`);
   const category = textParam(params, "category");
@@ -223,7 +223,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const rows = db
     .prepare(
       `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
-              event.category, event.price_min, event.is_free, event.source_url, event.status, ${IS_LISTED_SQL} AS listed
+              event.category, event.price_min, event.is_free, event.source_url, event.state AS status, ${IS_LISTED_SQL} AS listed
        FROM event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
     )
     .all(...values, pageSize, (page - 1) * pageSize) as EventListRow[];
@@ -270,7 +270,7 @@ export function getEvent(db: Database, id: string) {
   const group: DedupeMember[] = row.dedupe_group_id
     ? (db
         .prepare(
-          `SELECT id, source, title, starts_at AS startsAt, venue_name AS venueName, is_canonical AS isCanonical, status
+          `SELECT id, source, title, starts_at AS startsAt, venue_name AS venueName, is_canonical AS isCanonical, state AS status
            FROM event WHERE dedupe_group_id = ? AND id != ? ORDER BY is_canonical DESC, source, id`,
         )
         .all(row.dedupe_group_id, id) as DedupeMember[])

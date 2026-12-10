@@ -14,7 +14,7 @@ import { replaceIfChanged } from "../utils/db.js";
 const LISTABLE_EVENT_SQL = `
 CREATE VIEW listable_event AS
 SELECT * FROM event
-WHERE status = 'active'
+WHERE state = 'active'
   AND is_canonical = 1
   AND ${REAL_VENUE_SQL}
   AND ${NOT_MUTED};

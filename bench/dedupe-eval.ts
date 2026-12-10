@@ -50,7 +50,7 @@ const rows = db
   .prepare(
     `SELECT id, source, source_event_id AS sourceEventId, title, venue_name AS venueName,
             starts_at AS startsAt, ${hasColumn(db, "event", "time_kind") ? "time_kind" : "'timed'"} AS timeKind, first_seen_at AS firstSeenAt
-     FROM event WHERE status = 'active'`,
+     FROM event WHERE state = 'active'`,
   )
   .all() as EventRow[];
 const byId = new Map(rows.map((row) => [row.id, row]));

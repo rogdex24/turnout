@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { checkSourceHealth, median } from "../src/ingestion/health.js";
 import type { FetchedItem } from "../src/ingestion/sources/types.js";
@@ -65,7 +64,7 @@ const items = (count: number, tag: string): FetchedItem[] =>
 
 test("a source whose parser silently returns nothing keeps its events", async () => {
   const db = memoryDb();
-  const active = () => (db.prepare("SELECT COUNT(*) c FROM event WHERE source='district' AND status='active'").get() as { c: number }).c;
+  const active = () => (db.prepare("SELECT COUNT(*) c FROM event WHERE source='district' AND state = 'active'").get() as { c: number }).c;
 
   for (let run = 0; run < 3; run += 1) {
     await runSync({ db, fetchedBySource: { district: items(40, "d"), luma: items(5, "l") } });
@@ -78,20 +77,20 @@ test("a source whose parser silently returns nothing keeps its events", async ()
 
   expect(active()).toBe(40);
   expect(Object.keys(result.unhealthySources)).toEqual(["district"]);
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE source='luma' AND status='active'").get() as { c: number }).c).toBe(5);
+  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE source='luma' AND state = 'active'").get() as { c: number }).c).toBe(5);
   db.close();
 });
 
 test("a healthy source still delists an event that genuinely disappeared", async () => {
   const db = memoryDb();
   for (let run = 0; run < 2; run += 1) await runSync({ db, fetchedBySource: { district: items(40, "d") } });
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE status='active'").get() as { c: number }).c).toBe(40);
+  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE state = 'active'").get() as { c: number }).c).toBe(40);
 
   // 39 of 40 is well inside the band, so the run stays healthy and reconciles.
   await runSync({ db, fetchedBySource: { district: items(39, "d") } });
   await runSync({ db, fetchedBySource: { district: items(39, "d") } });
 
-  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE status='delisted'").get() as { c: number }).c).toBe(1);
+  expect((db.prepare("SELECT COUNT(*) c FROM event WHERE state = 'delisted'").get() as { c: number }).c).toBe(1);
   db.close();
 });
 
@@ -144,19 +143,19 @@ test("retention keeps the newest payload for a record even past the cutoff", asy
 test("closes out a run that was killed while still marked running", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: { district: items(2, "d") }, now: () => new Date("2026-01-01T00:00:00Z") });
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES ('killed', '2026-01-01T00:00:00Z', 'running')").run();
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES ('killed', '2026-01-01T00:00:00Z', 'running')").run();
 
   await runSync({ db, fetchedBySource: { district: items(2, "d") }, now: () => new Date("2026-01-02T00:00:00Z") });
-  expect((db.prepare("SELECT status FROM sync_run WHERE id = 'killed'").get() as { status: string }).status).toBe("abandoned");
+  expect((db.prepare("SELECT state AS status FROM sync_run WHERE id = 'killed'").get() as { status: string }).status).toBe("abandoned");
   db.close();
 });
 
 test("leaves a recently started run alone", async () => {
   const db = memoryDb();
   migrate(db);
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES ('inflight', '2026-01-01T11:30:00Z', 'running')").run();
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES ('inflight', '2026-01-01T11:30:00Z', 'running')").run();
   await runSync({ db, fetchedBySource: { district: items(2, "d") }, now: () => new Date("2026-01-01T12:00:00Z") });
-  expect((db.prepare("SELECT status FROM sync_run WHERE id = 'inflight'").get() as { status: string }).status).toBe("running");
+  expect((db.prepare("SELECT state AS status FROM sync_run WHERE id = 'inflight'").get() as { status: string }).status).toBe("running");
   db.close();
 });
 
@@ -167,30 +166,5 @@ test("raw archive identity and retention are scoped by source", async () => {
   expect(db.query("SELECT COUNT(*) AS n FROM raw_payload").get()).toEqual({ n: 2 });
   await runSync({ db, fetchedBySource, now: () => new Date("2027-01-01T00:00:00Z") });
   expect(db.query("SELECT source FROM raw_payload ORDER BY source").all()).toEqual([{ source: "district" }, { source: "luma" }]);
-  db.close();
-});
-
-test("raw archive migration preserves old data and leaves ambiguous sources unknown", () => {
-  const db = new Database(":memory:");
-  db.exec(`CREATE TABLE raw_payload (id TEXT PRIMARY KEY, sync_run_id TEXT NOT NULL, source_event_id TEXT NOT NULL, fetched_at TEXT NOT NULL, body TEXT NOT NULL, content_hash TEXT NOT NULL);
-    INSERT INTO raw_payload VALUES ('old', 'old-run', 'same', '2026-01-01', '{}', 'hash');`);
-  migrate(db);
-  migrate(db);
-  expect(db.query("SELECT source, body FROM raw_payload").get()).toEqual({ source: null, body: "{}" });
-  db.close();
-});
-
-test("raw archive migration attributes only historical single-source runs", () => {
-  const db = memoryDb();
-  db.exec(`INSERT INTO sync_run (id, started_at) VALUES ('single', '2026-01-01'), ('multi', '2026-01-02');
-    INSERT INTO sync_run_source (sync_run_id, source, status) VALUES ('single', 'district', 'ok'), ('multi', 'district', 'ok'), ('multi', 'luma', 'ok');
-    INSERT INTO raw_payload VALUES ('one', 'single', 'district', 'same', '2026-01-01', '{}', 'h'), ('two', 'multi', 'district', 'same', '2026-01-02', '{}', 'h');
-    DROP INDEX idx_raw_payload_identity;
-    ALTER TABLE raw_payload DROP COLUMN source;`);
-  migrate(db);
-  expect(db.query("SELECT id, source FROM raw_payload ORDER BY id").all()).toEqual([
-    { id: "one", source: "district" },
-    { id: "two", source: null },
-  ]);
   db.close();
 });

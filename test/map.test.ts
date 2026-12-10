@@ -14,7 +14,7 @@ function seed() {
   const rough = resolveVenueId(db, { name: "Rough Hall", area: "gachibowli" })!;
   const nowhere = resolveVenueId(db, { name: "Nowhere Hall", area: "other" })!;
   const insert = db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, status, is_canonical,
+    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, state, is_canonical,
        source_url, content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'comedy', ?, ?, 'u', 'h', ?, ?, 'r', ?)`,
   );
@@ -23,7 +23,7 @@ function seed() {
     venueId: string,
     venueName: string,
     startsAt: string,
-    opts: { status?: string; canonical?: number; run?: string } = {},
+    opts: { state?: string; canonical?: number; run?: string } = {},
   ) =>
     insert.run(
       id,
@@ -33,7 +33,7 @@ function seed() {
       startsAt,
       venueId,
       venueName,
-      opts.status ?? "active",
+      opts.state ?? "active",
       opts.canonical ?? 1,
       at(0),
       at(0),
@@ -45,7 +45,7 @@ function seed() {
   add("run2", exact, "Exact Hall", at(3), { run: "run" });
   add("lost", nowhere, "Nowhere Hall", at(1));
   add("late", exact, "Exact Hall", at(20));
-  add("gone", exact, "Exact Hall", at(1), { status: "delisted" });
+  add("gone", exact, "Exact Hall", at(1), { state: "delisted" });
   add("dup", exact, "Exact Hall", at(1), { canonical: 0 });
   add("muted", exact, "Exact Hall", at(1), { run: "muted" });
   db.prepare("UPDATE event SET title = 'Muted show' WHERE id = 'muted'").run();
