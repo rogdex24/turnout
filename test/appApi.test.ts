@@ -101,6 +101,37 @@ describe("routing and errors", () => {
     expect(JSON.stringify(t.logs)).not.toContain("4242");
   });
 
+  test("an unexpected 500 alerts the operator with the route, request id, error class and SQLite code only", async () => {
+    const broken: Route = {
+      method: "POST",
+      pattern: "/broken/:id",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("no such table: secret_4242"), { name: "SQLiteError", code: "SQLITE_ERROR" });
+      },
+    };
+    const busy: Route = {
+      method: "GET",
+      pattern: "/busy",
+      auth: "none",
+      handler: () => {
+        throw Object.assign(new Error("database is locked"), { name: "SQLiteError", code: "SQLITE_BUSY" });
+      },
+    };
+    const t = await testApp({ extraRoutes: [broken, busy] });
+    const response = await t.call("POST", "/broken/member-77", {
+      body: { phone: "secret-body-4242" },
+      headers: { "x-request-id": "edge-1234abcd" },
+    });
+    expect(response.status).toBe(500);
+    expect((await t.call("GET", "/busy")).status).toBe(503);
+    expect(t.alerts.sent).toEqual([
+      { kind: "server_error /broken/:id", text: "request edge-1234abcd failed with SQLiteError (SQLITE_ERROR)" },
+    ]);
+    expect(JSON.stringify(t.alerts.sent)).not.toContain("4242");
+    expect(JSON.stringify(t.alerts.sent)).not.toContain("member-77");
+  });
+
   test("the log line has the route pattern, status, duration and a member hash, and no ids or tokens", async () => {
     const t = await testApp();
     const tokens = await t.signIn(PHONES[0] as string);
