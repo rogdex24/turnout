@@ -1,13 +1,28 @@
 /**
  * Plain functions over the database for the admin routes. They validate their
  * input and throw HttpError; server.ts turns that into a response. Reads use
- * the read handle; only the mute functions take the write handle.
+ * the read handle; the mute, host and account functions take the write handle.
  */
 import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
 import { z } from "zod";
+import {
+  attachEvent,
+  createOrganiser,
+  createSeries,
+  organiserSlug,
+  SERIES_STATES,
+  SKILL_LEVEL_LABELS,
+  SKILL_LEVELS,
+  type SkillLevel,
+  setSeriesState,
+  TYPICAL_SIZE_LABELS,
+  TYPICAL_SIZES,
+  type TypicalSize,
+  updateOrganiser,
+} from "../catalog/organiser.js";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
 import { accountDetail, failedNotices, memberIdByPhone, reelList } from "../social/adminReads.js";
@@ -479,6 +494,158 @@ export function addReelAction(db: Database, body: unknown, now: Date) {
 export function unpublishReelAction(db: Database, reelId: string, now: Date) {
   if (!unpublishReel(db, reelId, now)) throw new HttpError(404, "no such reel");
   return { reelId, unpublished: true as const };
+}
+
+// ---- organisers, series and an event's host ----
+
+interface OrganiserRow {
+  id: string;
+  name: string;
+  slug: string;
+  instagram: string | null;
+  website: string | null;
+  isPartner: number;
+  newcomerNote: string | null;
+  skillLevel: SkillLevel | null;
+  whatToBring: string | null;
+  typicalSize: TypicalSize | null;
+  languages: string;
+  updatedAt: string;
+  activeEvents: number;
+}
+
+interface SeriesRow {
+  id: string;
+  organiserId: string;
+  title: string;
+  ruleText: string | null;
+  defaultVenueId: string | null;
+  state: (typeof SERIES_STATES)[number];
+  activeEvents: number;
+}
+
+/** Every host with its counts and series, plus the vocabularies the edit form offers. Contacts are not part of it. */
+export function listOrganisers(db: Database) {
+  const organisers = db
+    .prepare(
+      `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
+              o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
+              o.updated_at AS updatedAt,
+              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active') AS activeEvents
+       FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
+    )
+    .all() as OrganiserRow[];
+  const series = db
+    .prepare(
+      `SELECT s.id, s.organiser_id AS organiserId, s.title, s.rule_text AS ruleText, s.default_venue_id AS defaultVenueId, s.state,
+              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active') AS activeEvents
+       FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
+    )
+    .all() as SeriesRow[];
+  return {
+    organisers: organisers.map((row) => ({ ...row, isPartner: row.isPartner === 1, languages: parseList(row.languages).map(String) })),
+    series,
+    skillLevels: SKILL_LEVELS.map((value) => ({ value, label: SKILL_LEVEL_LABELS[value] })),
+    typicalSizes: TYPICAL_SIZES.map((value) => ({ value, label: TYPICAL_SIZE_LABELS[value] })),
+    seriesStates: SERIES_STATES,
+  };
+}
+
+/** Free text the operator may clear: an empty string is stored as null. */
+const clearable = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .transform((value) => value || null);
+
+const organiserFields = {
+  name: z.string().trim().min(1).max(120),
+  // The handle without the @, as Instagram allows it.
+  instagram: clearable(31)
+    .transform((value) => value?.replace(/^@/, "") || null)
+    .refine(
+      (value) => value === null || /^[A-Za-z0-9._]{1,30}$/.test(value),
+      "an Instagram handle is letters, digits, dots and underscores",
+    ),
+  // Only http(s), so a stored link can never run script on the public page.
+  website: clearable(300).refine(
+    (value) => value === null || (/^https?:\/\//i.test(value) && URL.canParse(value)),
+    "a website is an http or https link",
+  ),
+  isPartner: z.boolean(),
+  newcomerNote: clearable(1000),
+  skillLevel: z.enum(SKILL_LEVELS).nullable(),
+  whatToBring: clearable(300),
+  typicalSize: z.enum(TYPICAL_SIZES).nullable(),
+  languages: z.array(z.string().trim().min(1).max(40)).max(10),
+};
+
+const organiserUpdate = z.strictObject(organiserFields).partial();
+const organiserCreate = z.strictObject({
+  ...z.strictObject(organiserFields).partial().shape,
+  name: organiserFields.name,
+  slug: z
+    .string()
+    .trim()
+    .max(80)
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "a slug is lowercase letters and digits joined by hyphens")
+    .optional(),
+});
+
+export function createOrganiserAction(db: Database, body: unknown, now: Date) {
+  const { slug, ...fields } = parseBody(organiserCreate, body);
+  const chosen = slug ?? organiserSlug(fields.name);
+  if (!chosen) throw bad("that name gives no slug; set one");
+  const id = createOrganiser(db, chosen, fields, now.toISOString());
+  if (id === null) throw new HttpError(409, `the slug ${chosen} is taken`);
+  return { id, slug: chosen };
+}
+
+export function updateOrganiserAction(db: Database, id: string, body: unknown, now: Date) {
+  if (!updateOrganiser(db, id, parseBody(organiserUpdate, body), now.toISOString())) throw new HttpError(404, "no such organiser");
+  return { id };
+}
+
+const seriesCreate = z.strictObject({
+  organiserId: z.string().trim().min(1).max(100),
+  title: z.string().trim().min(1).max(160),
+  ruleText: clearable(160).optional(),
+  defaultVenueId: clearable(100).optional(),
+});
+
+export function createSeriesAction(db: Database, body: unknown, now: Date) {
+  const { organiserId, title, ruleText, defaultVenueId } = parseBody(seriesCreate, body);
+  const id = createSeries(
+    db,
+    { organiserId, title, ruleText: ruleText ?? null, defaultVenueId: defaultVenueId ?? null },
+    now.toISOString(),
+  );
+  if (id === null) throw new HttpError(404, "no such organiser or venue");
+  return { id };
+}
+
+const seriesUpdate = z.strictObject({ state: z.enum(SERIES_STATES) });
+
+export function updateSeriesAction(db: Database, id: string, body: unknown, now: Date) {
+  if (!setSeriesState(db, id, parseBody(seriesUpdate, body).state, now.toISOString())) throw new HttpError(404, "no such series");
+  return { id };
+}
+
+const eventHost = z.strictObject({ organiserId: clearable(100), seriesId: clearable(100), newcomerNote: clearable(1000) });
+
+const HOST_ERRORS = {
+  no_event: new HttpError(404, "no such event"),
+  no_organiser: new HttpError(404, "no such organiser"),
+  no_series: new HttpError(409, "no such series for that organiser"),
+} as const;
+
+/** Sets an event's host, series and newcomer note in one write. Null clears each. */
+export function setEventHostAction(db: Database, eventId: string, body: unknown, now: Date) {
+  const result = attachEvent(db, eventId, parseBody(eventHost, body), now.toISOString());
+  if (!result.ok) throw HOST_ERRORS[result.error];
+  return { eventId };
 }
 
 // ---- reviews ----

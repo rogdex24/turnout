@@ -56,21 +56,27 @@ export function visibleReviews(
   };
 }
 
+/** What a rollup is over: one event, every event of a host, or every date of a series. */
+export type RollupScope = "event" | "organiser" | "series";
+
+// Fixed column names only: the scope picks one, never a caller's string.
+const SCOPE_COLUMN: Record<RollupScope, string> = { event: "e.id", organiser: "e.organiser_id", series: "e.series_id" };
+
 /**
- * Average rating, count and newcomer-friendly answers over the visible reviews of one event.
- * shortcut: event scope only; the organiser and series rollups are the same query over `event.organiser_id` / `series_id` once
- * those columns land (schema-target step 3).
+ * Average rating, count and newcomer-friendly answers over the visible reviews in a scope. A host's and a series' rollups are the
+ * same query over their events ("4.6 from 38 members who went").
  */
-export function reviewRollup(db: Database, eventId: string): ReviewRollup {
+export function reviewRollup(db: Database, scope: RollupScope, id: string): ReviewRollup {
   const row = db
     .query(
-      `SELECT COUNT(*) AS count, AVG(rating) AS average,
-              COALESCE(SUM(newcomer_friendly = 'yes'), 0) AS yes,
-              COALESCE(SUM(newcomer_friendly = 'somewhat'), 0) AS somewhat,
-              COALESCE(SUM(newcomer_friendly = 'no'), 0) AS no
-       FROM review WHERE event_id = ? AND state = 'visible'`,
+      `SELECT COUNT(*) AS count, AVG(r.rating) AS average,
+              COALESCE(SUM(r.newcomer_friendly = 'yes'), 0) AS yes,
+              COALESCE(SUM(r.newcomer_friendly = 'somewhat'), 0) AS somewhat,
+              COALESCE(SUM(r.newcomer_friendly = 'no'), 0) AS no
+       FROM review r JOIN event e ON e.id = r.event_id
+       WHERE ${SCOPE_COLUMN[scope]} = ? AND r.state = 'visible'`,
     )
-    .get(eventId) as { count: number; average: number | null; yes: number; somewhat: number; no: number };
+    .get(id) as { count: number; average: number | null; yes: number; somewhat: number; no: number };
   return {
     count: row.count,
     averageRating: row.average === null ? null : Math.round(row.average * 10) / 10,

@@ -4,17 +4,20 @@ import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
 import { publicSourceUrl } from "../source-url.js";
-import type { EventCard } from "../types.js";
+import type { EventCard, NewcomerDetails } from "../types.js";
 import { Header } from "./Header.js";
+import { NewcomerFacts } from "./Host.js";
+import { rollupLine, shortRollup } from "./rating.js";
 
 const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
   <Icon className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
 );
 
 /**
- * /e/<id>: what, when, where and price, with the way out to the source and to the calendar. Only listing-eligible events get one.
+ * /e/<id>: what, when, where and price, who hosts it and what a newcomer should expect, with the way out to the source and to the
+ * calendar. Only listing-eligible events get one.
  */
-export function Detail({ row, reviews }: { row: EventCard; reviews?: DetailReviews }) {
+export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerDetails; reviews?: DetailReviews }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "Price TBA";
@@ -45,11 +48,30 @@ export function Detail({ row, reviews }: { row: EventCard; reviews?: DetailRevie
         <dd>
           <CategoryTag category={row.category} size={LAYOUT.categoryIcon.inline} />
         </dd>
+        {host.organiserName && host.organiserSlug ? (
+          <>
+            <dt>Host</dt>
+            <dd>
+              <a href={`/o/${host.organiserSlug}`}>{host.organiserName}</a>
+              {shortRollup(reviews?.host ?? null) ? ` · ${shortRollup(reviews?.host ?? null)}` : null}
+            </dd>
+          </>
+        ) : null}
+        {host.repeats ? (
+          <>
+            <dt>Repeats</dt>
+            <dd>
+              {host.repeats}
+              {shortRollup(reviews?.series ?? null) ? ` · ${shortRollup(reviews?.series ?? null)}` : null}
+            </dd>
+          </>
+        ) : null}
+        <NewcomerFacts facts={host} />
       </dl>
       {row.description ? <p className="description">{row.description}</p> : null}
       <p className="actions">
         {sourceUrl ? (
-          <a className="button primary source" href={sourceUrl} rel="noopener noreferrer">
+          <a className="button primary source" href={`/go/${encodeURIComponent(row.publicId)}`} rel="nofollow noopener noreferrer">
             View source
             <Glyph as={ExternalLink} />
           </a>
@@ -71,6 +93,9 @@ export function Detail({ row, reviews }: { row: EventCard; reviews?: DetailRevie
 export interface DetailReviews {
   rollup: ReviewRollup;
   reviews: PublicReview[];
+  /** The host's and the series' rollups over all their events, or null when the event has none. */
+  host: ReviewRollup | null;
+  series: ReviewRollup | null;
 }
 
 const NEWCOMER_LABEL: Record<PublicReview["newcomerFriendly"], string> = {
@@ -79,16 +104,8 @@ const NEWCOMER_LABEL: Record<PublicReview["newcomerFriendly"], string> = {
   no: "Not newcomer-friendly",
 };
 
-/** "4.6 out of 5 from 38 members who went. 80% said it was newcomer-friendly." Empty when there are no reviews. */
-export function rollupLine({ count, averageRating, newcomerFriendly }: ReviewRollup): string {
-  if (count === 0 || averageRating === null) return "";
-  const people = count === 1 ? "1 member" : `${count} members`;
-  const share = Math.round((newcomerFriendly.yes / count) * 100);
-  return `${averageRating.toFixed(1)} out of 5 from ${people} who went. ${share}% said it was newcomer-friendly.`;
-}
-
 /** Member reviews: the rollup and the latest visible ones, labelled as members' own words. The operator writes none of them. */
-function Reviews({ rollup, reviews }: DetailReviews) {
+function Reviews({ rollup, reviews }: Pick<DetailReviews, "rollup" | "reviews">) {
   return (
     <section aria-labelledby="reviews-heading">
       <h2 id="reviews-heading" className="section-heading">

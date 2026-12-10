@@ -117,11 +117,11 @@ export function myReview(db: Database, memberId: string, eventId: string): MyRev
 
 export type WriteReviewResult =
   | { ok: true; review: MyReview }
-  | { ok: false; error: "not_found" | "no_attendance" | "not_ended" | "closed" };
+  | { ok: false; error: "not_found" | "no_attendance" | "removed" | "not_ended" | "closed" };
 
 /**
  * Writes or replaces the member's review. Needs their attendance, the event over, and the window still open. An edit keeps the
- * moderation state and any host reply, so editing never brings back a hidden review.
+ * moderation state and any host reply, so editing never brings back a hidden review. A removed review cannot be edited.
  */
 export function writeReview(
   db: Database,
@@ -139,6 +139,7 @@ export function writeReview(
         id: string;
       } | null;
       if (attendance === null) return { ok: false, error: "no_attendance" };
+      if (myReview(db, memberId, eventId)?.state === "removed") return { ok: false, error: "removed" };
       const window = reviewWindow(event, now, t);
       if (window !== "open") return { ok: false, error: window };
       const at = now.toISOString();
@@ -166,17 +167,17 @@ export function writeReview(
 }
 
 /**
- * The ticker's pass: a `review_request` notice the morning after an event, to each active member who said they went and has
- * not reviewed it yet, while the review window is open. The dedupe key makes it once per member per event, however often it runs.
- * shortcut: attendance only. Members who saved the event join the candidates once `event_save` lands (schema-target step 5).
- * shortcut: scans every attendance row whose event is not long over; add an index-driven bound when attendance grows large.
+ * The ticker's pass: a `review_request` notice the morning after an event, to each active member who said they went or saved it
+ * and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per event, however often
+ * it runs.
+ * shortcut: scans every attendance and save row whose event is not long over; add an index-driven bound when they grow large.
  */
 export function queueReviewRequests(db: Database, now: Date, t: Tunables): number {
   const oldestEnd = new Date(now.getTime() - (t.review.windowDays + 2) * 86_400_000).toISOString();
   const rows = db
     .query(
       `SELECT a.member_id AS memberId, e.id AS eventId, e.starts_at AS startsAt, e.ends_at AS endsAt, e.time_kind AS timeKind
-       FROM attendance a
+       FROM (SELECT member_id, event_id FROM attendance UNION SELECT member_id, event_id FROM event_save) a
        JOIN event e ON e.id = a.event_id
        JOIN member m ON m.id = a.member_id AND m.state = 'active'
        WHERE e.starts_at <= ?1 AND COALESCE(e.ends_at, e.starts_at) >= ?2

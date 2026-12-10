@@ -249,8 +249,7 @@ describe("pushes", () => {
     };
     await pass(t);
     const steps = (t.db.query("SELECT step FROM ticker_step ORDER BY step").all() as { step: string }[]).map((r) => r.step);
-    // The review requests run before the push step; nothing after the push step ran.
-    expect(steps).toEqual(["push", "review-requests"]);
+    expect(steps).toEqual(["event-reminders", "new-dates", "push", "review-requests"]);
     expect(leaseStatus(t.db)?.holder).toBe("other-process");
   });
 

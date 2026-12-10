@@ -10,7 +10,7 @@ What we keep: your phone number, your first name, your gender, one photo of you,
 
 Why: your phone number is how you sign in. Your name and photo are shown to the others in your group from three hours before the show, so you can find each other. Your gender decides which groups you can join. Your handle is looked at by the operator to check that a real person is behind the account. Ticket proof is looked at once and the file is deleted soon after the show.
 
-Who sees it: the operator, who runs the service, and the people in your group, who see your first name and photo only. Nobody sees your phone number or your handle. We do not sell your data and we do not show advertising.
+Who sees it: the operator, who runs the service, and the people in your group, who see your first name and photo only. If you review an event, your review, your rating and your first name are shown publicly on that event and its host's page. Nobody sees your phone number or your handle. We do not sell your data and we do not show advertising.
 
 Who helps us: your sign-in code is sent through WhatsApp, a service of Meta, so Meta handles your phone number to deliver that message. If you are banned, we keep a one-way scrambled form of your phone number so the ban holds; it cannot be turned back into the number. Reels are shown through Instagram's own embed, so when you open the Reels tab your phone loads them from Instagram, also a service of Meta, which sees your device's IP address and the reels you view.
 

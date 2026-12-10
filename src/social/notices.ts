@@ -27,6 +27,7 @@ export interface NewNotice {
   kind: NoticeKind;
   planId: string | null;
   groupId: string | null;
+  /** The event a guide notice is about. */
   eventId?: string | null;
   /** One per milestone: asking twice for the same key adds nothing. Built from ids and the milestone, never from a name. */
   dedupeKey: string;

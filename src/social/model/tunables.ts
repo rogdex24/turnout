@@ -116,6 +116,8 @@ export interface Tunables {
     /** Health fails when no ticker pass has finished for this many seconds. */
     healthStaleSeconds: number;
   };
+  /** A saved event's reminder is written when the event starts within this many hours. */
+  eventReminderHours: number;
   /** A notice older than this many minutes is listed but no longer pushed. */
   noticeStaleMinutes: Readonly<Record<NoticeKind, number>>;
   /** `notice` and `push_delivery` rows are deleted after this many days. */
@@ -202,6 +204,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     networkTimeoutSeconds: 20,
     healthStaleSeconds: 5 * 60,
   },
+  eventReminderHours: 24,
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
     ticket_rejected: 6 * 60,
@@ -215,6 +218,8 @@ export const DEFAULT_TUNABLES: Tunables = {
     head_over: 20,
     thread_message: 30,
     morning_after: 12 * 60,
+    event_reminder: 6 * 60,
+    new_date_from_followed: 24 * 60,
     review_request: 12 * 60,
     host_reply: 24 * 60,
   },

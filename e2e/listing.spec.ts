@@ -83,7 +83,7 @@ test("filters round-trip: listing to map and back keeps category, area and free"
 test("the event page offers the source, the calendar and the map, and the map opens on that event", async ({ page }) => {
   await page.goto("/e/e1");
   await expect(page.getByRole("heading", { level: 1, name: "Jazz night" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /View source/ })).toHaveAttribute("href", "https://example.com/e");
+  await expect(page.getByRole("link", { name: /View source/ })).toHaveAttribute("href", "/go/e1");
   await expect(page.getByRole("link", { name: "Add to calendar" })).toHaveAttribute("href", "/e/e1.ics");
   await page.getByRole("link", { name: "Show on the map" }).click();
   await expect(page).toHaveURL(/\/map\?event=e1$/);

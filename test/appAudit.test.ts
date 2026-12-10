@@ -11,6 +11,7 @@ import { memberSession, type Session } from "./helpers/appFixture.js";
  * route table, so a new id route needs a row.
  */
 
+const CATALOG_ID = /^\/(reels|events|organisers|series)\//;
 const NOT_FOUND = { error: { code: "not_found", message: "not found" } };
 const MISSING = "01hzzzzzzzzzzzzzzzzzzzzzzz";
 
@@ -66,14 +67,9 @@ describe("S19 audit, routes that take an id", () => {
   test("every member route with an id in its path has a row here", async () => {
     const w = await world();
     const withId = appRoutes(w.t.app)
-      // Reels and events are the same catalog for every member; a save, an attendance or a review is the caller's own row, keyed by the caller.
-      .filter(
-        (route) =>
-          route.auth === "member" &&
-          !route.pattern.startsWith("/reels/") &&
-          !route.pattern.startsWith("/events/") &&
-          route.pattern.includes(":"),
-      )
+      // Reels, events, organisers and series are the same catalog for every member, and a save, a follow or a click is the
+      // caller's own row, keyed by the caller.
+      .filter((route) => route.auth === "member" && !CATALOG_ID.test(route.pattern) && route.pattern.includes(":"))
       .map(key);
     expect([...new Set(ID_ROWS.map(key))].sort()).toEqual([...new Set(withId)].sort());
   });

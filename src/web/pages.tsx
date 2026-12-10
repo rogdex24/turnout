@@ -4,12 +4,21 @@ import { CATEGORIES } from "../catalog/category.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
-import { collapseRuns, facetCounts, loadEligibleEvent, queryListingEvents, readFilters } from "./queries.js";
+import {
+  collapseRuns,
+  facetCounts,
+  loadEligibleEvent,
+  loadNewcomerDetails,
+  loadPublicOrganiser,
+  queryListingEvents,
+  readFilters,
+} from "./queries.js";
 import { Detail, type DetailReviews, NotFound } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
+import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, FacetCounts, ListingFilters, NowFn } from "./types.js";
+import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn } from "./types.js";
 
 export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
@@ -181,7 +190,35 @@ export function detailPage(db: Database, publicId: string, origin: string): Resp
   const row = loadEligibleEvent(db, publicId);
   if (!row) return htmlResponse(notFoundPage(), 404);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
-  return htmlResponse(renderDetail(row, origin, { rollup: reviewRollup(db, row.id), reviews }));
+  const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
+    organiserId: string | null;
+    seriesId: string | null;
+  };
+  return htmlResponse(
+    renderDetail(row, loadNewcomerDetails(db, row.id), origin, {
+      rollup: reviewRollup(db, "event", row.id),
+      reviews,
+      host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
+      series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
+    }),
+  );
+}
+
+/** How far ahead a host page lists dates. */
+const ORGANISER_PAGE_DAYS = 60;
+
+export function organiserPage(db: Database, url: URL, now: NowFn, slug: string): Response {
+  const organiser = loadPublicOrganiser(db, slug);
+  if (!organiser) return htmlResponse(notFoundPage(), 404);
+  const filters = readFilters(url);
+  filters.organiserId = organiser.id;
+  const rows = queryListingEvents(db, filters, now, 200, ORGANISER_PAGE_DAYS);
+  return htmlResponse(
+    renderDocument({
+      title: organiser.name,
+      children: <OrganiserPage organiser={organiser} entries={collapseRuns(rows)} rating={reviewRollup(db, "organiser", organiser.id)} />,
+    }),
+  );
 }
 
 /** The latest visible reviews an event page shows under its rating. */
@@ -214,12 +251,16 @@ function renderListing(
   });
 }
 
-function renderDetail(row: EventCard, origin: string, reviews: DetailReviews): string {
-  return renderDocument({ title: row.title, jsonLd: buildEventJsonLd(row, origin), children: <Detail row={row} reviews={reviews} /> });
+function renderDetail(row: EventCard, host: NewcomerDetails, origin: string, reviews: DetailReviews): string {
+  return renderDocument({
+    title: row.title,
+    jsonLd: buildEventJsonLd(row, host, origin),
+    children: <Detail row={row} host={host} reviews={reviews} />,
+  });
 }
 
 /** data-model.md §10.3 schema.org/Event — only for listing-eligible (active canonical) detail pages. */
-function buildEventJsonLd(row: EventCard, origin: string): object {
+function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string): object {
   const startLocal = row.timeKind === "date-only" ? istCalendarDate(new Date(row.startsAt)) : toIstOffset(row.startsAt);
   const offersUrl = publicSourceUrl(row.sourceUrl);
   const offers: Record<string, unknown> = {
@@ -269,6 +310,15 @@ function buildEventJsonLd(row: EventCard, origin: string): object {
     url: eventUrl,
     offers,
   };
+  if (host.organiserName && host.organiserSlug) {
+    const sameAs = [host.instagram ? instagramUrl(host.instagram) : null, host.website].filter((link): link is string => link !== null);
+    jsonLd.organizer = {
+      "@type": "Organization",
+      name: host.organiserName,
+      url: `${origin}/o/${host.organiserSlug}`,
+      ...(sameAs.length ? { sameAs } : {}),
+    };
+  }
   // Omit endDate when missing or end ≤ start (invalid for schema.org/Event).
   if (row.endsAt) {
     const startMs = Date.parse(row.startsAt);

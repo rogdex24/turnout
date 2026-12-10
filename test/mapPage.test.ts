@@ -75,6 +75,7 @@ test("an expanded event opens from the URL with its venue, source button, calend
   const html = await page(seed(), "/map?event=a");
   expect(html).toContain("All events");
   expect(html).toContain("View on");
+  expect(html).toContain('href="/go/a"');
   expect(html).toContain('href="/e/a.ics"');
   expect(html).toContain('href="/e/a"');
   expect(html).toContain("this month");

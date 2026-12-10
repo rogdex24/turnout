@@ -1,4 +1,4 @@
-import { Ban, BellOff, CalendarDays, Clapperboard, Database, History, MessageSquareText, UserCog, VolumeX } from "lucide-react";
+import { Ban, BellOff, CalendarDays, Clapperboard, Database, History, MessageSquareText, UserCog, UsersRound, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import {
   Sidebar,
@@ -19,6 +19,7 @@ import { BansPage } from "./pages/bans";
 import { EventsPage } from "./pages/events";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
+import { OrganisersPage } from "./pages/organisers";
 import { ReelsPage } from "./pages/reels";
 import { ReviewsPage } from "./pages/reviews";
 import { RunDetailPage } from "./pages/run-detail";
@@ -30,6 +31,7 @@ const NAV = [
   { to: "/runs", label: "Runs", icon: History },
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
+  { to: "/organisers", label: "Hosts", icon: UsersRound },
   { to: "/mutes", label: "Mutes", icon: VolumeX },
   { to: "/accounts", label: "Accounts", icon: UserCog },
   { to: "/bans", label: "Ban list", icon: Ban },
@@ -51,6 +53,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <SourcesPage />;
     case "/events":
       return <EventsPage />;
+    case "/organisers":
+      return <OrganisersPage />;
     case "/mutes":
       return <MutesPage />;
     case "/accounts":

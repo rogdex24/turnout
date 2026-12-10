@@ -101,6 +101,9 @@ fields are copied from it. `listing` and `source` live in
 | `booking_url`, `image_url` | text | yes | The primary listing's links |
 | `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
 | `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |
+| `organiser_id` | text | yes | FK `organiser.id`. Sync maps the primary listing's `src_organiser` once, while this is null, and never changes it after; the operator may set it |
+| `series_id` | text | yes | Set by the operator. A composite FK `(series_id, organiser_id)` to `series(id, organiser_id)` and a `CHECK` keep it on the event's organiser |
+| `newcomer_note` | text | yes | The operator's note for this date. Overrides the organiser's `newcomer_note` on the event page |
 | `created_at`, `updated_at` | text | no | `updated_at` moves only when a copied field changed |
 
 **State semantics.** A listing is `active` while its source lists it. After two
@@ -118,7 +121,7 @@ surface reads `listable_event`, and `src/admin/reasons.ts` names the rule that
 hides an event, checked against the view by `test/adminReasons.test.ts`.
 
 **Indexes.** On `event`: `(starts_at, id)`, `(category, starts_at, id)` and
-`(area, starts_at, id)`, each partial on `state = 'active'`, and `(venue_id)`.
+`(area, starts_at, id)`, `(organiser_id, starts_at, id)` and `(series_id, starts_at, id)`, each partial on `state = 'active'`, and `(venue_id)`.
 On `listing`: unique `(event_id) WHERE is_primary = 1`, `(event_id)`,
 `(source_id, state)`, `(src_slug)`, and unique
 `(source_id, src_event_id, src_slot_id)`.
@@ -154,7 +157,28 @@ of the strongest recurring free-event categories in Hyderabad and deserve their
 own filter and their own page. `heritage` covers Old City walks and Golconda
 tours, which serve the migrant primary ICP specifically.
 
-### 4.3 `extraction_method` and trust
+### 4.3 Tags
+
+Many per event, in six facets, beside the one category. The vocabulary is code
+(`src/catalog/tagVocabulary.ts`), seeded into `tag` on every migrate: a tag
+removed from the code is deleted with its `event_tag` rows. Each `tag.id` is
+`facet:slug` (`skill:beginner`), fixed like the city's id.
+
+| Facet | Slugs |
+|---|---|
+| `activity` | running, cycling, trekking, yoga, dance, board-games, quiz, open-mic, karaoke, pottery, painting, book-club, writing, photography, walks, networking, tech, chess, volunteering |
+| `audience` | solo-friendly, family, women, students, professionals, lgbtq |
+| `skill` | beginner (labelled Beginner-friendly), all-levels, intermediate, advanced |
+| `language` | english, hindi, telugu, urdu, tamil, kannada, malayalam |
+| `setting` | outdoor, rooftop, cafe |
+| `access` | women-only, adults-only, members-only, wheelchair |
+
+Sync decides an event's tags from its primary listing's categories, source tags
+and title, every rule that matches, and replaces the event's `event_tag` rows.
+Serving never re-derives them. `event_tag` is keyed `(event_id, tag_id)` with an
+index on `(tag_id, event_id)` for the filter.
+
+### 4.4 `extraction_method` and trust
 
 Not stored: no column holds the method today. The agent source
 (`src/ingestion/agent/`) publishes a record only after `verify.ts` finds its
@@ -223,7 +247,27 @@ source still has the page.
 `id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
 `note`, `created_at`. Decides what is served; sync still ingests everything.
 
-There is no `organizer` table and no `digest_issue` or `digest_pick` table.
+### `organiser`, `organiser_contact` and `series`
+`src/catalog/organiser.ts` owns them.
+
+`organiser` is the host: `id` (ULID), `name`, `slug` (unique, lowercase letters,
+digits and hyphens, `CHECK`), `instagram` (the handle), `website` (http or https,
+checked by the admin), `is_partner`, and the newcomer fields: `newcomer_note`,
+`skill_level` (`none_needed`, `beginner`, `mixed`, `experienced`), `what_to_bring`,
+`typical_size` (`small`, `medium`, `large`) and `languages` (a JSON array). Sync
+creates a row from a host name (`name` and `slug` only, the slug from
+`organiserSlug`) and never updates one, so every other field is the operator's.
+The public page is `/o/<slug>`, shown once the host has at least one event in
+`listable_event`.
+
+`organiser_contact` (`organiser_id`, `contact_name`, `phone`, `email`) is how the
+operator reaches a host. No public page, feed or API reads it.
+
+`series` is a recurring event: `organiser_id` (not null), `title`, `rule_text`
+("every Saturday, 4 pm"), `default_venue_id`, `state` (`active`, `paused`,
+`ended`). Its dates are `event` rows with `series_id` set.
+
+There is no `digest_issue` or `digest_pick` table.
 
 ## 6. Source registry
 
@@ -395,7 +439,9 @@ Rules:
 ### 10.1 JSON endpoint
 `GET /api/events` with query parameters, all optional and combinable:
 `from`, `to` (ISO dates, IST), `area`, `category`, `free` (bool),
-`max_price` (rupees), `lat`, `lng`, `radius_km`, `group_eligible` (`1` keeps only
+`max_price` (rupees), `lat`, `lng`, `radius_km`, one slug per tag facet
+(`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
+an event must carry every one given, an unknown slug is a 400), `group_eligible` (`1` keeps only
 shows a group can be made for), `limit` (default 50, max 200), `cursor`.
 
 ```json
@@ -595,7 +641,7 @@ column is added to a table here and not there.
 | `consent_record` | Notice version, purpose, given and withdrawn times | 1 year after the account ends, under the tombstone id |
 | `rate_bucket` | Keyed-hash key, window, count | One window (the `otp:sends` counter: 62 days, for the monthly spend alert) |
 | `device` | Member, the session that registered it (`NOT NULL`, deleted with the session), `expo_token` (unique), `platform`, `disabled_at` | Until sign-out, a failed receipt or deletion |
-| `notice` | ULID id, member, `kind`, plan and group ids (plain text that no live kind sets), a unique `dedupe_key`, `read_at`, `stale_after`, `push_state`, `claimed_at` | 30 days |
+| `notice` | ULID id, member, `kind`, plan and group ids (plain text that no live kind sets), the event id of a guide notice, a unique `dedupe_key`, `read_at`, `stale_after`, `push_state`, `claimed_at` | 30 days |
 | `push_delivery` | Notice, device, the Expo ticket id, `state`, `error_code`, receipt time | 30 days |
 | `operator_action` | Action name, `subject_kind` and id, short detail, time | 1 year |
 | `scheduler_lease` | Lease name, holder, expiry, last tick | One row per lease |
@@ -605,6 +651,9 @@ column is added to a table here and not there.
 | `ban_pepper_check` | One row: a keyed fingerprint of `BAN_PEPPER` (never the pepper), written when the app starts so the admin can refuse a different value | One row, overwritten at each start |
 | `reel` | ULID id, show, `source` (`instagram`), the post's `shortcode` (unique with source), time, `unpublished_at`. Never a video | Kept; the operator unpublishes, never deletes |
 | `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
+| `event_save` | Member and event (primary key), time, `reminded_at` (the reminder was written) | Until the member removes it or is deleted |
+| `follow` | Member and exactly one of organiser or series (`CHECK`, a partial unique index on each), time | Until the member unfollows or is deleted |
+| `outbound_click` | ULID id, event, member (app clicks), `anon_id` (web clicks: a random id from a cookie scoped to `/go`), `channel` (`web`, `app`), `ref_code`, time; index `(event_id, at)` | Kept; deletion sets `member_id` to null |
 | `attendance` | ULID id, event, member, `method` (`self_report`, `door_code`, `host_marked`), `at`. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 | `review` | ULID id, event, member, `attendance_id`, `rating` 1 to 5, `newcomer_friendly`, `was_welcomed`, `would_return`, `body` (500 characters), `state` (`visible`, `hidden`, `removed`), `host_reply`, `host_replied_at`, created and updated times. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 
@@ -623,6 +672,6 @@ Rules the schema encodes:
 - A review's `(attendance_id, event_id, member_id)` is a foreign key to the same three columns of `attendance`, so a review
   exists only for a member who went to that very event. The time rules (after the event ends, within
   `tunables.review.windowDays`, 14 days) are pure code in `src/social/model/review.ts`.
-- Only `visible` reviews reach a list, a rollup or a page (`src/catalog/reviews.ts`).
+- Only `visible` reviews reach a list, a rollup (event, host or series) or a page (`src/catalog/reviews.ts`).
 - `ban` has no member column. Erasing a member for deletion never touches it; erasing for a ban writes one row with the
   hash of the number in the `member_private` row it deletes.

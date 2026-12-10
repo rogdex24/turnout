@@ -129,7 +129,7 @@ An in-app notice. The push, if any, carries only the kind and two ids.
 | `notice.kind` | What happened, from a fixed list | The app picks the screen and the text from it | The member | 30 days |
 | `notice.plan_id` | The plan it is about | The app opens the plan | The member | 30 days |
 | `notice.group_id` | The group it is about | Loss notices name the group and the kind only | The member | 30 days |
-| `notice.event_id` | The event a guide notice is about (`review_request`, `host_reply`) | The app opens the event | The member | 30 days |
+| `notice.event_id` | The event a guide notice is about (a reminder, a new date, a review request, a host reply) | The app opens the event | The member | 30 days |
 | `notice.dedupe_key` | One key per milestone | The same milestone never makes a second notice | Server | 30 days |
 | `notice.created_at` | When it was made | Ordering and the stale rule | The member | 30 days |
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
@@ -240,6 +240,42 @@ A member's like on a reel, kept as a save.
 | `reel_save.reel_id` | The reel | Same | Same | Same |
 | `reel_save.created_at` | When it was saved | Order | Server | Same |
 
+### `event_save`
+
+A member's saved event. It drives the reminder before the event.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `event_save.member_id` | The member | Shows the member their own saves and sends the reminder | The member | Until the member removes it or is deleted |
+| `event_save.event_id` | The event | Same | The member | Same |
+| `event_save.created_at` | When it was saved | Audit; a save made inside the reminder window gets no reminder | The member | Same |
+| `event_save.reminded_at` | When the reminder notice was written, or the save time when it was made inside the window | The ticker writes one reminder per save and reads only saves still waiting | Server | Same |
+
+### `follow`
+
+A member follows one organiser or one series. It drives the notice for a new date.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `follow.member_id` | The member | Shows the member what they follow and sends the new-date notice | The member | Until the member unfollows or is deleted |
+| `follow.organiser_id` | The organiser, or null for a series follow | Same | The member | Same |
+| `follow.series_id` | The series, or null for an organiser follow | Same | The member | Same |
+| `follow.created_at` | When they followed | Only events created after the follow count as new | The member | Same |
+
+### `outbound_click`
+
+One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `outbound_click.id` | Click id (ULID) | Row identity | Server | Kept |
+| `outbound_click.event_id` | The event whose link was opened | Counts per event | Operator, as counts | Kept |
+| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to a later "did you go?" | Server | Set to null when the member is deleted; the count stays |
+| `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
+| `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
+| `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
+| `outbound_click.at` | When | Counts per period | Operator | Kept |
+
 ### `attendance`
 
 "I went": one row per member per event. Only a member's own report today (`self_report`); door codes and host marks come later.
@@ -291,7 +327,11 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 | `venue` | Venue name, address, area, the one point the map and "near me" use, and how that point was found | None | Kept |
 | `source` | One row per feed: its key, kind, terms state (`allowed`, `partner`, `restricted`) and whether it is enabled | None | Kept |
 | `listing` | One row per occurrence a source printed, as it printed it (`src_*`), and the event it was resolved to | An organiser's or promoter's name as the source printed it (`src_organiser`), which is public listing text | Kept; a listing that drops off its source is marked delisted, not deleted |
-| `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, booking link, image link | None | Kept; an event with no live listing left is marked delisted, not deleted |
+| `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, booking link, image link, its host and series, and the operator's newcomer note | None | Kept; an event with no live listing left is marked delisted, not deleted |
+| `tag`, `event_tag` | The tag vocabulary (facet, slug, label), seeded from `src/catalog/tagVocabulary.ts`, and which tags each event has | None | Kept; an event's tags are replaced each sync |
+| `organiser` | One row per host: name, slug, Instagram handle, website, partner flag and the newcomer details. Public on `/o/<slug>` | A host's public name and handle, as the host publishes them | Kept |
+| `organiser_contact` | How the operator reaches a host: a contact name, phone and email | A host contact's name, phone and email. Never in a public response | Kept until the host asks; a row deletes on its own, and with its organiser |
+| `series` | One row per recurring event: its host, title, rule ("every Saturday, 4 pm"), default venue and state | None | Kept |
 | `raw_payload` | The source's page or JSON for each record, so a parse can be replayed | Whatever the public listing held, which can include an organiser's name | 30 days, except the newest copy for each record |
 | `sync_run`, `sync_run_source` | One row per sync and per source: counts, status, error text | None | Kept |
 | `mute_rule` | The operator's rules that hide shows | None | Kept |

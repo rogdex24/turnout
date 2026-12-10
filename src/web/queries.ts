@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
+import { findTag, TAG_FACETS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
-import type { EventCard, EventCursor, FacetCounts, ListingFilters, NowFn } from "./types.js";
+import type { EventCard, EventCursor, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
 
 // latitude and longitude are the venue's point, and only when it is exact: a listing's own coordinates are a claim, and an
 // area centre is not a place to give as a location or to measure "near me" from.
@@ -54,6 +55,12 @@ export function readFilters(url: URL): ListingFilters {
   filters.lat = number("lat");
   filters.lng = number("lng");
   filters.radiusKm = number("radius_km");
+  for (const facet of TAG_FACETS) {
+    const slug = value(facet);
+    if (slug === null) continue;
+    if (!findTag(facet, slug)) throw new PublicInputError(`invalid ${facet}`);
+    filters.tags[facet] = slug;
+  }
   const free = value("free");
   if (free !== null && !["true", "1", "on", "false", "0", "off"].includes(free)) throw new PublicInputError("invalid free");
   filters.free = free === "true" || free === "1" || free === "on";
@@ -86,6 +93,8 @@ export function emptyFilters(): ListingFilters {
     lng: null,
     radiusKm: null,
     venueId: null,
+    tags: {},
+    organiserId: null,
   };
 }
 
@@ -135,6 +144,17 @@ function queryEvents(
   if (filters.venueId) {
     clauses.push("venue_id = ?");
     params.push(filters.venueId);
+  }
+  for (const facet of TAG_FACETS) {
+    const slug = filters.tags[facet];
+    if (!slug) continue;
+    clauses.push("id IN (SELECT event_id FROM event_tag WHERE tag_id = ?)");
+    params.push(tagId(facet, slug));
+  }
+
+  if (filters.organiserId) {
+    clauses.push("organiser_id = ?");
+    params.push(filters.organiserId);
   }
 
   const wantDistance = filters.lat != null && filters.lng != null;
@@ -200,14 +220,14 @@ export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCu
 
 export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, defaultDays: number): FacetCounts {
   const { fromIso, toIso } = listingWindow(filters, now, defaultDays);
-  const countBy = (column: "category" | "source" | "area"): Map<string, number> => {
+  const inWindow = "(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?";
+  const windowParams = [fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso];
+  const countBy = (column: "category" | "source" | "area" | "tag_id"): Map<string, number> => {
+    // Tags are many per event, so they are counted through event_tag; the other facets are one column of the event.
+    const from = column === "tag_id" ? "listable_event JOIN event_tag ON event_tag.event_id = listable_event.id" : "listable_event";
     const rows = db
-      .prepare(
-        `SELECT ${column} AS value, COUNT(*) AS n FROM listable_event
-         WHERE (starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?
-         GROUP BY ${column}`,
-      )
-      .all(fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso) as {
+      .prepare(`SELECT ${column} AS value, COUNT(*) AS n FROM ${from} WHERE ${inWindow} GROUP BY ${column}`)
+      .all(...windowParams) as {
       value: string | null;
       n: number;
     }[];
@@ -217,7 +237,7 @@ export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, d
   const category = countBy("category");
   let total = 0;
   for (const n of category.values()) total += n;
-  return { category, source: countBy("source"), area: countBy("area"), total };
+  return { category, source: countBy("source"), area: countBy("area"), tags: countBy("tag_id"), total };
 }
 
 export function loadEligibleEvent(db: Database, publicId: string): EventCard | null {
@@ -228,6 +248,31 @@ export function loadEligibleEvent(db: Database, publicId: string): EventCard | n
        LIMIT 1`,
     )
     .get(publicId, publicId, publicId) as EventCard | null;
+}
+
+/** The newcomer details for a listed event. The event's note overrides its host's. */
+export function loadNewcomerDetails(db: Database, eventId: string): NewcomerDetails {
+  return db
+    .prepare(
+      `SELECT o.name AS organiserName, o.slug AS organiserSlug, o.instagram, o.website,
+              COALESCE(e.newcomer_note, o.newcomer_note) AS newcomerNote, o.skill_level AS skillLevel,
+              o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, COALESCE(o.languages, '[]') AS languages,
+              CASE WHEN s.state = 'active' THEN s.rule_text END AS repeats
+       FROM event e LEFT JOIN organiser o ON o.id = e.organiser_id LEFT JOIN series s ON s.id = e.series_id
+       WHERE e.id = ?`,
+    )
+    .get(eventId) as NewcomerDetails;
+}
+
+/** A host with a public page: one that has had at least one listed event, so a name nobody can see never gets a page. */
+export function loadPublicOrganiser(db: Database, slug: string): OrganiserPageRow | null {
+  return db
+    .prepare(
+      `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.newcomer_note AS newcomerNote, o.skill_level AS skillLevel,
+              o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages
+       FROM organiser o WHERE o.slug = ? AND EXISTS (SELECT 1 FROM listable_event WHERE organiser_id = o.id)`,
+    )
+    .get(slug) as OrganiserPageRow | null;
 }
 
 /**

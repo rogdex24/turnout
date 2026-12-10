@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { resolveOrganiserId } from "../catalog/organiser.js";
+import { eventTagWriter } from "../catalog/tag.js";
 import { ulid } from "../utils/ulid.js";
 
 /** The run every directly placed listing names as last seen, so the listing's foreign key holds without a real sync. */
@@ -33,7 +35,7 @@ export interface PutEvent {
 }
 
 /**
- * Writes an event and its one primary listing directly, without fetching or dedupe: for the staging seed, the e2e fixture
+ * Writes an event, its one primary listing and its tags (derived from the title and categories, as sync does) directly, without fetching or dedupe: for the staging seed, the e2e fixture
  * server and tests that need exact rows. Sync never calls it.
  */
 export function putEvent(db: Database, event: PutEvent): string {
@@ -101,5 +103,9 @@ export function putEvent(db: Database, event: PutEvent): string {
     DIRECT_RUN_ID,
     event.slotId ?? "0",
   );
+  eventTagWriter(db)(event.id, event.categories ?? [], event.title, []);
+  // As sync does: the host is mapped once, and an event that has one keeps it.
+  const organiserId = resolveOrganiserId(db, event.organiser, event.at);
+  if (organiserId) db.query("UPDATE event SET organiser_id = ? WHERE id = ? AND organiser_id IS NULL").run(organiserId, event.id);
   return event.id;
 }

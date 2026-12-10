@@ -64,16 +64,20 @@ export const reviewRollupSchema = z.object({
 });
 export type ReviewRollup = z.infer<typeof reviewRollupSchema>;
 
-/** GET /events/:eventId/reviews?after=<cursor>. Newest first; `next` is the cursor for the following page, null at the end. */
+/**
+ * GET /events/:eventId/reviews?after=<cursor>. Readable without signing in, as the website shows the same reviews. Newest first;
+ * `next` is the cursor for the following page, null at the end.
+ */
 export const eventReviewsQuerySchema = z.object({ after: z.string().min(1).max(40).optional() }).strict();
 
 export const eventReviewsResponseSchema = z.object({
   rollup: reviewRollupSchema,
   reviews: z.array(publicReviewSchema),
   next: z.string().nullable(),
-  /** The caller said they went. */
-  attended: z.boolean(),
-  mine: myReviewSchema.nullable(),
+  /** The caller said they went. Only when signed in. */
+  attended: z.boolean().optional(),
+  /** The caller's own review, null when they have none. Only when signed in. */
+  mine: myReviewSchema.nullable().optional(),
 });
 export type EventReviewsResponse = z.infer<typeof eventReviewsResponseSchema>;
 

@@ -1,4 +1,5 @@
 import type { AppContext, Route } from "../context.js";
+import { activityRoutes } from "./activity.js";
 import { authRoutes } from "./auth.js";
 import { configRoutes } from "./config.js";
 import { deviceRoutes } from "./devices.js";
@@ -27,6 +28,7 @@ export function appRoutes(app: AppContext): Route[] {
     ...reviewRoutes,
     ...noticeRoutes,
     ...deviceRoutes,
+    ...activityRoutes,
   ];
   if (app.config.env !== "production" && app.config.stagingTestToken !== null) routes.push(...testOnlyRoutes);
   if (app.extraRoutes) routes.push(...app.extraRoutes);
