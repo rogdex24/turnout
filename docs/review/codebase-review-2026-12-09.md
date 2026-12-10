@@ -72,6 +72,7 @@ Research that shaped the fixes:
 | M10 | Covered plan screens keep polling | `screens/plan/PlanScreen.tsx` | fixed (77e7c2f) |
 | M11 | No route error boundary | `app/_layout.tsx` | fixed (e165b38) |
 | M12 | Server `minAppVersion` is never enforced | `app/_layout.tsx` | fixed (e165b38), server default lowered to 0.0.0 |
+| M13 | Found on the phone: an API outage while the device keeps signal pauses every read and write, so nothing asks again and the app stays offline until the network itself changes | `api/queryClient.ts` | fixed: `followConnectivity` probes `GET /config` on a 5, 15, 30, 60 s backoff while the device has signal and the API is silent |
 
 ## Device reach and accessibility (D)
 
@@ -110,7 +111,7 @@ Research that shaped the fixes:
 | R16 | Light status icons over the light loading and error states | `app/(app)/(tabs)/reels.tsx` | fixed (1d9981f) |
 | R17 | No way to add or remove reels outside the staging seed | `scripts/seed-staging.ts` | fixed (7a8da85), admin Reels page with publish and unpublish |
 | R18 | Found on the phone: Android labels a WebView message with the origin only, so the R11 message check dropped every `ready` and every reel fell to the fallback after 8 s | `model/reelEmbed.ts` | fixed: the Instagram origin counts as the embed, since the top frame never leaves the reel's page |
-| R19 | Found on the phone: Android tab icons do not load in the dev build (`AssetRegistry` is undefined in expo-asset when expo-symbols loads the Material Symbols font); predates this review (#19) | `app/(app)/(tabs)/_layout.tsx` | open: expo-asset 58.0.21 is the newest; check a release build, then report upstream or draw the icons with Phosphor |
+| R19 | Found on the phone: Android tab icons do not load (`AssetRegistry` is undefined in expo-asset). Cause: Uniwind 1.12.2 resolves `react-native` through its own re-export list, which lacks `AssetRegistry` ([uniwind#737](https://github.com/uni-stack/uniwind/issues/737)); predates this review | `apps/mobile/package.json` | fixed in #91 (Uniwind 1.14.0), waiting on merge |
 
 ## Not code (decisions and later work)
 

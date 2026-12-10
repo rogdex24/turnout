@@ -34,28 +34,52 @@ export interface NetworkSource {
   subscribe(listener: (connected: boolean) => void): () => void;
 }
 
+/** How long the app waits before asking the server again while the device has signal but the API gave no answer. The last repeats. */
+export const PROBE_BACKOFF_MS = [5_000, 15_000, 30_000, 60_000] as const;
+
 /**
  * The client's view of the network. A failed call pauses retries and writes, an answer resumes them, and the device's own network
  * events do too, so signal coming back resumes paused writes without waiting for another read. A device with no network is offline
- * whatever the API last said. The offline bar still reads `connectivity`, which only an API answer clears.
+ * whatever the API last said. The offline bar still reads `connectivity`, which only an API answer clears. While the device has
+ * signal and the API is silent, nothing else sends a request, so `probe` asks the server again on a backoff until one answers.
  */
-export function followConnectivity(connectivity: Connectivity, queryClient: QueryClient, network?: NetworkSource): () => void {
+export function followConnectivity(
+  connectivity: Connectivity,
+  queryClient: QueryClient,
+  network?: NetworkSource,
+  probe?: () => Promise<unknown>,
+): () => void {
   let device = true;
   let stopped = false;
+  let probes = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleProbe = () => {
+    clearTimeout(timer);
+    if (stopped || !probe || !device || !connectivity.isOffline()) {
+      probes = 0;
+      return;
+    }
+    const wait = PROBE_BACKOFF_MS[Math.min(probes, PROBE_BACKOFF_MS.length - 1)];
+    probes += 1;
+    timer = setTimeout(() => void probe().catch(() => {}), wait);
+  };
   onlineManager.setOnline(!connectivity.isOffline());
   const stopApi = connectivity.subscribe(() => {
     onlineManager.setOnline(device && !connectivity.isOffline());
     if (device && !connectivity.isOffline()) void queryClient.resumePausedMutations();
+    scheduleProbe();
   });
   const onDevice = (connected: boolean) => {
     if (stopped || connected === device) return;
     device = connected;
     onlineManager.setOnline(connected);
+    scheduleProbe();
   };
   const stopDevice = network?.subscribe(onDevice);
   void network?.current().then(onDevice, () => {});
   return () => {
     stopped = true;
+    clearTimeout(timer);
     stopApi();
     stopDevice?.();
   };

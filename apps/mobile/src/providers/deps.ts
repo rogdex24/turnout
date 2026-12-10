@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Persister } from "@tanstack/react-query-persist-client";
 import { createSession, revokeOnServer, type Session } from "../api/auth";
 import { type ApiClient, createApiClient, fetchTransport, type Transport } from "../api/client";
+import { fetchConfig } from "../api/config";
 import { type Connectivity, createConnectivity } from "../api/connectivity";
 import { registerFeedback } from "../api/feedback";
 import { registerCheckin } from "../api/groups";
@@ -110,7 +111,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   registerReport(queryClient, api);
   registerFeedback(queryClient, api);
   await session.load();
-  followConnectivity(connectivity, queryClient, parts.network);
+  followConnectivity(connectivity, queryClient, parts.network, () => fetchConfig(api));
   void session.retryPendingRevoke();
   connectivity.subscribe(() => {
     if (!connectivity.isOffline()) void session.retryPendingRevoke();
