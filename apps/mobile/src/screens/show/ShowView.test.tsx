@@ -5,15 +5,11 @@ import { ShowView, type ShowViewProps } from "./ShowView";
 
 const base = (over: Partial<ShowViewProps> = {}): ShowViewProps => ({
   detail: { status: "ready", show: showFixture() },
-  lookingCount: null,
-  groupsEnabled: false,
   onBack: jest.fn(),
   onRetry: jest.fn(),
   onSeeShows: jest.fn(),
   onOpenLink: jest.fn(),
   onBuy: jest.fn(),
-  onGo: jest.fn(),
-  onGoTapped: jest.fn(),
   ...over,
 });
 
@@ -97,55 +93,12 @@ describe("ShowView, a ready show", () => {
   });
 });
 
-describe("ShowView, the looking count", () => {
-  it("is left out when the count is not known", async () => {
-    await draw({ lookingCount: null });
-    expect(screen.queryByTestId("show-looking")).toBeNull();
-  });
-
-  it("reads for 0, 1 and many", async () => {
-    const { rerender } = await render(<ShowView {...base({ lookingCount: 0 })} />);
-    expect(screen.getByLabelText(copy.looking.none)).toBeOnTheScreen();
-    await rerender(<ShowView {...base({ lookingCount: 1 })} />);
-    expect(screen.getByLabelText(`1 ${copy.looking.one}`)).toBeOnTheScreen();
-    await rerender(<ShowView {...base({ lookingCount: 12 })} />);
-    expect(screen.getByLabelText(`12 ${copy.looking.many}`)).toBeOnTheScreen();
-  });
-});
-
-describe("ShowView, Go with a group", () => {
-  it("opens Coming soon in this build while groups are off", async () => {
-    const props = await draw({ groupsEnabled: false });
-    expect(screen.queryByText(copy.comingSoon.title)).toBeNull();
-    await fireEvent.press(screen.getByTestId("show-go"));
-    expect(screen.getByText(copy.comingSoon.title)).toBeOnTheScreen();
-    expect(props.onGo).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByText(copy.comingSoon.close));
-    expect(screen.queryByText(copy.comingSoon.title)).toBeNull();
-  });
-
-  it("starts a group for the show when groups are on", async () => {
-    const props = await draw({ groupsEnabled: true });
-    await fireEvent.press(screen.getByTestId("show-go"));
-    expect(props.onGo).toHaveBeenCalledWith("monsoon-theory");
-    expect(screen.queryByText(copy.comingSoon.title)).toBeNull();
-  });
-
-  it("is disabled with the reason written under it when the show is not eligible", async () => {
-    const props = await draw({ groupsEnabled: true, detail: { status: "ready", show: showFixture({ group_eligible: false }) } });
-    const go = screen.getByTestId("show-go");
-    expect(go.props.accessibilityState.disabled).toBe(true);
-    expect(go.props.accessibilityHint).toBe(copy.goOff.notEligible);
-    expect(screen.getByText(copy.goOff.notEligible)).toBeOnTheScreen();
-    await fireEvent.press(go);
-    expect(props.onGo).not.toHaveBeenCalled();
-    expect(screen.queryByText(copy.comingSoon.title)).toBeNull();
-  });
-
-  it("is enabled and has no reason for an eligible show", async () => {
+describe("ShowView, go-together is parked", () => {
+  it("has no Go button, looking count or how-it-works section", async () => {
     await draw();
-    expect(screen.getByTestId("show-go").props.accessibilityState.disabled).toBe(false);
-    expect(screen.queryByTestId("show-go-reason")).toBeNull();
+    expect(screen.queryByTestId("show-go")).toBeNull();
+    expect(screen.queryByTestId("show-looking")).toBeNull();
+    expect(screen.getByTestId("show-buy")).toBeOnTheScreen();
   });
 });
 

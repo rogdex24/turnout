@@ -9,7 +9,7 @@ export interface GateFlags {
   welcomeSeen: boolean;
   /** Signed out: this phone stored the current notice version. Signed in: `me.consent.current`. */
   noticeAccepted: boolean;
-  /** Signed in only: name, gender, photo and a handle are on the account. */
+  /** Signed in only: name, gender and photo are on the account. */
   profileComplete: boolean;
 }
 
@@ -26,14 +26,10 @@ export function onboardingStep(flags: GateFlags): OnboardingStep {
   return flags.profileComplete ? "done" : "profile";
 }
 
-/** Enough on the account to leave onboarding. A rejected handle does not hold anyone here: Home shows a note that links to the profile. */
-export function profileComplete(me: Pick<MeResponse, "profile" | "handle">): boolean {
+/** Enough on the account to leave onboarding. The handle is not asked for any more, so it does not hold anyone here. */
+export function profileComplete(me: Pick<MeResponse, "profile">): boolean {
   const { firstName, gender, photo } = me.profile;
-  return !!firstName?.trim() && gender !== null && photo !== null && me.handle.state !== "missing";
-}
-
-export function handleNeedsAttention(me: Pick<MeResponse, "handle">): boolean {
-  return me.handle.state === "rejected";
+  return !!firstName?.trim() && gender !== null && photo !== null;
 }
 
 export type SessionPhase = "loading" | "signing_out" | "signed_out" | "signed_in";
@@ -46,7 +42,7 @@ export interface GateInput {
   /** The version the app was built against. */
   noticeVersion: string;
   /** The signed-in member's `GET /me`, from the cache or the network. `failed` is a first load that did not get an answer. */
-  me: { data: Pick<MeResponse, "profile" | "handle" | "consent"> | undefined; failed: boolean };
+  me: { data: Pick<MeResponse, "profile" | "consent"> | undefined; failed: boolean };
 }
 
 /**

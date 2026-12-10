@@ -10,7 +10,6 @@ export default function Show() {
       publicId={publicId}
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
       onSeeShows={() => router.replace("/")}
-      onGo={(id) => router.push({ pathname: "/show/[publicId]/go", params: { publicId: id } })}
     />
   );
 }

@@ -23,9 +23,6 @@ export function AppProviders({ deps, children }: { deps: AppDeps; children: Reac
       <PersistQueryClientProvider
         client={deps.queryClient}
         persistOptions={{ persister: deps.persister, maxAge: CACHE_MAX_AGE_MS, buster: deps.buster, dehydrateOptions }}
-        // Writes saved offline come back paused, and nothing else resumes them while the app is already online and focused. Offline,
-        // they pause again until the network returns.
-        onSuccess={() => void deps.queryClient.resumePausedMutations()}
       >
         {children}
       </PersistQueryClientProvider>

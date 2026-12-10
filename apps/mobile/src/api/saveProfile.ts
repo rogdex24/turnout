@@ -3,7 +3,7 @@ import { ApiError, isApiError } from "../model/apiError";
 import { uploadProgress } from "../model/photo";
 import type { SaveStep } from "../model/profileForm";
 import type { ApiClient } from "./client";
-import { patchProfile, putHandle, putPhoto, updateCachedMe } from "./profile";
+import { patchProfile, putPhoto, updateCachedMe } from "./profile";
 
 /** A save that stopped at one call. The calls before it went through and are in the cached `me`, so the next save starts after them. */
 export class SaveError extends Error {
@@ -38,24 +38,13 @@ export async function runSave({ api, queryClient, loadPhoto, onUploadProgress }:
       if (step.call === "profile") {
         const me = await patchProfile(api, step.body);
         updateCachedMe(queryClient, () => me);
-      } else if (step.call === "photo") {
+      } else {
         const blob = await loadPhoto().catch(() => {
           throw new ApiError("validation", null, PHOTO_UNREADABLE);
         });
         onUploadProgress?.(0);
         const { photo } = await putPhoto(api, blob, (sent, total) => onUploadProgress?.(uploadProgress(sent, total)));
-        // A new face sends an approved handle back to review, as the server does.
-        updateCachedMe(queryClient, (me) => ({
-          ...me,
-          profile: { ...me.profile, photo },
-          handle: me.handle.state === "approved" ? { ...me.handle, state: "pending" } : me.handle,
-        }));
-      } else {
-        await putHandle(api, step.body);
-        updateCachedMe(queryClient, (me) => ({
-          ...me,
-          handle: { state: "pending", kind: step.body.kind, handle: step.body.handle, rejectReason: null },
-        }));
+        updateCachedMe(queryClient, (me) => ({ ...me, profile: { ...me.profile, photo } }));
       }
     } catch (error) {
       if (isApiError(error)) throw new SaveError(step.call, error);

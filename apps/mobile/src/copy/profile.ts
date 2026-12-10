@@ -1,12 +1,12 @@
 /** The profile form: onboarding after sign-in, and Settings later. */
 export const profile = {
   title: "Your profile",
-  lead: "First name and photo are what your group sees.",
+  lead: "Your first name and a photo for your account.",
   photo: {
     label: "Your photo",
     add: "Add a photo",
     change: "Change photo",
-    hint: "A clear photo of your face, so the people in your group can find you.",
+    hint: "A clear photo of your face.",
     uploading: (percent: number) => `Uploading your photo, ${percent}%`,
     ready: "Photo ready to save",
     picking: "Opening your photos",
@@ -30,23 +30,6 @@ export const profile = {
     man: "Man",
     nonBinary: "Non-binary",
     errors: { required: "Choose one." },
-  },
-  handle: {
-    label: "Instagram or LinkedIn",
-    placeholder: "@name or a profile link",
-    /** The plan's approved wording for why the handle is asked for. */
-    why: "So we can check you're a real person. Others in your group never see it.",
-    errors: {
-      required: "Add your Instagram or LinkedIn.",
-      invalid: "That isn't an Instagram or LinkedIn handle. Paste your handle or the link to your profile.",
-      locked: "Your handle can't change while you're in a group.",
-      limit: "You've changed your handle too many times today. Try again tomorrow.",
-    },
-  },
-  womenOnly: {
-    title: "Women and non-binary groups only",
-    body: "Only women and non-binary people who chose this.",
-    error: "Women-only groups are for women and non-binary people.",
   },
   save: "Save",
   saved: "Saved",

@@ -43,8 +43,9 @@ describe("forbiddenKey", () => {
 describe("the event registry", () => {
   const names = Object.keys(EVENT_KEYS) as EventName[];
 
-  it("has at least the loop funnel", () => {
-    expect(names).toEqual(expect.arrayContaining(["show_viewed", "go_tapped", "im_here_tapped"]));
+  // go_tapped and im_here_tapped left with go-together.
+  it("has the show funnel", () => {
+    expect(names).toEqual(expect.arrayContaining(["show_viewed", "buy_tapped"]));
   });
 
   it.each(names)("%s declares no location, handle or person property", (name) => {

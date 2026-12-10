@@ -10,16 +10,12 @@ jest.mock("expo-constants", () => ({
   },
 }));
 
-const flag = process.env.EXPO_PUBLIC_GROUPS_ENABLED;
-
 function build(extra: Record<string, unknown>, scheme = "turnout") {
   mockConfig.expoConfig = { scheme, extra };
 }
 
 afterEach(() => {
   mockConfig.expoConfig = null;
-  if (flag === undefined) delete process.env.EXPO_PUBLIC_GROUPS_ENABLED;
-  else process.env.EXPO_PUBLIC_GROUPS_ENABLED = flag;
 });
 
 describe("redirectSystemPath", () => {
@@ -42,11 +38,9 @@ describe("redirectSystemPath", () => {
     expect(redirectSystemPath({ path: "turnout://show/abc123", initial: true })).toBe("/show/abc123");
   });
 
-  it("opens the show for a go link until the group flow is on", () => {
+  it("opens the show for an old go link", () => {
     build({ linkHost: "go.example.com" });
     expect(redirectSystemPath({ path: "https://go.example.com/e/abc123/go", initial: true })).toBe("/show/abc123");
-    process.env.EXPO_PUBLIC_GROUPS_ENABLED = "1";
-    expect(redirectSystemPath({ path: "https://go.example.com/e/abc123/go", initial: true })).toBe("/show/abc123/go");
   });
 });
 

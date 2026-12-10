@@ -16,7 +16,7 @@ env:
       id: welcome
     timeout: 30000
 # On iOS the trust line is only part of the card's label, so match it anywhere in the text.
-- assertVisible: ".*Everyone signs in with a phone number, a real photo and a social profile we check.*"
+- assertVisible: ".*Everyone signs in with a phone number and a real photo.*"
 - assertVisible: ".*1 of 3"
 - tapOn:
     id: welcome-next
@@ -83,19 +83,9 @@ env:
 - assertVisible: "Enter your first name."
 - assertVisible: "Choose one."
 - assertVisible: "Add a photo of your face to continue."
-# At the real type sizes the form is longer than a small screen, so the last error line is below the fold.
-- scrollUntilVisible:
-    element: "Add your Instagram or LinkedIn."
-    direction: DOWN
-    centerElement: true
-- scrollUntilVisible:
-    element:
-      id: first-name
-    direction: UP
-    centerElement: true
 
-# The women-only switch appears for women and goes away for men. The error lines make the form longer than a small screen, and the
-# keyboard covers the lower half, so the flow closes the keyboard and scrolls to each control before it uses it.
+# The error lines make the form longer than a small screen, and the keyboard covers the lower half, so the flow closes the keyboard
+# and scrolls to each control before it uses it.
 - tapOn:
     id: first-name
 - inputText: "Ananya"
@@ -108,35 +98,6 @@ env:
     centerElement: true
 - tapOn:
     id: gender-woman
-- scrollUntilVisible:
-    element:
-      id: women-only
-    direction: DOWN
-    centerElement: true
-- scrollUntilVisible:
-    element:
-      id: gender-man
-    direction: UP
-    centerElement: true
-- tapOn:
-    id: gender-man
-- assertNotVisible:
-    id: women-only
-- tapOn:
-    id: gender-woman
-- scrollUntilVisible:
-    element:
-      id: handle
-    direction: DOWN
-    centerElement: true
-- tapOn:
-    id: handle
-- inputText: "https://www.instagram.com/ananya.k/"
-- pressKey: Enter
-- scrollUntilVisible:
-    element: "So we can check you're a real person. Others in your group never see it."
-    direction: DOWN
-    centerElement: true
 - tapOn:
     id: save
 - scrollUntilVisible:

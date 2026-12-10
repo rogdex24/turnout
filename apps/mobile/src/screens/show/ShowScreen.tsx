@@ -2,8 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
-import { groupsEnabled } from "@/api/features";
-import { memberShowQuery } from "@/api/plans";
 import { showDetailQuery } from "@/api/shows";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { safeWebUrl } from "@/model/externalLink";
@@ -15,8 +13,6 @@ export interface ShowScreenProps {
   publicId: string;
   onBack: () => void;
   onSeeShows: () => void;
-  /** Starts a group for the show. Only reachable when groups are enabled for this build. */
-  onGo: (publicId: string) => void;
 }
 
 /** Hands a web address to the browser. A link that is not http or https never leaves the app. */
@@ -25,16 +21,10 @@ function openInBrowser(url: string) {
   if (safe) void Linking.openURL(safe).catch(() => undefined);
 }
 
-/**
- * One show on live data. The count of people looking for a group comes from the plans server (GET /shows/:publicId) and is asked for
- * only when groups are on in this build; until it answers, or if it fails, it is null and the line is left out. "Go with a group"
- * opens "Coming soon in this build" until `EXPO_PUBLIC_GROUPS_ENABLED` is set, then the go sheet.
- */
-export function ShowScreen({ publicId, onBack, onSeeShows, onGo }: ShowScreenProps) {
+/** One show on live data. */
+export function ShowScreen({ publicId, onBack, onSeeShows }: ShowScreenProps) {
   const api = useApi();
   const query = useQuery(showDetailQuery(api, publicId));
-  const groups = groupsEnabled();
-  const member = useQuery({ ...memberShowQuery(api, publicId), enabled: groups });
   const { prefs } = useDeps();
   const shown = query.data !== undefined;
 
@@ -51,8 +41,6 @@ export function ShowScreen({ publicId, onBack, onSeeShows, onGo }: ShowScreenPro
   return (
     <ShowView
       detail={detail}
-      lookingCount={member.data?.lookingCount ?? null}
-      groupsEnabled={groups}
       onBack={onBack}
       onRetry={() => void query.refetch()}
       onSeeShows={onSeeShows}
@@ -61,8 +49,6 @@ export function ShowScreen({ publicId, onBack, onSeeShows, onGo }: ShowScreenPro
         telemetry(prefs).track("buy_tapped", { show_id: publicId });
         openInBrowser(url);
       }}
-      onGo={onGo}
-      onGoTapped={() => telemetry(prefs).track("go_tapped", { show_id: publicId, groups_enabled: groups })}
     />
   );
 }

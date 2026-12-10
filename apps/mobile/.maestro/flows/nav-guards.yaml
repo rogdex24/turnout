@@ -37,10 +37,10 @@ env:
       TEST_TOKEN: ${TEST_TOKEN}
 
 # The three tabs, each on its own screen.
-- tapOn: "Plans"
+- tapOn: "Reels"
 - extendedWaitUntil:
     visible:
-      id: plans
+      id: reels
     timeout: 10000
 - tapOn: "You"
 - extendedWaitUntil:

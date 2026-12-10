@@ -13,7 +13,6 @@ afterEach(() => clearTestClients());
 
 const PROFILE: SaveStep = { call: "profile", body: { firstName: "Ananya", gender: "woman", groupPref: "open" } };
 const PHOTO: SaveStep = { call: "photo" };
-const HANDLE: SaveStep = { call: "handle", body: { kind: "instagram", handle: "ananya.k" } };
 const LINK = { url: "/files/new", expiresAt: "2026-10-26T10:05:00.000Z" };
 
 function setup(routes: Record<string, RouteReply | RouteReply[]>, start: MeResponse = meFixture()) {
@@ -34,28 +33,21 @@ function setup(routes: Record<string, RouteReply | RouteReply[]>, start: MeRespo
 
 describe("runSave", () => {
   it("makes the calls in order and keeps the cached me current", async () => {
-    const empty = meFixture({
-      profile: { firstName: null, gender: null, photo: null },
-      handle: { state: "missing", kind: null, handle: null },
-    });
+    const empty = meFixture({ profile: { firstName: null, gender: null, photo: null } });
     const { net, env, cachedMe } = setup(
       {
-        "PATCH /me/profile": json(200, meFixture({ profile: { photo: null }, handle: { state: "missing", kind: null, handle: null } })),
+        "PATCH /me/profile": json(200, meFixture({ profile: { photo: null } })),
         "PUT /me/photo": json(200, { photo: LINK }),
-        "PUT /me/handle": json(200, { state: "pending" }),
       },
       empty,
     );
-    await runSave(env, [PROFILE, PHOTO, HANDLE]);
+    await runSave(env, [PROFILE, PHOTO]);
     expect(net.calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
       "PATCH /api/app/v1/me/profile",
       "PUT /api/app/v1/me/photo",
-      "PUT /api/app/v1/me/handle",
     ]);
     expect(JSON.parse(String(net.calls[0]?.body))).toEqual({ firstName: "Ananya", gender: "woman", groupPref: "open" });
-    expect(JSON.parse(String(net.calls[2]?.body))).toEqual({ kind: "instagram", handle: "ananya.k" });
     expect(cachedMe()?.profile.photo).toEqual(LINK);
-    expect(cachedMe()?.handle).toEqual({ state: "pending", kind: "instagram", handle: "ananya.k", rejectReason: null });
   });
 
   it("sends the picture as a body of its own and reports progress from the transport", async () => {
@@ -72,19 +64,12 @@ describe("runSave", () => {
     expect(progress).toEqual([0, 0.25, 1]);
   });
 
-  it("sends an approved handle back to pending in the cache when the photo changes", async () => {
-    const { env, cachedMe } = setup({ "PUT /me/photo": json(200, { photo: LINK }) }, meFixture({ handle: { state: "approved" } }));
-    await runSave(env, [PHOTO]);
-    expect(cachedMe()?.handle.state).toBe("pending");
-  });
-
   it("stops at the call that failed, names it and keeps what went through", async () => {
     const { net, env, cachedMe } = setup({
       "PATCH /me/profile": json(200, meFixture({ profile: { firstName: "Ananya K" } })),
       "PUT /me/photo": json(400, { error: { code: "unsupported_type", message: "no" } }),
-      "PUT /me/handle": json(200, { state: "pending" }),
     });
-    const failure = await runSave(env, [PROFILE, PHOTO, HANDLE]).catch((error: unknown) => error);
+    const failure = await runSave(env, [PROFILE, PHOTO]).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(SaveError);
     expect((failure as SaveError).step).toBe("photo");
     expect((failure as SaveError).reason.code).toBe("unsupported_type");
@@ -103,8 +88,8 @@ describe("runSave", () => {
   });
 
   it("says offline as an api error on the step that could not go", async () => {
-    const { env } = setup({ "PUT /me/handle": new Error("dead network") });
-    const failure = await runSave(env, [HANDLE]).catch((error: unknown) => error);
+    const { env } = setup({ "PATCH /me/profile": new Error("dead network") });
+    const failure = await runSave(env, [PROFILE]).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(SaveError);
     expect(isApiError((failure as SaveError).reason)).toBe(true);
     expect((failure as SaveError).reason.kind).toBe("offline");

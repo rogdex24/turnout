@@ -9,7 +9,6 @@ import { areasBody, eventPage, SHOWS, showDetailFixture } from "@/api/showFixtur
 import { json } from "@/api/testing";
 import { common } from "@/copy/common";
 import { you } from "@/copy/you";
-import { PLANS } from "@/model/planFixtures";
 import { releaseSplash } from "@/providers/splash";
 import { createTestApp, meFixture, type TestApp, type TestAppOptions } from "@/providers/testing";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
@@ -33,14 +32,14 @@ jest.mock("@/screens/boot/StartFailed", () => {
 });
 
 async function launch(options: TestAppOptions, initialUrl = "/") {
-  // The tab bar, Home and push set-up read the config and the plans; an unscripted route reads as a dead network.
-  const routes = { "GET /config": json(200, SAMPLE_CONFIG), "GET /plans": json(200, { plans: [] }), ...options.routes };
+  // Home and push set-up read the config; an unscripted route reads as a dead network.
+  const routes = { "GET /config": json(200, SAMPLE_CONFIG), ...options.routes };
   mockApp = await createTestApp({ ...options, routes });
   await renderRouter("./src/app", { initialUrl });
 }
 
 const on = (testID: string) => waitFor(() => expect(screen.getByTestId(testID)).toBeOnTheScreen());
-const SCREENS = ["welcome", "notice", "sign-in", "profile", "home", "show", "plans", "plan", "you", "start-failed"];
+const SCREENS = ["welcome", "notice", "sign-in", "profile", "home", "show", "you", "start-failed"];
 /** Only this screen is on show: no other step's screen sits under it or flashed before it. */
 const onlyOpen = (open?: string) => {
   for (const id of SCREENS) if (id !== open) expect(screen.queryByTestId(id)).not.toBeOnTheScreen();
@@ -190,34 +189,18 @@ describe("signed in", () => {
   test("the three tabs open", async () => {
     await launch({ me: meFixture() });
     await on("home");
-    await act(() => router.navigate("/plans"));
-    await on("plans");
+    await act(() => router.navigate("/reels"));
+    await on("reels");
     await act(() => router.navigate("/you"));
     await on("you");
   });
 
-  test("a plan opens from the Plans tab, and system back returns to the tab", async () => {
-    const plan = PLANS.finding_group;
-    await launch({ me: meFixture(), routes: { "GET /plans": json(200, { plans: [plan] }), [`GET /plans/${plan.id}`]: json(200, plan) } });
+  // The Plans tab and the plan, group and ticket routes left with go-together; a link to one of them is not a screen any more.
+  test("a go-together route is gone", async () => {
+    await launch({ me: meFixture() });
     await on("home");
     await act(() => router.navigate("/plans"));
-    await fireEvent.press(await screen.findByTestId(`plan-row-${plan.id}`));
-    await on("plan");
-    expect(screen).toHavePathname(`/plans/${plan.id}`);
-    onlyOpen("plan");
-    await act(() => router.back());
-    await on("plans");
-  });
-
-  test("the leave sheet opens over the plan and Stay returns to it", async () => {
-    const plan = PLANS.finding_group;
-    await launch({ me: meFixture(), routes: { [`GET /plans/${plan.id}`]: json(200, plan) } });
-    await on("home");
-    await act(() => router.push(`/plans/${plan.id}`));
-    await fireEvent.press(await screen.findByTestId("plan-leave"));
-    await fireEvent.press(await screen.findByTestId("cancel-stay"));
-    await on("plan");
-    expect(screen).toHavePathname(`/plans/${plan.id}`);
+    await on("not-found");
   });
 
   test("an onboarding screen is not reachable once the account is ready", async () => {
@@ -240,9 +223,6 @@ describe("signed in", () => {
     await on("you");
     for (const [row, page, path] of [
       ["you-notifications", "settings-notifications", "/settings/notifications"],
-      ["you-blocked", "settings-blocked", "/settings/blocked"],
-      ["you-safety", "settings-safety", "/settings/safety"],
-      ["you-how-matching", "settings-how-matching", "/settings/how-matching-works"],
       ["you-privacy", "settings-privacy", "/settings/privacy"],
       ["you-grievance", "settings-grievance", "/settings/grievance"],
     ] as const) {

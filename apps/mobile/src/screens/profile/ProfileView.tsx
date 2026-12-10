@@ -1,14 +1,13 @@
 import type { Gender } from "@turnout/contract/profile";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { profile } from "@/copy/profile";
-import { type ProfileDraft, womenOnlyAvailable } from "@/model/profileForm";
+import type { ProfileDraft } from "@/model/profileForm";
 import { BackBar } from "@/ui/BackBar";
 import { PersonAvatar } from "@/ui/PersonAvatar";
 import { Button } from "@/ui/primitives/Button";
 import { Chip } from "@/ui/primitives/Chip";
 import { Field } from "@/ui/primitives/Field";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
-import { Switch } from "@/ui/primitives/Switch";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 
@@ -20,8 +19,6 @@ export interface ProfileErrors {
   photo?: string;
   firstName?: string;
   gender?: string;
-  handle?: string;
-  womenOnly?: string;
   form?: string;
 }
 
@@ -40,8 +37,6 @@ export interface ProfileViewProps {
   onBack?: () => void;
   onFirstName: (text: string) => void;
   onGender: (gender: Gender) => void;
-  onHandle: (text: string) => void;
-  onWomenOnly: (on: boolean) => void;
   onChangePhoto: () => void;
   onSave: () => void;
 }
@@ -59,7 +54,7 @@ function photoNote(status: PhotoStatus, fraction: number): string | null {
   return null;
 }
 
-/** The profile form, shared by onboarding and Settings: photo, first name, gender, handle, the women-only switch and a docked Save. */
+/** The profile form, shared by onboarding and Settings: photo, first name, gender and a docked Save. */
 export function ProfileView({
   draft,
   photoUrl,
@@ -71,14 +66,11 @@ export function ProfileView({
   onBack,
   onFirstName,
   onGender,
-  onHandle,
-  onWomenOnly,
   onChangePhoto,
   onSave,
 }: ProfileViewProps) {
   const note = photoNote(photoStatus, uploadFraction);
   const busyPhoto = photoStatus === "picking" || photoStatus === "uploading";
-  const womenOnly = draft.groupPref === "women_only";
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top", "bottom"]} testID="profile">
       {onBack ? <BackBar onBack={onBack} /> : null}
@@ -176,48 +168,6 @@ export function ProfileView({
               </Text>
             ) : null}
           </View>
-
-          <Field
-            label={profile.handle.label}
-            help={profile.handle.why}
-            error={errors.handle}
-            value={draft.handleInput}
-            onChangeText={onHandle}
-            placeholder={profile.handle.placeholder}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            keyboardType="url"
-            editable={!saving}
-            testID="handle"
-          />
-
-          {womenOnlyAvailable(draft) ? (
-            <View className="rounded-card bg-surface px-4 py-3" testID="women-only-card">
-              <View className="flex-row items-start gap-3">
-                <View className="flex-1">
-                  <Text variant="control" className="font-semibold" nativeID="women-only-title">
-                    {profile.womenOnly.title}
-                  </Text>
-                  <Text variant="meta" className="mt-1 text-muted">
-                    {profile.womenOnly.body}
-                  </Text>
-                </View>
-                <Switch
-                  value={womenOnly}
-                  onValueChange={onWomenOnly}
-                  disabled={saving}
-                  accessibilityLabel={profile.womenOnly.title}
-                  testID="women-only"
-                />
-              </View>
-              {errors.womenOnly ? (
-                <Text variant="meta" className="mt-2" accessibilityLiveRegion="polite" testID="women-only-error">
-                  {errors.womenOnly}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
         </ScrollView>
 
         <View className="px-4 pb-3">

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 /** A point on the map. Never sent anywhere: the walk time is worked out on the phone. */
 export interface Point {
   lat: number;

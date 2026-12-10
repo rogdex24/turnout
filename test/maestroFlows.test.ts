@@ -77,14 +77,6 @@ describe("Maestro flows", () => {
     expect(retry).toBeLessThan(text.indexOf("welcome-skip"));
   });
 
-  // Once on iOS the tap on "Go with a group" came while the link was still opening the show, and the sheet never came.
-  test("starting a plan retries the tap on Go with a group", async () => {
-    const text = await Bun.file(`${root}/subflows/start-plan.yaml`).text();
-    const retry = text.indexOf("- retry:");
-    expect(retry).toBeGreaterThan(-1);
-    expect(retry).toBeLessThan(text.indexOf("id: show-go"));
-  });
-
   // Once on iOS the simulator closed its "Open in" prompt and the app never got the link. A link that should open a screen of its
   // own goes through open-link-to.yaml, which opens it again when the screen does not come.
   test("a link and a wait for its own screen go through open-link-to.yaml", async () => {
@@ -113,17 +105,6 @@ describe("Maestro flows", () => {
   });
 
   // On iOS the tab bar floats over the bottom of the You list and Maestro calls a row under it visible, so a tap there hits the bar.
-  test("every call to the operator passes TEXT, and the subflow sets no default that would replace it", async () => {
-    const subflow = await Bun.file(`${root}/subflows/operator.yaml`).text();
-    expect(subflow.split("\n---\n")[0]).not.toMatch(/^env:/m);
-    for (const file of files) {
-      const text = await Bun.file(`${root}/${file}`).text();
-      for (const block of text.match(/file: (?:\.\.\/subflows\/)?operator\.yaml\n(?: {4}.*\n)+/g) ?? []) {
-        expect(block).toMatch(/^\s+TEXT:/m);
-      }
-    }
-  });
-
   test("every scroll to a You row centers it", async () => {
     for (const file of files) {
       const text = await Bun.file(`${root}/${file}`).text();
@@ -133,7 +114,7 @@ describe("Maestro flows", () => {
     }
   });
 
-  // Flows change the seeded plans and groups, so a second pass on the same server checks different data. After a device drop on
+  // Flows change the seeded members, so a second pass on the same server checks different data. After a device drop on
   // Android the run goes on from the flow that dropped, with a config that lists only that flow and the ones after it. In run
   // 41202152196 the emulator dropped twice, so the run goes on after up to three drops.
   test("the device job runs the flows once, going on after a device drop", async () => {
@@ -216,8 +197,8 @@ describe("Maestro flows", () => {
   });
 
   // Maestro runs the longest prefix of flowsOrder that it can and treats every later flow as unordered, which still runs after the
-  // sequence aborts. after-show moves the server clock past every show, so running it early leaves the later flows no shows.
-  test("every flow in flowsOrder runs, so after-show stays inside the ordered sequence", async () => {
+  // sequence aborts. An excluded flow in the list would split the flows after it off from the sequence.
+  test("every flow in flowsOrder runs, so the sequence is not split", async () => {
     const config = await Bun.file(`${root}/config.yaml`).text();
     const excluded = [...config.matchAll(/^excludeTags:\n((?:\s+- .+\n)+)/gm)].flatMap((m) =>
       [...(m[1] ?? "").matchAll(/- (\S+)/g)].map((t) => t[1]),
@@ -230,6 +211,5 @@ describe("Maestro flows", () => {
       const tags = [...(header.split("tags:")[1] ?? "").matchAll(/^\s+- (\S+)/gm)].map((m) => m[1]);
       expect({ name, excludedTags: tags.filter((tag) => excluded.includes(tag)) }).toEqual({ name, excludedTags: [] });
     }
-    expect(order.at(-1)).toBe("after-show");
   });
 });

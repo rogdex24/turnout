@@ -1,4 +1,3 @@
-import { Info } from "phosphor-react-native";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { deleteAccount } from "@/copy/deleteAccount";
 import { signin } from "@/copy/signin";
@@ -6,7 +5,6 @@ import { OTP } from "@/model/otpFlow";
 import { BackBar } from "@/ui/BackBar";
 import { CodeEntry } from "@/ui/CodeEntry";
 import { Button } from "@/ui/primitives/Button";
-import { Note } from "@/ui/primitives/Note";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
@@ -19,8 +17,6 @@ export interface DeleteAccountViewProps {
   step: DeleteStep;
   /** The last four digits of the number the code goes to; empty when the account does not say. */
   last4: string;
-  /** A plan is in the last 3 hours (or under way) with a group, so leaving tells the group someone left. */
-  groupWillBeTold: boolean;
   code: string;
   onCodeChange: (digits: string) => void;
   /** The code is being sent. */
@@ -46,7 +42,6 @@ export interface DeleteAccountViewProps {
 export function DeleteAccountView({
   step,
   last4,
-  groupWillBeTold,
   code,
   onCodeChange,
   sending = false,
@@ -76,11 +71,6 @@ export function DeleteAccountView({
               </View>
               <List title={copy.erasedTitle} items={copy.erased} testID="delete-erased" />
               <List title={copy.keptTitle} items={copy.kept} testID="delete-kept" />
-              {groupWillBeTold ? (
-                <Note icon={Info} className="mt-1">
-                  {copy.groupTold}
-                </Note>
-              ) : null}
               <Button title={copy.continue} onPress={onContinue} testID="delete-continue" />
             </>
           ) : null}
@@ -95,7 +85,6 @@ export function DeleteAccountView({
                   {copy.confirm.body(last4)}
                 </Text>
               </View>
-              {groupWillBeTold ? <Note icon={Info}>{copy.groupTold}</Note> : null}
               {message ? (
                 <Text variant="meta" accessibilityLiveRegion="polite" testID="delete-message">
                   {message}

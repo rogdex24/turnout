@@ -5,7 +5,6 @@ import { showDetailFixture } from "@/api/showFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { show as copy } from "@/copy/show";
-import { memberShowFixture } from "@/model/planFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { ShowScreen } from "./ShowScreen";
@@ -22,13 +21,11 @@ afterEach(() => {
   clearTestClients();
   openURL.mockRestore();
   mockTrack.mockClear();
-  delete process.env.EXPO_PUBLIC_GROUPS_ENABLED;
 });
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publicId = "monsoon-theory") {
   const onBack = jest.fn();
   const onSeeShows = jest.fn();
-  const onGo = jest.fn();
   const app = await createTestApp({
     me: meFixture({ handle: { state: "approved" } }),
     welcomeSeen: true,
@@ -36,10 +33,10 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publ
   });
   await render(
     <AppProviders deps={app.deps}>
-      <ShowScreen publicId={publicId} onBack={onBack} onSeeShows={onSeeShows} onGo={onGo} />
+      <ShowScreen publicId={publicId} onBack={onBack} onSeeShows={onSeeShows} />
     </AppProviders>,
   );
-  return { ...app, onBack, onSeeShows, onGo, publicId };
+  return { ...app, onBack, onSeeShows, publicId };
 }
 
 describe("ShowScreen", () => {
@@ -91,49 +88,12 @@ describe("ShowScreen", () => {
     expect(screen.getByTestId("show")).toBeOnTheScreen();
   });
 
-  it("leaves out the looking count when groups are off, and does not ask the plans server", async () => {
-    const app = await open();
-    await screen.findByTestId("show-ticket");
-    expect(screen.queryByTestId("show-looking")).toBeNull();
-    expect(app.transport.callsTo("GET /shows/monsoon-theory")).toHaveLength(0);
-  });
-
-  it("shows how many people are looking for a group when groups are on", async () => {
-    process.env.EXPO_PUBLIC_GROUPS_ENABLED = "1";
-    await open({ "GET /shows/monsoon-theory": json(200, memberShowFixture({ lookingCount: 7 })) });
-    expect(await screen.findByTestId("show-looking")).toBeOnTheScreen();
-    expect(screen.getByText("7")).toBeOnTheScreen();
-  });
-
-  it("leaves the line out when the plans server cannot answer", async () => {
-    process.env.EXPO_PUBLIC_GROUPS_ENABLED = "1";
-    await open({ "GET /shows/monsoon-theory": json(500, { error: { code: "server_error", message: "Down." } }) });
-    await screen.findByTestId("show-ticket");
-    expect(screen.queryByTestId("show-looking")).toBeNull();
-  });
-
-  it("opens Coming soon from Go with a group when groups are not switched on", async () => {
-    const { onGo } = await open();
-    await fireEvent.press(await screen.findByTestId("show-go"));
-    expect(screen.getByText(copy.comingSoon.title)).toBeOnTheScreen();
-    expect(onGo).not.toHaveBeenCalled();
-  });
-
-  it("goes to the group flow when the flag is on", async () => {
-    process.env.EXPO_PUBLIC_GROUPS_ENABLED = "1";
-    const { onGo } = await open();
-    await fireEvent.press(await screen.findByTestId("show-go"));
-    expect(onGo).toHaveBeenCalledWith("monsoon-theory");
-  });
-
-  it("counts the funnel: the show once it is on screen, Buy, and Go with the flag", async () => {
+  it("counts the funnel: the show once it is on screen, and Buy", async () => {
     await open();
     await screen.findByTestId("show-ticket");
     expect(mockTrack).toHaveBeenCalledWith("show_viewed", { show_id: "monsoon-theory" });
     await fireEvent.press(screen.getByTestId("show-buy"));
     expect(mockTrack).toHaveBeenCalledWith("buy_tapped", { show_id: "monsoon-theory" });
-    await fireEvent.press(screen.getByTestId("show-go"));
-    expect(mockTrack).toHaveBeenCalledWith("go_tapped", { show_id: "monsoon-theory", groups_enabled: false });
     expect(mockTrack.mock.calls.filter(([name]) => name === "show_viewed")).toHaveLength(1);
   });
 
@@ -141,13 +101,6 @@ describe("ShowScreen", () => {
     await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
     expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
     expect(mockTrack).not.toHaveBeenCalledWith("show_viewed", expect.anything());
-  });
-
-  it("disables Go with a group for a show that is not eligible", async () => {
-    await open({ "GET /api/events/monsoon-theory": json(200, showDetailFixture({ group_eligible: false })) });
-    await screen.findByTestId("show-ticket");
-    expect(screen.getByTestId("show-go").props.accessibilityState.disabled).toBe(true);
-    expect(screen.getByText(copy.goOff.notEligible)).toBeOnTheScreen();
   });
 
   it("says so when the show is gone (404) and sends the person to the shows", async () => {

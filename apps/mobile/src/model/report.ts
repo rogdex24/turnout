@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { REPORT_MAX_CHARS } from "@turnout/contract/app/reports";
 
 /** The most the details field takes. What the person picked goes in front of it, so this leaves room for the longest reason. */

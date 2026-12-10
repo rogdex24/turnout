@@ -1,6 +1,8 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { groupFixture, MEET_AT, MEMBERS, memberFixture, REVEAL_AT, SHOW_STARTS_AT } from "@/api/groupFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
+import { groupFixture, MEET_AT, MEMBERS, memberFixture, REVEAL_AT, SHOW_STARTS_AT } from "./fixtures";
 import { type MeetCardData, MeetView, type MeetViewProps } from "./MeetView";
 
 const meta: Meta = { title: "Screens/Meet", component: MeetView };

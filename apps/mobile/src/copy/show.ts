@@ -7,27 +7,9 @@ export const show = {
   buyLabelFallback: "Buy tickets, opens in your browser",
   from: "From",
   ticketLabel: "Ticket",
-  looking: {
-    none: "Nobody is looking for a group yet. Be the first.",
-    one: "person is looking for a group",
-    many: "people are looking for a group",
-  },
-  how: {
-    title: "How it works",
-    body: "Add your ticket. See your group 3 hours before. Meet at a cafe, go in together.",
-  },
   creditPrefix: "Listing from",
   credit: (source: string) => `Listing from ${source}`,
   creditLabel: (source: string) => `Listing from ${source}, opens in your browser`,
-  go: "Go with a group",
-  goOff: {
-    notEligible: "Groups aren't open for this show.",
-  },
-  comingSoon: {
-    title: "Coming soon in this build",
-    lead: "Going with a group isn't switched on yet. You can still buy tickets and come back.",
-    close: "Got it",
-  },
   loading: "Loading the show",
   notFound: {
     title: "This show isn't here any more",

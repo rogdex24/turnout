@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { HANDLE_REJECT_REASONS } from "@turnout/contract/profile";
 import { ProfileCheckStrip } from "./ProfileCheckStrip";

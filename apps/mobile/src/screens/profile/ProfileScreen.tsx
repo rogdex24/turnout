@@ -5,7 +5,7 @@ import { deletePickedFile } from "@/api/pickedFiles";
 import { runSave, SaveError } from "@/api/saveProfile";
 import { profile } from "@/copy/profile";
 import { isApiError } from "@/model/apiError";
-import { draftFromMe, hasProblems, type ProfileDraft, saveSteps, validateDraft, withGender } from "@/model/profileForm";
+import { draftFromMe, hasProblems, type ProfileDraft, saveSteps, validateDraft } from "@/model/profileForm";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
 import { problemsToErrors, saveErrorToErrors } from "./messages";
@@ -21,8 +21,8 @@ export interface ProfileScreenProps {
 
 /**
  * The profile form on the real account. Save validates first, then makes the calls the account still lacks, in order (profile,
- * photo, handle); each one updates the cached `me`, so the router leaves onboarding by itself and a failed save sends only what
- * is left. A refusal from the server shows next to its own field.
+ * photo); each one updates the cached `me`, so the router leaves onboarding by itself and a failed save sends only what is left.
+ * A refusal from the server shows next to its own field.
  */
 export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const api = useApi();
@@ -76,13 +76,8 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
       setSaved(true);
     },
     onError: (error) => {
-      // A failure after the picture went up leaves it stored, so it is not sent again.
       if (error instanceof SaveError) {
-        if (error.step === "handle") {
-          dropPicked();
-          setPicked(null);
-        }
-        setErrors(saveErrorToErrors(error, draft));
+        setErrors(saveErrorToErrors(error));
       } else {
         setErrors({ form: profile.errors.server });
       }
@@ -147,9 +142,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
       saved={saved}
       onBack={onBack}
       onFirstName={(text) => edit((d) => ({ ...d, firstName: text }), "firstName")}
-      onGender={(gender) => edit((d) => withGender(d, gender), "gender")}
-      onHandle={(text) => edit((d) => ({ ...d, handleInput: text }), "handle")}
-      onWomenOnly={(on) => edit((d) => ({ ...d, groupPref: on ? "women_only" : "open" }), "womenOnly")}
+      onGender={(gender) => edit((d) => ({ ...d, gender }), "gender")}
       onChangePhoto={() => void pickPhoto()}
       onSave={submit}
     />

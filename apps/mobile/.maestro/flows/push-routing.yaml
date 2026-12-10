@@ -1,8 +1,7 @@
-# A tap on a push goes to the screen its kind names. A real push needs a Play-signed build and a Firebase key, so this flow uses the
-# e2e build's own link, turnout-e2e://push?kind=..&noticeId=..&planId=.., which goes through the same routing as a tap. The link exists
-# only in the e2e variant. A push of a kind the app does not know, or with a malformed id, lands on Home. The plan, ticket and
-# settings/social screens come from the plans work, so those steps check that the app left Home and which screen of its own it opened.
-# The meet card push (it needs a notice that names a group) is covered by loop-meet. Written for CI; it has not run on a device yet.
+# A tap on a push goes through the e2e build's own link, turnout-e2e://push?kind=..&noticeId=..&planId=.., which takes the same routing
+# as a tap on a real push (a real one needs a Play-signed build and a Firebase key). The link exists only in the e2e variant. Every
+# notice kind today belongs to go-together, which is parked, so each tap lands on Home: a kind the app does not know, data with a bad
+# id, and a known kind alike. Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: push-routing
 tags:
@@ -37,30 +36,17 @@ env:
       id: home
     timeout: 10000
 
-# A handle that was turned down opens the social handle screen.
-- runFlow:
-    file: ../subflows/open-link.yaml
-    env:
-      LINK: turnout-e2e://push?kind=handle_rejected&noticeId=n-2
-- extendedWaitUntil:
-    notVisible:
-      id: home
-    timeout: 10000
-
-# A ticket kind opens the plan it belongs to.
-- runFlow:
-    file: ../subflows/open-link.yaml
-    env:
-      LINK: turnout-e2e://
+# A known kind opens Home too while its screen is parked. The flow first moves to the You tab so the landing is a real move.
+- tapOn: "You"
 - extendedWaitUntil:
     visible:
-      id: home
+      id: you
     timeout: 10000
 - runFlow:
     file: ../subflows/open-link.yaml
     env:
       LINK: turnout-e2e://push?kind=ticket_approved&noticeId=n-3&planId=plan-1
 - extendedWaitUntil:
-    notVisible:
+    visible:
       id: home
     timeout: 10000

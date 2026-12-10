@@ -2,14 +2,12 @@ import { scrubText } from "./scrub";
 
 /**
  * Every analytics event the app may send, with its properties. Nothing else is captured: no autocapture, no screen text, no
- * recordings. A property here is an id of a show or a plan, a count or a flag, never a place, a handle or a person.
+ * recordings. A property here is an id of a show, a count or a flag, never a place, a handle or a person.
  */
 export interface EventProps {
   app_opened: Record<string, never>;
   show_viewed: { show_id: string };
   buy_tapped: { show_id: string };
-  go_tapped: { show_id: string; groups_enabled: boolean };
-  im_here_tapped: { plan_id: string };
 }
 
 export type EventName = keyof EventProps;
@@ -19,8 +17,6 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   app_opened: [],
   show_viewed: ["show_id"],
   buy_tapped: ["show_id"],
-  go_tapped: ["show_id", "groups_enabled"],
-  im_here_tapped: ["plan_id"],
 };
 
 /** Words that mark a property as a place, a handle or a person. A key is split into words at `_`, `-`, `.` and capitals, then checked. */

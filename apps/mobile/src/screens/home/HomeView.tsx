@@ -1,22 +1,19 @@
 import { FlashList } from "@shopify/flash-list";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { CalendarBlank, MapPin } from "phosphor-react-native";
-import { ActivityIndicator, Platform, View } from "react-native";
-import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
+import { ActivityIndicator, View } from "react-native";
 import { home } from "@/copy/home";
 import type { ListItem } from "@/model/showList";
 import { formatShowDay } from "@/model/showTime";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { OfflineBar } from "@/ui/OfflineBar";
-import { ProfileCheckStrip, type ProfileCheckStripProps } from "@/ui/ProfileCheckStrip";
 import { Icon } from "@/ui/primitives/Icon";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { AreaPills, type AreaPillsProps } from "./AreaPills";
-import { PlanBar, type PlanBarProps } from "./PlanBar";
 import { FeaturedCard, ShowTile } from "./ShowCard";
 
 export type HomeList =
@@ -29,10 +26,6 @@ export interface HomeViewProps {
   areas: AreaPillsProps["areas"];
   selectedArea: string | null;
   onSelectArea: (slug: string | null) => void;
-  /** The handle check strip, or null when the handle is approved or not yet added. */
-  strip: ProfileCheckStripProps | null;
-  /** The active plan, or null for none. */
-  plan: PlanBarProps | null;
   /** The phone has no connection: the list shown is the one saved on the phone. */
   offline: boolean;
   refreshing: boolean;
@@ -54,9 +47,9 @@ function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
   return item.relative === null ? count : `${formatShowDay(item.date)}, ${count}`;
 }
 
-/** The Shows tab: wordmark, area pills, the handle strip, the list by day, and the active plan docked under it. */
+/** The Shows tab: wordmark, area pills and the list by day. */
 export function HomeView(props: HomeViewProps) {
-  const { list, areas, selectedArea, strip, plan } = props;
+  const { list, areas, selectedArea } = props;
 
   const header = (
     <View>
@@ -75,11 +68,6 @@ export function HomeView(props: HomeViewProps) {
       <View className="pt-3">
         <AreaPills areas={areas} selected={selectedArea} onSelect={props.onSelectArea} />
       </View>
-      {strip ? (
-        <View className="px-4 pt-3">
-          <ProfileCheckStrip {...strip} />
-        </View>
-      ) : null}
     </View>
   );
 
@@ -160,13 +148,6 @@ export function HomeView(props: HomeViewProps) {
           )}
         </View>
       )}
-      {plan ? (
-        // On iOS native tabs inset only the first scroll view for the tab bar, so the docked bar takes the tab bar's inset itself to sit
-        // on top of it. Android already lifts the whole screen above its bar.
-        <TabSafeArea edges={{ bottom: Platform.OS === "ios" }}>
-          <PlanBar {...plan} />
-        </TabSafeArea>
-      ) : null}
     </SafeAreaView>
   );
 }

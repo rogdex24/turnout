@@ -1,6 +1,5 @@
 import type { ApiEvent } from "@turnout/contract/events";
-import { ArrowSquareOut, CaretLeft, Compass, UsersThree } from "phosphor-react-native";
-import { useState } from "react";
+import { ArrowSquareOut, CaretLeft, Compass } from "phosphor-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { common } from "@/copy/common";
@@ -16,10 +15,8 @@ import { Button } from "@/ui/primitives/Button";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { dimOnPress } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
-import { Sheet } from "@/ui/primitives/Sheet";
 import { Text } from "@/ui/primitives/Text";
 import { displayFaceStyle } from "@/ui/textScale";
-import { lookingLine } from "./lookingLine";
 
 export type ShowDetailState =
   | { status: "loading" }
@@ -29,10 +26,6 @@ export type ShowDetailState =
 
 export interface ShowViewProps {
   detail: ShowDetailState;
-  /** People looking for a group, from the plans server. Null while it has not answered, and the line is left out. */
-  lookingCount: number | null;
-  /** Groups are open in this build. Off: the Go button then opens "Coming soon in this build". On: it opens the go sheet. */
-  groupsEnabled: boolean;
   onBack: () => void;
   onRetry: () => void;
   onSeeShows: () => void;
@@ -40,10 +33,6 @@ export interface ShowViewProps {
   onOpenLink: (url: string) => void;
   /** Opens the ticket page in the browser. Kept apart from `onOpenLink` so the screen can count the tap. */
   onBuy: (url: string) => void;
-  /** Starts a group for this show. Only called when groups are enabled. */
-  onGo: (publicId: string) => void;
-  /** Every tap on Go, whether groups are on or not, so the screen can count it. */
-  onGoTapped: () => void;
 }
 
 const BULBS = Array.from({ length: 28 }, (_, index) => `bulb-${index}`);
@@ -146,34 +135,6 @@ function TicketStub({ show, onBuy }: { show: ApiEvent; onBuy: (url: string) => v
   );
 }
 
-function Looking({ count }: { count: number | null }) {
-  const line = lookingLine(count);
-  if (!line) return null;
-  return (
-    <View
-      accessible
-      accessibilityLabel={line.numeral ? `${line.numeral} ${line.text}` : line.text}
-      className="mt-3.5 flex-row items-baseline gap-2"
-      testID="show-looking"
-    >
-      {line.numeral ? (
-        <Text
-          variant="body"
-          tabular
-          allowFontScaling={false}
-          className="font-display font-extrabold"
-          style={displayFaceStyle("display-numeral", 32)}
-        >
-          {line.numeral}
-        </Text>
-      ) : null}
-      <Text variant="control" className="flex-1">
-        {line.text}
-      </Text>
-    </View>
-  );
-}
-
 function Credit({ show, onOpenLink }: { show: ApiEvent; onOpenLink: (url: string) => void }) {
   const sourceUrl = safeWebUrl(show.source.url);
   if (!show.source.name) return null;
@@ -207,13 +168,6 @@ function Credit({ show, onOpenLink }: { show: ApiEvent; onOpenLink: (url: string
 
 function ReadyShow({ show, ...props }: ShowViewProps & { show: ApiEvent }) {
   const insets = useSafeAreaInsets();
-  const [comingSoon, setComingSoon] = useState(false);
-  const eligible = show.group_eligible;
-  const onGo = () => {
-    props.onGoTapped();
-    if (props.groupsEnabled) props.onGo(show.id);
-    else setComingSoon(true);
-  };
   return (
     <View className="flex-1 bg-bg">
       <ScrollView contentContainerClassName="pb-6">
@@ -226,46 +180,16 @@ function ReadyShow({ show, ...props }: ShowViewProps & { show: ApiEvent }) {
         <Marquee when={formatShowWhen(show.starts_at_local).toUpperCase()} />
         <View className="px-4 pt-3.5">
           <TicketStub show={show} onBuy={props.onBuy} />
-          <Looking count={props.lookingCount} />
-          <View className="mt-3.5">
-            <Text variant="title" accessibilityRole="header">
-              {copy.how.title}
-            </Text>
-            <Text variant="body" className="mt-1">
-              {copy.how.body}
-            </Text>
-          </View>
           <Credit show={show} onOpenLink={props.onOpenLink} />
         </View>
+        {/* With no bar docked below, the end of the page clears the home indicator itself. */}
+        <View style={{ height: insets.bottom }} />
       </ScrollView>
-      <SafeAreaView edges={["bottom"]} className="border-t border-line bg-bg px-4 pt-3">
-        <Button
-          title={copy.go}
-          icon={UsersThree}
-          disabled={!eligible}
-          onPress={onGo}
-          accessibilityHint={eligible ? undefined : copy.goOff.notEligible}
-          testID="show-go"
-        />
-        {eligible ? null : (
-          <Text variant="meta" maxFontSizeMultiplier={1.6} className="mt-2 text-center text-muted" testID="show-go-reason">
-            {copy.goOff.notEligible}
-          </Text>
-        )}
-        <View className="h-3" />
-      </SafeAreaView>
-      <Sheet
-        visible={comingSoon}
-        title={copy.comingSoon.title}
-        lead={copy.comingSoon.lead}
-        onClose={() => setComingSoon(false)}
-        primary={{ title: copy.comingSoon.close, onPress: () => setComingSoon(false) }}
-      />
     </View>
   );
 }
 
-/** The show page: poster, date band, ticket stub with the buy link, how it works, the listing credit and the Go button docked below. */
+/** The show page: poster, date band, ticket stub with the buy link and the listing credit. */
 export function ShowView(props: ShowViewProps) {
   const { detail } = props;
   if (detail.status === "ready") {

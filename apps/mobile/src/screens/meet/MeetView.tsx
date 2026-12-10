@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Cafe, GroupMember } from "@turnout/contract/app/groups";
 import {
   ArrowSquareOut,

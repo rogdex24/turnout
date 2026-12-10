@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { Coffee, MicrophoneStage } from "phosphor-react-native";
 import { View } from "react-native";
 import { meet as copy } from "@/copy/meet";

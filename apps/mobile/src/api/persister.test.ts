@@ -1,6 +1,5 @@
 import { dehydrate, MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { PersistedClient } from "@tanstack/react-query-persist-client";
-import { KEPT_ON_DISK } from "@/model/thread";
 import { queryKeys } from "./keys";
 import { CACHE_STORE_KEY, cacheBuster, createCachePersister, dehydrateOptions, trimForDisk } from "./persister";
 import { memoryKv } from "./prefs";
@@ -18,28 +17,22 @@ describe("dehydrate allowlist", () => {
     client.setQueryData(queryKeys.me(), { id: "u1" });
     client.setQueryData(queryKeys.areas(), ["Bandra"]);
     client.setQueryData(queryKeys.showDetail("abc"), { title: "x" });
-    client.setQueryData(queryKeys.after("g1"), { answers: "a private answer" });
-    client.setQueryData(queryKeys.blocked(), ["u9"]);
+    client.setQueryData(["after", "g1"], { answers: "a private answer" });
+    client.setQueryData(["thread", "g1"], { messages: [] });
     const keys = snapshot(client).clientState.queries.map((query) => query.queryKey[0]);
     expect(keys.sort()).toEqual(["areas", "me"]);
-  });
-
-  it("keeps the thread, which is clipped to the newest messages before it is written", () => {
-    const client = testQueryClient();
-    client.setQueryData(queryKeys.thread("g1"), { messages: [], thread: "open", complete: true });
-    expect(snapshot(client).clientState.queries.map((query) => query.queryKey[0])).toEqual(["thread"]);
   });
 
   // M3: a failed refresh left the query in error with its last data, and the next write dropped the meet card and the chat.
   it("keeps the last good data of a query whose refresh failed, written as that good answer", async () => {
     const client = testQueryClient();
-    client.setQueryData(queryKeys.thread("g1"), { messages: [], thread: "open", complete: true });
+    client.setQueryData(queryKeys.me(), { id: "u1" });
     await client
-      .fetchQuery({ queryKey: queryKeys.thread("g1"), queryFn: () => Promise.reject(new Error("no")), retry: false, staleTime: 0 })
+      .fetchQuery({ queryKey: queryKeys.me(), queryFn: () => Promise.reject(new Error("no")), retry: false, staleTime: 0 })
       .catch(() => {});
-    expect(client.getQueryState(queryKeys.thread("g1"))?.status).toBe("error");
+    expect(client.getQueryState(queryKeys.me())?.status).toBe("error");
     const [kept] = trimForDisk(snapshot(client)).clientState.queries;
-    expect(kept?.state).toMatchObject({ status: "success", error: null, data: { thread: "open" } });
+    expect(kept?.state).toMatchObject({ status: "success", error: null, data: { id: "u1" } });
   });
 
   it("does not keep a query that failed with nothing to show", async () => {
@@ -59,17 +52,6 @@ describe("shows list on disk", () => {
     const trimmed = trimForDisk(snapshot(client));
     const [query] = trimmed.clientState.queries;
     expect(query?.state.data).toEqual({ pages: [{ items: [1] }], pageParams: [null] });
-  });
-
-  it("keeps the newest messages of a thread and marks the copy incomplete", () => {
-    const client = testQueryClient();
-    const messages = Array.from({ length: KEPT_ON_DISK + 5 }, (_, index) => ({ id: `m${String(index).padStart(3, "0")}` }));
-    client.setQueryData(queryKeys.thread("g1"), { messages, thread: "open", complete: true });
-    const [query] = trimForDisk(snapshot(client)).clientState.queries;
-    const data = query?.state.data as { messages: { id: string }[]; complete: boolean };
-    expect(data.messages).toHaveLength(KEPT_ON_DISK);
-    expect(data.messages[0]?.id).toBe("m005");
-    expect(data.complete).toBe(false);
   });
 
   it("leaves other queries alone", () => {
@@ -168,7 +150,7 @@ describe("buster", () => {
 });
 
 describe("queued mutations", () => {
-  it("keeps a paused replayable mutation and drops other mutations", () => {
+  it("writes no mutation to disk, paused or not", () => {
     const client = testQueryClient();
     const make = (name: string) =>
       new MutationObserver<unknown, Error, unknown>(client, {
@@ -181,6 +163,6 @@ describe("queued mutations", () => {
     void make("something-else").mutate({ clientId: "c2", payload: {} });
     const names = snapshot(client).clientState.mutations.map((mutation) => mutation.mutationKey?.[0]);
     offlineFlag.mockRestore();
-    expect(names).toEqual(["checkin"]);
+    expect(names).toEqual([]);
   });
 });

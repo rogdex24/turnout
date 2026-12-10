@@ -26,7 +26,4 @@ export const home = {
     allAreas: "Show all areas",
   },
   more: { loading: "Loading more shows", failed: "We couldn't load more shows.", retry: "Try again" },
-  planBar: {
-    label: (title: string, when: string, status: string) => `Your plan, ${title}, ${when}. ${status}.`,
-  },
 } as const;

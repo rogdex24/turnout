@@ -1,23 +1,23 @@
 import { type LinkContext, normalizeLinkHost, resolveSystemPath } from "./linking";
 
-const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", goEnabled: true, devClient: false };
+const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", devClient: false };
 const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSystemPath(input, { ...ctx, ...over });
 
 describe("https links on the link host", () => {
   it.each([
     ["https://go.example.com/e/abc123", "/show/abc123"],
     ["https://go.example.com/e/abc123/", "/show/abc123"],
-    ["https://go.example.com/e/abc123/go", "/show/abc123/go"],
-    ["https://go.example.com/e/some-long_Show-2026-10-30/go", "/show/some-long_Show-2026-10-30/go"],
+    ["https://go.example.com/e/abc123/go", "/show/abc123"],
+    ["https://go.example.com/e/some-long_Show-2026-10-30/go", "/show/some-long_Show-2026-10-30"],
     ["HTTPS://GO.EXAMPLE.COM/e/abc123", "/show/abc123"],
     ["https://go.example.com/e/abc123?src=web", "/show/abc123"],
-    ["https://go.example.com/e/abc123/go?src=web#top", "/show/abc123/go"],
+    ["https://go.example.com/e/abc123/go?src=web#top", "/show/abc123"],
   ])("opens %s at %s", (input, route) => {
     expect(resolve(input)).toBe(route);
   });
 
-  it("opens the show instead when the go route is not in this build", () => {
-    expect(resolve("https://go.example.com/e/abc123/go", { goEnabled: false })).toBe("/show/abc123");
+  it("opens the show for an old go link, since the go route is parked", () => {
+    expect(resolve("https://go.example.com/e/abc123/go")).toBe("/show/abc123");
   });
 });
 
@@ -73,9 +73,9 @@ describe("the custom scheme", () => {
   it.each([
     ["turnout://show/abc123", "/show/abc123"],
     ["turnout:///show/abc123", "/show/abc123"],
-    ["turnout://show/abc123/go", "/show/abc123/go"],
+    ["turnout://show/abc123/go", "/show/abc123"],
     ["turnout://e/abc123", "/show/abc123"],
-    ["turnout://e/abc123/go", "/show/abc123/go"],
+    ["turnout://e/abc123/go", "/show/abc123"],
     ["TURNOUT://show/abc123?x=1", "/show/abc123"],
     ["turnout://", "/"],
     ["turnout:///", "/"],
@@ -132,14 +132,14 @@ describe("the custom scheme", () => {
 describe("a path the router already holds", () => {
   it.each([
     ["/show/abc123", "/show/abc123"],
-    ["/show/abc123/go", "/show/abc123/go"],
+    ["/show/abc123/go", "/show/abc123"],
     ["/", "/"],
   ])("keeps %s as %s", (input, route) => {
     expect(resolve(input)).toBe(route);
   });
 
   it("applies the same checks as any other link", () => {
-    expect(resolve("/show/abc123/go", { goEnabled: false })).toBe("/show/abc123");
+    expect(resolve("/show/abc123/go")).toBe("/show/abc123");
     expect(resolve("/show/../settings")).toBe("/");
     expect(resolve("/settings")).toBe("/");
     expect(resolve("//evil.example.net/show/abc123")).toBe("/");

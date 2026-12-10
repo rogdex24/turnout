@@ -29,8 +29,8 @@ describe("with consent", () => {
     expect(analyticsConsent(h.prefs)).toBe(true);
     expect(h.makeSentry).toHaveBeenCalledTimes(1);
     expect(h.client.optIn).toHaveBeenCalled();
-    h.telemetry.track("go_tapped", { show_id: "abc123", groups_enabled: false });
-    expect(h.client.capture).toHaveBeenCalledWith("go_tapped", { show_id: "abc123", groups_enabled: false });
+    h.telemetry.track("buy_tapped", { show_id: "abc123" });
+    expect(h.client.capture).toHaveBeenCalledWith("buy_tapped", { show_id: "abc123" });
   });
 
   it("starts on the next launch from the saved choice", () => {

@@ -25,8 +25,6 @@ const base: HomeViewProps = {
   areas: AREAS,
   selectedArea: null,
   onSelectArea: noop,
-  strip: null,
-  plan: null,
   offline: false,
   refreshing: false,
   onRefresh: noop,
@@ -60,19 +58,3 @@ export const OneShow: Story = { render: framed({ list: ready([showFixture()]) })
 export const ErrorServer: Story = { render: framed({ list: { status: "error", kind: "server" } }) };
 export const ErrorOffline: Story = { render: framed({ list: { status: "error", kind: "offline" }, offline: true }) };
 export const Offline: Story = { render: framed({ offline: true }) };
-export const HandlePending: Story = { render: framed({ strip: { state: "pending" } }) };
-export const HandleRejected: Story = {
-  render: framed({ strip: { state: "rejected", reason: "private_or_empty", onChange: noop } }),
-};
-export const WithPlan: Story = {
-  render: framed({
-    plan: {
-      title: "The Monsoon Theory",
-      category: "music",
-      when: "Fri 8:00 PM",
-      status: "Finding your group",
-      live: true,
-      onPress: noop,
-    },
-  }),
-};

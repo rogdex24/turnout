@@ -1,6 +1,6 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { GroupBeforeReveal, GroupMember, GroupRevealed } from "@turnout/contract/app/groups";
-import type { Plan } from "@turnout/contract/app/plans";
-import type { MeetContext } from "./groups";
 
 /** Made-up groups for tests and stories. The show starts at 7:00 PM IST on 7 Nov 2026 and the group meets an hour before. */
 export const SHOW_STARTS_AT = "2026-11-07T13:30:00.000Z";
@@ -38,32 +38,3 @@ export function groupFixture(over: Partial<GroupRevealed> = {}): GroupRevealed {
     ...over,
   };
 }
-
-/** The group the morning after: done, with the 72 hour window open until the Wednesday at 10:00 IST. */
-export const FEEDBACK_OPEN_UNTIL = "2026-11-11T04:30:00.000Z";
-
-export function doneGroupFixture(over: Partial<GroupRevealed> = {}): GroupRevealed {
-  return groupFixture({ state: "done", feedbackOpenUntil: FEEDBACK_OPEN_UNTIL, downvotedRefs: [], ...over });
-}
-
-export function planFixture(over: Partial<Plan> = {}): Plan {
-  return {
-    id: "plan-1",
-    eventId: "traffic-jam-tales",
-    state: "meet_card_live",
-    reason: null,
-    groupType: "open",
-    show: { title: "Traffic Jam Tales", startsAt: SHOW_STARTS_AT, venueName: "Shilpa Kala Vedika" },
-    ticket: { state: "approved", rejectReason: null },
-    joinUntil: "2026-11-06T13:30:00.000Z",
-    group: { id: "g1", state: "live", size: 4, revealAt: REVEAL_AT },
-    createdAt: "2026-11-01T10:00:00.000Z",
-    ...over,
-  };
-}
-
-export const MEET_CONTEXT: MeetContext = {
-  planId: "plan-1",
-  eventId: "traffic-jam-tales",
-  venue: { name: "Shilpa Kala Vedika", point: { lat: 17.4525, lng: 78.3811 } },
-};

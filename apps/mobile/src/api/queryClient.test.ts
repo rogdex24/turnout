@@ -20,7 +20,7 @@ describe("defaults", () => {
   it("applies the stale time by key", () => {
     const client = testQueryClient();
     expect(client.getQueryDefaults(queryKeys.config()).staleTime).toBe(3_600_000);
-    expect(client.getQueryDefaults(queryKeys.thread("g")).staleTime).toBe(0);
+    expect(client.getQueryDefaults(queryKeys.showDetail("g")).staleTime).toBe(60_000);
   });
 });
 

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { HANDLE_REJECT_REASONS } from "@turnout/contract/profile";
 import { AccessibilityInfo } from "react-native";

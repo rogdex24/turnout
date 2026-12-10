@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { meet as copy } from "@/copy/meet";

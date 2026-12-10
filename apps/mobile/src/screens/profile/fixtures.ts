@@ -6,7 +6,6 @@ import type { PreparedPhoto } from "./photoFile";
 export function newMember(): MeResponse {
   return meFixture({
     profile: { firstName: null, gender: null, groupPref: "open", photo: null },
-    handle: { state: "missing", kind: null, handle: null },
   });
 }
 

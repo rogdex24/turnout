@@ -27,7 +27,6 @@ function lastRunsDisk() {
   client.setQueryData(queryKeys.me(), meFixture(), { updatedAt });
   client.setQueryData(queryKeys.config(), SAMPLE_CONFIG, { updatedAt });
   client.setQueryData(queryKeys.areas(), areasBody(), { updatedAt });
-  client.setQueryData(queryKeys.plansList(), { plans: [] }, { updatedAt });
   client.setQueryData(queryKeys.showsList(null), { pages: [eventPage(SHOWS)], pageParams: [null] }, { updatedAt });
   const clientState = dehydrate(client, dehydrateOptions);
   store.set(CACHE_STORE_KEY, JSON.stringify({ timestamp: Date.now(), buster: `0.0.0-test:${TEST_USER}`, clientState }));
@@ -45,7 +44,6 @@ describe("a warm start", () => {
       routes: {
         "GET /me": hangs,
         "GET /config": hangs,
-        "GET /plans": hangs,
         "GET /api/events": hangs,
         "GET /tools/list_areas": hangs,
       },

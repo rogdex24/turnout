@@ -12,7 +12,6 @@ const noop = () => undefined;
 const base: DeleteAccountViewProps = {
   step: "explain",
   last4: "0123",
-  groupWillBeTold: false,
   code: "",
   onCodeChange: noop,
   onContinue: noop,
@@ -31,7 +30,6 @@ function frame(props: Partial<DeleteAccountViewProps>) {
 }
 
 export const Explain: Story = { render: () => frame({}) };
-export const ExplainWithAGroupSoon: Story = { render: () => frame({ groupWillBeTold: true }) };
 export const Confirm: Story = { render: () => frame({ step: "confirm" }) };
 export const Sending: Story = { render: () => frame({ step: "confirm", sending: true }) };
 export const CouldNotSend: Story = { render: () => frame({ step: "confirm", message: deleteAccount.errors.cantSend }) };

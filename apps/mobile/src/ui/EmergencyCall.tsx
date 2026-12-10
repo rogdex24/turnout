@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { Phone } from "phosphor-react-native";
 import { View } from "react-native";
 import { common } from "@/copy/common";

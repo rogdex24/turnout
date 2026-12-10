@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { GroupBeforeReveal, GroupRevealed } from "@turnout/contract/app/groups";
 import type { Plan, ShowResponse } from "@turnout/contract/app/plans";
 

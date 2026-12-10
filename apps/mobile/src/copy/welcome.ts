@@ -1,22 +1,22 @@
 export const welcome = {
   wordmark: "Turnout",
   /** What every card says about who is on the app. Plain about what is checked, and it does not use the word for a passed check. */
-  trust: "Everyone signs in with a phone number, a real photo and a social profile we check.",
+  trust: "Everyone signs in with a phone number and a real photo.",
   skip: "Skip",
   next: "Next",
   start: "Get started",
   cards: [
     {
-      headline: "Go to the show.\nMeet people there.",
-      body: "Join a small group with tickets to the same show. Meet at a cafe an hour before, then go in together.",
+      headline: "Find something to do.\nThis week, in Hyderabad.",
+      body: "Gigs, comedy, plays and talks across the city, in one list.",
     },
     {
-      headline: "Pick a show.\nWe find your group.",
-      body: "Say which show you have a ticket for. We put you with a few others who are going. You can choose a women-only group.",
+      headline: "Open a show.\nSee what it is.",
+      body: "Each show has the time, the place, the price and where to buy a ticket.",
     },
     {
-      headline: "Meet first.\nThen go in together.",
-      body: "Your group gets a chat and a meeting spot. Nobody has to talk all night. You are just not walking in alone.",
+      headline: "Watch the reels.\nThen decide.",
+      body: "Short clips from the shows coming up, so you know what you are walking into.",
     },
   ],
 } as const;

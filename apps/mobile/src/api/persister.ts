@@ -1,6 +1,5 @@
 import type { DehydrateOptions } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
-import { clipForDisk, type ThreadData } from "@/model/thread";
 import { isPersistedKey, keyStartsWith } from "./keys";
 import type { KeyValueStore } from "./prefs";
 
@@ -11,28 +10,18 @@ export function cacheBuster(appVersion: string, userId: string | null): string {
   return `${appVersion}:${userId ?? "none"}`;
 }
 
-/** Replayable mutations are stored with their variables so a restart can send them again. Success and failure are not. */
-export const REPLAYABLE_MUTATION_KEYS = ["checkin", "thread-send", "feedback", "report"] as const;
-
-/** A query whose last refresh failed still holds its last good answer (the meet card, the chat), so that answer is kept too. */
+/**
+ * A query whose last refresh failed still holds its last good answer, so that answer is kept too. No mutation is written to disk:
+ * the ones that were replayed after a restart (check-in, thread, feedback, report) left with go-together.
+ */
 export const dehydrateOptions: DehydrateOptions = {
   shouldDehydrateQuery: (query) => query.state.data !== undefined && isPersistedKey(query.queryKey),
-  shouldDehydrateMutation: (mutation) =>
-    mutation.state.status === "pending" &&
-    mutation.state.isPaused &&
-    REPLAYABLE_MUTATION_KEYS.some((name) => mutation.options.mutationKey?.[0] === name),
+  shouldDehydrateMutation: () => false,
 };
 
-/**
- * The shows list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. A thread
- * keeps its newest messages only.
- */
+/** The shows list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. */
 export function trimForDisk(client: PersistedClient): PersistedClient {
   const queries = client.clientState.queries.map(asLastGoodAnswer).map((query) => {
-    if (keyStartsWith(query.queryKey, ["thread"])) {
-      const data = query.state.data as ThreadData | undefined;
-      return data?.messages ? { ...query, state: { ...query.state, data: clipForDisk(data) } } : query;
-    }
     if (!keyStartsWith(query.queryKey, ["shows", "list"])) return query;
     const data = query.state.data as { pages?: unknown[]; pageParams?: unknown[] } | undefined;
     if (!data?.pages) return query;

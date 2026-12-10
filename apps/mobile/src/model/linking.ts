@@ -9,8 +9,6 @@ export interface LinkContext {
   linkHost: string | null;
   /** The build's own scheme (`turnout`, `turnout-e2e`, ...). Other schemes are refused. */
   scheme: string;
-  /** False while the group flow is not in the build, so a `/go` link opens the show, where Go says it is coming. */
-  goEnabled: boolean;
   /** True in a development build, which needs the dev client launcher's own links. */
   devClient: boolean;
   /** True only in the e2e build, which has a link that acts as a tapped notification (`push?kind=..&noticeId=..&planId=..`) so a flow can test the routing. */
@@ -33,8 +31,9 @@ export function normalizeLinkHost(value: string | undefined): string | null {
   return host && LINK_HOST.test(host) ? host : null;
 }
 
-function showRoute(id: string, go: string | undefined, ctx: LinkContext): string {
-  return go !== undefined && ctx.goEnabled ? `/show/${id}/go` : `/show/${id}`;
+/** A shared `/go` link from the go-together days still opens its show. */
+function showRoute(id: string): string {
+  return `/show/${id}`;
 }
 
 function fromWeb(input: string, ctx: LinkContext): string | null {
@@ -43,7 +42,7 @@ function fromWeb(input: string, ctx: LinkContext): string | null {
   const parts = /^https:\/\/([^/?#]*)([^?#]*)(?:\?[^#]*)?(?:#.*)?$/i.exec(input);
   if (parts === null || parts[1]?.toLowerCase() !== ctx.linkHost) return null;
   const match = WEB_PATH.exec(parts[2] ?? "");
-  return match === null ? null : showRoute(match[1] as string, match[2], ctx);
+  return match === null ? null : showRoute(match[1] as string);
 }
 
 /** The e2e push link, as a route with only the three fields a push carries. Anything that is not one of ours is Home. */
@@ -73,7 +72,7 @@ function fromScheme(input: string, rest: string, ctx: LinkContext): string | nul
   }
   if (path === "push" && ctx.pushHook) return pushHookRoute(query);
   const match = SCHEME_PATH.exec(path);
-  return match === null ? null : showRoute(match[1] as string, match[2], ctx);
+  return match === null ? null : showRoute(match[1] as string);
 }
 
 // A path inside the app, as the router hands it back for a link it has already read. It needs the same checks as any other link.
@@ -82,7 +81,7 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
   if (path === "/") return "/";
   if (path === "/push" && ctx.pushHook) return pushHookRoute(input.split("#")[0]?.split("?")[1] ?? "");
   const match = APP_PATH.exec(path);
-  return match === null ? null : showRoute(match[1] as string, match[2], ctx);
+  return match === null ? null : showRoute(match[1] as string);
 }
 
 /** The app route for a link the system opened, or "/" for anything not on the list. */
