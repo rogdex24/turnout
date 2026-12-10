@@ -200,6 +200,11 @@ export function sqliteCode(error: unknown): string | undefined {
   return typeof code === "string" && /^SQLITE_[A-Z_]+$/.test(code) ? code : undefined;
 }
 
+/** An error class and SQLite's code for an alert or a log, never the message. */
+export function describeFailure(name: string, code: string | undefined): string {
+  return code === undefined ? name : `${name} (${code})`;
+}
+
 /** A caller's own request id is kept when it is short and plain, so it can be followed across systems; anything else is replaced. */
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 
@@ -210,7 +215,7 @@ const BUSY_RETRY_SECONDS = 2;
  * The whole request path: find the route, check the member, run the handler, turn a thrown AppError into the error body, and
  * write one log line (request id, method, route pattern, status, duration, member hash, and for a database failure SQLite's
  * code). A database still busy after `busy_timeout` is a 503 with `Retry-After`, since trying again is the fix. Anything else
- * unexpected is a 500 with no detail. Every answer carries the request id in `X-Request-Id`.
+ * unexpected is a 500 with no detail, and raises an operator alert (one per route an hour). Every answer carries the request id in `X-Request-Id`.
  */
 export async function handleRequest(app: AppContext, router: Router, request: Request, peerIp: string | null): Promise<Response> {
   const started = performance.now();
@@ -254,6 +259,9 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
         code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code)
           ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
           : errorResponse(new AppError(500, "server_error", "something went wrong"));
+      // Only the route pattern, the request id, the error class and SQLite's code: never a body, a member or the message.
+      if (response.status === 500)
+        await app.alerts.notify(`server_error ${route}`, `request ${requestId} failed with ${describeFailure(failure, code)}`);
     }
   }
   response = withHeader(response, "x-request-id", requestId);

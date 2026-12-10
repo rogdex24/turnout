@@ -75,6 +75,8 @@ export interface Tunables {
     revokedRetentionDays: number;
     /** A refresh token traded in this recently, whose replacement is still unused, is a retry and not a replay. */
     refreshGraceSeconds: number;
+    /** A refresh chain ends this many days after the sign-in that started it, however often it was refreshed (ASVS 10.4.8). */
+    chainMaxDays: number;
   };
   /** Minutes around a show's start, and hours around the lock, for each milestone. All counted from the show's start unless said. */
   plan: {
@@ -124,6 +126,9 @@ export interface Tunables {
     otpPerPhoneDay: RateRule;
     otpPerIpMinute: RateRule;
     otpPerIpDay: RateRule;
+    verifyPerIpMinute: RateRule;
+    verifyPerIpDay: RateRule;
+    refreshPerIpMinute: RateRule;
     /** Every ticket upload counts, good or bad, taken before the body is read, so a flood of bad files costs almost nothing. */
     ticketAttemptPerMemberHour: RateRule;
     /** A device registers once when the app opens, so this only stops a loop. */
@@ -163,7 +168,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     priceInr: 0.136,
     spendAlertsInr: [500, 1000, 1500],
   },
-  session: { accessMinutes: 15, refreshDays: 30, revokedRetentionDays: 7, refreshGraceSeconds: 30 },
+  session: { accessMinutes: 15, refreshDays: 30, revokedRetentionDays: 7, refreshGraceSeconds: 30, chainMaxDays: 90 },
   plan: {
     revealHoursBefore: 3,
     meetMinutesBefore: 60,
@@ -208,6 +213,11 @@ export const DEFAULT_TUNABLES: Tunables = {
     // One venue's Wi-Fi or a carrier's NAT puts many people behind one address, so these are wide; the per number limits do the work.
     otpPerIpMinute: { limit: 30, window: { seconds: 60 } },
     otpPerIpDay: { limit: 300, window: "ist_day" },
+    // Twice the request limits: someone who mistypes once sends two verifies for one code, and must not be refused for it.
+    verifyPerIpMinute: { limit: 60, window: { seconds: 60 } },
+    verifyPerIpDay: { limit: 600, window: "ist_day" },
+    // An app refreshes about once in 15 minutes while open, so this lets hundreds of phones share one carrier address.
+    refreshPerIpMinute: { limit: 60, window: { seconds: 60 } },
     ticketAttemptPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
     deviceRegisterPerMemberHour: { limit: 20, window: { seconds: 60 * 60 } },
     ticketUploadPerPlanHour: { limit: 5, window: { seconds: 60 * 60 } },

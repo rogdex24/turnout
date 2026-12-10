@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ALERT_TIMEOUT_MS, createAlerts, recordingAlerts } from "../src/app-api/alerts.js";
+import { ALERT_TIMEOUT_MS, type Alerts, createAlerts, recordingAlerts } from "../src/app-api/alerts.js";
 import { housekeeping, sweepFiles, sweepRows } from "../src/app-api/housekeeping.js";
+import { createAppContext } from "../src/app-api/index.js";
 import { addNotice } from "../src/social/notices.js";
 import { PHONES, testApp } from "./appHelpers.js";
 import { cleanPng } from "./fixtures/tickets/index.js";
@@ -183,6 +184,7 @@ describe("alerts", () => {
     const written: string[] = [];
     let status = 200;
     const alerts = createAlerts({
+      db: t.db,
       now: t.clock,
       webhookUrl: "https://hooks.example.com/alert",
       write: (line) => written.push(line),
@@ -211,6 +213,7 @@ describe("alerts", () => {
     const written: string[] = [];
     let signal: AbortSignal | null | undefined;
     const alerts = createAlerts({
+      db: t.db,
       now: t.clock,
       webhookUrl: "https://hooks.example.com/alert",
       write: (line) => written.push(line),
@@ -236,6 +239,7 @@ describe("alerts", () => {
     let hang = false;
     const posted: string[] = [];
     const alerts = createAlerts({
+      db: t.db,
       now: t.clock,
       webhookUrl: "https://hooks.example.com/alert",
       write: () => {},
@@ -263,11 +267,45 @@ describe("alerts", () => {
   test("without a webhook the alert goes to the log", async () => {
     const t = await testApp();
     const written: string[] = [];
-    await createAlerts({ now: t.clock, webhookUrl: null, write: (line) => written.push(line), fetch: async () => new Response("") }).notify(
-      "k",
-      "text",
-    );
+    await createAlerts({
+      db: t.db,
+      now: t.clock,
+      webhookUrl: null,
+      write: (line) => written.push(line),
+      fetch: async () => new Response(""),
+    }).notify("k", "text");
     expect(written).toEqual(["[turnout alert] k: text"]);
     expect(recordingAlerts().sent).toEqual([]);
+  });
+
+  test("the hourly throttle survives a restart: a new app context on the same database holds the kind back until the hour is over", async () => {
+    const t = await testApp();
+    const posted: string[] = [];
+    const fetch = async (_url: string, init: RequestInit) => {
+      posted.push(String(init.body));
+      return new Response("", { status: 200 });
+    };
+    const env = { TURNOUT_ENV: "test", OPERATOR_ALERT_WEBHOOK_URL: "https://hooks.example.com/alert" };
+    const start = async () => {
+      const app = await createAppContext({ db: t.db, now: t.clock, fetch, env });
+      return app.alerts as Alerts & { idle(): Promise<void> };
+    };
+    const first = await start();
+    await first.notify("server_error /me", "one");
+    await first.deliver("ticker_step tick", "one");
+    await first.idle();
+    // The process restarts.
+    t.clock.advance(10 * 60 * 1000);
+    const second = await start();
+    await second.notify("server_error /me", "two");
+    await second.deliver("ticker_step tick", "two");
+    await second.idle();
+    expect(posted).toHaveLength(2);
+    t.clock.advance(51 * 60 * 1000);
+    const third = await start();
+    await third.notify("server_error /me", "three");
+    await third.idle();
+    expect(posted).toHaveLength(3);
+    expect(posted[2]).toContain("three");
   });
 });

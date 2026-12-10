@@ -7,6 +7,7 @@ import { allTicketKeys } from "../social/tickets.js";
 import { sweepOrphans } from "../utils/objectStore.js";
 import { checkOtpSpend, OTP_SENDS_KEY } from "./alerts.js";
 import type { AppContext } from "./context.js";
+import { describeFailure, sqliteCode } from "./http.js";
 import { windowFor } from "./rateLimit.js";
 
 /** The send counters stay about two months so the spend alert can add up a whole month. */
@@ -81,14 +82,9 @@ export async function housekeeping(app: AppContext): Promise<void> {
     try {
       await step();
     } catch (error) {
-      app.log({
-        at: now.toISOString(),
-        method: "TICK",
-        route: "housekeeping",
-        status: 500,
-        ms: 0,
-        error: error instanceof Error ? error.name : "unknown",
-      });
+      const name = error instanceof Error ? error.name : "unknown";
+      app.log({ at: now.toISOString(), method: "TICK", route: "housekeeping", status: 500, ms: 0, error: name, code: sqliteCode(error) });
+      await app.alerts.notify("ticker_step housekeeping", `a housekeeping step failed with ${describeFailure(name, sqliteCode(error))}`);
     }
   }
 }

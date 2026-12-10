@@ -43,9 +43,28 @@ the admin shows no file link and the queues still work. The admin signs its own 
 serves them itself; the app's files route never serves a `tickets/` key.
 
 A nightly sweep deletes files no row points to. **Photos and tickets are not in the Litestream
-backup**, which covers the SQLite file only. A lost disk means members upload their photo again;
-back up the files directory separately if that is not acceptable. Keep `FILES_DIR` on the same
-volume as `/data` and outside the web root. After a restore the app lines the database up with the
+backup**, which covers the SQLite file only. On `disk`, a lost disk means members upload their photo
+again, and a production start logs a warning and sends one operator alert (`files_not_backed_up`)
+saying so. Keep `FILES_DIR` on the same volume as `/data` and outside the web root.
+
+### Owner step: move files to an S3 bucket
+
+Do this before real members upload photos. `OBJECT_STORE=s3` is optional in the code, so production
+still starts on `disk` until this is done.
+
+1. Create a private bucket for files, separate from the Litestream bucket (or a separate prefix in it
+   with its own key). Block all public access.
+2. Turn on bucket versioning, so a file deleted or overwritten by mistake can be restored. Add a
+   lifecycle rule that expires noncurrent versions after 30 days; the app already deletes ticket
+   files on its own schedule, and old versions must not keep them longer than that.
+3. Create an access key limited to that bucket with `s3:GetObject`, `s3:PutObject`,
+   `s3:DeleteObject` and `s3:ListBucket`.
+4. In `/etc/turnout/production.env` set `OBJECT_STORE=s3`, `S3_BUCKET`, `S3_ENDPOINT`,
+   `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, and the same values in the admin's
+   environment.
+5. Copy what is already on disk: `aws s3 sync /data/production/files s3://<bucket>/` (or the
+   provider's tool), then restart `turnout@production` and `turnout-admin`. The start no longer
+   warns. Open one photo in the app and one ticket file in the admin to check. After a restore the app lines the database up with the
 files that are left (see the recovery drill below).
 
 ## Settings, by group
@@ -136,8 +155,8 @@ Files in `deploy/`:
   restores the database from the bucket when the file is missing and leaves `<db>.restored` next to
   it; the app acts on that marker once at start (see the recovery drill). Litestream starts after the
   production app, so the restore never races replication.
-- `litestream.yml` backs up the production database only, with snapshots kept 7 days. Staging is
-  the repeatable seed. Photos and tickets are still not backed up.
+- `litestream.yml` backs up the production database only, with a snapshot every hour kept 7 days. Staging is
+  the repeatable seed. Photos and tickets are backed up only once they are on S3 (see File storage).
 - `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST).
 
 Order:
