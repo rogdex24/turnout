@@ -13,9 +13,14 @@ const HOUR = 3_600_000;
 const at = (t: TestApp, hours: number) => new Date(t.clock().getTime() + hours * HOUR).toISOString();
 const count = (db: Database, sql: string, ...args: string[]) => (db.query(sql).get(...args) as { n: number }).n;
 
-// shortcut: the organiser and series stand-ins take only an id; at the merge with w3-organiser this seeds their real rows.
+// Every series in these tests belongs to org-1, which is always seeded first.
 function seedHost(db: Database, kind: "organiser" | "series", id: string): void {
-  db.query(`INSERT INTO ${kind} (id) VALUES (?)`).run(id);
+  const now = "2026-01-01T00:00:00.000Z";
+  if (kind === "organiser") {
+    db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(id, id, id, now, now);
+  } else {
+    db.query("INSERT INTO series (id, organiser_id, title, created_at, updated_at) VALUES (?, 'org-1', ?, ?, ?)").run(id, id, now, now);
+  }
 }
 
 async function world() {

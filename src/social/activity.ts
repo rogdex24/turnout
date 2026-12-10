@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import { CLICK_CHANNELS, type ClickChannel, type Follow, type FollowKind, type SavedEvent } from "@turnout/contract/app/activity";
-import { hasColumn } from "../utils/db.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { addMinutes } from "./dates.js";
@@ -8,13 +7,6 @@ import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
 
 const list = (values: readonly string[]) => values.map((v) => `'${v}'`).join(", ");
-
-// shortcut: stand-ins for the organiser and series tables and the event columns that point at them, which w3-organiser adds in
-// src/catalog. Catalog migrates first, so after that merge each of these is a no-op; delete this block then.
-const ORGANISER_STANDIN_SQL = `
-CREATE TABLE IF NOT EXISTS organiser (id TEXT PRIMARY KEY) STRICT;
-CREATE TABLE IF NOT EXISTS series (id TEXT PRIMARY KEY) STRICT;
-`;
 
 const ACTIVITY_SQL = `
 -- A member's saved event. Drives the event reminder.
@@ -58,10 +50,6 @@ CREATE INDEX IF NOT EXISTS idx_outbound_click_member ON outbound_click(member_id
 
 /** Creates the activity tables. Runs after the social base, since every table here points at `member`. */
 export function migrate(db: Database): void {
-  db.exec(ORGANISER_STANDIN_SQL);
-  // shortcut: see ORGANISER_STANDIN_SQL.
-  if (!hasColumn(db, "event", "organiser_id")) db.exec("ALTER TABLE event ADD COLUMN organiser_id TEXT REFERENCES organiser(id)");
-  if (!hasColumn(db, "event", "series_id")) db.exec("ALTER TABLE event ADD COLUMN series_id TEXT REFERENCES series(id)");
   db.exec(ACTIVITY_SQL);
 }
 
