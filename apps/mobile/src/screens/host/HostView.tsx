@@ -3,7 +3,7 @@ import { ArrowSquareOut, CalendarBlank, Check, Compass, InstagramLogo, Plus, Rep
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { host as copy } from "@/copy/host";
-import { formatShowWhen } from "@/model/showTime";
+import { formatEventWhen } from "@/model/eventTime";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
@@ -88,7 +88,7 @@ function Dates({ dates, onOpenEvent }: Pick<HostViewProps, "dates" | "onOpenEven
         <Reveal key={event.id} index={index}>
           <Row
             title={event.title}
-            sub={[formatShowWhen(event.starts_at_local), event.venue.name].filter(Boolean).join(", ")}
+            sub={[formatEventWhen(event.starts_at_local), event.venue.name].filter(Boolean).join(", ")}
             caret
             onPress={() => onOpenEvent(event.id)}
             testID={`host-event-${event.id}`}
