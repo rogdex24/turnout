@@ -10,6 +10,7 @@ import {
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
+  ORGANISER_DAYS,
   queryListingEvents,
   readFilters,
 } from "./queries.js";
@@ -204,15 +205,12 @@ export function detailPage(db: Database, publicId: string, origin: string): Resp
   );
 }
 
-/** How far ahead a host page lists dates. */
-const ORGANISER_PAGE_DAYS = 60;
-
 export function organiserPage(db: Database, url: URL, now: NowFn, slug: string): Response {
   const organiser = loadPublicOrganiser(db, slug);
   if (!organiser) return htmlResponse(notFoundPage(), 404);
   const filters = readFilters(url);
   filters.organiserId = organiser.id;
-  const rows = queryListingEvents(db, filters, now, 200, ORGANISER_PAGE_DAYS);
+  const rows = queryListingEvents(db, filters, now, 200, ORGANISER_DAYS);
   return htmlResponse(
     renderDocument({
       title: organiser.name,
