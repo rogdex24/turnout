@@ -572,9 +572,10 @@ an eligible future event.
 
 The people tables live in `src/social/schema.ts`, migrated last by `src/migrate.ts`. They follow section 1
 (ISO UTC `Z` times, lowercase ULID ids where a table has its own id, `CHECK` enums) with one difference: `rate_bucket.window_start` is epoch
-seconds. Foreign keys are enforced (`openDb` turns `foreign_keys` on), so erasing a member is: delete the child
-rows, then reduce `member` to a tombstone (`status = 'deleted'`, `phone_e164` null). `consent_record` has no
-cascade: it outlives the member under the tombstone id for a year.
+seconds. Every table is `STRICT`. Foreign keys are enforced (`openDb` turns `foreign_keys` on). `member` is the tombstone
+and holds nothing personal; `member_private` holds everything personal. Erasing a member (`eraseMember`) deletes the
+sessions (their devices go by cascade), notices, reel saves and `member_private`, then sets `member.state = 'deleted'`
+with `deleted_at`. `consent_record` has no cascade: it outlives the member under the tombstone id for a year.
 
 Go-together is parked (`AGENTS.md`, "Parked: go-together"). Its tables (`social_handle`, `start_override`, `plan`,
 `ticket_proof`, `show_group`, `group_member`, `message`, `thread_presence`, `downvote`, `met_edge`, `feedback_close`,
@@ -586,34 +587,36 @@ column is added to a table here and not there.
 
 | Table | Holds | Kept |
 | --- | --- | --- |
-| `member` | ULID id, `phone_e164` unique, `status` (`active`, `suspended`, `stopped`, `deleted`), reason, times, `stop_baseline_at`. The `CHECK` still allows `banned`, but nothing sets it: a ban erases the account and writes `ban_list` | Until deletion, then a tombstone |
-| `auth_session` | Refresh token hash (never the token), expiry, `revoked_at`, `replaced_by`, `replaced_at` | Until expiry or sign-out; revoked or rotated rows 7 days |
-| `otp_challenge` | `phone_hash`, purpose (`sign_in`, `delete_account`), `code_hmac`, attempts, expiry, `wamid`, `delivery_status` | 1 day; no code and no raw phone |
+| `member` | ULID id, `state` (`active`, `suspended`, `stopped`, `deleted`), `state_reason`, `created_at`, `deleted_at`. Nothing personal. The `CHECK` still allows `banned`, but nothing sets it: a ban erases the account and writes `ban` | Kept as the tombstone |
+| `member_private` | `member_id` (primary key), `phone` unique, `first_name`, `gender`, `group_kind_pref`, `photo_key` | Until deletion |
+| `auth_session` | Refresh token hash (never the token), expiry, `revoked_at`, `replaced_by`, `replaced_at`, `used_at`, `chain_started_at` | Until expiry or sign-out; revoked or rotated rows 7 days |
+| `otp_challenge` | `phone_hash`, purpose (`sign_in`, `delete_account`), `code_hmac`, attempts, expiry, `wamid`, `delivery_state` | 1 day; no code and no raw phone |
 | `otp_early_status` | A delivery status that arrived before the send's answer named its `wamid`: status, error code, time | Until the `wamid` is recorded; an unclaimed row 1 day |
-| `profile` | `first_name`, `gender`, `group_pref`, `photo_key` | Until deletion |
 | `consent_record` | Notice version, purpose, given and withdrawn times | 1 year after the account ends, under the tombstone id |
 | `rate_bucket` | Keyed-hash key, window, count | One window (the `otp:sends` counter: 62 days, for the monthly spend alert) |
-| `device` | Member, the session that registered it, `expo_token` (unique), `platform`, `disabled_at` | Until sign-out, a failed receipt or deletion |
+| `device` | Member, the session that registered it (`NOT NULL`, deleted with the session), `expo_token` (unique), `platform`, `disabled_at` | Until sign-out, a failed receipt or deletion |
 | `notice` | ULID id, member, `kind`, plan and group ids (plain text that no live kind sets), a unique `dedupe_key`, `read_at`, `stale_after`, `push_state`, `claimed_at` | 30 days |
-| `push_delivery` | Notice, device, the Expo ticket id, `status`, `error_code`, receipt time | 30 days |
-| `operator_action` | Action name, subject type and id, short detail, time | 1 year |
+| `push_delivery` | Notice, device, the Expo ticket id, `state`, `error_code`, receipt time | 30 days |
+| `operator_action` | Action name, `subject_kind` and id, short detail, time | 1 year |
 | `scheduler_lease` | Lease name, holder, expiry, last tick | One row per lease |
 | `ticker_step` | Ticker step name, when it last succeeded and last failed, for the health check | One row per step |
 | `alert_sent` | Alert key, time | 30 days |
-| `ban_list` | `phone_hash` (primary key, `HMAC-SHA256(BAN_PEPPER, e164)`), `reason` (`report_upheld`, `downvote_stop`, `operator`), time. No user id | Until the operator lifts it |
+| `ban` | `phone_hash` (primary key, `HMAC-SHA256(BAN_PEPPER, e164)`), `reason` (`report_upheld`, `downvote_stop`, `operator`), time. No user id | Until the operator lifts it |
 | `ban_pepper_check` | One row: a keyed fingerprint of `BAN_PEPPER` (never the pepper), written when the app starts so the admin can refuse a different value | One row, overwritten at each start |
 | `reel` | ULID id, show, `source` (`instagram`), the post's `shortcode` (unique with source), time, `unpublished_at`. Never a video | Kept; the operator unpublishes, never deletes |
 | `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
 
 Rules the schema encodes:
 
-- A member without a phone must be a tombstone (`CHECK`).
-- A challenge's `delivery_status` only moves up (`pending`, `sent`, `delivered`, `read`); `failed` and
+- `member.deleted_at` is set exactly when the state is `deleted` (`CHECK`).
+- `member_private.group_kind_pref` is `women_only` only for a `woman` or `non_binary` gender (`CHECK`, the contract's rule).
+- A device belongs to a session: deleting the session deletes the device (`ON DELETE CASCADE`, no trigger).
+- A challenge's `delivery_state` only moves up (`pending`, `sent`, `delivered`, `read`); `failed` and
   `undeliverable` can follow any of them. The unauthenticated status poll says only `sent` (every other status) or
   `failed` (`failed`, `undeliverable`), so it tells no caller who reads their messages or which numbers have WhatsApp.
 - Keys in `rate_bucket` are HMACs (scope plus subject, keyed with `OTP_PEPPER`), so the table holds no phone and no IP.
 - `phone_hash` is `HMAC-SHA256(OTP_PEPPER, "phone:" + e164)`.
 - A notice is inserted in the same transaction as the change it reports, and `dedupe_key` makes a second insert for the
   same milestone fail instead of repeating.
-- `ban_list` has no member column. Erasing a member for deletion never touches it; erasing for a ban or a stop writes one
-  row with the hash of the number that was nulled on the member.
+- `ban` has no member column. Erasing a member for deletion never touches it; erasing for a ban writes one row with the
+  hash of the number in the `member_private` row it deletes.

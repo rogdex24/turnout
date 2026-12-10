@@ -115,10 +115,12 @@ describe("S19 audit, nothing about another member leaves the server", () => {
       const response = await w.t.call("GET", path, { token: w.me.token });
       bodies.push(await response.text());
     }
-    const otherName = (w.t.db.query("SELECT first_name FROM profile WHERE member_id = ?").get(w.other.memberId) as { first_name: string })
-      .first_name;
-    const otherPhoto = (w.t.db.query("SELECT photo_key FROM profile WHERE member_id = ?").get(w.other.memberId) as { photo_key: string })
-      .photo_key;
+    const otherName = (
+      w.t.db.query("SELECT first_name FROM member_private WHERE member_id = ?").get(w.other.memberId) as { first_name: string }
+    ).first_name;
+    const otherPhoto = (
+      w.t.db.query("SELECT photo_key FROM member_private WHERE member_id = ?").get(w.other.memberId) as { photo_key: string }
+    ).photo_key;
     for (const secret of [w.other.memberId, w.other.phone, w.other.phone.slice(1), otherName, otherPhoto]) {
       expect([secret, bodies.some((text) => text.includes(secret))]).toEqual([secret, false]);
     }

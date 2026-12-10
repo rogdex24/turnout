@@ -98,7 +98,9 @@ describe("authorization matrix, anonymous and bad credentials", () => {
   test("a suspended member is 403 account_suspended on every member route; a banned member is 401", async () => {
     const t = await testApp();
     const { accessToken } = await t.signIn(PHONES[2] as string);
-    t.db.query("UPDATE member SET status = 'suspended' WHERE phone_e164 = ?").run(PHONES[2] as string);
+    t.db
+      .query("UPDATE member SET state = 'suspended' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
+      .run(PHONES[2] as string);
     for (const row of memberRows) {
       if (row.pattern === "/auth/sign-out") continue; // signing out must keep working for anyone holding a session
       if (row.pattern === "/me/delete-code" || (row.method === "DELETE" && row.pattern === "/me")) continue; // a suspended member may erase themselves
@@ -110,7 +112,9 @@ describe("authorization matrix, anonymous and bad credentials", () => {
         "account_suspended",
       ]);
     }
-    t.db.query("UPDATE member SET status = 'banned' WHERE phone_e164 = ?").run(PHONES[2] as string);
+    t.db
+      .query("UPDATE member SET state = 'banned' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
+      .run(PHONES[2] as string);
     for (const row of memberRows) {
       const response = await send(t, row, accessToken);
       expect([row.method, row.pattern, response.status]).toEqual([row.method, row.pattern, 401]);
@@ -146,7 +150,7 @@ describe("authorization matrix, accounts, devices and the staging routes", () =>
     expect((await errorOf(own)).code).toBe("forbidden");
     // a challenge that is not the caller's is refused as a wrong code and deletes nothing
     expect((await w.t.call("DELETE", "/me", { token: me.token, body: { challengeId, code } })).status).toBe(400);
-    expect(w.t.db.query("SELECT status FROM member WHERE id IN (?, ?)").all(me.memberId, other.memberId)).toEqual([
+    expect(w.t.db.query("SELECT state AS status FROM member WHERE id IN (?, ?)").all(me.memberId, other.memberId)).toEqual([
       { status: "active" },
       { status: "active" },
     ]);

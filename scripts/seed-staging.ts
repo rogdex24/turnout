@@ -19,7 +19,7 @@ import type { Gender, GroupPref } from "@turnout/contract/profile";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
-import { getMemberByPhone, type MemberStatus, recordConsent } from "../src/social/members.js";
+import { getMemberByPhone, type MemberState, recordConsent } from "../src/social/members.js";
 import { addReel } from "../src/social/reels.js";
 import { diskStore, type ObjectStore } from "../src/utils/objectStore.js";
 import { openDb } from "../src/utils/openDb.js";
@@ -35,7 +35,7 @@ export interface SeedMember {
   groupPref: GroupPref;
   photo: boolean;
   consent: boolean;
-  status: MemberStatus;
+  status: MemberState;
   statusReason?: string;
   /** No member row at all: the number only exists as a sign-in the fake sender cannot deliver. */
   noRow?: boolean;
@@ -206,14 +206,14 @@ async function upsertMember(db: Database, store: ObjectStore, entry: SeedMember,
 
   db.transaction(() => {
     db.query(
-      `INSERT INTO member (id, phone_e164, status, status_reason, phone_verified_at, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5)
-       ON CONFLICT(id) DO UPDATE SET status = excluded.status, status_reason = excluded.status_reason, updated_at = excluded.updated_at`,
-    ).run(id, phone, entry.status, entry.statusReason ?? null, at);
+      `INSERT INTO member (id, state, state_reason, created_at) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(id) DO UPDATE SET state = excluded.state, state_reason = excluded.state_reason`,
+    ).run(id, entry.status, entry.statusReason ?? null, at);
     db.query(
-      `INSERT INTO profile (member_id, first_name, gender, group_pref, photo_key, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-       ON CONFLICT(member_id) DO UPDATE SET first_name = excluded.first_name, gender = excluded.gender, group_pref = excluded.group_pref,
-         photo_key = excluded.photo_key, updated_at = excluded.updated_at`,
-    ).run(id, entry.firstName, entry.gender, entry.groupPref, photoKey, at);
+      `INSERT INTO member_private (member_id, phone, first_name, gender, group_kind_pref, photo_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT(member_id) DO UPDATE SET first_name = excluded.first_name, gender = excluded.gender,
+         group_kind_pref = excluded.group_kind_pref, photo_key = excluded.photo_key`,
+    ).run(id, phone, entry.firstName, entry.gender, entry.groupPref, photoKey);
     db.query("DELETE FROM consent_record WHERE member_id = ?").run(id);
     if (entry.consent) recordConsent(db, id, NOTICE_VERSION, now);
     db.query("DELETE FROM auth_session WHERE member_id = ?").run(id);

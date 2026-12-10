@@ -23,19 +23,19 @@ const statusPayload = (wamid: string, status: string, code?: number) => ({
 async function challengeStatus(t: TestApp, phone: string): Promise<{ id: string; wamid: string; status: string; error: string | null }> {
   await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } });
   const row = t.db
-    .query("SELECT id, wamid, delivery_status, delivery_error_code FROM otp_challenge ORDER BY created_at DESC, rowid DESC LIMIT 1")
+    .query("SELECT id, wamid, delivery_state, delivery_error_code FROM otp_challenge ORDER BY created_at DESC, rowid DESC LIMIT 1")
     .get() as Record<string, string | null>;
   return {
     id: row.id as string,
     wamid: row.wamid as string,
-    status: row.delivery_status as string,
+    status: row.delivery_state as string,
     error: (row.delivery_error_code ?? null) as string | null,
   };
 }
 
 const statusOf = (t: TestApp, wamid: string) =>
-  t.db.query("SELECT delivery_status, delivery_error_code FROM otp_challenge WHERE wamid = ?").get(wamid) as {
-    delivery_status: string;
+  t.db.query("SELECT delivery_state, delivery_error_code FROM otp_challenge WHERE wamid = ?").get(wamid) as {
+    delivery_state: string;
     delivery_error_code: string | null;
   };
 
@@ -77,7 +77,7 @@ describe("webhook signature", () => {
     expect((await post(t, body, createHmac("sha256", SECRET).update(body).digest("hex"))).status).toBe(401);
     // A signature over a different body does not carry over.
     expect((await post(t, body, sign(`${body} `))).status).toBe(401);
-    expect(statusOf(t, wamid).delivery_status).toBe("sent");
+    expect(statusOf(t, wamid).delivery_state).toBe("sent");
   });
 
   test("a good signature is always 200, even for junk", async () => {
@@ -96,7 +96,7 @@ describe("webhook signature", () => {
     expect((await post(t, statusPayload(wamid, "delivered"))).status).toBe(500);
     t.db.exec("DROP TRIGGER stuck");
     expect((await post(t, statusPayload(wamid, "delivered"))).status).toBe(200);
-    expect(statusOf(t, wamid).delivery_status).toBe("delivered");
+    expect(statusOf(t, wamid).delivery_state).toBe("delivered");
   });
 });
 
@@ -105,11 +105,11 @@ describe("delivery status", () => {
     const t = await testApp();
     const { wamid } = await challengeStatus(t, PHONES[0] as string);
     await post(t, statusPayload(wamid, "delivered"));
-    expect(statusOf(t, wamid).delivery_status).toBe("delivered");
+    expect(statusOf(t, wamid).delivery_state).toBe("delivered");
     await post(t, statusPayload(wamid, "sent"));
-    expect(statusOf(t, wamid).delivery_status).toBe("delivered");
+    expect(statusOf(t, wamid).delivery_state).toBe("delivered");
     await post(t, statusPayload(wamid, "read"));
-    expect(statusOf(t, wamid).delivery_status).toBe("read");
+    expect(statusOf(t, wamid).delivery_state).toBe("read");
   });
 
   test("a status that arrives before the send answer is kept and applied when the message id is recorded", async () => {
@@ -127,14 +127,14 @@ describe("delivery status", () => {
     const t = await testApp();
     const { wamid } = await challengeStatus(t, PHONES[0] as string);
     await post(t, statusPayload(wamid, "failed", 131000));
-    expect(statusOf(t, wamid)).toEqual({ delivery_status: "failed", delivery_error_code: "131000" });
+    expect(statusOf(t, wamid)).toEqual({ delivery_state: "failed", delivery_error_code: "131000" });
   });
 
   test("131026 becomes undeliverable, which the status route reports as failed", async () => {
     const t = await testApp();
     const { id, wamid } = await challengeStatus(t, PHONES[0] as string);
     await post(t, statusPayload(wamid, "failed", 131026));
-    expect(statusOf(t, wamid)).toEqual({ delivery_status: "undeliverable", delivery_error_code: "131026" });
+    expect(statusOf(t, wamid)).toEqual({ delivery_state: "undeliverable", delivery_error_code: "131026" });
     const response = await t.call("GET", `/auth/otp/${id}`);
     // The poll says only failed: which numbers have WhatsApp is not the caller's to learn.
     expect(((await response.json()) as { deliveryStatus: string }).deliveryStatus).toBe("failed");

@@ -30,9 +30,9 @@ describe("ban list", () => {
   test("a row holds a hash, a reason and a time, and no user id", async () => {
     const { t } = await setup();
     writeBan(t.db, PEPPER, PHONES[0] as string, "operator", NOW);
-    const columns = (t.db.query("PRAGMA table_info(ban_list)").all() as { name: string }[]).map((c) => c.name);
+    const columns = (t.db.query("PRAGMA table_info(ban)").all() as { name: string }[]).map((c) => c.name);
     expect(columns).toEqual(["phone_hash", "reason", "created_at"]);
-    expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 1 });
   });
 
   test("a second write for the same number changes nothing, except a stop moving up to a ban", async () => {
@@ -44,7 +44,7 @@ describe("ban list", () => {
     expect(banReason(t.db, PEPPER, phone)).toBe("report_upheld");
     expect(writeBan(t.db, PEPPER, phone, "downvote_stop", NOW)).toBe(false);
     expect(writeBan(t.db, PEPPER, phone, "operator", NOW)).toBe(false);
-    expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 1 });
   });
 
   test("only report_upheld and operator refuse; a stop does not", async () => {
@@ -98,7 +98,7 @@ describe("ban list", () => {
     expect(removeBan(t.db, pepper, phone)).toBe(false);
     const tokens = await t.signIn(phone);
     expect(tokens.accessToken.length).toBeGreaterThan(20);
-    expect(getMemberByPhone(t.db, phone)?.status).toBe("active");
+    expect(getMemberByPhone(t.db, phone)?.state).toBe("active");
   });
 
   test("a stopped number signs up as a stopped member who can still sign in", async () => {
@@ -107,8 +107,8 @@ describe("ban list", () => {
     writeBan(t.db, pepper, phone, "downvote_stop", t.clock());
     const tokens = await t.signIn(phone);
     const member = getMemberByPhone(t.db, phone);
-    expect(member?.status).toBe("stopped");
-    expect(member?.status_reason).toBe("downvote_stop");
+    expect(member?.state).toBe("stopped");
+    expect(member?.state_reason).toBe("downvote_stop");
     const me = await t.call("GET", "/me", { token: tokens.accessToken });
     expect(me.status).toBe(200);
   });
@@ -118,7 +118,7 @@ describe("ban list", () => {
     const who = await memberSession(t, 0);
     const result = banMember(t.db, pepper, who.memberId, t.clock());
     expect(result.ok).toBe(true);
-    expect(t.db.query("SELECT reason FROM ban_list").all()).toEqual([{ reason: "operator" }]);
+    expect(t.db.query("SELECT reason FROM ban").all()).toEqual([{ reason: "operator" }]);
     expect(banReason(t.db, pepper, who.phone)).toBe("operator");
     expect(getMemberByPhone(t.db, who.phone)).toBeNull();
     const sent = t.sender.sent.length;
@@ -132,10 +132,10 @@ describe("ban list", () => {
   test("a self-deletion leaves the table exactly as it was, and the same number signs up fresh", async () => {
     const { t, pepper } = await setup();
     writeBan(t.db, pepper, PHONES[3] as string, "operator", NOW);
-    const before = t.db.query("SELECT phone_hash, reason, created_at FROM ban_list ORDER BY phone_hash").all();
+    const before = t.db.query("SELECT phone_hash, reason, created_at FROM ban ORDER BY phone_hash").all();
     const who = await memberSession(t, 0);
     expect(eraseMember(t.db, who.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
-    expect(t.db.query("SELECT phone_hash, reason, created_at FROM ban_list ORDER BY phone_hash").all()).toEqual(before);
+    expect(t.db.query("SELECT phone_hash, reason, created_at FROM ban ORDER BY phone_hash").all()).toEqual(before);
     expect(isPhoneRefused(t.db, pepper, who.phone)).toBe(false);
     const again = await t.signIn(who.phone);
     expect(again.accessToken.length).toBeGreaterThan(20);
@@ -148,7 +148,7 @@ describe("ban list", () => {
     banMember(t.db, pepper, who.memberId, t.clock());
     expect(liftBan(t.db, pepper, who.phone, t.clock())).toEqual({ ok: true });
     expect(liftBan(t.db, pepper, who.phone, t.clock())).toEqual({ ok: false });
-    expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
     expect(t.db.query("SELECT detail FROM operator_action WHERE action = 'ban_lift'").all()).toEqual([{ detail: null }]);
     expect((await t.signIn(who.phone)).accessToken.length).toBeGreaterThan(20);
   });

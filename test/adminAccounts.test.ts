@@ -57,7 +57,7 @@ const actions = (t: TestApp, action: string) =>
   t.db.query("SELECT * FROM operator_action WHERE action = ? ORDER BY id").all(action) as {
     id: string;
     action: string;
-    subject_type: string;
+    subject_kind: string;
     subject_id: string;
     detail: string | null;
   }[];
@@ -69,13 +69,13 @@ describe("admin accounts", () => {
     const response = await s.call("POST", `/api/accounts/${b.memberId}/suspend`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ memberId: b.memberId, status: "suspended" });
-    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "suspended", status_reason: "operator" });
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ state: "suspended", state_reason: "operator" });
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM auth_session WHERE member_id = ? AND revoked_at IS NULL").get(b.memberId)).toEqual({
       n: 0,
     });
     expect((await s.t.call("GET", "/me", { token: b.token })).status).toBe(403);
     expect((await s.t.call("GET", "/me", { token: a.token })).status).toBe(200);
-    expect(actions(s.t, "member_suspend")).toMatchObject([{ subject_type: "member", subject_id: b.memberId }]);
+    expect(actions(s.t, "member_suspend")).toMatchObject([{ subject_kind: "member", subject_id: b.memberId }]);
     // A second suspend is refused and writes nothing more.
     expect((await s.call("POST", `/api/accounts/${b.memberId}/suspend`)).status).toBe(409);
     expect(actions(s.t, "member_suspend")).toHaveLength(1);
@@ -89,8 +89,8 @@ describe("admin accounts", () => {
     const response = await s.call("POST", `/api/accounts/${b.memberId}/reinstate`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ memberId: b.memberId, status: "active" });
-    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "active", status_reason: null });
-    expect(actions(s.t, "member_reinstate")).toMatchObject([{ subject_type: "member", subject_id: b.memberId }]);
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ state: "active", state_reason: null });
+    expect(actions(s.t, "member_reinstate")).toMatchObject([{ subject_kind: "member", subject_id: b.memberId }]);
     expect((await s.t.call("GET", "/me", { token: (await s.t.signIn(b.phone)).accessToken })).status).toBe(200);
     // An active account cannot be reinstated.
     expect((await s.call("POST", `/api/accounts/${b.memberId}/reinstate`)).status).toBe(409);
@@ -99,10 +99,10 @@ describe("admin accounts", () => {
   test("reinstate takes a stopped member's stop row off the ban list", async () => {
     const s = await rig();
     const b = s.members[1] as Session;
-    s.t.db.query("UPDATE member SET status = 'stopped', status_reason = 'downvote_stop' WHERE id = ?").run(b.memberId);
+    s.t.db.query("UPDATE member SET state = 'stopped', state_reason = 'downvote_stop' WHERE id = ?").run(b.memberId);
     writeBan(s.t.db, s.t.app.config.banPepper, b.phone, "downvote_stop", s.t.clock());
     expect((await s.call("POST", `/api/accounts/${b.memberId}/reinstate`)).status).toBe(200);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
+    expect(getMember(s.t.db, b.memberId)?.state).toBe("active");
     expect(banReason(s.t.db, s.t.app.config.banPepper, b.phone)).toBeNull();
   });
 
@@ -113,11 +113,11 @@ describe("admin accounts", () => {
     const response = await s.call("POST", `/api/accounts/${b.memberId}/ban`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ memberId: b.memberId, status: "banned" });
-    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", status_reason: "ban", phone_e164: null });
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ state: "deleted", state_reason: "ban", phone: null });
     expect(banReason(s.t.db, s.t.app.config.banPepper, b.phone)).toBe("operator");
     expect(await s.files.store.get(`photos/${b.memberId}.jpg`)).toBeNull();
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
-    expect(actions(s.t, "member_ban")).toMatchObject([{ subject_type: "member", subject_id: b.memberId }]);
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 1 });
+    expect(actions(s.t, "member_ban")).toMatchObject([{ subject_kind: "member", subject_id: b.memberId }]);
     // The banned number gets the usual answer, but no message.
     const sent = s.t.sender.sent.length;
     expect((await s.t.call("POST", "/auth/otp", { body: { phone: b.phone, purpose: "sign_in" } })).status).toBe(200);
@@ -129,27 +129,29 @@ describe("admin accounts", () => {
     const s = await rig();
     const b = s.members[1] as Session;
     await s.files.store.put(`photos/${b.memberId}.jpg`, new Uint8Array([1]), "image/jpeg");
-    s.t.db.query("UPDATE profile SET photo_key = ? WHERE member_id = ?").run(`photos/${b.memberId}.jpg`, b.memberId);
+    s.t.db.query("UPDATE member_private SET photo_key = ? WHERE member_id = ?").run(`photos/${b.memberId}.jpg`, b.memberId);
     const consents = s.t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(b.memberId);
 
     const response = await s.call("POST", `/api/accounts/${b.memberId}/erase`);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ memberId: b.memberId, status: "deleted" });
-    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", status_reason: "request", phone_e164: null });
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ state: "deleted", state_reason: "request", phone: null });
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
     expect(banReason(s.t.db, s.t.app.config.banPepper, b.phone)).toBeNull();
     expect(isPhoneRefused(s.t.db, s.t.app.config.banPepper, b.phone)).toBe(false);
     expect(await s.files.store.get(`photos/${b.memberId}.jpg`)).toBeNull();
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM profile WHERE member_id = ?").get(b.memberId)).toEqual({ n: 0 });
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM member_private WHERE member_id = ?").get(b.memberId)).toEqual({ n: 0 });
     // Consent stays under the tombstone id, as for a self deletion.
     expect(s.t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(b.memberId)).toEqual(consents);
-    expect(actions(s.t, "member_erase_request")).toMatchObject([{ subject_type: "member", subject_id: b.memberId, detail: null }]);
+    expect(actions(s.t, "member_erase_request")).toMatchObject([{ subject_kind: "member", subject_id: b.memberId, detail: null }]);
     expect(actions(s.t, "member_ban")).toHaveLength(0);
 
     const again = await s.t.signIn(b.phone);
     const me = await s.t.call("GET", "/me", { token: again.accessToken });
     expect(me.status).toBe(200);
-    const row = s.t.db.query("SELECT id, status FROM member WHERE phone_e164 = ?").get(b.phone) as { id: string; status: string };
+    const row = s.t.db
+      .query("SELECT m.id, m.state AS status FROM member m JOIN member_private p ON p.member_id = m.id WHERE p.phone = ?")
+      .get(b.phone) as { id: string; status: string };
     expect(row.id).not.toBe(b.memberId);
     expect(row.status).toBe("active");
 
@@ -175,7 +177,7 @@ describe("admin accounts", () => {
     const s = await rig({ pepper: null });
     const b = s.members[1] as Session;
     expect((await s.call("POST", `/api/accounts/${b.memberId}/erase`)).status).toBe(200);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("deleted");
+    expect(getMember(s.t.db, b.memberId)?.state).toBe("deleted");
   });
 
   test("the account page shows the erase on request in the actions", async () => {
@@ -191,7 +193,7 @@ describe("admin accounts", () => {
     const s = await rig({ pepper: null });
     const b = s.members[1] as Session;
     expect((await s.call("POST", `/api/accounts/${b.memberId}/ban`)).status).toBe(503);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("active");
+    expect(getMember(s.t.db, b.memberId)?.state).toBe("active");
     expect(actions(s.t, "member_ban")).toHaveLength(0);
   });
 
@@ -226,7 +228,7 @@ describe("admin ban list", () => {
     s.t.clock.advance(31 * 1000);
     const response = await s.call("POST", "/api/bans/lift", { phone: b.phone });
     expect(response.status).toBe(200);
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
     const rows = actions(s.t, "ban_lift");
     expect(rows).toHaveLength(1);
     expect(JSON.stringify(rows)).not.toContain(b.phone);
@@ -251,7 +253,7 @@ describe("admin ban list", () => {
     const ten = ["98765", "43210"];
     writeBan(s.t.db, s.t.app.config.banPepper, `+91${ten.join("")}`, "operator", s.t.clock());
     expect((await s.call("POST", "/api/bans/lift", { phone: ten.join(" ") })).status).toBe(200);
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
   });
 
   test("a pepper that is not the app's is 503 on every route that hashes a number, and nothing changes", async () => {
@@ -266,8 +268,8 @@ describe("admin ban list", () => {
       const response = await s.call(method, path, body);
       expect([path, response.status]).toEqual([path, 503]);
     }
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("suspended");
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(getMember(s.t.db, b.memberId)?.state).toBe("suspended");
+    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
   });
 
   test("without the pepper lifting is 503", async () => {
@@ -303,12 +305,14 @@ describe("admin failed notices", () => {
     const deviceId = device?.id ?? "device-d";
     if (device === null) {
       s.t.db
-        .query("INSERT INTO device (id, member_id, expo_token, platform, created_at, last_seen_at) VALUES (?, ?, ?, 'android', ?, ?)")
-        .run(deviceId, d.memberId, "ExponentPushToken[fake-d]", now.toISOString(), now.toISOString());
+        .query(
+          "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES (?1, ?2, (SELECT id FROM auth_session WHERE member_id = ?2 LIMIT 1), ?3, 'android', ?4, ?4)",
+        )
+        .run(deviceId, d.memberId, "ExponentPushToken[fake-d]", now.toISOString());
     }
     s.t.db
       .query(
-        "INSERT INTO push_delivery (id, notice_id, device_id, status, error_code, created_at) VALUES (?, ?, ?, 'failed', 'MessageRateExceeded', ?)",
+        "INSERT INTO push_delivery (id, notice_id, device_id, state, error_code, created_at) VALUES (?, ?, ?, 'failed', 'MessageRateExceeded', ?)",
       )
       .run("delivery-1", sentButRefused, deviceId, now.toISOString());
 

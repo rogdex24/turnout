@@ -199,11 +199,11 @@ describe("code request", () => {
     const response = await t.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" } });
     expect(await errorOf(response)).toEqual({ status: 503, code: "otp_send_failed" });
     expect(t.alerts.sent.map((a) => a.kind)).toContain("whatsapp_131042");
-    const row = t.db.query("SELECT delivery_status, delivery_error_code, voided_at FROM otp_challenge").get() as Record<
+    const row = t.db.query("SELECT delivery_state, delivery_error_code, voided_at FROM otp_challenge").get() as Record<
       string,
       string | null
     >;
-    expect(row.delivery_status).toBe("failed");
+    expect(row.delivery_state).toBe("failed");
     expect(row.delivery_error_code).toBe("131042");
     expect(row.voided_at).not.toBeNull();
     // No alert text holds the number.
@@ -215,8 +215,8 @@ describe("code request", () => {
     const requested = await t.call("POST", "/auth/otp", { body: { phone: REVIEWER_PHONE, purpose: "sign_in" } });
     const { challengeId } = (await requested.json()) as { challengeId: string };
     expect(t.sender.sent).toHaveLength(0);
-    const row = t.db.query("SELECT delivery_status FROM otp_challenge").get() as { delivery_status: string };
-    expect(row.delivery_status).toBe("reviewer");
+    const row = t.db.query("SELECT delivery_state FROM otp_challenge").get() as { delivery_state: string };
+    expect(row.delivery_state).toBe("reviewer");
     const status = await t.call("GET", `/auth/otp/${challengeId}`);
     expect(((await status.json()) as { deliveryStatus: string }).deliveryStatus).toBe("sent");
     const verified = await t.call("POST", "/auth/otp/verify", {
@@ -366,7 +366,9 @@ describe("issuance safety", () => {
   test("a refused, blocked or banned number gets the same answer as any other, and no message", async () => {
     const t = await testApp();
     await t.signIn(PHONES[1] as string);
-    t.db.query("UPDATE member SET status = 'banned' WHERE phone_e164 = ?").run(PHONES[1] as string);
+    t.db
+      .query("UPDATE member SET state = 'banned' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
+      .run(PHONES[1] as string);
     const sent = t.sender.sent.length;
     const response = await ask(t, PHONES[1] as string);
     expect(response.status).toBe(200);
@@ -393,7 +395,7 @@ describe("issuance safety", () => {
     const status = async (id: string) =>
       ((await (await t.call("GET", `/auth/otp/${id}`)).json()) as { deliveryStatus: string }).deliveryStatus;
     const issue = async (phone: string) => ((await (await ask(t, phone)).json()) as { challengeId: string }).challengeId;
-    const set = (id: string, value: string) => t.db.query("UPDATE otp_challenge SET delivery_status = ? WHERE id = ?").run(value, id);
+    const set = (id: string, value: string) => t.db.query("UPDATE otp_challenge SET delivery_state = ? WHERE id = ?").run(value, id);
     const id = await issue(PHONES[0] as string);
     for (const [stored, shown] of [
       ["delivered", "sent"],
@@ -446,10 +448,8 @@ describe("verify", () => {
     expect((t.db.query("SELECT COUNT(*) AS n FROM member").get() as { n: number }).n).toBe(1);
     const consent = t.db.query("SELECT notice_version, purpose FROM consent_record").all();
     expect(consent).toEqual([{ notice_version: NOTICE, purpose: "service" }]);
-    const member = t.db.query("SELECT phone_verified_at, status FROM member").get() as { phone_verified_at: string; status: string };
-    expect(member.status).toBe("active");
-    expect(member.phone_verified_at).toBe("2026-10-27T06:00:00.000Z");
-    expect(t.db.query("SELECT COUNT(*) AS n FROM profile").get()).toEqual({ n: 1 });
+    expect(t.db.query("SELECT state, created_at FROM member").get()).toEqual({ state: "active", created_at: "2026-10-27T06:00:00.000Z" });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM member_private").get()).toEqual({ n: 1 });
     t.clock.advance(60 * 60 * 1000);
     await t.signIn(PHONES[0] as string);
     expect((t.db.query("SELECT COUNT(*) AS n FROM member").get() as { n: number }).n).toBe(1);
@@ -511,8 +511,12 @@ describe("verify", () => {
     const t = await testApp();
     await t.signIn(PHONES[0] as string);
     await t.signIn(PHONES[1] as string);
-    t.db.query("UPDATE member SET status = 'suspended' WHERE phone_e164 = ?").run(PHONES[0] as string);
-    t.db.query("UPDATE member SET status = 'stopped' WHERE phone_e164 = ?").run(PHONES[1] as string);
+    t.db
+      .query("UPDATE member SET state = 'suspended' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
+      .run(PHONES[0] as string);
+    t.db
+      .query("UPDATE member SET state = 'stopped' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
+      .run(PHONES[1] as string);
     await expect(t.signIn(PHONES[0] as string)).rejects.toThrow("verify answered 403");
     const stopped = await t.signIn(PHONES[1] as string);
     const me = await t.call("GET", "/me", { token: stopped.accessToken });
@@ -543,7 +547,7 @@ describe("sessions", () => {
   test("a banned member cannot refresh, and the session is closed", async () => {
     const t = await testApp();
     const tokens = await t.signIn(PHONES[0] as string);
-    t.db.query("UPDATE member SET status = 'banned'").run();
+    t.db.query("UPDATE member SET state = 'banned'").run();
     expect((await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken } })).status).toBe(401);
     const row = t.db.query("SELECT revoked_at FROM auth_session").get() as { revoked_at: string | null };
     expect(row.revoked_at).not.toBeNull();
@@ -679,19 +683,6 @@ describe("sessions", () => {
     expect(again.refreshExpiresAt).toBe(new Date(signedIn + 120 * DAY).toISOString());
   });
 
-  test("a session stored before chains had a start counts its chain from its own sign-in", async () => {
-    const t = await testApp();
-    const tokens = await t.signIn(PHONES[0] as string);
-    const signedIn = t.clock().toISOString();
-    t.db.query("UPDATE auth_session SET chain_started_at = NULL").run();
-    t.clock.advance(29 * 24 * 60 * 60 * 1000);
-    const response = await t.call("POST", "/auth/refresh", { body: { refreshToken: tokens.refreshToken } });
-    expect(response.status).toBe(200);
-    const next = tokenPairSchema.parse(await response.json());
-    const row = t.db.query("SELECT chain_started_at FROM auth_session WHERE refresh_hash = ?").get(hashRefreshToken(next.refreshToken));
-    expect(row).toEqual({ chain_started_at: signedIn });
-  });
-
   test("per address: past the minute limit a refresh is a 429 with Retry-After and does not sign anyone out", async () => {
     const t = await testApp();
     const tokens = await t.signIn(PHONES[0] as string);
@@ -726,11 +717,11 @@ describe("sessions", () => {
   test("requireMember checks the member every request: suspended 403, banned 401, stopped fine", async () => {
     const t = await testApp();
     const tokens = await t.signIn(PHONES[0] as string);
-    t.db.query("UPDATE member SET status = 'suspended'").run();
+    t.db.query("UPDATE member SET state = 'suspended'").run();
     expect(await errorOf(await t.call("GET", "/me", { token: tokens.accessToken }))).toEqual({ status: 403, code: "account_suspended" });
-    t.db.query("UPDATE member SET status = 'banned'").run();
+    t.db.query("UPDATE member SET state = 'banned'").run();
     expect((await t.call("GET", "/me", { token: tokens.accessToken })).status).toBe(401);
-    t.db.query("UPDATE member SET status = 'stopped'").run();
+    t.db.query("UPDATE member SET state = 'stopped'").run();
     expect((await t.call("GET", "/me", { token: tokens.accessToken })).status).toBe(200);
   });
 
@@ -789,7 +780,7 @@ describe("sessions", () => {
     });
     const rows = a.db.serialize();
     void rows;
-    for (const table of ["member", "profile", "auth_session"]) {
+    for (const table of ["member", "member_private", "auth_session"]) {
       for (const row of a.db.query(`SELECT * FROM ${table}`).all() as Record<string, unknown>[]) {
         const columns = Object.keys(row);
         b.db
@@ -801,7 +792,7 @@ describe("sessions", () => {
     const c = await testApp({
       env: { AUTH_JWT_PRIVATE_KEY: await exportPKCS8(newPair.privateKey), AUTH_JWT_PUBLIC_KEY: await exportSPKI(newPair.publicKey) },
     });
-    for (const table of ["member", "profile", "auth_session"]) {
+    for (const table of ["member", "member_private", "auth_session"]) {
       for (const row of a.db.query(`SELECT * FROM ${table}`).all() as Record<string, unknown>[]) {
         const columns = Object.keys(row);
         c.db

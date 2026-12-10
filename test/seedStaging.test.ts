@@ -64,7 +64,7 @@ describe("the staging seed", () => {
     expect((t.db.query("SELECT count(*) AS n FROM member").get() as { n: number }).n).toBe(5);
     expect((t.db.query("SELECT count(*) AS n FROM event WHERE id LIKE 'seed-show-%'").get() as { n: number }).n).toBe(3);
     expect(
-      (t.db.query("SELECT first_name FROM profile WHERE member_id = ?").get(result.members[1]?.id ?? null) as { first_name: string })
+      (t.db.query("SELECT first_name FROM member_private WHERE member_id = ?").get(result.members[1]?.id ?? null) as { first_name: string })
         .first_name,
     ).toBe("Chitra");
     // The session from before is gone: the member signs in again.
@@ -93,7 +93,7 @@ describe("the staging seed", () => {
     const served = await t.app.store.get(
       (
         t.db
-          .query("SELECT photo_key FROM profile WHERE member_id = (SELECT id FROM member WHERE phone_e164 = ?)")
+          .query("SELECT photo_key FROM member_private WHERE member_id = (SELECT member_id AS id FROM member_private WHERE phone = ?)")
           .get(phoneOf("ready")) as { photo_key: string }
       ).photo_key,
     );

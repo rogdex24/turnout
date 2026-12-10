@@ -16,8 +16,8 @@ export interface PersonHistory {
 export function personHistory(db: Database, memberId: string): PersonHistory | null {
   return db
     .query(
-      `SELECT m.id AS memberId, p.first_name AS firstName, p.gender, m.status, m.status_reason AS statusReason, m.created_at AS memberSince
-       FROM member m LEFT JOIN profile p ON p.member_id = m.id WHERE m.id = ?`,
+      `SELECT m.id AS memberId, p.first_name AS firstName, p.gender, m.state AS status, m.state_reason AS statusReason, m.created_at AS memberSince
+       FROM member m LEFT JOIN member_private p ON p.member_id = m.id WHERE m.id = ?`,
     )
     .get(memberId) as PersonHistory | null;
 }
@@ -33,25 +33,27 @@ export interface AccountDetail extends PersonHistory {
 
 /** The member id for a number, or null. Only a live account holds a number: an erased one has none. */
 export function memberIdByPhone(db: Database, e164: string): string | null {
-  return (db.query("SELECT id FROM member WHERE phone_e164 = ?").get(e164) as { id: string } | null)?.id ?? null;
+  return (db.query("SELECT member_id FROM member_private WHERE phone = ?").get(e164) as { member_id: string } | null)?.member_id ?? null;
 }
 
 /** One account for the operator. Null when there is no such member. */
 export function accountDetail(db: Database, memberId: string): AccountDetail | null {
   const history = personHistory(db, memberId);
   if (history === null) return null;
-  const member = db.query("SELECT phone_e164 AS phone FROM member WHERE id = ?").get(memberId) as { phone: string | null };
-  const profile = db.query("SELECT group_pref AS groupPref FROM profile WHERE member_id = ?").get(memberId) as { groupPref: string } | null;
+  const profile = db.query("SELECT phone, group_kind_pref AS groupPref FROM member_private WHERE member_id = ?").get(memberId) as {
+    phone: string;
+    groupPref: string;
+  } | null;
   const count = (sql: string): number => (db.query(sql).get(memberId) as { n: number }).n;
   return {
     ...history,
-    phone: member.phone,
+    phone: profile?.phone ?? null,
     groupPref: profile?.groupPref ?? null,
     activeSessions: count("SELECT COUNT(*) AS n FROM auth_session WHERE member_id = ? AND revoked_at IS NULL"),
     devices: count("SELECT COUNT(*) AS n FROM device WHERE member_id = ? AND disabled_at IS NULL"),
     actions: db
       .query(
-        "SELECT action, created_at AS createdAt FROM operator_action WHERE subject_type = 'member' AND subject_id = ? ORDER BY id DESC LIMIT 50",
+        "SELECT action, created_at AS createdAt FROM operator_action WHERE subject_kind = 'member' AND subject_id = ? ORDER BY id DESC LIMIT 50",
       )
       .all(memberId) as AccountDetail["actions"],
   };
@@ -76,11 +78,11 @@ export function failedNotices(db: Database, limit = 200): FailedNotice[] {
   const rows = db
     .query(
       `SELECT n.id AS noticeId, n.kind, n.member_id AS memberId, n.created_at AS createdAt, n.push_state AS pushState,
-              (SELECT COUNT(*) FROM push_delivery d WHERE d.notice_id = n.id AND d.status = 'failed') AS failedDeliveries,
-              (SELECT group_concat(DISTINCT d.error_code) FROM push_delivery d WHERE d.notice_id = n.id AND d.status = 'failed' AND d.error_code IS NOT NULL) AS codes
+              (SELECT COUNT(*) FROM push_delivery d WHERE d.notice_id = n.id AND d.state = 'failed') AS failedDeliveries,
+              (SELECT group_concat(DISTINCT d.error_code) FROM push_delivery d WHERE d.notice_id = n.id AND d.state = 'failed' AND d.error_code IS NOT NULL) AS codes
        FROM notice n
        WHERE n.push_state IN ('stale', 'no_device', 'not_sent')
-          OR EXISTS (SELECT 1 FROM push_delivery d WHERE d.notice_id = n.id AND d.status = 'failed')
+          OR EXISTS (SELECT 1 FROM push_delivery d WHERE d.notice_id = n.id AND d.state = 'failed')
        ORDER BY n.id DESC LIMIT ?`,
     )
     .all(limit) as (Omit<FailedNotice, "errorCodes"> & { codes: string | null })[];

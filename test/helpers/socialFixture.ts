@@ -55,10 +55,10 @@ let counter = 0;
 export function seedMember(db: Database, now: Date, options: SeedMember = {}): string {
   const index = options.phoneIndex ?? counter++ % PHONES.length;
   const phone = PHONES[index] as string;
-  const existing = db.query("SELECT id FROM member WHERE phone_e164 = ?").get(phone) as { id: string } | null;
+  const existing = db.query("SELECT member_id AS id FROM member_private WHERE phone = ?").get(phone) as { id: string } | null;
   const member = existing ?? createMember(db, phone, now);
   const gender = options.gender ?? "man";
-  db.query("UPDATE profile SET first_name = ?, gender = ?, photo_key = ? WHERE member_id = ?").run(
+  db.query("UPDATE member_private SET first_name = ?, gender = ?, photo_key = ? WHERE member_id = ?").run(
     options.name ?? `Member${index}`,
     gender,
     options.photo === false ? null : `photos/${member.id}.jpg`,

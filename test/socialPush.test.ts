@@ -217,7 +217,7 @@ test("receipts: delivered, device gone, and no answer for two days", () => {
   recordReceipt(db, due[0] as (typeof due)[0], { ok: true }, after(16 * MIN));
   recordReceipt(db, due[1] as (typeof due)[0], { ok: false, errorCode: "DeviceNotRegistered", gone: true }, after(16 * MIN));
   const status = () =>
-    (db.query("SELECT status FROM push_delivery ORDER BY expo_ticket_id").all() as { status: string }[]).map((r) => r.status);
+    (db.query("SELECT state AS status FROM push_delivery ORDER BY expo_ticket_id").all() as { status: string }[]).map((r) => r.status);
   expect(status()).toEqual(["delivered", "device_gone", "ticketed"]);
   expect(getDevice(db, d2.id)?.disabled_at).not.toBeNull();
   expect(getDevice(db, d1.id)?.disabled_at).toBeNull();
@@ -233,7 +233,7 @@ test("receipts: delivered, device gone, and no answer for two days", () => {
 test("the push record holds the notice, the device and Expo's answer, nothing from the notice's text", () => {
   const { db } = setup();
   const columns = (db.query("PRAGMA table_info(push_delivery)").all() as { name: string }[]).map((c) => c.name);
-  expect(columns).toEqual(["id", "notice_id", "device_id", "expo_ticket_id", "status", "error_code", "created_at", "receipt_checked_at"]);
+  expect(columns).toEqual(["id", "notice_id", "device_id", "expo_ticket_id", "state", "error_code", "created_at", "receipt_checked_at"]);
 });
 
 test("a notice being sent is claimed, so a second planner does not pick it up again", () => {

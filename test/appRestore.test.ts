@@ -16,7 +16,7 @@ test("after a restore every session ends and a lost photo is cleared", async () 
 
   expect((await t.call("GET", "/me", { token: kept.token })).status).toBe(401);
   const photo = (id: string) =>
-    (t.db.query("SELECT photo_key FROM profile WHERE member_id = ?").get(id) as { photo_key: string | null }).photo_key;
+    (t.db.query("SELECT photo_key FROM member_private WHERE member_id = ?").get(id) as { photo_key: string | null }).photo_key;
   expect(photo(lost.memberId)).toBeNull();
   expect(photo(kept.memberId)).toBe(keptPhoto);
   // A second run finds nothing left to do.

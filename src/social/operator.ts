@@ -15,16 +15,16 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectType: "member" | "ban" | "reel";
+    subjectKind: "member" | "ban" | "reel";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;
   },
 ): void {
-  db.query("INSERT INTO operator_action (id, action, subject_type, subject_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+  db.query("INSERT INTO operator_action (id, action, subject_kind, subject_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
     ulid(action.now),
     action.action,
-    action.subjectType,
+    action.subjectKind,
     action.subjectId,
     action.detail === undefined ? null : JSON.stringify(action.detail),
     action.now.toISOString(),
@@ -38,14 +38,11 @@ export function suspendMember(db: Database, memberId: string, now: Date): Accoun
   return db
     .transaction((): AccountActionResult => {
       const member = getMember(db, memberId);
-      if (member === null || member.status === "deleted") return { ok: false, error: "not_found" };
-      if (member.status !== "active" && member.status !== "stopped") return { ok: false, error: "not_allowed" };
-      db.query("UPDATE member SET status = 'suspended', status_reason = 'operator', updated_at = ? WHERE id = ?").run(
-        now.toISOString(),
-        memberId,
-      );
+      if (member === null || member.state === "deleted") return { ok: false, error: "not_found" };
+      if (member.state !== "active" && member.state !== "stopped") return { ok: false, error: "not_allowed" };
+      db.query("UPDATE member SET state = 'suspended', state_reason = 'operator' WHERE id = ?").run(memberId);
       revokeAllSessions(db, memberId, now);
-      recordAction(db, { action: "member_suspend", subjectType: "member", subjectId: memberId, now });
+      recordAction(db, { action: "member_suspend", subjectKind: "member", subjectId: memberId, now });
       return { ok: true };
     })
     .immediate();
@@ -59,13 +56,12 @@ export function reinstateMember(db: Database, pepper: string, memberId: string, 
   return db
     .transaction((): AccountActionResult => {
       const member = getMember(db, memberId);
-      if (member === null || member.status === "deleted") return { ok: false, error: "not_found" };
-      if (member.status !== "suspended" && member.status !== "stopped") return { ok: false, error: "not_allowed" };
-      const phone = member.phone_e164;
+      if (member === null || member.state === "deleted") return { ok: false, error: "not_found" };
+      if (member.state !== "suspended" && member.state !== "stopped") return { ok: false, error: "not_allowed" };
+      const phone = member.phone;
       if (phone !== null && banReason(db, pepper, phone) === "downvote_stop") removeBan(db, pepper, phone);
-      const at = now.toISOString();
-      db.query("UPDATE member SET status = 'active', status_reason = NULL, updated_at = ?1 WHERE id = ?2").run(at, memberId);
-      recordAction(db, { action: "member_reinstate", subjectType: "member", subjectId: memberId, now });
+      db.query("UPDATE member SET state = 'active', state_reason = NULL WHERE id = ?").run(memberId);
+      recordAction(db, { action: "member_reinstate", subjectKind: "member", subjectId: memberId, now });
       return { ok: true };
     })
     .immediate();
@@ -79,7 +75,7 @@ export function banMember(db: Database, pepper: string, memberId: string, now: D
     .transaction((): BanMemberResult => {
       const erased = eraseMember(db, memberId, { kind: "ban", pepper, reason: "operator" }, now);
       if (!erased.ok) return erased;
-      recordAction(db, { action: "member_ban", subjectType: "member", subjectId: memberId, now });
+      recordAction(db, { action: "member_ban", subjectKind: "member", subjectId: memberId, now });
       return { ok: true, fileKeys: erased.fileKeys };
     })
     .immediate();
@@ -95,7 +91,7 @@ export function eraseMemberOnRequest(db: Database, memberId: string, now: Date):
     .transaction((): BanMemberResult => {
       const erased = eraseMember(db, memberId, { kind: "request" }, now);
       if (!erased.ok) return erased;
-      recordAction(db, { action: "member_erase_request", subjectType: "member", subjectId: memberId, now });
+      recordAction(db, { action: "member_erase_request", subjectKind: "member", subjectId: memberId, now });
       return { ok: true, fileKeys: erased.fileKeys };
     })
     .immediate();
@@ -106,7 +102,7 @@ export function liftBan(db: Database, pepper: string, e164: string, now: Date): 
   return db
     .transaction(() => {
       const removed = removeBan(db, pepper, e164);
-      if (removed) recordAction(db, { action: "ban_lift", subjectType: "ban", subjectId: "ban_list", now });
+      if (removed) recordAction(db, { action: "ban_lift", subjectKind: "ban", subjectId: "ban", now });
       return { ok: removed };
     })
     .immediate();
@@ -129,7 +125,7 @@ export function publishReel(db: Database, eventId: string, link: string, now: Da
       } | null;
       if (existing !== null && existing.event_id !== eventId) return { ok: false, error: "other_show" };
       const reelId = addReel(db, eventId, shortcode, now);
-      recordAction(db, { action: "reel_publish", subjectType: "reel", subjectId: reelId, detail: { eventId, shortcode }, now });
+      recordAction(db, { action: "reel_publish", subjectKind: "reel", subjectId: reelId, detail: { eventId, shortcode }, now });
       return { ok: true, reelId };
     })
     .immediate();
@@ -143,7 +139,7 @@ export function unpublishReel(db: Database, reelId: string, now: Date): boolean 
       if (reel === null) return false;
       if (reel.unpublished_at !== null) return true;
       db.query("UPDATE reel SET unpublished_at = ? WHERE id = ?").run(now.toISOString(), reelId);
-      recordAction(db, { action: "reel_unpublish", subjectType: "reel", subjectId: reelId, now });
+      recordAction(db, { action: "reel_unpublish", subjectKind: "reel", subjectId: reelId, now });
       return true;
     })
     .immediate();
