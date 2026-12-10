@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
-import { displayFaces, fontScaling, loopPlays, pressed, springs } from "../packages/design-tokens/native.js";
+import { displayFaces, fontScaling, loopPlays, motion, pressed, springs } from "../packages/design-tokens/native.js";
 import { colors, typography } from "../packages/design-tokens/tokens.generated.js";
 import { appColors, renderThemeCss, renderTokensTs } from "../scripts/build-mobile-tokens.js";
 import { readDesignFront } from "../src/utils/design.js";
@@ -181,6 +181,10 @@ describe("native.ts", () => {
     expect(pressed.opacityFor).toEqual(["row", "card", "link"]);
     expect(pressed.scaleFor).toEqual(["button", "chip", "iconButton"]);
     for (const plays of Object.values(loopPlays)) expect(plays).toBeLessThanOrEqual(3);
+  });
+
+  test("the motion vocabulary's numbers are the documented ones", () => {
+    expect(motion).toEqual({ fadeMs: 250, enterOffset: 12, revealOffset: 8, revealStaggerMs: 40, revealCap: 6, celebrateScale: 1.12 });
   });
 });
 
