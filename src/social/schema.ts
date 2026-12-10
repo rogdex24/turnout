@@ -357,7 +357,9 @@ CREATE TABLE IF NOT EXISTS auth_session (
   replaced_by TEXT REFERENCES auth_session(id) ON DELETE SET NULL,
   replaced_at TEXT,
   -- Set once, the first time an access token from this session is accepted. A used replacement closes the refresh grace.
-  used_at TEXT
+  used_at TEXT,
+  -- When the sign-in that started this refresh chain happened. Rotation carries it, and the chain ends a fixed time after it.
+  chain_started_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_auth_session_member ON auth_session(member_id);
 CREATE INDEX IF NOT EXISTS idx_auth_session_expires ON auth_session(expires_at);
@@ -473,6 +475,8 @@ LEFT JOIN start_override o ON o.event_id = (
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
   if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
+  // A row from before this column has none; its chain counts from its own created_at.
+  if (!hasColumn(db, "auth_session", "chain_started_at")) db.exec("ALTER TABLE auth_session ADD COLUMN chain_started_at TEXT");
   // Devices left without a session before the trigger above existed can never be pushed to again.
   db.exec("DELETE FROM device WHERE session_id IS NULL");
   if (!hasColumn(db, "reel", "unpublished_at")) db.exec("ALTER TABLE reel ADD COLUMN unpublished_at TEXT");
