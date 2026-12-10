@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { HYDERABAD } from "./city.js";
+import { migrate as migrateOrganiser } from "./organiser.js";
 import { GEOCODE_SOURCES, GEOCODE_STATES, PLACED_GEOCODE_STATES } from "./venue.js";
 
 const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
@@ -61,19 +62,30 @@ CREATE TABLE IF NOT EXISTS event (
   image_url TEXT,
   origin TEXT NOT NULL CHECK (origin IN ('source', 'organiser', 'operator', 'member')),
   state TEXT NOT NULL CHECK (state IN ('pending_review', 'active', 'delisted', 'cancelled')),
+  -- The host and the recurring event (organiser.ts). Sync sets organiser_id once, when it is null; the operator sets the rest.
+  organiser_id TEXT REFERENCES organiser(id),
+  series_id TEXT,
+  -- Overrides the organiser's newcomer_note for this date.
+  newcomer_note TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   -- A source that gives only a day gives no time to end at either.
-  CHECK (time_kind = 'timed' OR ends_at IS NULL)
+  CHECK (time_kind = 'timed' OR ends_at IS NULL),
+  -- A series belongs to one host, so an event in a series has that host. The CHECK covers the case the key cannot: a null organiser.
+  CHECK (series_id IS NULL OR organiser_id IS NOT NULL),
+  FOREIGN KEY (series_id, organiser_id) REFERENCES series(id, organiser_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS idx_event_active_starts_at ON event(starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_active_category ON event(category, starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_active_area ON event(area, starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id);
+CREATE INDEX IF NOT EXISTS idx_event_active_organiser ON event(organiser_id, starts_at, id) WHERE state = 'active';
+CREATE INDEX IF NOT EXISTS idx_event_active_series ON event(series_id, starts_at, id) WHERE state = 'active';
 `;
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
+  migrateOrganiser(db);
   db.prepare(
     `INSERT INTO city (id, slug, name, timezone, min_lat, max_lat, min_lng, max_lng, centre_lat, centre_lng)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,

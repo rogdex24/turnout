@@ -4,6 +4,8 @@ import {
   addReelAction,
   banAction,
   createMute,
+  createOrganiserAction,
+  createSeriesAction,
   deleteMute,
   eraseAction,
   findAccountByPhone,
@@ -16,11 +18,15 @@ import {
   listEvents,
   listFailedNotices,
   listMutes,
+  listOrganisers,
   listRuns,
   listSources,
   reinstateAction,
+  setEventHostAction,
   suspendAction,
   unpublishReelAction,
+  updateOrganiserAction,
+  updateSeriesAction,
 } from "./api.js";
 import type { AdminFiles } from "./files.js";
 import type { StartRun } from "./runs.js";
@@ -51,7 +57,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, and through social/operator.ts the accounts, the ban list and reels. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), and through social/operator.ts the accounts, the ban list and reels. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -120,6 +126,16 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/runs$/, async (c, r) => json(c.startRun(await readJson(r)), 202)],
   ["GET", /^\/api\/events$/, (c, _r, url) => json(listEvents(c.read, url.searchParams))],
   ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id))],
+  ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
+  ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read))],
+  ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
+  [
+    "PUT",
+    /^\/api\/organisers\/([^/]+)$/,
+    async (c, r, _u, [id]) => json(updateOrganiserAction(c.write, id, await readJson(r), clock(c)())),
+  ],
+  ["POST", /^\/api\/series$/, async (c, r) => json(createSeriesAction(c.write, await readJson(r), clock(c)()), 201)],
+  ["PUT", /^\/api\/series\/([^/]+)$/, async (c, r, _u, [id]) => json(updateSeriesAction(c.write, id, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/mutes$/, (c) => json(listMutes(c.read))],
   ["POST", /^\/api\/mutes$/, async (c, r) => json(createMute(c.write, await readJson(r)), 201)],
   [

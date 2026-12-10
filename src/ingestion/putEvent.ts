@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { resolveOrganiserId } from "../catalog/organiser.js";
 import { eventTagWriter } from "../catalog/tag.js";
 import { ulid } from "../utils/ulid.js";
 
@@ -103,5 +104,8 @@ export function putEvent(db: Database, event: PutEvent): string {
     event.slotId ?? "0",
   );
   eventTagWriter(db)(event.id, event.categories ?? [], event.title, []);
+  // As sync does: the host is mapped once, and an event that has one keeps it.
+  const organiserId = resolveOrganiserId(db, event.organiser, event.at);
+  if (organiserId) db.query("UPDATE event SET organiser_id = ? WHERE id = ? AND organiser_id IS NULL").run(organiserId, event.id);
   return event.id;
 }

@@ -11,7 +11,15 @@ import { PublicInputError } from "./input.js";
 import { mapApi } from "./map/api.js";
 import { assetResponse, mapAssetsNow } from "./map/assets.js";
 import { mapPage } from "./map/server.js";
-import { detailPage, listingPage, matchProgrammaticRoute, notFoundPage, programmaticListingPage, venuePage } from "./pages.js";
+import {
+  detailPage,
+  listingPage,
+  matchProgrammaticRoute,
+  notFoundPage,
+  organiserPage,
+  programmaticListingPage,
+  venuePage,
+} from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
 import type { NowFn } from "./types.js";
 
@@ -104,6 +112,7 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
 
   [/^\/e\/([^/]+)\.ics$/, ({ db, url, params }) => eventIcs(db, params[0], url.origin)],
   [/^\/v\/([^/]+)$/, ({ db, url, now, params }) => venuePage(db, url, now, params[0])],
+  [/^\/o\/([^/]+)$/, ({ db, url, now, params }) => organiserPage(db, url, now, params[0])],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this
