@@ -393,6 +393,29 @@ One row. It holds a keyed fingerprint of the ban pepper, not the pepper, and no 
 | `ban_pepper_check.fingerprint` | HMAC-SHA256 of a fixed text with `BAN_PEPPER` | The admin compares its own pepper to this, so a ban made there matches the app's hashes | Server, operator | Overwritten at each app start |
 | `ban_pepper_check.written_at` | When the app last wrote it | Audit | Server | Same |
 
+### `reel`
+
+A short video that already lives on Instagram, linked to one show. It holds the link's shortcode only, never the video, and no person.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `reel.id` | ULID | Feed order and the page cursor | Signed-in members | Kept |
+| `reel.event_id` | The show | The feed shows a reel only while its show is listed and still to come | Signed-in members | Kept |
+| `reel.source` | Always `instagram` | Where the shortcode points | Server | Kept |
+| `reel.shortcode` | The Instagram post's shortcode | The app embeds the post from it | Signed-in members | Kept |
+| `reel.created_at` | When the operator added it | Audit | Operator | Kept |
+| `reel.unpublished_at` | When the operator took it out of the feed | An unpublished reel is not shown and cannot be saved | Operator | Kept |
+
+### `reel_save`
+
+A member's like on a reel, kept as a save.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `reel_save.member_id` | The member | Shows the member their own saves | The member; the operator sees only a count per reel | Until the member removes it or is deleted |
+| `reel_save.reel_id` | The reel | Same | Same | Same |
+| `reel_save.created_at` | When it was saved | Order | Server | Same |
+
 ### Other rows in `rate_bucket`
 
 The table holds more than request counters. The rows below are not counters per person, and none of them names a person.
@@ -425,7 +448,7 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 
 ## Backups
 
-The database is copied continuously by Litestream to the replica the host slot gives, for 7 days (`docs/deploy.md`). The replica therefore holds everything in the database, phones included, and must be private to the operator; ask the host for encryption at rest. A deleted account leaves the replica after the 7 days. The object store (photos and tickets) is not in the backup. The replica is not set up yet: it is an owner step with the host (S21).
+The database is copied continuously by Litestream to the replica the host slot gives, for 7 days (`docs/deploy.md`). The replica therefore holds everything in the database, phones included, and must be private to the operator; ask the host for encryption at rest. A deleted account leaves the replica after the 7 days. The object store (photos and tickets) is not in the backup. The configuration is in the repo: `deploy/litestream.yml` replicates the production database and `deploy/prestart.sh` restores it when the file is missing. What the repo cannot hold is the bucket: the owner creates it and gives its `LITESTREAM_S3_*` values to `deploy/deploy.sh setup` (`docs/deploy.md`). Until then nothing is replicated.
 
 ## Object store
 

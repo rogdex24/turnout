@@ -172,6 +172,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_live ON plan(member_id, dedupe_key) W
 CREATE INDEX IF NOT EXISTS idx_plan_event_state ON plan(event_id, state);
 CREATE INDEX IF NOT EXISTS idx_plan_member ON plan(member_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_plan_group ON plan(group_id);
+-- The ticker reads plans by state every 30 s; ended plans pile up, live ones stay few.
+CREATE INDEX IF NOT EXISTS idx_plan_state ON plan(state, show_starts_at);
 
 -- Plan rows are deleted before their ticket rows by cascade; the file itself is deleted by code (never left behind): see tickets.ts.
 CREATE TABLE IF NOT EXISTS ticket_proof (
@@ -255,6 +257,8 @@ CREATE INDEX IF NOT EXISTS idx_notice_member ON notice(member_id, id);
 CREATE INDEX IF NOT EXISTS idx_notice_push ON notice(push_state, created_at);
 -- The thread notice throttle asks for a plan's recent notices of one kind.
 CREATE INDEX IF NOT EXISTS idx_notice_plan_kind ON notice(plan_id, kind, created_at);
+-- Housekeeping deletes old notices and deliveries on every tick.
+CREATE INDEX IF NOT EXISTS idx_notice_created ON notice(created_at);
 
 CREATE TABLE IF NOT EXISTS push_delivery (
   id TEXT PRIMARY KEY,
@@ -268,6 +272,7 @@ CREATE TABLE IF NOT EXISTS push_delivery (
 );
 CREATE INDEX IF NOT EXISTS idx_push_delivery_notice ON push_delivery(notice_id);
 CREATE INDEX IF NOT EXISTS idx_push_delivery_receipt ON push_delivery(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_push_delivery_created ON push_delivery(created_at);
 
 -- Every write the operator makes. subject_id is a member, plan, group, event or notice id; detail holds codes, never free text about a person.
 CREATE TABLE IF NOT EXISTS operator_action (
@@ -477,8 +482,6 @@ export function migrate(db: Database): void {
   if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
   // A row from before this column has none; its chain counts from its own created_at.
   if (!hasColumn(db, "auth_session", "chain_started_at")) db.exec("ALTER TABLE auth_session ADD COLUMN chain_started_at TEXT");
-  // Devices left without a session before the trigger above existed can never be pushed to again.
-  db.exec("DELETE FROM device WHERE session_id IS NULL");
   if (!hasColumn(db, "reel", "unpublished_at")) db.exec("ALTER TABLE reel ADD COLUMN unpublished_at TEXT");
   if (!hasColumn(db, "notice", "retry_at")) db.exec("ALTER TABLE notice ADD COLUMN retry_at TEXT");
   replaceIfChanged(db, "view", "eligible_show", eligibleShowSql());
