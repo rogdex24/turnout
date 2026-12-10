@@ -92,6 +92,9 @@ interface SavedRow {
   starts_at: string;
   time_kind: "timed" | "date-only";
   created_at: string;
+  area: string;
+  category: NonNullable<SavedEvent["category"]>;
+  venue_name: string | null;
 }
 
 /** How many saves GET /saves returns. shortcut: no paging, add a cursor if a member ever saves more. */
@@ -104,7 +107,7 @@ export const SAVES_LIMIT = 500;
 export function listSavedEvents(db: Database, memberId: string, now: Date): SavedEvent[] {
   const rows = db
     .query(
-      `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at
+      `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at, e.area, e.category, e.venue_name
        FROM event_save s JOIN listable_event e ON e.id = s.event_id
        WHERE s.member_id = ?1 AND (e.starts_at > ?2 OR (e.time_kind = 'date-only' AND e.starts_at >= ?3))
        ORDER BY e.starts_at, e.id LIMIT ?4`,
@@ -116,6 +119,9 @@ export function listSavedEvents(db: Database, memberId: string, now: Date): Save
     startsAt: row.starts_at,
     isAllDay: row.time_kind === "date-only",
     savedAt: row.created_at,
+    area: row.area,
+    category: row.category,
+    venueName: row.venue_name,
   }));
 }
 
@@ -135,13 +141,17 @@ export function setFollow(db: Database, memberId: string, kind: FollowKind, targ
 /** Everything the member follows, newest first. */
 export function listFollows(db: Database, memberId: string): Follow[] {
   const rows = db
-    .query("SELECT organiser_id, series_id, created_at FROM follow WHERE member_id = ? ORDER BY created_at DESC")
-    .all(memberId) as { organiser_id: string | null; series_id: string | null; created_at: string }[];
+    .query(
+      `SELECT f.organiser_id, f.series_id, f.created_at, COALESCE(o.name, s.title) AS name
+       FROM follow f LEFT JOIN organiser o ON o.id = f.organiser_id LEFT JOIN series s ON s.id = f.series_id
+       WHERE f.member_id = ? ORDER BY f.created_at DESC`,
+    )
+    .all(memberId) as { organiser_id: string | null; series_id: string | null; created_at: string; name: string }[];
   return rows.map((row) =>
     row.organiser_id !== null
-      ? { kind: "organiser", id: row.organiser_id, followedAt: row.created_at }
+      ? { kind: "organiser", id: row.organiser_id, name: row.name, followedAt: row.created_at }
       : // The CHECK on follow: exactly one of the two is set.
-        { kind: "series", id: row.series_id as string, followedAt: row.created_at },
+        { kind: "series", id: row.series_id as string, name: row.name, followedAt: row.created_at },
   );
 }
 

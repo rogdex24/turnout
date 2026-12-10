@@ -38,7 +38,18 @@ describe("saves", () => {
     const saves = async () => savedEventsResponseSchema.parse(await (await t.call("GET", "/saves", { token: me.token })).json()).saves;
     expect((await t.call("PUT", "/events/ev-soon/save", { token: me.token })).status).toBe(204);
     expect((await t.call("PUT", "/events/ev-soon/save", { token: me.token, body: {} })).status).toBe(204);
-    expect(await saves()).toEqual([{ eventId: "ev-soon", title: "Soon", startsAt: at(t, 48), isAllDay: false, savedAt: at(t, 0) }]);
+    expect(await saves()).toEqual([
+      {
+        eventId: "ev-soon",
+        title: "Soon",
+        startsAt: at(t, 48),
+        isAllDay: false,
+        savedAt: at(t, 0),
+        area: expect.any(String),
+        category: "comedy",
+        venueName: "Hall ev-soon",
+      },
+    ]);
     expect((await t.call("PUT", "/events/nope/save", { token: me.token })).status).toBe(404);
     // A past event is still listed but drops out of the saves list.
     t.db.query("INSERT INTO event_save (member_id, event_id, created_at) VALUES (?, 'ev-past', ?)").run(me.memberId, at(t, 0));
@@ -59,18 +70,20 @@ describe("saves", () => {
 });
 
 describe("follows", () => {
-  test("follow and unfollow an organiser or a series; an unknown one is a 404", async () => {
+  test("follow and unfollow an organiser or a series; an unknown one is a 404; each follow carries its name", async () => {
     const { t, me } = await world();
     seedHost(t.db, "organiser", "org-1");
     seedHost(t.db, "series", "ser-1");
+    t.db.query("UPDATE organiser SET name = 'Board Room Club' WHERE id = 'org-1'").run();
+    t.db.query("UPDATE series SET title = 'Saturday games' WHERE id = 'ser-1'").run();
     const follows = async () => followsResponseSchema.parse(await (await t.call("GET", "/follows", { token: me.token })).json()).follows;
     expect((await t.call("PUT", "/organisers/org-1/follow", { token: me.token })).status).toBe(204);
     t.clock.advance(1000);
     expect((await t.call("PUT", "/series/ser-1/follow", { token: me.token })).status).toBe(204);
     expect((await t.call("PUT", "/series/ser-1/follow", { token: me.token })).status).toBe(204);
     expect(await follows()).toEqual([
-      { kind: "series", id: "ser-1", followedAt: at(t, 0) },
-      { kind: "organiser", id: "org-1", followedAt: new Date(t.clock().getTime() - 1000).toISOString() },
+      { kind: "series", id: "ser-1", name: "Saturday games", followedAt: at(t, 0) },
+      { kind: "organiser", id: "org-1", name: "Board Room Club", followedAt: new Date(t.clock().getTime() - 1000).toISOString() },
     ]);
     expect((await t.call("PUT", "/organisers/nope/follow", { token: me.token })).status).toBe(404);
     expect((await t.call("PUT", "/series/org-1/follow", { token: me.token })).status).toBe(404);

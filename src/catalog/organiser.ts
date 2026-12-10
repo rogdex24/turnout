@@ -1,10 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { SKILL_LEVELS, type SkillLevel, TYPICAL_SIZES, type TypicalSize } from "@turnout/contract/events";
 import { ulid } from "../utils/ulid.js";
 import { normalizeVenueKey } from "./venue.js";
 
-/** How much a newcomer needs to know already. */
-export const SKILL_LEVELS = ["none_needed", "beginner", "mixed", "experienced"] as const;
-export type SkillLevel = (typeof SKILL_LEVELS)[number];
+// The vocabularies live in the contract, so the app reads the same values the operator sets.
+export { SKILL_LEVELS, type SkillLevel, TYPICAL_SIZES, type TypicalSize };
 export const SKILL_LEVEL_LABELS: Record<SkillLevel, string> = {
   none_needed: "No experience needed",
   beginner: "Beginner friendly",
@@ -12,9 +12,6 @@ export const SKILL_LEVEL_LABELS: Record<SkillLevel, string> = {
   experienced: "Some experience expected",
 };
 
-/** How many people usually come. */
-export const TYPICAL_SIZES = ["small", "medium", "large"] as const;
-export type TypicalSize = (typeof TYPICAL_SIZES)[number];
 export const TYPICAL_SIZE_LABELS: Record<TypicalSize, string> = {
   small: "Small, under 15 people",
   medium: "Medium, 15 to 40 people",

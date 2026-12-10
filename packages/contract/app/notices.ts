@@ -74,8 +74,13 @@ export function pushGroupKey(kind: NoticeKind, planId: string | null): string | 
   return kind === "thread_message" && planId !== null ? `thread:${planId}` : null;
 }
 
-/** The push payload: ids and the kind, nothing else. The app fetches the notice and routes from it. */
-export const pushPayloadSchema = z.object({ kind: noticeKindSchema, noticeId: z.string(), planId: z.string().nullable() }).strict();
+/**
+ * The push payload: ids and the kind, nothing else. `eventId` lets the app route a guide push (reminder, new date, review request,
+ * host reply) straight to the event; it is optional so an older server's payload still parses.
+ */
+export const pushPayloadSchema = z
+  .object({ kind: noticeKindSchema, noticeId: z.string(), planId: z.string().nullable(), eventId: z.string().nullable().optional() })
+  .strict();
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
 
 export const noticeSchema = z.object({

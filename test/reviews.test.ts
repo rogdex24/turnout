@@ -112,6 +112,20 @@ describe("writing a review", () => {
   });
 });
 
+describe("the review window", () => {
+  test("the reviews answer says where the event is in the review rules", async () => {
+    const { t } = await world();
+    const windowAt = async (eventId: string) =>
+      eventReviewsResponseSchema.parse(await (await t.call("GET", `/events/${eventId}/reviews`)).json()).reviewWindow;
+    expect(await windowAt("ev-later")).toBe("not_started");
+    expect(await windowAt("ev-past")).toBe("open");
+    t.clock.set("2026-10-26T14:00:00.000Z"); // an hour into ev-past
+    expect(await windowAt("ev-past")).toBe("not_ended");
+    t.clock.set(new Date(Date.parse("2026-10-26T16:00:00.000Z") + DEFAULT_TUNABLES.review.windowDays * DAY));
+    expect(await windowAt("ev-past")).toBe("closed");
+  });
+});
+
 describe("reading reviews", () => {
   test("lists visible reviews with the first name only, and the rollup", async () => {
     const { t, mine, theirs } = await world();

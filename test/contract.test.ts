@@ -52,6 +52,8 @@ import {
   WITHDRAWN_REASONS,
 } from "@turnout/contract/app/plans";
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
+import { eventDetailSchema, eventSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
 
 describe("women-only rule", () => {
   test("women-only is open to women and non-binary people, not men", () => {
@@ -75,6 +77,12 @@ describe("women-only rule", () => {
     const issue = result.error?.issues[0];
     expect(issue?.path).toEqual(["groupPref"]);
     expect(issue?.message).toBe("women_only");
+  });
+
+  test("the profile patch needs only a first name; the women-only rule applies when both are sent", () => {
+    expect(profilePatchSchema.safeParse({ firstName: "Asha" }).success).toBe(true);
+    expect(profilePatchSchema.safeParse({ firstName: "Ravi", groupPref: "women_only" }).success).toBe(true);
+    expect(profilePatchSchema.safeParse({ gender: "woman" }).success).toBe(false);
   });
 
   test("the profile patch trims the name and rejects unknown keys", () => {
@@ -155,9 +163,80 @@ describe("ticket proof", () => {
 });
 
 describe("events query", () => {
-  test("is strict, so lat and lng are refused", () => {
-    expect(eventListQuerySchema.safeParse({ group_eligible: "1", area: "madhapur" }).success).toBe(true);
+  test("is strict, so lat, lng and the parked group_eligible are refused", () => {
+    expect(eventListQuerySchema.safeParse({ area: "madhapur" }).success).toBe(true);
+    expect(eventListQuerySchema.safeParse({ group_eligible: "1" }).success).toBe(false);
     expect(eventListQuerySchema.safeParse({ lat: "17.4", lng: "78.4" }).success).toBe(false);
+  });
+
+  test("takes a date range, one slug per tag facet and an organiser", () => {
+    const query = { from: "2026-12-12", to: "2026-12-13", skill: "beginner", audience: "solo-friendly", organiser: "org-1" };
+    expect(eventListQuerySchema.safeParse(query).success).toBe(true);
+    expect(eventListQuerySchema.safeParse({ from: "12/12/2026" }).success).toBe(false);
+    expect(eventListQuerySchema.safeParse({ skill: "Beginner Friendly" }).success).toBe(false);
+    expect(eventListQuerySchema.safeParse({ mood: "chill" }).success).toBe(false);
+  });
+});
+
+describe("tags", () => {
+  test("every facet has tags, ids are facet:slug and findTag finds each one", () => {
+    for (const facet of TAG_FACETS) {
+      expect(TAGS.some((tag) => tag.facet === facet)).toBe(true);
+      expect(FACET_LABEL[facet]).toBeTruthy();
+    }
+    for (const tag of TAGS) expect(findTag(tag.facet, tag.slug)).toBe(tag);
+    expect(tagId("skill", "beginner")).toBe("skill:beginner");
+    expect(findTag("skill", "nope")).toBeUndefined();
+  });
+});
+
+describe("event and organiser responses", () => {
+  const event = {
+    id: "e1",
+    url: "https://x/e/e1",
+    title: "Board games",
+    is_all_day: false,
+    starts_at: "2026-12-12T13:00:00.000Z",
+    starts_at_local: "2026-12-12T18:30:00+05:30",
+    ends_at: null,
+    category: "comedy",
+    venue: { name: "Cafe", area: "madhapur", lat: null, lng: null },
+    is_free: true,
+    price_min: null,
+    price_max: null,
+    currency: "INR",
+    source: { name: "luma", url: "https://x" },
+    ticket_url: "https://x",
+    image_url: null,
+    tags: ["activity:board-games", "skill:beginner"],
+    organiser: { id: "o1", name: "Board Room" },
+  };
+  const newcomer = { note: null, skill_level: "beginner", what_to_bring: null, typical_size: "small", languages: ["English"] };
+
+  test("a list item has tags and an organiser; group_eligible may be left out", () => {
+    expect(eventSchema.safeParse(event).success).toBe(true);
+    expect(eventSchema.safeParse({ ...event, organiser: null, group_eligible: false }).success).toBe(true);
+    expect(eventSchema.safeParse({ ...event, tags: undefined }).success).toBe(false);
+  });
+
+  test("the detail adds the host's links, the series and the newcomer block", () => {
+    const detail = {
+      ...event,
+      description: null,
+      alternate_ticket_urls: [],
+      organiser: { id: "o1", slug: "board-room", name: "Board Room", instagram: null, website: null },
+      series: { id: "s1", repeats: "Every Saturday" },
+      newcomer,
+    };
+    expect(eventDetailSchema.safeParse(detail).success).toBe(true);
+    expect(eventDetailSchema.safeParse({ ...detail, newcomer: { ...newcomer, skill_level: "pro" } }).success).toBe(false);
+  });
+
+  test("an organiser page carries the newcomer block, its series and the rating", () => {
+    const rating = { count: 0, averageRating: null, newcomerFriendly: { yes: 0, somewhat: 0, no: 0 } };
+    const page = { id: "o1", slug: "board-room", name: "Board Room", url: "https://x/hosts/board-room", instagram: null, website: null };
+    expect(organiserDetailSchema.safeParse({ ...page, newcomer, series: [{ id: "s1", repeats: null }], rating }).success).toBe(true);
+    expect(organiserDetailSchema.safeParse({ ...page, newcomer, series: [] }).success).toBe(false);
   });
 });
 
@@ -340,6 +419,7 @@ describe("app contract: plans, groups, notices and devices", () => {
   test("a push payload is the kind and two ids", () => {
     expect(pushPayloadSchema.safeParse({ kind: "head_over", noticeId: "01hn", planId: "01hp" }).success).toBe(true);
     expect(pushPayloadSchema.safeParse({ kind: "head_over", noticeId: "01hn", planId: null }).success).toBe(true);
+    expect(pushPayloadSchema.safeParse({ kind: "event_reminder", noticeId: "01hn", planId: null, eventId: "e1" }).success).toBe(true);
     expect(pushPayloadSchema.safeParse({ kind: "head_over", noticeId: "01hn", planId: "01hp", cafe: "x" }).success).toBe(false);
     expect(pushPayloadSchema.safeParse({ kind: "other", noticeId: "01hn", planId: "01hp" }).success).toBe(false);
   });
@@ -401,8 +481,12 @@ describe("app contract: saves, follows and clicks", () => {
   });
 
   test("responses let the server add a field", () => {
-    expect(followsResponseSchema.safeParse({ follows: [{ kind: "series", id: "s", followedAt: "t", extra: 1 }] }).success).toBe(true);
-    expect(followsResponseSchema.safeParse({ follows: [{ kind: "venue", id: "s", followedAt: "t" }] }).success).toBe(false);
+    expect(
+      followsResponseSchema.safeParse({ follows: [{ kind: "series", id: "s", name: "Saturday games", followedAt: "t", extra: 1 }] })
+        .success,
+    ).toBe(true);
+    expect(followsResponseSchema.safeParse({ follows: [{ kind: "venue", id: "s", name: "x", followedAt: "t" }] }).success).toBe(false);
+    expect(followsResponseSchema.safeParse({ follows: [{ kind: "series", id: "s", followedAt: "t" }] }).success).toBe(false);
     expect(savedEventsResponseSchema.safeParse({ saves: [], next: null }).success).toBe(true);
   });
 });

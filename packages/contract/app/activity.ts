@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CATEGORIES } from "../category.js";
 
 /**
  * A member's own activity: the events they saved, the organisers and series they follow, and the booking links they opened.
@@ -23,6 +24,10 @@ export const savedEventSchema = z.object({
   startsAt: z.string(),
   isAllDay: z.boolean(),
   savedAt: z.string(),
+  /** Optional so an older server still parses. */
+  area: z.string().optional(),
+  category: z.enum(CATEGORIES).optional(),
+  venueName: z.string().nullable().optional(),
 });
 export type SavedEvent = z.infer<typeof savedEventSchema>;
 
@@ -34,7 +39,8 @@ export const FOLLOW_KINDS = ["organiser", "series"] as const;
 export const followKindSchema = z.enum(FOLLOW_KINDS);
 export type FollowKind = z.infer<typeof followKindSchema>;
 
-export const followSchema = z.object({ kind: followKindSchema, id: z.string(), followedAt: z.string() });
+/** `name` is the organiser's name or the series' title. */
+export const followSchema = z.object({ kind: followKindSchema, id: z.string(), name: z.string(), followedAt: z.string() });
 export type Follow = z.infer<typeof followSchema>;
 
 /** GET /follows: everything the caller follows, newest first. */

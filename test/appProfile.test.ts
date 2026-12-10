@@ -47,6 +47,31 @@ describe("PATCH /me/profile", () => {
     expect((await setProfile(t, token, { firstName: "Sam", gender: "non_binary", groupPref: "women_only" })).status).toBe(200);
   });
 
+  test("a first name alone is enough and keeps the stored gender and group type", async () => {
+    const { t, token } = await signedIn();
+    await setProfile(t, token, { firstName: "Asha", gender: "woman", groupPref: "women_only" });
+    const response = await setProfile(t, token, { firstName: "Chitra" });
+    expect(response.status).toBe(200);
+    expect(meResponseSchema.parse(await response.json()).profile).toMatchObject({
+      firstName: "Chitra",
+      gender: "woman",
+      groupPref: "women_only",
+    });
+    expect((await setProfile(t, token, {})).status).toBe(400);
+    expect((await setProfile(t, token, { firstName: "Chitra", photo: "x" })).status).toBe(400);
+  });
+
+  test("a group type sent without a gender is checked against the stored one", async () => {
+    const { t, token } = await signedIn();
+    const noGender = await setProfile(t, token, { firstName: "Ravi", groupPref: "women_only" });
+    expect(noGender.status).toBe(400);
+    expect((await errorOf(noGender)).code).toBe("women_only");
+    await setProfile(t, token, { firstName: "Ravi", gender: "man", groupPref: "open" });
+    expect((await errorOf(await setProfile(t, token, { firstName: "Ravi", groupPref: "women_only" }))).code).toBe("women_only");
+    await setProfile(t, token, { firstName: "Sam", gender: "non_binary" });
+    expect((await setProfile(t, token, { firstName: "Sam", groupPref: "women_only" })).status).toBe(200);
+  });
+
   test("a name over 40 characters, an unknown gender and extra fields are 400", async () => {
     const { t, token } = await signedIn();
     for (const body of [

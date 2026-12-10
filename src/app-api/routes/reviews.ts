@@ -6,7 +6,7 @@ import {
   reviewWriteRequestSchema,
 } from "@turnout/contract/app/reviews";
 import { reviewRollup, visibleReviews } from "../../catalog/reviews.js";
-import { hasAttended, markAttended, myReview, writeReview } from "../../social/reviews.js";
+import { eventReviewWindow, hasAttended, markAttended, myReview, writeReview } from "../../social/reviews.js";
 import { authed, requireMember } from "../auth.js";
 import type { Route } from "../context.js";
 import { AppError, notFound } from "../errors.js";
@@ -54,15 +54,17 @@ export const reviewRoutes: Route[] = [
     // Public, as the website shows the same reviews. A caller who sends a token must send a good one, and also gets their own.
     auth: "none",
     handler: async (context) => {
-      const { app, params, url, request } = context;
+      const { app, params, url, request, now } = context;
       const row = request.headers.has("authorization") ? (await requireMember(context)).member : null;
       const query = parseQuery(url, eventReviewsQuerySchema);
       const eventId = params.eventId as string;
-      if (app.db.query("SELECT 1 FROM listable_event WHERE id = ?").get(eventId) === null) throw notFound();
+      const reviewWindow = eventReviewWindow(app.db, eventId, now, app.config.tunables);
+      if (reviewWindow === null) throw notFound();
       const page = visibleReviews(app.db, eventId, query.after);
       return ok({
         rollup: reviewRollup(app.db, "event", eventId),
         ...page,
+        reviewWindow,
         ...(row === null ? {} : { attended: hasAttended(app.db, row.id, eventId), mine: myReview(app.db, row.id, eventId) }),
       } satisfies EventReviewsResponse);
     },
