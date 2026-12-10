@@ -1,5 +1,9 @@
-import { constants, inflateSync } from "node:zlib";
-import { type ImageKind, sniffImage } from "./upload.js";
+import { promisify } from "node:util";
+import { constants, inflate } from "node:zlib";
+import { type ImageKind, sniffImage, uploadSlots } from "./upload.js";
+
+/** zlib's async inflate runs on the thread pool, so a large stream does not hold up the event loop. */
+const inflateAsync = promisify(inflate);
 
 export type TicketFileKind = ImageKind | "pdf";
 
@@ -83,7 +87,11 @@ function* streamData(bytes: Buffer, text: string): Generator<Buffer> {
  * including inside compressed streams (every stream is inflated and looked at too), and refuses a file it cannot see into: an
  * encrypted one, a stream with a filter it cannot unpack, one that inflates to more than a ticket could need.
  */
-export function checkPdf(input: Uint8Array): PdfCheck {
+export function checkPdf(input: Uint8Array): Promise<PdfCheck> {
+  return uploadSlots(() => checkPdfNow(input));
+}
+
+async function checkPdfNow(input: Uint8Array): Promise<PdfCheck> {
   const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
   if (bytes.length < 5 || bytes.subarray(0, 5).toString("latin1") !== "%PDF-") return { ok: false, reason: "no_header" };
   const tail = bytes.subarray(Math.max(0, bytes.length - TAIL_BYTES)).toString("latin1");
@@ -97,7 +105,7 @@ export function checkPdf(input: Uint8Array): PdfCheck {
     let inflated: Buffer;
     try {
       // A cut-off stream still gives what it had; a stream that is not deflate data at all (a JPEG, plain text) throws and is skipped.
-      inflated = inflateSync(data, { maxOutputLength: Math.min(MAX_STREAM_BYTES, budget), finishFlush: constants.Z_SYNC_FLUSH });
+      inflated = await inflateAsync(data, { maxOutputLength: Math.min(MAX_STREAM_BYTES, budget), finishFlush: constants.Z_SYNC_FLUSH });
     } catch (error) {
       if ((error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") return { ok: false, reason: "unreadable_stream" };
       continue;

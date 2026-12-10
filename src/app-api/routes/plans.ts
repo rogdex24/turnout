@@ -105,7 +105,7 @@ export const planRoutes: Route[] = [
         if (checked.reason === "too_large") throw new AppError(413, "file_too_large", "that file is too large");
         throw new AppError(400, "unsupported_type", "send a JPEG, PNG or HEIC picture, or a PDF");
       }
-      if (kind === "pdf" && !checkPdf(bytes).ok)
+      if (kind === "pdf" && !(await checkPdf(bytes)).ok)
         throw new AppError(400, "bad_ticket", "that PDF could not be accepted, send a screenshot instead");
       const sha256 = createHash("sha256").update(bytes).digest("hex");
       // The same file sent again while it is being checked is a retry (the first answer was lost), not a second upload. addTicket
