@@ -333,6 +333,7 @@ describe("operator alerts", () => {
     let status = 500;
     const posted: string[] = [];
     t.app.alerts = createAlerts({
+      db: t.db,
       now: t.clock,
       webhookUrl: "https://hooks.example.com/alert",
       write: () => {},
@@ -344,7 +345,8 @@ describe("operator alerts", () => {
     });
     // The failed step also raises a ticker_step alert of its own; only the milestone alert is counted here.
     const milestones = () => posted.filter((body) => !body.includes("ticker_step"));
-    const sent = () => t.db.query("SELECT COUNT(*) AS n FROM alert_sent").get() as { n: number };
+    // The hourly throttle keeps its own rows in the same table; only milestone markers are counted here.
+    const sent = () => t.db.query("SELECT COUNT(*) AS n FROM alert_sent WHERE alert_key NOT LIKE 'throttle:%'").get() as { n: number };
     await pass(t);
     expect(milestones()).toHaveLength(1);
     expect(sent().n).toBe(0);

@@ -15,10 +15,15 @@ export interface Alerts {
 /** A kind of alert is sent at most once an hour, so a loop of failures is one message. */
 const REPEAT_MS = 60 * 60 * 1000;
 
+/** The `alert_sent` rows the throttle keeps, apart from the once-only markers the ticker writes. The 30-day sweep removes both. */
+const THROTTLE_PREFIX = "throttle:";
+
 /** How long the webhook gets to answer before the alert goes to the log instead. */
 export const ALERT_TIMEOUT_MS = 5000;
 
 export interface AlertOptions {
+  /** Holds when each kind was last sent (`alert_sent`, key `throttle:<kind>`), so the hourly limit survives a restart. */
+  db: Database;
   now: Clock;
   fetch: FetchLike;
   /** An https webhook that takes `{ "text": "..." }` (Slack-style). Without one the alert goes to the process log. */
@@ -35,14 +40,48 @@ export interface AlertOptions {
  * shutdown use it).
  */
 export function createAlerts({
+  db,
   now,
   fetch,
   webhookUrl,
   write = (line) => console.error(line),
   timeoutMs = ALERT_TIMEOUT_MS,
 }: AlertOptions): Alerts & { idle(): Promise<void> } {
-  const lastSent = new Map<string, number>();
+  // Only used when the database cannot be written (it is the thing that failed), so a broken database is still one alert an hour.
+  const fallback = new Map<string, number>();
   const pending = new Set<Promise<void>>();
+  const throttleKey = (kind: string) => `${THROTTLE_PREFIX}${kind}`;
+
+  /**
+   * Counts `kind` as sent at `at` and returns true, unless it was sent less than an hour before. One statement, so two processes
+   * (or a burst in one) cannot both claim the same hour. ISO times of the same length compare as text in time order.
+   */
+  function claim(kind: string, at: number): boolean {
+    try {
+      const result = db
+        .query(
+          "INSERT INTO alert_sent (alert_key, sent_at) VALUES (?, ?) ON CONFLICT (alert_key) DO UPDATE SET sent_at = excluded.sent_at WHERE alert_sent.sent_at <= ?",
+        )
+        .run(throttleKey(kind), new Date(at).toISOString(), new Date(at - REPEAT_MS).toISOString());
+      return result.changes > 0;
+    } catch {
+      const last = fallback.get(kind);
+      if (last !== undefined && at - last < REPEAT_MS) return false;
+      fallback.set(kind, at);
+      return true;
+    }
+  }
+
+  /** True when `kind` was not sent in the hour before `at`. Reads only. */
+  function due(kind: string, at: number): boolean {
+    try {
+      const row = db.query("SELECT sent_at FROM alert_sent WHERE alert_key = ?").get(throttleKey(kind)) as { sent_at: string } | null;
+      return row === null || at - Date.parse(row.sent_at) >= REPEAT_MS;
+    } catch {
+      const last = fallback.get(kind);
+      return last === undefined || at - last >= REPEAT_MS;
+    }
+  }
 
   /** Throws when the webhook did not take the message; the message then goes to the log. */
   async function post(url: string, message: string): Promise<void> {
@@ -64,27 +103,20 @@ export function createAlerts({
     }
   }
 
-  const due = (kind: string, at: number) => {
-    const last = lastSent.get(kind);
-    return last === undefined || at - last >= REPEAT_MS;
-  };
-
   async function deliver(kind: string, text: string): Promise<void> {
     const at = now().getTime();
     if (!due(kind, at)) return;
     const message = `[turnout alert] ${kind}: ${text}`;
     if (webhookUrl !== null) await post(webhookUrl, message);
     else write(message);
-    lastSent.set(kind, at);
+    claim(kind, at);
   }
 
   return {
     deliver,
     async notify(kind, text) {
-      const at = now().getTime();
-      if (!due(kind, at)) return;
       // Counted at once, so a burst of the same kind while the first is on the way is still one message.
-      lastSent.set(kind, at);
+      if (!claim(kind, now().getTime())) return;
       const message = `[turnout alert] ${kind}: ${text}`;
       if (webhookUrl === null) {
         write(message);

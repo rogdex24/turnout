@@ -85,7 +85,7 @@ export async function createAppContext(options: AppContextOptions): Promise<AppC
     store,
     sender,
     push,
-    alerts: createAlerts({ now, fetch, webhookUrl: config.alertWebhookUrl }),
+    alerts: createAlerts({ db: options.db, now, fetch, webhookUrl: config.alertWebhookUrl }),
     fetch,
     log: options.log ?? (config.env === "test" ? () => {} : defaultLog),
     extraRoutes: options.extraRoutes,
