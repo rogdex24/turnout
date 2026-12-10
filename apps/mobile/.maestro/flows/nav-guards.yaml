@@ -47,7 +47,12 @@ env:
     visible:
       id: you
     timeout: 10000
-- tapOn: "Shows"
+- tapOn: "Saved"
+- extendedWaitUntil:
+    visible:
+      id: saved
+    timeout: 10000
+- tapOn: "Events"
 - extendedWaitUntil:
     visible:
       id: home

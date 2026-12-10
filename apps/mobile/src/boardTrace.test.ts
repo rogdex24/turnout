@@ -21,7 +21,11 @@ const NO_SCREEN = new Set([
 ]);
 
 /** The guide's screens, designed after the board (wave 4 plan, decided risk 3): exempt, not given invented board ids. */
-const GUIDE_SCREENS = new Set([path.join("(app)", "event", "[id]", "review.tsx"), path.join("(app)", "host", "[id].tsx")]);
+const GUIDE_SCREENS = new Set([
+  path.join("(app)", "event", "[id]", "review.tsx"),
+  path.join("(app)", "host", "[id].tsx"),
+  path.join("(app)", "(tabs)", "saved.tsx"),
+]);
 
 function routeFiles(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
