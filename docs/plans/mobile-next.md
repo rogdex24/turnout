@@ -14,8 +14,8 @@ Updated 2026-12-10. #86, #87 and #88 are merged, and so are the codebase review 
 
 | Item | State on 2026-12-10 | Next step |
 |---|---|---|
-| Codex task A: session refresh race, sign-in code guards, delete-code resend | Uncommitted edits in the `t3/fix-session-otp-races` worktree, based on an older main. Main already single-flights refresh (`api/auth.ts`) | Reconcile with main, keep what main lacks, test, PR |
-| Codex task B: report target, ticket upload retry on 429, saved report drafts, per-person status after the show | Uncommitted edits in `t3/fix-report-ticket-retry-drafts`. Overlaps the report form change in #90 (`leftMembers`) | After A: reconcile with main, PR |
+| Codex task A: session refresh race, sign-in code guards, delete-code resend | Merged in #93 | Done |
+| Codex task B: report target, ticket upload retry on 429, saved report drafts, per-person status after the show | Merged in #94 | Done |
 
 ## 2. Test builds that do not depend on the dev VM
 
@@ -60,11 +60,11 @@ Every flow with the seeded test numbers: onboarding, ticket upload and check, jo
 meeting, after the show, reports, and suspended, stopped and banned accounts. Light and dark, the largest
 text size, VoiceOver and TalkBack. Each break becomes an issue.
 
-Already known, from the Codex review:
+Already known from the Codex review, all fixed by 2026-12-10:
 
-- The sign-in code and Paste row at the largest text sizes.
-- VoiceOver does not announce errors.
-- List images are recycled by position, not keyed by URL.
+- The sign-in code and Paste row at the largest text sizes (#90).
+- VoiceOver does not announce errors (fixed: `src/ui/announce.ts`).
+- List images are recycled by position, not keyed by URL (fixed: `Poster` sets `recyclingKey`).
 
 ## 5. Scheduled
 

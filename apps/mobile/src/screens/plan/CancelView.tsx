@@ -29,8 +29,10 @@ export function CancelView({ hasGroup, busy = false, issue = null, onLeave, onSt
       <View className="gap-3">
         {hasGroup ? <Note icon={WarningCircle}>{copy.cancel.groupNote}</Note> : null}
         {issue ? (
-          <View accessibilityLiveRegion="polite" testID="cancel-issue">
-            <Note icon={WarningCircle}>{issue}</Note>
+          <View testID="cancel-issue">
+            <Note live icon={WarningCircle}>
+              {issue}
+            </Note>
           </View>
         ) : null}
       </View>

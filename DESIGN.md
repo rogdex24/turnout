@@ -1038,6 +1038,9 @@ and a single orange that only ever means something is live. The app follows the 
 - **Waiting and checking use `app-muted`**, not orange. Done states use `app-ink`.
 - **Rejected and called-off states use the neutral note** (`app-surface-raised` with an icon). Never `danger`; the app has
   no red.
+- **A line that appears after an action is spoken** (a wrong code, a refused upload, "Saved"): `accessibilityLiveRegion` on
+  the `Text`, or `live` on a `Note`. TalkBack reads the live region; iOS has none, so the primitive announces it to VoiceOver
+  once when it appears or changes (`src/ui/announce.ts`).
 - **The live chip sits on `app-bg` or `app-surface`**, never on `app-surface-raised`: in dark the tint lowers the ratio there
   to 4.15.
 - `app-signal-soft` is the signal at 8% (light) and 14% (dark). The mockups use 10% in light; at 10% the "In 48 min" chip

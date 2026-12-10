@@ -79,8 +79,10 @@ export function GoView({
         secondary={{ title: common.close, onPress: onClose, testID: "go-not-now" }}
         testID="go-sheet"
       >
-        <View accessibilityLiveRegion="polite" testID="go-stopped">
-          <Note icon={WarningCircle}>{common.groupingStopped}</Note>
+        <View testID="go-stopped">
+          <Note live icon={WarningCircle}>
+            {common.groupingStopped}
+          </Note>
         </View>
       </Sheet>
     );
@@ -122,8 +124,10 @@ export function GoView({
           </View>
         ) : null}
         {issue ? (
-          <View accessibilityLiveRegion="polite" testID="go-issue">
-            <Note icon={WarningCircle}>{issueText(issue)}</Note>
+          <View testID="go-issue">
+            <Note live icon={WarningCircle}>
+              {issueText(issue)}
+            </Note>
           </View>
         ) : null}
       </View>
