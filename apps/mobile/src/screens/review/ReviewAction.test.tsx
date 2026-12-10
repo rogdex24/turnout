@@ -30,10 +30,10 @@ it("says they went, then offers a review once the server says the window is open
     "GET /events/ev-1/reviews": json(200, eventReviewsFixture({ attended: false, reviewWindow: "open" })),
     "PUT /events/ev-1/attendance": { status: 204, text: "", retryAfter: null },
   });
-  fireEvent.press(await screen.findByLabelText(copy.action.iWent));
+  await fireEvent.press(await screen.findByLabelText(copy.action.iWent));
   expect(await screen.findByLabelText(copy.action.write)).toBeOnTheScreen();
   expect(app.transport.callsTo("PUT /events/ev-1/attendance")[0]?.body).toBe("{}");
-  fireEvent.press(screen.getByLabelText(copy.action.write));
+  await fireEvent.press(screen.getByLabelText(copy.action.write));
   expect(mockPush).toHaveBeenCalledWith("/event/ev-1/review");
 });
 
@@ -61,6 +61,6 @@ it("says so when I went does not save", async () => {
     "GET /events/ev-1/reviews": json(200, eventReviewsFixture({ attended: false, reviewWindow: "not_ended" })),
     "PUT /events/ev-1/attendance": json(500, { error: { code: "internal", message: "x" } }),
   });
-  fireEvent.press(await screen.findByLabelText(copy.action.iWent));
+  await fireEvent.press(await screen.findByLabelText(copy.action.iWent));
   expect(await screen.findByText(copy.action.iWentFailed)).toBeOnTheScreen();
 });
