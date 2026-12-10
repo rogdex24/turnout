@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { eventFixture } from "@/api/eventFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
-import { FeaturedCard, ShowTile } from "./EventCard";
+import { EventTile, FeaturedCard } from "./EventCard";
 
-const meta: Meta = { title: "Screens/EventCard", component: ShowTile };
+const meta: Meta = { title: "Screens/EventCard", component: EventTile };
 
 export default meta;
 type Story = StoryObj;
@@ -13,7 +13,7 @@ const noop = () => undefined;
 export const Featured: Story = {
   render: () => (
     <Matrix padded>
-      <FeaturedCard show={eventFixture()} onPress={noop} />
+      <FeaturedCard event={eventFixture()} onPress={noop} />
     </Matrix>
   ),
 };
@@ -22,7 +22,7 @@ export const FeaturedFreeNoVenue: Story = {
   render: () => (
     <Matrix padded>
       <FeaturedCard
-        show={eventFixture({
+        event={eventFixture({
           is_free: true,
           price_min: null,
           price_max: null,
@@ -37,7 +37,7 @@ export const FeaturedFreeNoVenue: Story = {
 export const FeaturedDateOnly: Story = {
   render: () => (
     <Matrix padded>
-      <FeaturedCard show={eventFixture({ starts_at_local: "2026-11-07", price_max: null })} onPress={noop} />
+      <FeaturedCard event={eventFixture({ starts_at_local: "2026-11-07", price_max: null })} onPress={noop} />
     </Matrix>
   ),
 };
@@ -45,7 +45,7 @@ export const FeaturedDateOnly: Story = {
 export const Tile: Story = {
   render: () => (
     <Matrix padded>
-      <ShowTile show={eventFixture({ title: "Telugu Stand-up Night", category: "comedy" })} onPress={noop} />
+      <EventTile event={eventFixture({ title: "Telugu Stand-up Night", category: "comedy" })} onPress={noop} />
     </Matrix>
   ),
 };
@@ -53,8 +53,8 @@ export const Tile: Story = {
 export const TileLongTitle: Story = {
   render: () => (
     <Matrix padded>
-      <ShowTile
-        show={eventFixture({ title: "An Evening of Carnatic Fusion with the Hyderabad Youth Orchestra", category: "music" })}
+      <EventTile
+        event={eventFixture({ title: "An Evening of Carnatic Fusion with the Hyderabad Youth Orchestra", category: "music" })}
         onPress={noop}
       />
     </Matrix>

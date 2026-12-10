@@ -89,14 +89,15 @@ describe("Data safety answers", () => {
   it("cites the columns that hold what the form says is collected", () => {
     const names = new Set(cited.map(({ table, column }) => `${table}.${column}`));
     for (const required of [
+      "member_private.phone",
       "otp_challenge.phone_hash",
-      "ban_list.phone_hash",
-      "profile.first_name",
-      "profile.photo_key",
-      "profile.gender",
-      "social_handle.handle",
-      "message.body",
-      "report.body",
+      "ban.phone_hash",
+      "member_private.first_name",
+      "event_save.event_id",
+      "follow.organiser_id",
+      "outbound_click.member_id",
+      "attendance.event_id",
+      "review.body",
       "device.expo_token",
       "consent_record.given_at",
     ]) {

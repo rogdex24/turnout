@@ -3,61 +3,89 @@ import { Pressable, View } from "react-native";
 import { home } from "@/copy/home";
 import { areaLabel } from "@/model/eventList";
 import { formatEventShort, formatEventWhen, priceFrom } from "@/model/eventTime";
+import { newcomerBadges } from "@/model/tags";
 import { categoryLine, Poster } from "@/ui/Poster";
 import { dimOnPress } from "@/ui/primitives/press";
 import { Text } from "@/ui/primitives/Text";
 
 export interface EventCardProps {
-  show: ApiEvent;
-  onPress: (publicId: string) => void;
+  event: ApiEvent;
+  onPress: (eventId: string) => void;
 }
 
 /** The place line: the venue and the area, or the area alone when the source gave no venue name. */
-function placeText(show: ApiEvent): string {
-  const area = areaLabel(show.venue.area);
-  return show.venue.name ? `${show.venue.name}, ${area}` : area;
+function placeText(event: ApiEvent): string {
+  const area = areaLabel(event.venue.area);
+  return event.venue.name ? `${event.venue.name}, ${area}` : area;
 }
 
-function priceText(show: ApiEvent): string | null {
-  const price = priceFrom(show);
+function priceText(event: ApiEvent): string | null {
+  const price = priceFrom(event);
   if (!price) return null;
   return price.isRange ? `${home.from} ${price.amount}` : price.amount;
 }
 
-function cardLabel(show: ApiEvent): string {
+function cardLabel(event: ApiEvent): string {
   return home.cardLabel({
-    title: show.title,
-    category: categoryLine(show.category),
-    when: formatEventWhen(show.starts_at_local),
-    place: placeText(show),
-    price: priceText(show),
+    title: event.title,
+    category: categoryLine(event.category),
+    when: formatEventWhen(event.starts_at_local),
+    place: placeText(event),
+    host: event.organiser?.name ?? null,
+    badges: newcomerBadges(event.tags).map((tag) => tag.label),
+    price: priceText(event),
   });
 }
 
-/** The soonest show as a ticket: poster, a dashed tear line, then a stub with the time, the place and the price. No count of people. */
-export function FeaturedCard({ show, onPress }: EventCardProps) {
-  const price = priceFrom(show);
+/** The host's name and the newcomer badges (Solo-friendly, Beginner-friendly), when the event has them. */
+function GuideLine({ event }: { event: ApiEvent }) {
+  const badges = newcomerBadges(event.tags);
+  if (!event.organiser && badges.length === 0) return null;
+  return (
+    <View className="mt-1 gap-1">
+      {event.organiser ? (
+        <Text variant="meta" className="text-muted" numberOfLines={1} testID={`event-card-host-${event.id}`}>
+          {home.host(event.organiser.name)}
+        </Text>
+      ) : null}
+      {badges.length > 0 ? (
+        <View className="flex-row flex-wrap gap-1.5">
+          {badges.map((badge) => (
+            <View key={badge.id} className="rounded-pill bg-surface-raised px-2 py-0.5">
+              <Text variant="label">{badge.label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The soonest event as a ticket: poster, a dashed tear line, then a stub with the time, the place, the host and the price. */
+export function FeaturedCard({ event, onPress }: EventCardProps) {
+  const price = priceFrom(event);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={cardLabel(show)}
-      onPress={() => onPress(show.id)}
-      testID={`event-card-${show.id}`}
+      accessibilityLabel={cardLabel(event)}
+      onPress={() => onPress(event.id)}
+      testID={`event-card-${event.id}`}
       className="mx-4 overflow-hidden rounded-featured border border-line bg-surface"
       style={dimOnPress}
     >
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Poster variant="featured" title={show.title} category={show.category} imageUrl={show.image_url} className="rounded-b-none" />
+        <Poster variant="featured" title={event.title} category={event.category} imageUrl={event.image_url} className="rounded-b-none" />
       </View>
       <View accessible={false} className="border-t border-dashed border-line" />
       <View accessible={false} className="flex-row items-center justify-between gap-3 px-4 py-3">
         <View className="min-w-0 flex-1">
           <Text variant="control" tabular>
-            {formatEventShort(show.starts_at_local)}
+            {formatEventShort(event.starts_at_local)}
           </Text>
           <Text variant="meta" className="text-muted" numberOfLines={2}>
-            {placeText(show)}
+            {placeText(event)}
           </Text>
+          <GuideLine event={event} />
         </View>
         {price ? (
           <View className="items-end">
@@ -76,33 +104,34 @@ export function FeaturedCard({ show, onPress }: EventCardProps) {
   );
 }
 
-/** A show as a poster tile with its time, place and price under it. Two sit side by side. */
-export function ShowTile({ show, onPress }: EventCardProps) {
-  const price = priceText(show);
+/** An event as a poster tile with its time, place, host and price under it. Two sit side by side. */
+export function EventTile({ event, onPress }: EventCardProps) {
+  const price = priceText(event);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={cardLabel(show)}
-      onPress={() => onPress(show.id)}
-      testID={`event-card-${show.id}`}
+      accessibilityLabel={cardLabel(event)}
+      onPress={() => onPress(event.id)}
+      testID={`event-card-${event.id}`}
       className="flex-1"
       style={dimOnPress}
     >
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        <Poster variant="tile" title={show.title} category={show.category} imageUrl={show.image_url} />
+        <Poster variant="tile" title={event.title} category={event.category} imageUrl={event.image_url} />
       </View>
       <View accessible={false} className="mt-2">
         <Text variant="control" tabular className="font-semibold">
-          {formatEventShort(show.starts_at_local)}
+          {formatEventShort(event.starts_at_local)}
         </Text>
         <Text variant="meta" className="text-muted" numberOfLines={2}>
-          {placeText(show)}
+          {placeText(event)}
         </Text>
         {price ? (
           <Text variant="meta" tabular className="text-muted">
             {price}
           </Text>
         ) : null}
+        <GuideLine event={event} />
       </View>
     </Pressable>
   );

@@ -1,5 +1,5 @@
-# A signed-in member loses the connection: Home keeps the shows it saved and says it is offline, a cold start without a connection
-# opens on the saved shows, and a refresh after the connection comes back clears the notice. Written for CI.
+# A signed-in member loses the connection: Home keeps the events it saved and says it is offline, a cold start without a connection
+# opens on the saved events, and a refresh after the connection comes back clears the notice. Written for CI.
 # The connection is cut at the server (scripts/network.js), not with airplane mode: the emulator still reaches the host with airplane
 # mode on, and Maestro cannot turn it on in the iOS simulator. So the whole flow runs on both platforms.
 appId: com.turnout.app.e2e
@@ -17,7 +17,7 @@ env:
       TEST_TOKEN: ${TEST_TOKEN}
 
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"
 - assertNotVisible: "You're offline. Showing what we saved."
 
 # A pull to refresh with no connection fails in the transport, so the app marks itself offline and keeps the saved list.
@@ -39,9 +39,9 @@ env:
           visible: "You're offline. Showing what we saved."
           timeout: 15000
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"
 
-# A cold start reads the shows from the disk cache. The restored list is fresh for five minutes, so the app asks for nothing on its
+# A cold start reads the events from the disk cache. The restored list is fresh for five minutes, so the app asks for nothing on its
 # own; a pull to refresh fails in the transport and the notice comes back.
 - stopApp
 - launchApp:
@@ -51,7 +51,7 @@ env:
       id: home
     timeout: 20000
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"
 - retry:
     maxRetries: 3
     commands:
@@ -63,7 +63,7 @@ env:
           visible: "You're offline. Showing what we saved."
           timeout: 15000
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"
 
 # The connection comes back. The refresh runs again until a request gets through.
 - runScript:
@@ -84,4 +84,4 @@ env:
           notVisible: "You're offline. Showing what we saved."
           timeout: 10000
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"

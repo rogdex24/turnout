@@ -1,0 +1,72 @@
+import {
+  ACTIVITY_CHIPS,
+  clearFilters,
+  DEFAULT_HOME_FILTERS,
+  isNarrowed,
+  toEventFilters,
+  toggleActivity,
+  weekendRange,
+} from "./homeFilters";
+
+// IST wall-clock times as instants. 2026-10-26 is a Monday.
+const at = (local: string) => Date.parse(`${local}+05:30`);
+
+describe("weekendRange", () => {
+  it.each([
+    ["Monday", "2026-10-26T09:00:00", "2026-10-30", "2026-11-01"],
+    ["Thursday night", "2026-10-29T23:30:00", "2026-10-30", "2026-11-01"],
+    ["Friday", "2026-10-30T10:00:00", "2026-10-30", "2026-11-01"],
+    ["Saturday", "2026-10-31T18:00:00", "2026-10-31", "2026-11-01"],
+    ["Sunday", "2026-11-01T20:00:00", "2026-11-01", "2026-11-01"],
+  ])("on %s it is %s to %s in IST", (_day, local, from, to) => {
+    expect(weekendRange(at(local))).toEqual({ from, to });
+  });
+
+  it("reads the day in India, not in UTC", () => {
+    // 00:30 IST on Friday is still Thursday in UTC.
+    expect(weekendRange(at("2026-10-30T00:30:00")).from).toBe("2026-10-30");
+    // 01:00 IST on Monday is still Sunday in UTC; it is the next weekend already.
+    expect(weekendRange(at("2026-11-02T01:00:00"))).toEqual({ from: "2026-11-06", to: "2026-11-08" });
+  });
+});
+
+describe("toEventFilters", () => {
+  const now = at("2026-10-27T12:00:00");
+
+  it("sends nothing for upcoming with no chips", () => {
+    expect(toEventFilters(DEFAULT_HOME_FILTERS, now)).toEqual({});
+  });
+
+  it("sends the weekend dates, the area and each chip as its facet", () => {
+    expect(toEventFilters({ window: "weekend", area: "hitec-city", solo: true, beginner: true, activity: "running" }, now)).toEqual({
+      from: "2026-10-30",
+      to: "2026-11-01",
+      area: "hitec-city",
+      audience: "solo-friendly",
+      skill: "beginner",
+      activity: "running",
+    });
+  });
+});
+
+describe("chip rules", () => {
+  it("keeps one activity at a time and clears it on a second tap", () => {
+    const running = toggleActivity(DEFAULT_HOME_FILTERS, "running");
+    expect(running.activity).toBe("running");
+    expect(toggleActivity(running, "quiz").activity).toBe("quiz");
+    expect(toggleActivity(running, "running").activity).toBeNull();
+  });
+
+  it("clears the area and chips but keeps the window", () => {
+    const narrowed = { window: "weekend" as const, area: "x", solo: true, beginner: false, activity: "quiz" };
+    expect(isNarrowed(narrowed)).toBe(true);
+    expect(clearFilters(narrowed)).toEqual({ ...DEFAULT_HOME_FILTERS, window: "weekend" });
+    expect(isNarrowed(clearFilters(narrowed))).toBe(false);
+    expect(isNarrowed({ ...DEFAULT_HOME_FILTERS, window: "weekend" })).toBe(false);
+  });
+
+  it("offers the activity tags in vocabulary order", () => {
+    expect(ACTIVITY_CHIPS[0]).toEqual({ slug: "running", label: "Running" });
+    expect(ACTIVITY_CHIPS.every((chip) => chip.slug.length > 0)).toBe(true);
+  });
+});

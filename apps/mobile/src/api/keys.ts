@@ -1,22 +1,9 @@
+import type { EventFilters } from "../model/eventList";
+
+export type { EventFilters };
+
 /** Query keys, how long each answer stays fresh, and which ones are written to disk. One place, so a screen cannot invent a key. */
 export type QueryKey = readonly unknown[];
-
-/**
- * What a list of events is filtered by, as `/api/events` takes it: dates are IST days (YYYY-MM-DD), each tag facet one slug, and
- * `organiser` an organiser id. A field left out is not filtered on. Plain strings only, so the object is a stable query key.
- */
-export interface EventFilters {
-  area?: string;
-  from?: string;
-  to?: string;
-  activity?: string;
-  audience?: string;
-  skill?: string;
-  language?: string;
-  setting?: string;
-  access?: string;
-  organiser?: string;
-}
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

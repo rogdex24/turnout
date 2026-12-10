@@ -1,0 +1,76 @@
+# A link to an event opens that event, an old show link still opens it, and a link to anything else lands on Home. The links use
+# the e2e build's own scheme, because the https host (go.<domain>) has no DNS yet; the https form is covered by the unit tests and
+# the server route tests. Written for CI; it has not run on a device yet.
+appId: com.turnout.app.e2e
+name: deeplink-event
+tags:
+  - deeplink
+env:
+  MATCHABLE_MEMBER: "+12025550104"
+  EVENT_ID: seed-event-games-1
+  OLD_SHOW_ID: seed-show-t2d
+---
+- runFlow:
+    file: ../subflows/sign-in-seed.yaml
+    env:
+      PHONE: ${MATCHABLE_MEMBER}
+      SERVER_URL: ${SERVER_URL}
+      TEST_TOKEN: ${TEST_TOKEN}
+
+# An event link opens the event: the ticket stub, the host and the title of the seeded event.
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://event/${EVENT_ID}
+      SCREEN: event
+- assertVisible:
+    id: event-ticket
+- assertVisible:
+    id: event-host
+# On iOS the poster is one element named "<title>, <category>", so the title is matched as the start of the name.
+- assertVisible: "Board games for beginners.*"
+
+# A link from before the guide app (`show/<id>`) still opens the event.
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: turnout-e2e://
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 10000
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://show/${OLD_SHOW_ID}
+      SCREEN: event
+- assertVisible: "Seed comedy night.*"
+
+# The same event by the short form that the https links use.
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: turnout-e2e://
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 10000
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://e/${EVENT_ID}
+      SCREEN: event
+- assertVisible:
+    id: event-ticket
+
+# A link to a screen that is not an event link is not followed: the app lands on Home.
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: turnout-e2e://settings
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 10000
+- assertNotVisible:
+    id: event

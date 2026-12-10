@@ -12,7 +12,8 @@ executionOrder:
     - otp-errors
     - browse
     - offline-home
-    - deeplink-show
+    - deeplink-event
+    - save
     - push-routing
     - settings
     - delete-account

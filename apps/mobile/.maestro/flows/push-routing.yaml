@@ -1,13 +1,16 @@
-# A tap on a push goes through the e2e build's own link, turnout-e2e://push?kind=..&noticeId=..&planId=.., which takes the same routing
-# as a tap on a real push (a real one needs a Play-signed build and a Firebase key). The link exists only in the e2e variant. Every
-# notice kind today belongs to go-together, which is parked, so each tap lands on Home: a kind the app does not know, data with a bad
-# id, and a known kind alike. Written for CI; it has not run on a device yet.
+# A tap on a push goes through the e2e build's own link, turnout-e2e://push?kind=..&noticeId=..&planId=..&eventId=.., which takes the
+# same routing as a tap on a real push (a real one needs a Play-signed build and a Firebase key). The link exists only in the e2e
+# variant. A guide push (reminder, new date, host reply) opens its event and a review request opens the review form; a parked
+# go-together kind, a kind the app does not know and data with a bad id all land on Home. Written for CI; it has not run on a
+# device yet.
 appId: com.turnout.app.e2e
 name: push-routing
 tags:
   - push
 env:
   MATCHABLE_MEMBER: "+12025550104"
+  EVENT_ID: seed-event-games-1
+  PAST_EVENT_ID: seed-event-games-past
 ---
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
@@ -30,13 +33,39 @@ env:
 - runFlow:
     file: ../subflows/open-link.yaml
     env:
-      LINK: turnout-e2e://push?kind=ticket_approved&noticeId=n-1&planId=../../settings
+      LINK: turnout-e2e://push?kind=event_reminder&noticeId=n-1&planId=&eventId=../../settings
 - extendedWaitUntil:
     visible:
       id: home
     timeout: 10000
 
-# A known kind opens Home too while its screen is parked. The flow first moves to the You tab so the landing is a real move.
+# A reminder opens its event.
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://push?kind=event_reminder&noticeId=n-2&eventId=${EVENT_ID}
+      SCREEN: event
+- assertVisible:
+    id: event-ticket
+
+# A review request opens the review form for the event the member went to.
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: turnout-e2e://push?kind=review_request&noticeId=n-3&eventId=${PAST_EVENT_ID}
+- extendedWaitUntil:
+    visible: "Your review"
+    timeout: 15000
+
+# A parked go-together kind opens Home. The flow first moves to the You tab so the landing is a real move.
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: turnout-e2e://
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 10000
 - tapOn: "You"
 - extendedWaitUntil:
     visible:
@@ -45,7 +74,7 @@ env:
 - runFlow:
     file: ../subflows/open-link.yaml
     env:
-      LINK: turnout-e2e://push?kind=ticket_approved&noticeId=n-3&planId=plan-1
+      LINK: turnout-e2e://push?kind=ticket_approved&noticeId=n-4&planId=plan-1
 - extendedWaitUntil:
     visible:
       id: home
