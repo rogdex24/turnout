@@ -6,7 +6,7 @@ import {
   type MeResponse,
 } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
-import { profilePatchSchema } from "@turnout/contract/profile";
+import { canChooseWomenOnly, profilePatchSchema } from "@turnout/contract/profile";
 import { eraseMember } from "../../social/deletion.js";
 import { latestConsent, type MemberRow, recordConsent } from "../../social/members.js";
 import { phoneLast4 } from "../../social/model/phone.js";
@@ -55,6 +55,11 @@ export const meRoutes: Route[] = [
     handler: async ({ app, request, member, now }) => {
       const { member: row } = authed(member);
       const patch = await parseBody(request, profilePatchSchema);
+      // `groupPref` sent without `gender` is checked against the stored gender, so the rule holds either way.
+      const gender = patch.gender ?? getProfile(app.db, row.id)?.gender ?? null;
+      if (patch.groupPref === "women_only" && (gender === null || !canChooseWomenOnly(gender))) {
+        throw new AppError(400, "women_only", "women-only groups are for women and non-binary people");
+      }
       updateProfile(app.db, row.id, patch);
       return ok(buildMe(app, row, now));
     },

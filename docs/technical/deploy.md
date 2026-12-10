@@ -88,7 +88,7 @@ wrong.
 - Files: `OBJECT_STORE`, `FILES_DIR`, `S3_*`.
 - Push: `PUSH_SENDER` (`expo` or `fake`; production always uses `expo` and refuses `fake`), `EXPO_ACCESS_TOKEN` (optional, needed
   only with Expo's enhanced push security), `PUSH_PLATFORMS` (Android only until the Apple account exists).
-- Behaviour: `MIN_APP_VERSION`,
+- Behaviour: `MIN_APP_VERSION` (defaults to `0.2.0`, the guide app; an older build is asked to update),
   `TRUST_PROXY_HEADER` (set to the proxy's header name only when a proxy you control sets it; the header is read only from a
   loopback peer or one listed in `TRUSTED_PROXIES`, comma separated addresses).
 - App links (serve `/.well-known/assetlinks.json`; the route is a 404 until the package and a fingerprint are set): `APP_LINKS_ANDROID_PACKAGE`,

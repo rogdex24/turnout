@@ -25,16 +25,19 @@ export const FIRST_NAME_MAX = 40;
 
 export const firstNameSchema = z.string().trim().min(1).max(FIRST_NAME_MAX);
 
-/** PATCH /me/profile. */
+/**
+ * PATCH /me/profile. The guide asks for a first name only; gender and group type are kept for the parked go-together flow. The
+ * women-only rule is checked here when both are sent; the server checks `groupPref` alone against the stored gender.
+ */
 export const profilePatchSchema = z
   .object({
     firstName: firstNameSchema,
-    gender: genderSchema,
-    groupPref: groupPrefSchema,
+    gender: genderSchema.optional(),
+    groupPref: groupPrefSchema.optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (!isGroupPrefAllowed(value.gender, value.groupPref)) {
+    if (value.gender !== undefined && value.groupPref !== undefined && !isGroupPrefAllowed(value.gender, value.groupPref)) {
       ctx.addIssue({ code: "custom", path: ["groupPref"], message: WOMEN_ONLY_ERROR });
     }
   });

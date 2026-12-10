@@ -72,6 +72,9 @@ const REVIEWER_PHONE = /^\+1\d{3}55501\d{2}$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 
+/** The oldest app build the server answers by default: the guide app. */
+export const DEFAULT_MIN_APP_VERSION = "0.2.0";
+
 function clean(value: string | undefined): string | undefined {
   const text = value?.trim();
   return text ? text : undefined;
@@ -230,8 +233,9 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     if (!/^\d{1,6}$/.test(capText)) problems.push("OTP_DAILY_CAP must be a whole number");
     else dailyCap = Number(capText);
   }
-  // Nothing is blocked until an operator sets a minimum: the app enforces it (apps/mobile model/appVersion.ts).
-  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "0.0.0";
+  // The app enforces it (apps/mobile model/appVersion.ts). 0.2.0 is the guide app: older builds read the reels' old field names
+  // and the go-together screens. An operator can still set MIN_APP_VERSION higher.
+  const minAppVersion = clean(env.MIN_APP_VERSION) ?? DEFAULT_MIN_APP_VERSION;
   if (!VERSION.test(minAppVersion)) problems.push("MIN_APP_VERSION must look like 1.0.0");
   const platforms = (clean(env.PUSH_PLATFORMS) ?? "android").split(",").map((p) => p.trim());
   for (const platform of platforms)

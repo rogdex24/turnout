@@ -222,10 +222,10 @@ describe("GET /config", () => {
     });
   });
 
-  test("blocks no app version until an operator sets a minimum", async () => {
+  test("without a minimum set, asks for the guide app (0.2.0), whose reels say eventId", async () => {
     const t = await testApp({ env: { ...GRIEVANCE } });
     const config = configResponseSchema.parse(await (await t.call("GET", "/config")).json());
-    expect(config.minAppVersion).toBe("0.0.0");
+    expect(config.minAppVersion).toBe("0.2.0");
   });
 });
 
