@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { motion, springs } from "@turnout/design-tokens";
-import { AccessibilityInfo, Animated, Text } from "react-native";
+import { AccessibilityInfo, Animated, Text, View } from "react-native";
 import { Enter, Reveal, useCelebrate } from "./motion";
 
 const flush = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
@@ -44,13 +44,13 @@ describe("with motion on", () => {
 
   it("reveal staggers the first items and caps the delay", async () => {
     await render(
-      <>
+      <View>
         {[0, 1, 9].map((index) => (
           <Reveal key={index} index={index}>
             <Text>{`Item ${index}`}</Text>
           </Reveal>
         ))}
-      </>,
+      </View>,
     );
     await flush();
     const delays = spring.mock.calls.map(([, config]) => (config as { delay: number }).delay);
