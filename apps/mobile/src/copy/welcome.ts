@@ -7,16 +7,16 @@ export const welcome = {
   start: "Get started",
   cards: [
     {
-      headline: "Find something to do.\nThis week, in Hyderabad.",
-      body: "Gigs, comedy, plays and talks across the city, in one list.",
+      headline: "Find something this weekend.\nGo on your own.",
+      body: "Board games, run clubs, casual sport and workshops in Hyderabad, where people come alone.",
     },
     {
-      headline: "Open a show.\nSee what it is.",
-      body: "Each show has the time, the place, the price and where to buy a ticket.",
+      headline: "Know what to expect.\nBefore you go.",
+      body: "Hosts tell newcomers where to find them, what to bring and how the first time works.",
     },
     {
-      headline: "Watch the reels.\nThen decide.",
-      body: "Short clips from the shows coming up, so you know what you are walking into.",
+      headline: "Read the reviews.\nFrom people who went.",
+      body: "They say if they felt welcome as a newcomer and if they would go again.",
     },
   ],
 } as const;
