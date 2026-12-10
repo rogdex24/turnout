@@ -130,7 +130,7 @@ describe("PUT /me/photo", () => {
     await uploadJpeg(t, token);
     t.clock.advance(1000);
     await uploadJpeg(t, token);
-    const key = (t.db.query("SELECT photo_key FROM profile").get() as { photo_key: string }).photo_key;
+    const key = (t.db.query("SELECT photo_key FROM member_private").get() as { photo_key: string }).photo_key;
     expect(key).toMatch(/^photos\/[0-9a-z]{26}\.jpg$/);
     expect(key).not.toContain(memberId.toLowerCase());
     const { photo } = photoResponseSchema.parse(await (await t.call("GET", "/me/photo", { token })).json());

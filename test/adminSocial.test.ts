@@ -42,7 +42,7 @@ function rig(): Rig {
 }
 
 const actions = (db: Database) =>
-  db.query("SELECT action, subject_type AS subjectType, subject_id AS subjectId, detail FROM operator_action ORDER BY id").all() as {
+  db.query("SELECT action, subject_kind AS subjectType, subject_id AS subjectId, detail FROM operator_action ORDER BY id").all() as {
     action: string;
     subjectType: string;
     subjectId: string;

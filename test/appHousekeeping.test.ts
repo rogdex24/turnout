@@ -118,12 +118,12 @@ describe("the retention sweeps for the M3 tables", () => {
     });
     t.db
       .query(
-        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('d1', ?, NULL, 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]', 'android', ?, ?)",
+        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('d1', ?1, (SELECT id FROM auth_session WHERE member_id = ?1 LIMIT 1), 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]', 'android', ?2, ?2)",
       )
-      .run(a.memberId, t.clock().toISOString(), t.clock().toISOString());
+      .run(a.memberId, t.clock().toISOString());
     t.db
       .query(
-        "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, status, created_at) VALUES ('p1', ?, 'd1', 't1', 'delivered', ?)",
+        "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, state, created_at) VALUES ('p1', ?, 'd1', 't1', 'delivered', ?)",
       )
       .run(old, t.clock().toISOString());
     t.clock.advance(29 * DAY);
@@ -148,7 +148,7 @@ describe("the retention sweeps for the M3 tables", () => {
     t.db.query("INSERT INTO alert_sent (alert_key, sent_at) VALUES ('k', ?)").run(t.clock().toISOString());
     t.db
       .query(
-        "INSERT INTO operator_action (id, action, subject_type, subject_id, created_at) VALUES ('o1', 'approve_ticket', 'ticket', 'x', ?)",
+        "INSERT INTO operator_action (id, action, subject_kind, subject_id, created_at) VALUES ('o1', 'approve_ticket', 'ticket', 'x', ?)",
       )
       .run(t.clock().toISOString());
     t.clock.advance(31 * DAY);

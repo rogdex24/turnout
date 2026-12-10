@@ -18,17 +18,28 @@ other people in a group.
 
 ### `member`
 
+The tombstone. Nothing personal: erasing an account deletes `member_private` and keeps this row, so history can point at it.
+
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
 | `member.id` | Random sortable id | Names the person in every other row | Server only; never in a response about someone else | Until deletion, then it stays as the tombstone id |
-| `member.phone_e164` | Phone number, E.164 | The sign-in identity and where the code is sent | The member, the operator. Never a co-member | Until deletion; nulled on the tombstone |
-| `member.status` | `active`, `suspended`, `stopped`, `banned` or `deleted` | Decides whether the person can sign in and be grouped | The member (their own state), the operator | Until deletion |
-| `member.status_reason` | Short reason code (`self`, `request` or `ban` on a tombstone) | Audit of why a status changed | The operator | Until deletion |
-| `member.stop_baseline_at` | When an operator last reinstated the member | The stop rule counts downvotes from here, and it must outlast the year the action log is kept | Operator | Until deletion; nulled on the tombstone |
-| `member.phone_verified_at` | When a code last proved the phone | Matching needs a verified phone | The member, the operator | Until deletion |
-| `member.created_at` | Row creation time | Audit | Operator | Until deletion |
-| `member.updated_at` | Last change | Audit | Operator | Until deletion |
-| `member.deleted_at` | When the account was erased | Marks the tombstone | Operator | Kept on the tombstone |
+| `member.state` | `active`, `suspended`, `stopped`, `banned` or `deleted` | Decides whether the person can sign in and be grouped | The member (their own state), the operator | Kept on the tombstone |
+| `member.state_reason` | Short reason code (`operator`, `downvote_stop`, or `self`, `request` or `ban` on a tombstone) | Audit of why the state changed | The operator | Kept on the tombstone |
+| `member.created_at` | Row creation time | Audit | Operator | Kept on the tombstone |
+| `member.deleted_at` | When the account was erased; set exactly when the state is `deleted` | Marks the tombstone | Operator | Kept on the tombstone |
+
+### `member_private`
+
+Everything personal about a member, one row per live account. Erasure deletes the row.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `member_private.member_id` | Owner | Links the row to a member | Server | Until deletion |
+| `member_private.phone` | Phone number, E.164 | The sign-in identity and where the code is sent | The member, the operator. Never a co-member | Until deletion |
+| `member_private.first_name` | First name | Shown to a group from three hours before the show | The member; co-members from T-3h; operator | Until deletion |
+| `member_private.gender` | `woman`, `man` or `non_binary` | Women-only groups and the mix cap | The member, operator. Never shown to co-members | Until deletion |
+| `member_private.group_kind_pref` | `open` or `women_only` | Which groups the person can join | The member, operator | Until deletion |
+| `member_private.photo_key` | Key of the photo in the object store | Co-members see a face from T-3h | Server; the file goes only to the owner, the operator and co-members from T-3h through a 5 minute link | Until deletion or replacement |
 
 ### `auth_session`
 
@@ -60,7 +71,7 @@ other people in a group.
 | `otp_challenge.consumed_at` | When a code was used | A code works once | Server | 1 day |
 | `otp_challenge.voided_at` | When a newer code was sent, "I did not request this" was pressed, or attempts ran out | Only the latest code works | Server | 1 day |
 | `otp_challenge.wamid` | WhatsApp message id | Matches the delivery webhook to the challenge | Server, Meta | 1 day |
-| `otp_challenge.delivery_status` | Where the message got to | Shows the person whether the code arrived | The requester (mapped), operator | 1 day |
+| `otp_challenge.delivery_state` | Where the message got to | Shows the person whether the code arrived | The requester (mapped), operator | 1 day |
 | `otp_challenge.delivery_error_code` | Meta error code on failure | Spend and delivery alerts | Operator | 1 day |
 
 ### `otp_early_status`
@@ -68,21 +79,9 @@ other people in a group.
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
 | `otp_early_status.wamid` | WhatsApp message id a status came in for before the send answer named it | Applies the status once the challenge has its message id | Server, Meta | Until claimed, at most 1 day |
-| `otp_early_status.delivery_status` | Furthest status reported so far | Same | Server | Same |
+| `otp_early_status.delivery_state` | Furthest status reported so far | Same | Server | Same |
 | `otp_early_status.delivery_error_code` | Meta error code, if any | Same | Server | Same |
 | `otp_early_status.received_at` | When it came in | Drops an unclaimed row after a day | Server | Same |
-
-### `profile`
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `profile.member_id` | Owner | Links the profile to a member | Server | Until deletion |
-| `profile.first_name` | First name | Shown to a group from three hours before the show | The member; co-members from T-3h; operator | Until deletion |
-| `profile.gender` | `woman`, `man` or `non_binary` | Women-only groups and the mix cap | The member, operator. Never shown to co-members | Until deletion |
-| `profile.group_pref` | `open` or `women_only` | Which groups the person can join | The member, operator | Until deletion |
-| `profile.photo_key` | Key of the photo in the object store | Co-members see a face from T-3h | Server; the file goes only to the owner, the operator and co-members from T-3h through a 5 minute link | Until deletion or replacement |
-| `profile.created_at` | Row creation | Audit | Operator | Until deletion |
-| `profile.updated_at` | Last change | Audit | Operator | Until deletion |
 
 ### `consent_record`
 
@@ -112,7 +111,7 @@ A phone that can get push notices.
 | --- | --- | --- | --- | --- |
 | `device.id` | Device id (ULID) | Names the device when the app removes it | The member | Until sign-out, deletion or `DeviceNotRegistered` |
 | `device.member_id` | Owner | Where a push goes | Server | Same |
-| `device.session_id` | The sign-in that registered it | Sign-out removes the device | Server | Same |
+| `device.session_id` | The sign-in that registered it | Sign-out removes the device, and deleting the session deletes it (cascade) | Server | Same |
 | `device.expo_token` | The Expo push token | The address Expo sends a push to | Server, Expo | Same |
 | `device.platform` | `android` or `ios` | Only platforms in `PUSH_PLATFORMS` are sent to | Server | Same |
 | `device.created_at` | When it was registered | Audit | Server | Same |
@@ -149,7 +148,7 @@ One push to one device: the Expo ticket and, later, its receipt.
 | `push_delivery.notice_id` | The notice sent | Links the push to a notice | Server | 30 days |
 | `push_delivery.device_id` | The device sent to | Links the push to a device | Server | 30 days |
 | `push_delivery.expo_ticket_id` | Expo's ticket id | Asks Expo for the receipt about 15 minutes later | Server, Expo | 30 days |
-| `push_delivery.status` | `ticketed`, `delivered`, `failed` or `device_gone` | Tracks the send | Server, operator | 30 days |
+| `push_delivery.state` | `ticketed`, `delivered`, `failed` or `device_gone` | Tracks the send | Server, operator | 30 days |
 | `push_delivery.error_code` | Expo's error code | Failed notices in the admin | Operator | 30 days |
 | `push_delivery.created_at` | When the push was sent | Waits for the receipt delay | Server | 30 days |
 | `push_delivery.receipt_checked_at` | When the receipt was read | Reads each receipt once | Server | 30 days |
@@ -162,7 +161,7 @@ Every write the operator makes. `detail` holds codes and ids, never free text ab
 | --- | --- | --- | --- | --- |
 | `operator_action.id` | Row id (ULID) | Primary key | Operator | 1 year |
 | `operator_action.action` | What was done, for example `handle_approved`, `member_ban` or `member_erase_request` (the operator erased an account the member asked for out of the app) | Audit | Operator | 1 year |
-| `operator_action.subject_type` | What kind of thing it was done to | Audit | Operator | 1 year |
+| `operator_action.subject_kind` | What kind of thing it was done to | Audit | Operator | 1 year |
 | `operator_action.subject_id` | The id of that thing; for a member it is the tombstone id after the account ends | Audit | Operator | 1 year |
 | `operator_action.detail` | A small JSON object of codes | Audit | Operator | 1 year |
 | `operator_action.created_at` | When | Audit | Operator | 1 year |
@@ -197,15 +196,15 @@ An operator alert already sent, so each fires once. The key holds a member id, s
 | `alert_sent.alert_key` | What the alert was about, for example `handle_due:<member id>:<show id>:<time the handle was submitted>` | Stops a repeat | Server | 30 days |
 | `alert_sent.sent_at` | When the send call returned. A row is written only then, so an alert that was lost is sent again | Audit and the sweep | Server | 30 days |
 
-### `ban_list`
+### `ban`
 
 Keyed hash only. It holds no user id, and the phone cannot be read back from it.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
-| `ban_list.phone_hash` | HMAC-SHA256 of the E.164 number with `BAN_PEPPER` | Refuses a banned number at sign-in and stops a stopped person making a second account | Server | Until the operator lifts it |
-| `ban_list.reason` | `report_upheld`, `downvote_stop` or `operator` | Only the first and last refuse a sign-in | Operator | Same |
-| `ban_list.created_at` | When it was written | Audit | Operator | Same |
+| `ban.phone_hash` | HMAC-SHA256 of the E.164 number with `BAN_PEPPER` | Refuses a banned number at sign-in and stops a stopped person making a second account | Server | Until the operator lifts it |
+| `ban.reason` | `report_upheld`, `downvote_stop` or `operator` | Only the first and last refuse a sign-in | Operator | Same |
+| `ban.created_at` | When it was written | Audit | Operator | Same |
 
 ### `ban_pepper_check`
 
@@ -278,7 +277,7 @@ The database is copied continuously by Litestream to the replica the host slot g
 | Prefix | What | Who sees it | How long |
 | --- | --- | --- | --- |
 | `tickets/<ulid>.<ext>` | Ticket files left from go-together. No row points at them any more | The operator only | Deleted by the next nightly file sweep |
-| `photos/<opaque id>.jpg` | The member's profile photo, re-encoded to a 1080 px JPEG without EXIF. The key is a random id, never the member id, so a link to it names no one | See `profile.photo_key` | Until deletion or replacement |
+| `photos/<opaque id>.jpg` | The member's profile photo, re-encoded to a 1080 px JPEG without EXIF. The key is a random id, never the member id, so a link to it names no one | See `member_private.photo_key` | Until deletion or replacement |
 
 ## Third parties
 

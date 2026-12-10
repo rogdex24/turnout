@@ -14,7 +14,7 @@ export interface ChallengeRow {
   consumed_at: string | null;
   voided_at: string | null;
   wamid: string | null;
-  delivery_status: DeliveryStatus;
+  delivery_state: DeliveryStatus;
   delivery_error_code: string | null;
 }
 
@@ -56,7 +56,7 @@ export function insertChallenge(
   },
 ): void {
   db.query(
-    "INSERT INTO otp_challenge (id, phone_hash, purpose, code_hmac, created_at, expires_at, delivery_status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO otp_challenge (id, phone_hash, purpose, code_hmac, created_at, expires_at, delivery_state) VALUES (?, ?, ?, ?, ?, ?, ?)",
   ).run(
     input.id,
     input.phoneHash,
@@ -75,23 +75,23 @@ export function insertChallenge(
 export function recordSent(db: Database, id: string, wamid: string, status: "sent" | "undeliverable", errorCode: string | null): void {
   db.query(
     `UPDATE otp_challenge SET wamid = ?,
-       delivery_status = CASE WHEN delivery_status = 'pending' THEN ? ELSE delivery_status END,
+       delivery_state = CASE WHEN delivery_state = 'pending' THEN ? ELSE delivery_state END,
        delivery_error_code = COALESCE(?, delivery_error_code)
      WHERE id = ?`,
   ).run(wamid, status, errorCode, id);
-  const early = db.query("SELECT delivery_status, delivery_error_code FROM otp_early_status WHERE wamid = ?").get(wamid) as {
-    delivery_status: WebhookStatus;
+  const early = db.query("SELECT delivery_state, delivery_error_code FROM otp_early_status WHERE wamid = ?").get(wamid) as {
+    delivery_state: WebhookStatus;
     delivery_error_code: string | null;
   } | null;
   if (early === null) return;
   db.query("DELETE FROM otp_early_status WHERE wamid = ?").run(wamid);
-  raiseStatus(db, wamid, early.delivery_status, early.delivery_error_code);
+  raiseStatus(db, wamid, early.delivery_state, early.delivery_error_code);
 }
 
 /** The send failed: no message went out, and the code must not be usable. */
 export function recordSendFailed(db: Database, id: string, errorCode: string | null, now: Date): void {
   db.query(
-    "UPDATE otp_challenge SET delivery_status = 'failed', delivery_error_code = ?, voided_at = COALESCE(voided_at, ?) WHERE id = ?",
+    "UPDATE otp_challenge SET delivery_state = 'failed', delivery_error_code = ?, voided_at = COALESCE(voided_at, ?) WHERE id = ?",
   ).run(errorCode, now.toISOString(), id);
 }
 
@@ -102,13 +102,13 @@ export type WebhookStatus = Exclude<DeliveryStatus, "pending" | "reviewer">;
 
 /** Moves the challenge sent in this message up to `status`, never back. Returns false when no challenge has this message id. */
 function raiseStatus(db: Database, wamid: string, status: WebhookStatus, errorCode: string | null): boolean {
-  const row = db.query("SELECT id, delivery_status FROM otp_challenge WHERE wamid = ?").get(wamid) as {
+  const row = db.query("SELECT id, delivery_state FROM otp_challenge WHERE wamid = ?").get(wamid) as {
     id: string;
-    delivery_status: DeliveryStatus;
+    delivery_state: DeliveryStatus;
   } | null;
   if (row === null) return false;
-  if (RANK[status] > RANK[row.delivery_status]) {
-    db.query("UPDATE otp_challenge SET delivery_status = ?, delivery_error_code = COALESCE(?, delivery_error_code) WHERE id = ?").run(
+  if (RANK[status] > RANK[row.delivery_state]) {
+    db.query("UPDATE otp_challenge SET delivery_state = ?, delivery_error_code = COALESCE(?, delivery_error_code) WHERE id = ?").run(
       status,
       errorCode,
       row.id,
@@ -124,13 +124,13 @@ function raiseStatus(db: Database, wamid: string, status: WebhookStatus, errorCo
 export function applyDeliveryStatus(db: Database, wamid: string, status: WebhookStatus, errorCode: string | null, now: Date): boolean {
   if (raiseStatus(db, wamid, status, errorCode)) return true;
   db.query("DELETE FROM otp_early_status WHERE received_at < ?").run(addDays(now, -1).toISOString());
-  const early = db.query("SELECT delivery_status FROM otp_early_status WHERE wamid = ?").get(wamid) as {
-    delivery_status: WebhookStatus;
+  const early = db.query("SELECT delivery_state FROM otp_early_status WHERE wamid = ?").get(wamid) as {
+    delivery_state: WebhookStatus;
   } | null;
-  if (early === null || RANK[status] > RANK[early.delivery_status]) {
+  if (early === null || RANK[status] > RANK[early.delivery_state]) {
     db.query(
-      `INSERT INTO otp_early_status (wamid, delivery_status, delivery_error_code, received_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (wamid) DO UPDATE SET delivery_status = excluded.delivery_status,
+      `INSERT INTO otp_early_status (wamid, delivery_state, delivery_error_code, received_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (wamid) DO UPDATE SET delivery_state = excluded.delivery_state,
          delivery_error_code = COALESCE(excluded.delivery_error_code, delivery_error_code)`,
     ).run(wamid, status, errorCode, now.toISOString());
   }

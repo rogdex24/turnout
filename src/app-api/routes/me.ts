@@ -26,12 +26,12 @@ export function buildMe(app: AppContext, member: MemberRow, now: Date): MeRespon
   const profile = getProfile(app.db, member.id);
   const consent = latestConsent(app.db, member.id);
   return {
-    status: member.status as MeResponse["status"],
-    phoneLast4: member.phone_e164 === null ? "" : phoneLast4(member.phone_e164),
+    status: member.state as MeResponse["status"],
+    phoneLast4: member.phone === null ? "" : phoneLast4(member.phone),
     profile: {
       firstName: profile?.first_name ?? null,
       gender: profile?.gender ?? null,
-      groupPref: profile?.group_pref ?? "open",
+      groupPref: profile?.group_kind_pref ?? "open",
       photo: profile?.photo_key ? fileLink(app, profile.photo_key, now) : null,
     },
     // Parked go-together fields the contract still requires: no handle is taken and nobody is matched.
@@ -55,7 +55,7 @@ export const meRoutes: Route[] = [
     handler: async ({ app, request, member, now }) => {
       const { member: row } = authed(member);
       const patch = await parseBody(request, profilePatchSchema);
-      updateProfile(app.db, row.id, patch, now);
+      updateProfile(app.db, row.id, patch);
       return ok(buildMe(app, row, now));
     },
   },
@@ -74,7 +74,7 @@ export const meRoutes: Route[] = [
       await app.store.put(key, jpeg, "image/jpeg");
       let replaced: ReturnType<typeof replacePhoto>;
       try {
-        replaced = replacePhoto(app.db, row.id, key, app.now());
+        replaced = replacePhoto(app.db, row.id, key);
       } catch (error) {
         await app.store.delete(key).catch(() => {});
         throw error;
@@ -118,8 +118,8 @@ export const meRoutes: Route[] = [
     handler: async ({ app, request, member, ip, now }) => {
       const { member: row } = authed(member);
       await parseEmptyBody(request, deleteCodeRequestSchema);
-      if (row.phone_e164 === null) throw notFound();
-      return ok(await requestDeleteCode(app, row.phone_e164, ip, now));
+      if (row.phone === null) throw notFound();
+      return ok(await requestDeleteCode(app, row.phone, ip, now));
     },
   },
   {
@@ -130,8 +130,8 @@ export const meRoutes: Route[] = [
     handler: async ({ app, request, member, now }) => {
       const { member: row } = authed(member);
       const input = await parseBody(request, deleteAccountRequestSchema);
-      if (row.phone_e164 === null) throw notFound();
-      await confirmDeleteCode(app, input, row.phone_e164, now);
+      if (row.phone === null) throw notFound();
+      await confirmDeleteCode(app, input, row.phone, now);
       const erased = eraseMember(app.db, row.id, { kind: "self" }, now);
       if (!erased.ok) throw notFound();
       await deleteFiles(app, erased.fileKeys);

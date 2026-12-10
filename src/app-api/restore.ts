@@ -28,14 +28,14 @@ export async function afterRestore(app: AppContext): Promise<RestoreReport> {
 
   const sessionsRevoked = db.query("UPDATE auth_session SET revoked_at = ? WHERE revoked_at IS NULL").run(at).changes;
 
-  const photos = db.query("SELECT member_id, photo_key FROM profile WHERE photo_key IS NOT NULL").all() as {
+  const photos = db.query("SELECT member_id, photo_key FROM member_private WHERE photo_key IS NOT NULL").all() as {
     member_id: string;
     photo_key: string;
   }[];
-  const clear = db.query("UPDATE profile SET photo_key = NULL, updated_at = ? WHERE member_id = ? AND photo_key = ?");
+  const clear = db.query("UPDATE member_private SET photo_key = NULL WHERE member_id = ? AND photo_key = ?");
   let photosCleared = 0;
   db.transaction(() => {
-    for (const p of photos) if (!present.has(p.photo_key)) photosCleared += clear.run(at, p.member_id, p.photo_key).changes;
+    for (const p of photos) if (!present.has(p.photo_key)) photosCleared += clear.run(p.member_id, p.photo_key).changes;
   })();
 
   return { sessionsRevoked, photosCleared };

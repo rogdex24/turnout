@@ -43,7 +43,7 @@ const register = async (t: TestApp, who: Session, token: string, platform: "andr
 const pushState = (t: TestApp, id: string) =>
   (t.db.query("SELECT push_state FROM notice WHERE id = ?").get(id) as { push_state: string }).push_state;
 const deliveries = (t: TestApp) =>
-  t.db.query("SELECT notice_id, device_id, expo_ticket_id, status, error_code FROM push_delivery ORDER BY id").all() as {
+  t.db.query("SELECT notice_id, device_id, expo_ticket_id, state AS status, error_code FROM push_delivery ORDER BY id").all() as {
     notice_id: string;
     device_id: string;
     expo_ticket_id: string | null;

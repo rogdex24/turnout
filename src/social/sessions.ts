@@ -12,11 +12,8 @@ export interface SessionRow {
   replaced_by: string | null;
   replaced_at: string | null;
   used_at: string | null;
-  chain_started_at: string | null;
+  chain_started_at: string;
 }
-
-/** When the sign-in that started this session's chain happened. A row from before the column counts from its own start. */
-export const chainStart = (row: SessionRow): string => row.chain_started_at ?? row.created_at;
 
 export function getSession(db: Database, id: string): SessionRow | null {
   return db.query("SELECT * FROM auth_session WHERE id = ?").get(id) as SessionRow | null;
