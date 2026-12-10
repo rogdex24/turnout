@@ -5,6 +5,11 @@ table in `src/social/schema.ts`. `test/socialSchema.test.ts` reads `PRAGMA table
 and fails when a column is missing from this file or listed here but gone from the schema. It covers the
 tables below; each later milestone adds its tables here in the same commit.
 
+Go-together is parked (`AGENTS.md`, "Parked: go-together"). Its tables (`social_handle`, `start_override`, `plan`,
+`ticket_proof`, `show_group`, `group_member`, `message`, `thread_presence`, `downvote`, `met_edge`, `feedback_close`
+and `report`) are no longer created, and their rows here moved to the `archive/go-together` tag. A database made
+before step 0 still holds them until the baseline step drops them.
+
 "Where" is the SQLite file on the server host (`DB_PATH`), or the object store (`FILES_DIR` or the S3 bucket).
 "Who sees it" lists people and systems. The operator is the single owner of the service. Co-members are the
 other people in a group.
@@ -79,22 +84,6 @@ other people in a group.
 | `profile.created_at` | Row creation | Audit | Operator | Until deletion |
 | `profile.updated_at` | Last change | Audit | Operator | Until deletion |
 
-### `social_handle`
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `social_handle.member_id` | Owner | Links the handle to a member | Server | Until deletion or ban |
-| `social_handle.kind` | `instagram` or `linkedin` | Which site the operator checks | The member, operator | Until deletion or ban |
-| `social_handle.handle` | The normalised handle | The operator looks the person up before they are grouped | The member, operator only. Never a co-member | Until deletion or ban |
-| `social_handle.status` | `pending`, `approved` or `rejected` | Only an approved handle can be grouped | The member, operator | Until deletion or ban |
-| `social_handle.reject_reason` | Why it was turned down | The app tells the person kindly what to fix | The member, operator | Until deletion or ban |
-| `social_handle.submitted_at` | When it was sent | Review order | Operator | Until deletion or ban |
-| `social_handle.reviewed_at` | When it was decided | Audit | Operator | Until deletion or ban |
-| `social_handle.reviewed_by` | Operator label | Audit | Operator | Until deletion or ban |
-| `social_handle.submissions_today` | Submits on `submissions_day` | Limits submits to 3 a day | Server | Until deletion or ban |
-| `social_handle.submissions_day` | The IST date the count is for | Resets the count at midnight IST | Server | Until deletion or ban |
-| `social_handle.updated_at` | Last change | Audit | Operator | Until deletion or ban |
-
 ### `consent_record`
 
 | Column | What | Why | Who sees it | How long |
@@ -114,84 +103,6 @@ other people in a group.
 | `rate_bucket.window_start` | Start of the window, epoch seconds | Fixed-window counting | Server | One window |
 | `rate_bucket.window_seconds` | Length of the window | Tells the sweep when the row is dead | Server | One window; the `otp:sends` counter rows are kept 62 days for the monthly spend alert. Two more kinds of row use the same table, besides `otp:sends` (see below) |
 | `rate_bucket.count` | Requests in the window | The limit check | Server | One window |
-
-### `plan`
-
-A member's plan to go to one show. It keeps snapshots of the show, so a catalog change never moves it.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `plan.id` | Plan id (ULID) | Names the plan in the app and the admin | The member, operator | Until deletion |
-| `plan.member_id` | Owner | Links the plan to a member | Server; never in a response about someone else | Until deletion |
-| `plan.event_id` | The show (the catalog event id, which is also its public id) | Which show the plan is for | The member, operator | Until deletion |
-| `plan.dedupe_key` | The event's dedupe group, or the event id when it has none | One live plan per person per run of the same show | Server | Until deletion |
-| `plan.group_type` | `open` or `women_only` | Which kind of group the person wants | The member, operator | Until deletion |
-| `plan.state` | Where the plan is in its life | Drives every screen and every ticker step | The member, operator | Until deletion |
-| `plan.reason` | Why a plan ended without a show | The app tells the person kindly what happened | The member, operator | Until deletion |
-| `plan.show_title` | Show title at the time of the plan | Shows the plan after the catalog row changes | The member, operator; co-members see it in the group | Until deletion |
-| `plan.show_starts_at` | Show start (ISO UTC) at the time of the plan | Every time rule counts from it | The member, operator, co-members | Until deletion |
-| `plan.venue_name` | Venue name at the time of the plan | The meet card and the fallback meeting place | The member, operator, co-members | Until deletion |
-| `plan.venue_lat` | Venue latitude (the venue, not a person) | The venue entrance is the fallback meeting place | The member, operator, co-members from T-3h | Until deletion |
-| `plan.venue_lng` | Venue longitude | Same | Same | Until deletion |
-| `plan.group_id` | The group the member is placed in | Links the plan to its group | The member, operator | Until deletion |
-| `plan.created_at` | Row creation | Audit and daily limit | Operator | Until deletion |
-| `plan.updated_at` | Last change | Audit | Operator | Until deletion |
-
-### `ticket_proof`
-
-The ticket a member sends to show they are going. The file is deleted at the latest 24 hours after the show starts; then the key and hash go too.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `ticket_proof.id` | Ticket row id (ULID) | Names the upload | Operator | Until the plan is deleted |
-| `ticket_proof.plan_id` | The plan it was sent for | Links the upload to a plan | Server, operator | Until the plan is deleted |
-| `ticket_proof.object_key` | Key of the file in the object store | The operator opens it through a short link | Server, operator. Never in an app response | Until the file is deleted (at most 24 h after the show starts), then null |
-| `ticket_proof.mime` | File type (JPEG, PNG, HEIC or PDF) | Decides how the operator opens it | Operator | Until the plan is deleted |
-| `ticket_proof.bytes` | File size | Limit check and audit | Operator | Until the plan is deleted |
-| `ticket_proof.sha256` | Hash of the stored file | Flags the same ticket sent by two people for one show | Operator | Until the file is deleted, then null |
-| `ticket_proof.status` | `pending`, `approved` or `rejected` | Only an approved ticket lets the person be grouped | The member, operator | Until the plan is deleted |
-| `ticket_proof.reject_reason` | One of a fixed list of reasons | The app tells the person what to fix | The member, operator | Until the plan is deleted |
-| `ticket_proof.uploaded_at` | When the file arrived | Review order and the 24 h rule for rejected files | Operator | Until the plan is deleted |
-| `ticket_proof.reviewed_at` | When the operator decided | Audit and the 24 h rule for rejected files | Operator | Until the plan is deleted |
-| `ticket_proof.reviewed_by` | Operator label | Audit | Operator | Until the plan is deleted |
-| `ticket_proof.file_deleted_at` | When the file was removed | Proves the retention rule ran | Operator | Until the plan is deleted |
-
-### `show_group`
-
-A group for one show. It holds no personal data; who is in it is `group_member`.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `show_group.id` | Group id (ULID) | Names the group in the app and the admin | Members, operator | Until the show's data is swept |
-| `show_group.event_id` | The show | Which show the group goes to | Members, operator | Same |
-| `show_group.starts_at` | Show start (ISO UTC) | Every time rule counts from it | Members, operator | Same |
-| `show_group.group_type` | `open` or `women_only` | Open and women-only groups never mix | Members, operator | Same |
-| `show_group.state` | `confirmed`, `locked`, `live`, `done`, `called_off` or `dissolved` | Drives who can see whom and when | Members (mapped), operator | Same |
-| `show_group.cafe_name` | Name of the meeting cafe | Where the group meets, shown from T-3h | Members from T-3h, operator | Same |
-| `show_group.cafe_address` | Address of the cafe | Same | Same | Same |
-| `show_group.cafe_lat` | Latitude of the cafe (a place, not a person) | The app computes the distance on the device | Same | Same |
-| `show_group.cafe_lng` | Longitude of the cafe | Same | Same | Same |
-| `show_group.meet_at` | When the group meets | Shown on the meet card from T-3h | Same | Same |
-| `show_group.created_at` | Row creation | Audit | Operator | Same |
-| `show_group.locked_at` | When the group locked (T-24h) | Audit | Operator | Same |
-| `show_group.live_at` | When the meet card went live (T-3h) | Audit | Operator | Same |
-| `show_group.ended_at` | When the group dissolved, was called off or finished | Audit | Operator | Same |
-| `show_group.updated_at` | Last change | Audit | Operator | Same |
-
-### `group_member`
-
-Who is in a group, and who has left it.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `group_member.id` | Row id (ULID) | Primary key | Server | Until the member is deleted |
-| `group_member.group_id` | The group | Links the person to a group | Server | Until the member is deleted |
-| `group_member.member_id` | The person | Links the group to a member | Server; never in a response about someone else | Until the member is deleted |
-| `group_member.plan_id` | The person's plan | Links the place to a plan | Server | Until the member is deleted |
-| `group_member.member_ref` | A random name for the person that is only good inside this group | Co-members are named by it, never by the member id | Members of the group from T-3h | Until the member is deleted |
-| `group_member.joined_at` | When the person was placed | Audit | Operator | Until the member is deleted |
-| `group_member.left_at` | When the person left or was removed | A left person disappears from the group | Operator | Until the member is deleted |
-| `group_member.checked_in_at` | When the person tapped "I'm here" | Shows the group who has arrived. No coordinates are sent or kept | Members of the group, operator | Until the member is deleted |
 
 ### `device`
 
@@ -243,17 +154,6 @@ One push to one device: the Expo ticket and, later, its receipt.
 | `push_delivery.created_at` | When the push was sent | Waits for the receipt delay | Server | 30 days |
 | `push_delivery.receipt_checked_at` | When the receipt was read | Reads each receipt once | Server | 30 days |
 
-### `start_override`
-
-A start time the operator confirmed, which wins over the source's and turns a date-only show into a timed one.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `start_override.event_id` | The show | Which show the time is for | Operator, and the show's start time everywhere | Kept |
-| `start_override.starts_at` | The confirmed start (ISO UTC) | Groups and the T-24h and T-3h rules count from it | Everyone who sees the show | Kept |
-| `start_override.set_by` | Operator label | Audit | Operator | Kept |
-| `start_override.set_at` | When it was set | Audit | Operator | Kept |
-
 ### `operator_action`
 
 Every write the operator makes. `detail` holds codes and ids, never free text about a person.
@@ -296,82 +196,6 @@ An operator alert already sent, so each fires once. The key holds a member id, s
 | --- | --- | --- | --- | --- |
 | `alert_sent.alert_key` | What the alert was about, for example `handle_due:<member id>:<show id>:<time the handle was submitted>` | Stops a repeat | Server | 30 days |
 | `alert_sent.sent_at` | When the send call returned. A row is written only then, so an alert that was lost is sent again | Audit and the sweep | Server | 30 days |
-
-### `message`
-
-A thread message. Nobody outside the group reads it, and it is never written to a log.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `message.id` | Message id (ULID) | Orders the thread and pages `?after=` (always above the group's newest id when stored) | Members of the group | 30 days after the show, longer while a report on the group is open |
-| `message.group_id` | The group | The thread belongs to one group | Server | Same |
-| `message.member_id` | The sender | Lets the sender's own messages be marked and deleted with the account | Server; never in a response about someone else | Same, or until the sender is deleted |
-| `message.member_ref` | The sender's name inside the group | Co-members see the sender by it | Members of the group | Same |
-| `message.client_id` | Random id made by the app | A retried send stores once | The sender | Same |
-| `message.body` | The text, 1 to 1,000 characters | The message | Members of the group, operator while a report is open | Same |
-| `message.created_at` | When it was stored | Order and the 30 day rule | Members of the group | Same |
-
-### `thread_presence`
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `thread_presence.group_id` | The group | One row per member per group | Server | Until the show's data is swept or the member is deleted |
-| `thread_presence.member_id` | The member | Same | Server | Same |
-| `thread_presence.seen_at` | When the member last read the thread | A new message sends a notice only after ten minutes away | Server | Same |
-
-### `downvote`
-
-Private. The person downvoted never sees it, and neither does anyone else in the group.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `downvote.id` | Row id (ULID) | Primary key | Server | Until either person is deleted |
-| `downvote.group_id` | The show's group | One vote per pair per show, and the stop rule counts shows | Server | Same |
-| `downvote.voter_id` | Who said "I didn't feel comfortable" | The pair is never grouped again; the voter's blocked list | Server; the voter sees only a first name and show | Same |
-| `downvote.target_id` | Who was downvoted | The stop rule counts voters and shows | Server, operator | Same |
-| `downvote.created_at` | When | The stop rule counts from the last reinstate | Server, operator | Same |
-
-### `met_edge`
-
-Written when feedback closes. Not shown in v1.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `met_edge.group_id` | The group | One row per pair per show | Server | Until either person is deleted |
-| `met_edge.member_a` | The lower member id of the pair | Keeps one row per pair | Server | Same |
-| `met_edge.member_b` | The higher member id of the pair | Same | Server | Same |
-| `met_edge.created_at` | When feedback closed | Audit | Server | Same |
-
-### `feedback_close`
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `feedback_close.group_id` | The group | Met edges and the stop rule run once per group | Server | Until the show's data is swept |
-| `feedback_close.closed_at` | When feedback closed | Audit | Server | Same |
-
-### `report`
-
-A report about a co-member. The operator reviews it within 24 hours.
-
-| Column | What | Why | Who sees it | How long |
-| --- | --- | --- | --- | --- |
-| `report.id` | Report id (ULID) | Names the report in the alert and the admin | Operator | 1 year after it is closed |
-| `report.group_id` | The group | Where the two met | Operator | Same |
-| `report.reporter_id` | Who reported | The operator may need to contact them. Stays as an id after the account is deleted | Operator | Same |
-| `report.subject_id` | Who was reported | The account is suspended at once. Stays as an id after the account is deleted | Operator | Same |
-| `report.message_id` | The message the report is about, if any | Lets the operator read it in context | Operator | Same, emptied when the message is deleted |
-| `report.body` | What the reporter wrote | The operator reads it | Operator | Same |
-| `report.client_id` | Random id made by the app | A retried report stores once | Server | Same |
-| `report.reporter_gender` | The reporter's gender when they reported | A report from a woman about a man is never closed without contacting her | Operator | Same |
-| `report.subject_gender` | The subject's gender when reported | Same | Operator | Same |
-| `report.subject_status_before` | The subject's account status before the report | A dismissal puts it back | Server | Same |
-| `report.status` | `open` or `closed` | The queue | Operator | Same |
-| `report.outcome` | `upheld` or `dismissed` | Upheld bans the subject, dismissed reinstates | Operator | Same |
-| `report.created_at` | When it was made | Audit | Operator | Same |
-| `report.due_at` | Created plus 24 hours | The queue is ordered by it and the alerts count from it | Operator | Same |
-| `report.contacted_reporter_at` | When the operator contacted the reporter | The woman-about-man rule | Operator | Same |
-| `report.closed_at` | When it was closed | The 1 year rule | Operator | Same |
-| `report.close_note` | A short note from the operator | Audit | Operator | Same |
 
 ### `ban_list`
 
@@ -424,13 +248,9 @@ The table holds more than request counters. The rows below are not counters per 
 - `alert:spend:<month>:<level>`: a marker that the spend alert for that month and level (500, 1,000 and 1,500 INR) has fired. It stops a repeat after a restart and goes with the month's window.
 - `sweep:files`: a marker for the last nightly file sweep, so a restart does not sweep twice.
 
-### Derived, not stored: the never-pair rule
-
-No table holds the set of pairs that must not share a group. `src/social/neverPairs.ts` reads it each time from `downvote` (voter and target) and `report` (reporter and subject), whichever way a report went. Deleting a person deletes their downvotes, and a report keeps its ids after a deletion, so a reported pair stays apart. The rule therefore lasts as long as those two tables hold the rows: a downvote until either person is deleted, a closed report one year after it closed. Neither person is told.
-
 ## Not about members
 
-These tables hold the show catalog and the sync's bookkeeping. They hold no member data, and a member row never points into them except through the show id on `plan` and `show_group`. The columns are not listed one by one here, because `test/socialSchema.test.ts` checks the social tables above only.
+These tables hold the show catalog and the sync's bookkeeping. They hold no member data, and a member row never points into them except through the show id on `reel` and `reel_save`. The columns are not listed one by one here, because `test/socialSchema.test.ts` checks the social tables above only.
 
 | Table | What it holds | Personal data | How long |
 | --- | --- | --- | --- |
@@ -454,7 +274,7 @@ The database is copied continuously by Litestream to the replica the host slot g
 
 | Prefix | What | Who sees it | How long |
 | --- | --- | --- | --- |
-| `tickets/<ulid>.<ext>` | A ticket the member sent: an image re-encoded to a 2,000 px long edge without metadata, or a PDF that passed the checks. No app route returns it; the operator opens it through a signed link and PDFs download as attachments | The operator only | 24 h after the show starts at the latest, 24 h after an unanswered rejection, at once on withdrawal or deletion |
+| `tickets/<ulid>.<ext>` | Ticket files left from go-together. No row points at them any more | The operator only | Deleted by the next nightly file sweep |
 | `photos/<opaque id>.jpg` | The member's profile photo, re-encoded to a 1080 px JPEG without EXIF. The key is a random id, never the member id, so a link to it names no one | See `profile.photo_key` | Until deletion or replacement |
 
 ## Third parties

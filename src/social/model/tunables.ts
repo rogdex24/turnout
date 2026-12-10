@@ -113,7 +113,7 @@ export interface Tunables {
     pushRetryMaxSeconds: number;
     /** One network call of a pass (a push send, a receipt read, a file delete) is given up after this many seconds. */
     networkTimeoutSeconds: number;
-    /** Health fails when the clock-driven step (grouping, the lock, the reveal) has not succeeded for this many seconds. */
+    /** Health fails when no ticker pass has finished for this many seconds. */
     healthStaleSeconds: number;
   };
   /** A notice older than this many minutes is listed but no longer pushed. */

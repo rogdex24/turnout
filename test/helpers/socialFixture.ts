@@ -1,11 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { Gender } from "@turnout/contract/profile";
-import { submitHandle } from "../../src/social/handles.js";
 import { createMember } from "../../src/social/members.js";
-import { approveHandle, approveTicket } from "../../src/social/operator.js";
-import { createPlan, type PlanRow } from "../../src/social/plans.js";
 import { insertSession } from "../../src/social/sessions.js";
-import { addTicket } from "../../src/social/tickets.js";
 import { PHONES } from "../appHelpers.js";
 
 export const SHOW_START = "2026-11-10T14:00:00.000Z";
@@ -21,7 +17,7 @@ export interface SeedShow {
   timeKind?: "timed" | "date-only";
 }
 
-/** A show that can have a group: comedy, priced, at a placed venue. Rows go in directly so the sync's merging stays out of the way. */
+/** A listed show: comedy, priced, at a placed venue. Rows go in directly so the sync's merging stays out of the way. */
 export function seedShow(db: Database, show: SeedShow): string {
   const stamp = "2026-10-01T00:00:00.000Z";
   const venueId = `venue-${show.id}`;
@@ -55,8 +51,6 @@ export function seedShow(db: Database, show: SeedShow): string {
 export interface SeedMember {
   gender?: Gender;
   name?: string;
-  /** `none` leaves the member without a handle. */
-  handle?: "approved" | "pending" | "rejected" | "none";
   photo?: boolean;
   /** Which of the fictional numbers the member has, so a route test can sign in as them. */
   phoneIndex?: number;
@@ -64,7 +58,7 @@ export interface SeedMember {
 
 let counter = 0;
 
-/** A member with a profile, a photo and a handle in the state asked for. Phones are in the fictional 555-01xx range. */
+/** A member with a profile and a photo. Phones are in the fictional 555-01xx range. */
 export function seedMember(db: Database, now: Date, options: SeedMember = {}): string {
   const index = options.phoneIndex ?? counter++ % PHONES.length;
   const phone = PHONES[index] as string;
@@ -77,38 +71,7 @@ export function seedMember(db: Database, now: Date, options: SeedMember = {}): s
     options.photo === false ? null : `photos/${member.id}.jpg`,
     member.id,
   );
-  const handle = options.handle ?? "approved";
-  if (handle !== "none") {
-    submitHandle(db, member.id, "instagram", `member_${index}`, now, 99);
-    if (handle === "approved") approveHandle(db, member.id, now);
-    if (handle === "rejected")
-      db.query("UPDATE social_handle SET status = 'rejected', reject_reason = 'not_found' WHERE member_id = ?").run(member.id);
-  }
   return member.id;
-}
-
-/** Makes the plan, sends a ticket and has the operator approve it: the member is waiting for a group. */
-export function waitingPlan(
-  db: Database,
-  memberId: string,
-  eventId: string,
-  now: Date,
-  groupType: "open" | "women_only" = "open",
-): PlanRow {
-  const made = createPlan(db, { memberId, eventId, groupType, now });
-  if (!made.ok) throw new Error(`plan not made: ${made.error}`);
-  const sent = addTicket(db, {
-    plan: made.plan,
-    objectKey: `tickets/${made.plan.id}/a.jpg`,
-    mime: "image/jpeg",
-    bytes: 1000,
-    sha256: `sha-${made.plan.id}`,
-    now,
-  });
-  if (!sent.ok) throw new Error(`ticket not added: ${sent.error}`);
-  const reviewed = approveTicket(db, sent.ticket.id, now);
-  if (!reviewed.ok) throw new Error(`ticket not approved: ${reviewed.error}`);
-  return reviewed.plan;
 }
 
 let sessions = 0;

@@ -1,3 +1,4 @@
+// Parked: go-together. No live route or screen uses it; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { z } from "zod";
 
 /** POST /groups/:groupId/downvotes. The answer is 204 with no body, the first time and on a repeat. */

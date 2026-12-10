@@ -1,18 +1,4 @@
-import {
-  Ban,
-  BellOff,
-  CalendarDays,
-  Clapperboard,
-  Database,
-  Flag,
-  Funnel,
-  History,
-  IdCard,
-  Ticket,
-  UserCog,
-  Users,
-  VolumeX,
-} from "lucide-react";
+import { Ban, BellOff, CalendarDays, Clapperboard, Database, History, UserCog, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import {
   Sidebar,
@@ -31,17 +17,12 @@ import { ThemeToggle } from "./components/theme-toggle";
 import { AccountPage, AccountsPage } from "./pages/accounts";
 import { BansPage } from "./pages/bans";
 import { EventsPage } from "./pages/events";
-import { FunnelPage } from "./pages/funnel";
-import { HandlesPage } from "./pages/handles";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
 import { ReelsPage } from "./pages/reels";
-import { ReportsPage } from "./pages/reports";
 import { RunDetailPage } from "./pages/run-detail";
 import { RunsPage } from "./pages/runs";
-import { ShowsPage } from "./pages/shows";
 import { SourcesPage } from "./pages/sources";
-import { TicketsPage } from "./pages/tickets";
 import { Link, navigate, useLocation } from "./router";
 
 const NAV = [
@@ -49,15 +30,10 @@ const NAV = [
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
   { to: "/mutes", label: "Mutes", icon: VolumeX },
-  { to: "/tickets", label: "Tickets", icon: Ticket },
-  { to: "/handles", label: "Handles", icon: IdCard },
-  { to: "/shows", label: "Shows", icon: Users },
-  { to: "/reports", label: "Reports", icon: Flag },
   { to: "/accounts", label: "Accounts", icon: UserCog },
   { to: "/bans", label: "Ban list", icon: Ban },
   { to: "/notices", label: "Failed notices", icon: BellOff },
   { to: "/reels", label: "Reels", icon: Clapperboard },
-  { to: "/funnel", label: "Funnel", icon: Funnel },
 ];
 
 function Page({ path }: { path: string }): ReactNode {
@@ -75,14 +51,6 @@ function Page({ path }: { path: string }): ReactNode {
       return <EventsPage />;
     case "/mutes":
       return <MutesPage />;
-    case "/tickets":
-      return <TicketsPage />;
-    case "/handles":
-      return <HandlesPage />;
-    case "/shows":
-      return <ShowsPage />;
-    case "/reports":
-      return <ReportsPage />;
     case "/accounts":
       return <AccountsPage />;
     case "/bans":
@@ -91,8 +59,6 @@ function Page({ path }: { path: string }): ReactNode {
       return <NoticesPage />;
     case "/reels":
       return <ReelsPage />;
-    case "/funnel":
-      return <FunnelPage />;
     default:
       return <p className="text-muted-foreground text-sm">No such page. Pick one from the sidebar.</p>;
   }

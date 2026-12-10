@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
-import { isInLockedGroup, resetApprovedHandle } from "./handles.js";
 
 export interface ProfileRow {
   member_id: string;
@@ -31,13 +30,12 @@ export function updateProfile(
   );
 }
 
-export type ReplacePhotoResult = { ok: true; old: string | null } | { ok: false; error: "locked" | "gone" };
+export type ReplacePhotoResult = { ok: true; old: string | null } | { ok: false; error: "gone" };
 
 /**
- * Points the profile at a new, already stored photo, and sends an approved handle back to review (a new face needs a new look).
- * The checks run in the same write transaction: the upload took time, and in it a group may have confirmed (its members have seen
- * this face) or the account may have been erased. On a refusal nothing changes and the caller deletes the stored file. On success
- * `old` is the key it replaced, for the caller to delete.
+ * Points the profile at a new, already stored photo. The check runs in the same write transaction: the upload took time, and in it
+ * the account may have been erased. On a refusal nothing changes and the caller deletes the stored file. On success `old` is the
+ * key it replaced, for the caller to delete.
  */
 export function replacePhoto(db: Database, memberId: string, key: string, now: Date): ReplacePhotoResult {
   return db
@@ -46,9 +44,7 @@ export function replacePhoto(db: Database, memberId: string, key: string, now: D
         .query("SELECT p.photo_key FROM profile p JOIN member m ON m.id = p.member_id WHERE p.member_id = ? AND m.status = 'active'")
         .get(memberId) as { photo_key: string | null } | null;
       if (row === null) return { ok: false, error: "gone" };
-      if (isInLockedGroup(db, memberId)) return { ok: false, error: "locked" };
       db.query("UPDATE profile SET photo_key = ?, updated_at = ? WHERE member_id = ?").run(key, now.toISOString(), memberId);
-      resetApprovedHandle(db, memberId, now);
       return { ok: true, old: row.photo_key };
     })
     .immediate();

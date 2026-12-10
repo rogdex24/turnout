@@ -48,9 +48,6 @@ export const uploadSlots = limitConcurrency(UPLOAD_CONCURRENCY);
 
 export const PHOTO_MAX_SIDE = 1080;
 const PHOTO_QUALITY = 85;
-/** A ticket screenshot keeps more detail than a face, so the operator can read the small print. */
-export const TICKET_MAX_SIDE = 2000;
-const TICKET_QUALITY = 85;
 
 /**
  * Decodes the upload and writes a new JPEG, longest side at most `maxSide` px. Only pixels come across: EXIF (including a GPS
@@ -78,7 +75,3 @@ async function reencodeNow(bytes: Uint8Array, maxPixels: number, maxSide: number
 /** A profile photo: a new JPEG, longest side at most 1080 px, no metadata. */
 export const reencodePhoto = (bytes: Uint8Array, maxPixels: number): Promise<Uint8Array> =>
   reencodeJpeg(bytes, maxPixels, PHOTO_MAX_SIDE, PHOTO_QUALITY);
-
-/** A ticket screenshot: a new JPEG, longest side at most 2000 px, no metadata. */
-export const reencodeTicketImage = (bytes: Uint8Array, maxPixels: number): Promise<Uint8Array> =>
-  reencodeJpeg(bytes, maxPixels, TICKET_MAX_SIDE, TICKET_QUALITY);

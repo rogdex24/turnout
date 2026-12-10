@@ -26,10 +26,7 @@ export function AccountsPage() {
   const [failure, setFailure] = useState<string>();
   return (
     <>
-      <PageHeader
-        title="Accounts"
-        description="Look an account up by its member id, from a report or a notice, or by the phone number on it."
-      />
+      <PageHeader title="Accounts" description="Look an account up by its member id, from a notice, or by the phone number on it." />
       {failure && <ErrorAlert error={failure} title="Could not find the account" />}
       <form
         className="flex gap-2"
@@ -100,15 +97,10 @@ export function AccountPage({ id }: { id: string }) {
             </CardHeader>
             <CardContent className="grid gap-1 text-sm">
               <div>
-                {data.gender ?? "-"}, member since {istTime(data.memberSince)}, {data.showsDone} shows done
+                {data.gender ?? "-"}, member since {istTime(data.memberSince)}
               </div>
               <div>
-                {data.phone ?? "No number"}, handle {data.handle ? `${data.handle.kind} ${data.handle.status}` : "none"},{" "}
-                {data.activeSessions} signed-in sessions, {data.devices} devices
-              </div>
-              <div>
-                Reports about: {data.reportsAbout.open} open, {data.reportsAbout.upheld} upheld, {data.reportsAbout.dismissed} dismissed.
-                Reports made: {data.reportsMade}. Downvotes: {data.downvotesReceived}.
+                {data.phone ?? "No number"}, {data.activeSessions} signed-in sessions, {data.devices} devices
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {(["suspend", "reinstate", "erase", "ban"] as const).map((verb) => (
@@ -127,35 +119,15 @@ export function AccountPage({ id }: { id: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Plans</CardTitle>
+              <CardTitle>Operator actions</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-1 text-sm">
-              {data.plans.length === 0 && <span className="text-muted-foreground">None.</span>}
-              {data.plans.map((p) => (
-                <div key={p.planId}>
-                  {p.showTitle}, {istTime(p.showStartsAt)}: {p.state}
-                  {p.reason ? ` (${p.reason})` : ""}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Reports and operator actions</CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-1 text-sm">
-              {data.reports.map((r) => (
-                <div key={r.reportId}>
-                  {istTime(r.createdAt)}: {r.role} in report {r.reportId}, {r.status}
-                  {r.outcome ? ` (${r.outcome})` : ""}
-                </div>
-              ))}
               {data.actions.map((a) => (
                 <div key={a.createdAt + a.action}>
                   {istTime(a.createdAt)}: {a.action}
                 </div>
               ))}
-              {data.reports.length + data.actions.length === 0 && <span className="text-muted-foreground">None.</span>}
+              {data.actions.length === 0 && <span className="text-muted-foreground">None.</span>}
             </CardContent>
           </Card>
         </div>

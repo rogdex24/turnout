@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import type { Gender } from "@turnout/contract/profile";
 
 /** What is still missing before a person can be put in a group. The codes are the contract's `MatchableItem`. */

@@ -11,15 +11,7 @@ import { PublicInputError } from "./input.js";
 import { mapApi } from "./map/api.js";
 import { assetResponse, mapAssetsNow } from "./map/assets.js";
 import { mapPage } from "./map/server.js";
-import {
-  detailPage,
-  goFallbackPage,
-  listingPage,
-  matchProgrammaticRoute,
-  notFoundPage,
-  programmaticListingPage,
-  venuePage,
-} from "./pages.js";
+import { detailPage, listingPage, matchProgrammaticRoute, notFoundPage, programmaticListingPage, venuePage } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
 import type { NowFn } from "./types.js";
 
@@ -38,8 +30,6 @@ export interface SiteOptions {
   grievance?: GrievanceBlock | null;
   /** The values for the app links files under /.well-known. Unset, both files are 404. */
   appLinks?: AppLinksConfig;
-  /** Where "Contact us" on the go fallback page writes to. Unset, the page leaves the link out. */
-  supportEmail?: string;
 }
 
 /** Returns null to decline, letting the next route try. */
@@ -96,18 +86,18 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/assets\/icons\/categories\.[0-9a-f]+\.svg$/, ({ url }) => iconSpriteResponse(url.pathname)],
   [/^\/map$/, ({ db, url, now }) => mapPage(db, url, now, mapAssetsNow())],
   [/^\/api\/map$/, ({ db, url, now }) => mapApi(db, url, now)],
-  [/^\/api\/events\/([^/]+)$/, ({ db, url, params, now }) => eventsApiDetail(db, params[0], url.origin, now)],
+  [/^\/api\/events\/([^/]+)$/, ({ db, url, params }) => eventsApiDetail(db, params[0], url.origin)],
 
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],
   [
     /^\/tools\/get_event$/,
-    ({ db, url, now }) => {
+    ({ db, url }) => {
       const id = url.searchParams.get("id") ?? url.searchParams.get("slug");
-      return id ? eventsApiDetail(db, id, url.origin, now) : jsonResponse({ error: "missing_id" }, 400);
+      return id ? eventsApiDetail(db, id, url.origin) : jsonResponse({ error: "missing_id" }, 400);
     },
   ],
-  [/^\/tools\/get_event\/([^/]+)$/, ({ db, url, params, now }) => eventsApiDetail(db, params[0], url.origin, now)],
+  [/^\/tools\/get_event\/([^/]+)$/, ({ db, url, params }) => eventsApiDetail(db, params[0], url.origin)],
   [/^\/tools\/whats_on_this_weekend$/, ({ db, url, now }) => whatsOnThisWeekendTool(db, url, now)],
   [/^\/tools\/list_venues$/, ({ db, url, now }) => listVenuesTool(db, url, now)],
   [/^\/tools\/list_areas$/, ({ db, now }) => listAreasTool(db, now)],
@@ -126,8 +116,7 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
     },
   ],
 
-  [/^\/e\/([^/]+)\/go$/, ({ db, params, options }) => goFallbackPage(db, params[0], options.appLinks, options.supportEmail ?? null)],
-  [/^\/e\/([^/]+)$/, ({ db, url, params, now, options }) => detailPage(db, params[0], url.origin, now, options.appLinks)],
+  [/^\/e\/([^/]+)$/, ({ db, url, params }) => detailPage(db, params[0], url.origin)],
 ];
 
 /** A trailing slash never changes the resource, so strip it once here instead of in every route. */

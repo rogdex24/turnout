@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type os from "node:os";
 import { devTarget, pickLanAddress, readLogLine, seedTable } from "../scripts/mobile-dev.js";
-import { SEED_MEET_MEMBERS, SEED_MEMBERS } from "../scripts/seed-staging.js";
+import { SEED_MEMBERS } from "../scripts/seed-staging.js";
 
 const ipv4 = (address: string, internal = false): os.NetworkInterfaceInfo => ({
   address,
@@ -64,7 +64,7 @@ describe("devTarget", () => {
 
 test("seedTable lists every test number once, with its state", () => {
   const lines = seedTable().split("\n");
-  expect(lines).toHaveLength(SEED_MEMBERS.length + SEED_MEET_MEMBERS.length);
+  expect(lines).toHaveLength(SEED_MEMBERS.length);
   expect(lines[0]).toContain("+12025550101");
   expect(lines[0]).toContain("starts at onboarding");
   expect(lines.every((line) => /\+1202555\d{4}/.test(line))).toBe(true);

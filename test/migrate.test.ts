@@ -24,7 +24,7 @@ test("a reader in another process never sees a view missing while migrate runs a
          let errors = 0, reads = 0;
          const end = Date.now() + 1500;
          while (Date.now() < end) {
-           try { db.query("SELECT COUNT(*) FROM listable_event").get(); db.query("SELECT COUNT(*) FROM eligible_show").get(); reads++; }
+           try { db.query("SELECT COUNT(*) FROM listable_event").get(); reads++; }
            catch (e) { if (!String(e).includes("locked") && !String(e).includes("busy")) errors++; }
          }
          console.log(JSON.stringify({ errors, reads }));`,

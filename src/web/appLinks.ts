@@ -10,7 +10,7 @@ export interface AppLinksConfig {
   androidSha256: readonly string[];
   /** `<team id>.<bundle id>`, the team id being 10 upper-case letters or digits. Empty until the Apple account exists. */
   iosAppIds: readonly string[];
-  /** The `go.<domain>` host that app links and the website's "Go with a group" link use. Null until the domain is decided. */
+  /** The `go.<domain>` host that app links use. Null until the domain is decided. */
   host: string | null;
   /** The app's Google Play page. Null while the app is only in a closed test, so the fallback page says it is in testing. */
   playStoreUrl: string | null;
@@ -76,11 +76,6 @@ export function rejectedAppLinkVars(env: Env): string[] {
   if ((env.APP_LINKS_HOST?.trim() ?? "") !== "" && normalizeHost(env.APP_LINKS_HOST) === null) rejected.push("APP_LINKS_HOST");
   if ((env.PLAY_STORE_URL?.trim() ?? "") !== "" && normalizePlayUrl(env.PLAY_STORE_URL) === null) rejected.push("PLAY_STORE_URL");
   return rejected;
-}
-
-/** The link that opens a show's group sheet: the app when it is installed, the website's fallback page when it is not. Null without a host. */
-export function goWithGroupLink(config: AppLinksConfig | undefined, publicId: string): string | null {
-  return config?.host ? `https://${config.host}/e/${encodeURIComponent(publicId)}/go?src=web` : null;
 }
 
 function publicJson(body: unknown): Response {

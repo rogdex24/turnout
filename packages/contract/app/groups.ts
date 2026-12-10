@@ -1,3 +1,4 @@
+// Parked: go-together. No live route or screen uses it; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { z } from "zod";
 import { fileLinkSchema } from "./me.js";
 import { showSnapshotSchema } from "./plans.js";
