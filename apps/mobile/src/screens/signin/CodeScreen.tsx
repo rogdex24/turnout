@@ -1,6 +1,6 @@
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { otpDeliveryStatus, verifyOtp } from "@/api/auth";
 import { signin } from "@/copy/signin";
 import { isApiError } from "@/model/apiError";
@@ -49,8 +49,28 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
   const [blockedUntil, setBlockedUntil] = useState(0);
   const [delivery, setDelivery] = useState<DeliveryOutcome>("waiting");
 
+  // Typing, Paste and WhatsApp can hand over a code in the same render; state would not stop the second call, a ref does.
+  const verifying = useRef(false);
+  // Set when the person leaves this step, so a code checked after that never signs them in.
+  const left = useRef(false);
+  const signingIn = useRef(false);
+
+  const leave = () => {
+    left.current = true;
+    // A pair already being saved is ended too, so changing number never lands on a signed-in app.
+    if (signingIn.current) void session.endLocal();
+    onChangeNumber();
+  };
+  useEffect(
+    () => () => {
+      left.current = true;
+    },
+    [],
+  );
+
   const submit = async (digits: string) => {
-    if (checking || digits.length !== OTP.codeLength) return;
+    if (verifying.current || digits.length !== OTP.codeLength) return;
+    verifying.current = true;
     setChecking(true);
     setMessage(null);
     try {
@@ -60,8 +80,12 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
         code: digits,
         noticeVersion: acceptedNotice ?? NOTICE_VERSION,
       });
+      if (left.current) return;
       // Signing in moves the router on; this screen is gone after that.
+      signingIn.current = true;
       await session.signIn(pair);
+      signingIn.current = false;
+      if (left.current) return;
       forget();
     } catch (error) {
       const tries = isApiError(error) && error.code === "invalid_code" ? wrongTries + 1 : wrongTries;
@@ -72,6 +96,8 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
       setMessage(verifyFailureText(failure));
       setCode("");
     } finally {
+      verifying.current = false;
+      signingIn.current = false;
       setChecking(false);
     }
   };
@@ -163,8 +189,8 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
       resendInSeconds={Math.max(0, Math.ceil((opensAt - now) / 1000))}
       onSendAgain={sendAgain}
       onPaste={paste}
-      onChangeNumber={onChangeNumber}
-      onBack={onChangeNumber}
+      onChangeNumber={leave}
+      onBack={leave}
     />
   );
 }

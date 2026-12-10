@@ -74,6 +74,10 @@ export function createSession({
   let accessExpiresAt = 0;
   let refreshToken: string | null = null;
   let inFlight: Promise<string | null> | null = null;
+  // The refresh call behind `inFlight`, so a sign-out in the middle of it ends the session that call creates, not the old one.
+  let rotation: Promise<RefreshOutcome> | null = null;
+  // Keychain writes of a new pair, one after another. Sign-out waits for them, so a write never lands after the token is removed.
+  let adoption: Promise<unknown> = Promise.resolve();
   // Counts the endings of a session, so a refresh that was in the air when the person signed out does not sign them back in.
   let ending = 0;
   const listeners = new Set<() => void>();
@@ -84,9 +88,22 @@ export function createSession({
     for (const listener of listeners) listener();
   }
 
-  async function adopt(pair: TokenPair) {
-    // The rotated refresh token is saved before anything else uses the new pair, so a crash after this point still has a usable one.
-    await secure.set(SECRET_KEYS.refreshToken, pair.refreshToken);
+  /** Saves and uses a new pair, unless the session ended before or while it was saved. True when it was used. */
+  function adopt(pair: TokenPair): Promise<boolean> {
+    const startedAt = ending;
+    const next = adoption.then(async () => {
+      if (ending !== startedAt) return false;
+      // The rotated refresh token is saved before anything else uses the new pair, so a crash after this point still has a usable one.
+      await secure.set(SECRET_KEYS.refreshToken, pair.refreshToken);
+      if (ending !== startedAt) return false;
+      use(pair);
+      return true;
+    });
+    adoption = next.catch(() => undefined);
+    return next;
+  }
+
+  function use(pair: TokenPair) {
     refreshToken = pair.refreshToken;
     accessToken = pair.accessToken;
     accessExpiresAt = Date.parse(pair.accessExpiresAt);
@@ -125,12 +142,14 @@ export function createSession({
    * refresh the server refuses means it has already ended the session.
    */
   async function revokeHeld(
-    held: { access: string | null; expiresAt: number; refresh: string | null },
+    held: { access: string | null; expiresAt: number; refresh: string | null; rotation?: Promise<RefreshOutcome> | null },
     revoke: (token: string) => Promise<void>,
   ) {
     let token = held.access;
-    if (held.refresh !== null && (token === null || held.expiresAt - now() <= REFRESH_MARGIN_MS)) {
-      const outcome = await postRefresh(held.refresh);
+    // A refresh in the air at sign-out rotates the session: end what it returns, and never send the rotated token again.
+    const pending = held.rotation ?? null;
+    if (pending !== null || (held.refresh !== null && (token === null || held.expiresAt - now() <= REFRESH_MARGIN_MS))) {
+      const outcome = await (pending ?? postRefresh(held.refresh as string));
       if (outcome.kind === "rejected") await secure.remove(SECRET_KEYS.pendingRevoke);
       if (outcome.kind === "ok") {
         // The server rotated it: the new refresh token is the one a later retry needs.
@@ -164,7 +183,7 @@ export function createSession({
     } catch {
       // The server call is best effort; a fault in getting it ready does not keep the person signed in.
     }
-    const held = { access: accessToken, expiresAt: accessExpiresAt, refresh: refreshToken };
+    const held = { access: accessToken, expiresAt: accessExpiresAt, refresh: refreshToken, rotation };
     accessToken = null;
     refreshToken = null;
     accessExpiresAt = 0;
@@ -189,6 +208,7 @@ export function createSession({
       }
     } finally {
       try {
+        await adoption;
         await secure.remove(SECRET_KEYS.refreshToken);
       } finally {
         prefs.remove(PREF_KEYS.userId);
@@ -206,13 +226,12 @@ export function createSession({
     const token = refreshToken;
     if (token === null) return Promise.resolve(null);
     const startedAt = ending;
+    const call = postRefresh(token);
+    rotation = call;
     inFlight = (async () => {
-      const outcome = await postRefresh(token);
+      const outcome = await call;
       if (ending !== startedAt) return null;
-      if (outcome.kind === "ok") {
-        await adopt(outcome.pair);
-        return outcome.pair.accessToken;
-      }
+      if (outcome.kind === "ok") return (await adopt(outcome.pair)) ? outcome.pair.accessToken : null;
       if (outcome.kind === "rejected") {
         await endSession({ revokeOnServer: false });
         return null;
@@ -220,6 +239,7 @@ export function createSession({
       throw offlineError();
     })().finally(() => {
       inFlight = null;
+      if (rotation === call) rotation = null;
     });
     return inFlight;
   }
@@ -232,14 +252,20 @@ export function createSession({
     },
     onSignedOut: (callback) => void signedOutCallbacks.push(callback),
     async load() {
-      refreshToken = await secure.get(SECRET_KEYS.refreshToken);
+      const startedAt = ending;
+      const stored = await secure.get(SECRET_KEYS.refreshToken);
+      // A sign-out while the keychain was read wins.
+      if (ending !== startedAt) return;
+      refreshToken = stored;
       if (refreshToken === null) {
         set({ status: "signed_out", userId: null });
         return;
       }
       set({ status: "signed_in", userId: prefs.getString(PREF_KEYS.userId) ?? null });
     },
-    signIn: adopt,
+    async signIn(pair) {
+      await adopt(pair);
+    },
     async accessToken() {
       if (refreshToken === null) return null;
       if (accessToken !== null && accessExpiresAt - now() > REFRESH_MARGIN_MS) return accessToken;
