@@ -22,6 +22,7 @@ export const noticeRoutes: Route[] = [
         kind: n.kind,
         planId: n.plan_id,
         groupId: n.group_id,
+        eventId: n.event_id,
         createdAt: n.created_at,
         readAt: n.read_at,
       }));

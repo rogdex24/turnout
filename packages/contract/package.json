@@ -6,6 +6,7 @@
   "description": "Request and response schemas shared by the Turnout server and the mobile app. Zod only, no runtime APIs.",
   "exports": {
     ".": "./index.ts",
+    "./app/activity": "./app/activity.ts",
     "./app/auth": "./app/auth.ts",
     "./app/config": "./app/config.ts",
     "./app/deletion": "./app/deletion.ts",

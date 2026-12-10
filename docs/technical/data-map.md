@@ -129,6 +129,7 @@ An in-app notice. The push, if any, carries only the kind and two ids.
 | `notice.kind` | What happened, from a fixed list | The app picks the screen and the text from it | The member | 30 days |
 | `notice.plan_id` | The plan it is about | The app opens the plan | The member | 30 days |
 | `notice.group_id` | The group it is about | Loss notices name the group and the kind only | The member | 30 days |
+| `notice.event_id` | The event a guide notice is about (a reminder, a new date) | The app opens the event | The member | 30 days |
 | `notice.dedupe_key` | One key per milestone | The same milestone never makes a second notice | Server | 30 days |
 | `notice.created_at` | When it was made | Ordering and the stale rule | The member | 30 days |
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
@@ -238,6 +239,42 @@ A member's like on a reel, kept as a save.
 | `reel_save.member_id` | The member | Shows the member their own saves | The member; the operator sees only a count per reel | Until the member removes it or is deleted |
 | `reel_save.reel_id` | The reel | Same | Same | Same |
 | `reel_save.created_at` | When it was saved | Order | Server | Same |
+
+### `event_save`
+
+A member's saved event. It drives the reminder before the event.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `event_save.member_id` | The member | Shows the member their own saves and sends the reminder | The member | Until the member removes it or is deleted |
+| `event_save.event_id` | The event | Same | The member | Same |
+| `event_save.created_at` | When it was saved | Audit; a save made inside the reminder window gets no reminder | The member | Same |
+| `event_save.reminded_at` | When the reminder notice was written, or the save time when it was made inside the window | The ticker writes one reminder per save and reads only saves still waiting | Server | Same |
+
+### `follow`
+
+A member follows one organiser or one series. It drives the notice for a new date.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `follow.member_id` | The member | Shows the member what they follow and sends the new-date notice | The member | Until the member unfollows or is deleted |
+| `follow.organiser_id` | The organiser, or null for a series follow | Same | The member | Same |
+| `follow.series_id` | The series, or null for an organiser follow | Same | The member | Same |
+| `follow.created_at` | When they followed | Only events created after the follow count as new | The member | Same |
+
+### `outbound_click`
+
+One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `outbound_click.id` | Click id (ULID) | Row identity | Server | Kept |
+| `outbound_click.event_id` | The event whose link was opened | Counts per event | Operator, as counts | Kept |
+| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to a later "did you go?" | Server | Set to null when the member is deleted; the count stays |
+| `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
+| `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
+| `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
+| `outbound_click.at` | When | Counts per period | Operator | Kept |
 
 ### Other rows in `rate_bucket`
 

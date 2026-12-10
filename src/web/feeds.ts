@@ -204,6 +204,7 @@ export function robotsTxt(origin: string): string {
   const base = origin || "https://hydsocial.in";
   return `User-agent: *
 Allow: /
+Disallow: /go/
 Sitemap: ${base}/sitemap.xml
 `;
 }

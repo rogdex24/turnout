@@ -80,13 +80,14 @@ test("the listing shows the next seven days and keeps filters in its links", asy
   expect(body).toContain("takedown@hydsocial.in");
 });
 
-test("the detail page links out to the source", async () => {
+test("the detail page links out to the source through the click redirect", async () => {
   const response = await responseFor("/e/comedy-in-gachibowli");
   const body = await response.text();
 
   expect(response.status).toBe(200);
   expect(body).toContain("Comedy in Gachibowli");
   expect(body).toContain("View source");
+  expect(body).toMatch(/href="\/go\/[0-9a-z]{26}"/);
   expect(body).toContain("https://events.communitie.in/events/comedy-in-gachibowli");
 });
 

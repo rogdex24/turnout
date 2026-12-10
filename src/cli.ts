@@ -8,6 +8,8 @@ import {
   appResponse,
   ConfigError,
   createAppContext,
+  OUTBOUND_PREFIX,
+  outboundRedirect,
   RESTORE_MARKER_SUFFIX,
   startTicker,
 } from "./app-api/index.js";
@@ -192,10 +194,13 @@ async function main(): Promise<void> {
       // iOS reuses an idle connection and does not retry a POST or PATCH when the server closed it first (error -1005).
       // Bun closes after 10 s by default; 255 s is its maximum (CI run 41083720068 lost a settings PATCH this way).
       idleTimeout: 255,
-      fetch: (request, bunServer) =>
-        new URL(request.url).pathname.startsWith(APP_PREFIX)
-          ? appResponse(app, request, bunServer.requestIP(request)?.address ?? null)
-          : siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks }),
+      fetch: (request, bunServer) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, bunServer.requestIP(request)?.address ?? null);
+        // Booking links record a click, so they take the writable handle the site does not have.
+        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request);
+        return siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks });
+      },
     });
     process.once("SIGTERM", () => {
       stopTicker?.();
