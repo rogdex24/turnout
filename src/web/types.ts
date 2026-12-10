@@ -23,6 +23,10 @@ export interface EventCard {
   source: string;
   sourceUrl: string;
   description: string | null;
+  organiserId: string | null;
+  organiserName: string | null;
+  /** Comma-separated tag ids, in no order; `eventTagIds` orders them. */
+  tagIds: string | null;
 }
 
 export type NowFn = () => Date;
@@ -79,6 +83,7 @@ export type EventCursor =
  * columns only; organiser_contact is never read for it.
  */
 export interface NewcomerDetails {
+  organiserId: string | null;
   organiserName: string | null;
   organiserSlug: string | null;
   instagram: string | null;
@@ -91,9 +96,12 @@ export interface NewcomerDetails {
   languages: string;
   /** The series' rule ("every Saturday, 4 pm") while the series is active. */
   repeats: string | null;
+  /** The series while it is active. */
+  seriesId: string | null;
 }
 
-export interface OrganiserPageRow extends Omit<NewcomerDetails, "repeats" | "organiserName" | "organiserSlug"> {
+export interface OrganiserPageRow
+  extends Omit<NewcomerDetails, "repeats" | "seriesId" | "organiserId" | "organiserName" | "organiserSlug"> {
   id: string;
   name: string;
   slug: string;

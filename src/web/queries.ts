@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
-import { findTag, TAG_FACETS, tagId } from "../catalog/tagVocabulary.js";
+import { findTag, TAG_FACETS, TAGS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
@@ -16,8 +16,19 @@ const EVENT_SELECT = `SELECT id, source_event_id AS sourceEventId,
               (SELECT v.lat FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
               (SELECT v.lng FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
               categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl,
-              description
+              description, organiser_id AS organiserId,
+              (SELECT o.name FROM organiser o WHERE o.id = listable_event.organiser_id) AS organiserName,
+              (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = listable_event.id) AS tagIds
        FROM listable_event`;
+
+/** An event's tag ids in vocabulary order, from the comma list `EVENT_SELECT` reads. */
+export function eventTagIds(row: Pick<EventCard, "tagIds">): string[] {
+  if (!row.tagIds) return [];
+  const ids = new Set(row.tagIds.split(","));
+  return TAG_IDS.filter((id) => ids.has(id));
+}
+
+const TAG_IDS = TAGS.map((tag) => tagId(tag.facet, tag.slug));
 
 export function parseCategories(raw: string): string[] {
   try {
@@ -55,6 +66,8 @@ export function readFilters(url: URL): ListingFilters {
   filters.lat = number("lat");
   filters.lng = number("lng");
   filters.radiusKm = number("radius_km");
+  filters.organiserId = value("organiser");
+  if (filters.organiserId !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(filters.organiserId)) throw new PublicInputError("invalid organiser");
   for (const facet of TAG_FACETS) {
     const slug = value(facet);
     if (slug === null) continue;
@@ -202,8 +215,12 @@ export function queryListingEvents(db: Database, filters: ListingFilters, now: N
   return queryEvents(db, filters, now, limit, defaultDays, null);
 }
 
+/** How far ahead a host's dates list by default, on its page and in the API. */
+export const ORGANISER_DAYS = 60;
+
+/** The API's page. A week ahead by default; a host's dates (`organiser=`) look further, as its page does. */
 export function queryEventPage(db: Database, filters: ListingFilters, now: NowFn, limit: number, after: EventCursor | null): EventCard[] {
-  return queryEvents(db, filters, now, limit, 7, after);
+  return queryEvents(db, filters, now, limit, filters.organiserId ? ORGANISER_DAYS : 7, after);
 }
 
 export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCursor {
@@ -254,25 +271,37 @@ export function loadEligibleEvent(db: Database, publicId: string): EventCard | n
 export function loadNewcomerDetails(db: Database, eventId: string): NewcomerDetails {
   return db
     .prepare(
-      `SELECT o.name AS organiserName, o.slug AS organiserSlug, o.instagram, o.website,
+      `SELECT o.id AS organiserId, o.name AS organiserName, o.slug AS organiserSlug, o.instagram, o.website,
               COALESCE(e.newcomer_note, o.newcomer_note) AS newcomerNote, o.skill_level AS skillLevel,
               o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, COALESCE(o.languages, '[]') AS languages,
-              CASE WHEN s.state = 'active' THEN s.rule_text END AS repeats
+              CASE WHEN s.state = 'active' THEN s.rule_text END AS repeats,
+              CASE WHEN s.state = 'active' THEN s.id END AS seriesId
        FROM event e LEFT JOIN organiser o ON o.id = e.organiser_id LEFT JOIN series s ON s.id = e.series_id
        WHERE e.id = ?`,
     )
     .get(eventId) as NewcomerDetails;
 }
 
-/** A host with a public page: one that has had at least one listed event, so a name nobody can see never gets a page. */
-export function loadPublicOrganiser(db: Database, slug: string): OrganiserPageRow | null {
+/**
+ * A host with a public page: one that has had at least one listed event, so a name nobody can see never gets a page. The site
+ * finds it by slug, the API by id.
+ */
+export function loadPublicOrganiser(db: Database, key: string, by: "slug" | "id" = "slug"): OrganiserPageRow | null {
+  // `by` picks one of two fixed column names, never a caller's string.
   return db
     .prepare(
       `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.newcomer_note AS newcomerNote, o.skill_level AS skillLevel,
               o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages
-       FROM organiser o WHERE o.slug = ? AND EXISTS (SELECT 1 FROM listable_event WHERE organiser_id = o.id)`,
+       FROM organiser o WHERE o.${by === "id" ? "id" : "slug"} = ? AND EXISTS (SELECT 1 FROM listable_event WHERE organiser_id = o.id)`,
     )
-    .get(slug) as OrganiserPageRow | null;
+    .get(key) as OrganiserPageRow | null;
+}
+
+/** A host's active series, oldest first. */
+export function loadActiveSeries(db: Database, organiserId: string): { id: string; repeats: string | null }[] {
+  return db
+    .prepare("SELECT id, rule_text AS repeats FROM series WHERE organiser_id = ? AND state = 'active' ORDER BY created_at, id")
+    .all(organiserId) as { id: string; repeats: string | null }[];
 }
 
 /**

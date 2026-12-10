@@ -1,7 +1,21 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { followsResponseSchema, savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { meResponseSchema } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
-import { SEED_MEMBERS, SEED_PHONES, SEED_SHOW_IDS, type SeedState, seedStaging, UNDELIVERABLE_PHONE } from "../scripts/seed-staging.js";
+import { eventReviewsResponseSchema } from "@turnout/contract/app/reviews";
+import { eventDetailSchema, eventListResponseSchema, organiserDetailSchema } from "@turnout/contract/events";
+import {
+  SEED_GUIDE_IDS,
+  SEED_MEMBERS,
+  SEED_PHONES,
+  SEED_SHOW_IDS,
+  type SeedState,
+  seedStaging,
+  UNDELIVERABLE_PHONE,
+} from "../scripts/seed-staging.js";
 import { createAppContext } from "../src/app-api/index.js";
 import type { FakeOtpSender } from "../src/app-api/vendors/otpSender.js";
 import { migrate } from "../src/migrate.js";
@@ -140,6 +154,67 @@ describe("the staging seed", () => {
     const sender = app.sender as FakeOtpSender;
     expect(await sender.send({ phone: UNDELIVERABLE_PHONE, code: "123456" })).toMatchObject({ ok: true, deliveryStatus: "undeliverable" });
     expect(await sender.send({ phone: phoneOf("ready"), code: "123456" })).toEqual({ ok: true, wamid: expect.any(String) });
+  });
+
+  test("the guide data: hosts with newcomer details and a series, tagged events across areas, and Chitra's past, saved and followed", async () => {
+    const { t } = await seeded();
+    const site = async (path: string) => (await siteResponse(t.db, new Request(`http://localhost${path}`), t.clock)).json();
+    const list = eventListResponseSchema.parse(await site("/api/events?limit=200&to=2026-11-10")).events;
+    const guide = list.filter((e) => e.id.startsWith("seed-event-"));
+    expect(guide.map((e) => e.id).sort()).toEqual(
+      Object.values(SEED_GUIDE_IDS)
+        .filter((id) => id !== SEED_GUIDE_IDS.gamesPast)
+        .sort(),
+    );
+    expect(new Set(guide.map((e) => e.venue.area)).size).toBeGreaterThanOrEqual(4);
+    const games = guide.find((e) => e.id === SEED_GUIDE_IDS.gamesSoon);
+    expect(games?.tags).toEqual(expect.arrayContaining(["activity:board-games", "audience:solo-friendly", "skill:beginner"]));
+    expect(guide.find((e) => e.id === SEED_GUIDE_IDS.pottery)?.organiser).toBeNull();
+
+    const detail = eventDetailSchema.parse(await site(`/api/events/${SEED_GUIDE_IDS.gamesSoon}`));
+    expect(detail.series?.repeats).toBe("Every Saturday, 6 pm");
+    expect(detail.newcomer.skill_level).toBe("beginner");
+    const host = organiserDetailSchema.parse(await site(`/api/organisers/${detail.organiser?.id}`));
+    expect(host.rating.count).toBe(1);
+    expect(organiserDetailSchema.parse(await site(`/api/organisers/${games?.organiser?.id}`)).series).toHaveLength(1);
+
+    const { accessToken: token } = await t.signIn(phoneOf("ready"));
+    const reviews = eventReviewsResponseSchema.parse(
+      await (await t.call("GET", `/events/${SEED_GUIDE_IDS.gamesPast}/reviews`, { token })).json(),
+    );
+    expect(reviews).toMatchObject({ reviewWindow: "open", attended: true, mine: null });
+    expect(reviews.reviews).toHaveLength(1);
+    const saves = savedEventsResponseSchema.parse(await (await t.call("GET", "/saves", { token })).json()).saves;
+    expect(saves.map((s) => s.eventId)).toEqual([SEED_GUIDE_IDS.runSoon]);
+    const follows = followsResponseSchema.parse(await (await t.call("GET", "/follows", { token })).json()).follows;
+    expect(follows).toMatchObject([{ kind: "organiser", name: "Seed Board Room Club" }]);
+
+    // A second run changes no counts.
+    const count = (table: string) => (t.db.query(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+    const before = ["organiser", "series", "attendance", "review", "event_save", "follow", "event"].map(count);
+    await seedStaging(t.db, t.app.store, new Date(t.clock().getTime() + 60_000));
+    expect(["organiser", "series", "attendance", "review", "event_save", "follow", "event"].map(count)).toEqual(before);
+  });
+
+  test("the script seeds an empty database file", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "seed-"));
+    try {
+      const run = Bun.spawn(
+        [process.execPath, "scripts/seed-staging.ts", "--db", path.join(dir, "s.db"), "--files", path.join(dir, "files")],
+        {
+          env: { ...process.env, TURNOUT_ENV: "staging" },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      expect(await run.exited).toBe(0);
+      expect(await new Response(run.stdout).text()).toContain("Seeded 10 events");
+      const db = openDb(path.join(dir, "s.db"));
+      expect((db.query("SELECT count(*) AS n FROM event WHERE id LIKE 'seed-event-%'").get() as { n: number }).n).toBe(7);
+      db.close();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   test("the script refuses to run in production", async () => {

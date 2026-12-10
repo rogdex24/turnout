@@ -9,6 +9,10 @@
  * client signs in again). It prints the settings the server needs to accept these numbers: `TEST_PHONE_ALLOWLIST` and
  * `FAKE_UNDELIVERABLE_PHONES`. Real people never share a number with the seed because 555-01xx numbers are not assigned.
  *
+ * The guide data gives every guide screen something to show: two hosts with newcomer details and a weekly series each, tagged
+ * upcoming events across areas, one event without a host, and for Chitra (the `ready` member) a past event she went to and can
+ * review, a saved event and a followed host.
+ *
  * The go-together states (handles, plans, groups, the live meet group) are on the tag `archive/go-together`. The members below
  * keep the numbers they had then.
  */
@@ -16,9 +20,11 @@ import type { Database } from "bun:sqlite";
 import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
+import { attachEvent, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
+import { setEventSaved, setFollow } from "../src/social/activity.js";
 import { getMemberByPhone, type MemberState, recordConsent } from "../src/social/members.js";
 import { addReel } from "../src/social/reels.js";
 import { diskStore, type ObjectStore } from "../src/utils/objectStore.js";
@@ -185,15 +191,215 @@ function seedShows(db: Database, now: Date): SeededShow[] {
  * Public promo reels from Hyderabad venues and performers, spread over the seeded shows, so the Reels tab has a feed to swipe. Only the
  * shortcode is stored; the video stays on Instagram and plays through its embed.
  */
-export const SEED_REELS: readonly { showId: string; shortcode: string }[] = [
-  { showId: SEED_SHOW_IDS.in2Days, shortcode: "DAAbb2hvF0e" },
-  { showId: SEED_SHOW_IDS.in2Days, shortcode: "C_ScmAcPM99" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DLW4KDoyUaS" },
-  { showId: SEED_SHOW_IDS.in2Hours, shortcode: "DHnx26Lt8QB" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCle2G_Nwt7" },
-  { showId: SEED_SHOW_IDS.in2Hours, shortcode: "DDmY1TFzmSV" },
-  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCBu1bjPoLG" },
+export const SEED_REELS: readonly { eventId: string; shortcode: string }[] = [
+  { eventId: SEED_SHOW_IDS.in2Days, shortcode: "DAAbb2hvF0e" },
+  { eventId: SEED_SHOW_IDS.in2Days, shortcode: "C_ScmAcPM99" },
+  { eventId: SEED_SHOW_IDS.in26Hours, shortcode: "DLW4KDoyUaS" },
+  { eventId: SEED_SHOW_IDS.in2Hours, shortcode: "DHnx26Lt8QB" },
+  { eventId: SEED_SHOW_IDS.in26Hours, shortcode: "DCle2G_Nwt7" },
+  { eventId: SEED_SHOW_IDS.in2Hours, shortcode: "DDmY1TFzmSV" },
+  { eventId: SEED_SHOW_IDS.in26Hours, shortcode: "DCBu1bjPoLG" },
 ];
+
+/** The guide's events. The titles carry the words the tag rules read, so each gets tags as a synced event would. */
+export const SEED_GUIDE_IDS = {
+  gamesSoon: "seed-event-games-1",
+  gamesLater: "seed-event-games-2",
+  gamesPast: "seed-event-games-past",
+  runSoon: "seed-event-run-1",
+  runLater: "seed-event-run-2",
+  pottery: "seed-event-pottery",
+  quiz: "seed-event-quiz",
+} as const;
+
+export const SEED_ORGANISER_SLUGS = { games: "seed-board-room-club", run: "seed-lakeside-run-club" } as const;
+export const SEED_SERIES_IDS = { games: "seed-series-games", run: "seed-series-run" } as const;
+
+interface GuideVenue {
+  name: string;
+  area: string;
+  latitude: number;
+  longitude: number;
+}
+
+const GUIDE_VENUES = {
+  madhapur: { name: "Seed Games Cafe", area: "madhapur", latitude: 17.4483, longitude: 78.3915 },
+  gachibowli: { name: "Seed Lake Gate", area: "gachibowli", latitude: 17.4401, longitude: 78.3489 },
+  kondapur: { name: "Seed Clay Studio", area: "kondapur", latitude: 17.46, longitude: 78.357 },
+  jubilee: { name: "Seed Rooftop Cafe", area: "jubilee-hills", latitude: 17.4325, longitude: 78.4073 },
+} as const satisfies Record<string, GuideVenue>;
+
+const GUIDE_EVENTS: readonly {
+  id: string;
+  title: string;
+  hours: number;
+  venue: keyof typeof GUIDE_VENUES;
+  category: string;
+  priceMin: number | null;
+  organiser: keyof typeof SEED_ORGANISER_SLUGS | null;
+}[] = [
+  {
+    id: SEED_GUIDE_IDS.gamesSoon,
+    title: "Board games for beginners, come alone",
+    hours: 30,
+    venue: "madhapur",
+    category: "community",
+    priceMin: 300,
+    organiser: "games",
+  },
+  {
+    id: SEED_GUIDE_IDS.gamesLater,
+    title: "Board games for beginners, come alone",
+    hours: 30 + 7 * 24,
+    venue: "madhapur",
+    category: "community",
+    priceMin: 300,
+    organiser: "games",
+  },
+  {
+    id: SEED_GUIDE_IDS.gamesPast,
+    title: "Board games night for newcomers",
+    hours: -26,
+    venue: "madhapur",
+    category: "community",
+    priceMin: 300,
+    organiser: "games",
+  },
+  {
+    id: SEED_GUIDE_IDS.runSoon,
+    title: "Sunday run club, meet new people",
+    hours: 54,
+    venue: "gachibowli",
+    category: "sports",
+    priceMin: null,
+    organiser: "run",
+  },
+  {
+    id: SEED_GUIDE_IDS.runLater,
+    title: "Sunday run club, meet new people",
+    hours: 54 + 7 * 24,
+    venue: "gachibowli",
+    category: "sports",
+    priceMin: null,
+    organiser: "run",
+  },
+  {
+    id: SEED_GUIDE_IDS.pottery,
+    title: "Pottery for first-timers",
+    hours: 76,
+    venue: "kondapur",
+    category: "workshop",
+    priceMin: 1200,
+    organiser: null,
+  },
+  {
+    id: SEED_GUIDE_IDS.quiz,
+    title: "Telugu quiz night on the rooftop",
+    hours: 100,
+    venue: "jubilee",
+    category: "community",
+    priceMin: 200,
+    organiser: null,
+  },
+];
+
+const GUIDE_HOSTS = {
+  games: {
+    name: "Seed Board Room Club",
+    series: { id: SEED_SERIES_IDS.games, title: "Saturday board games", ruleText: "Every Saturday, 6 pm" },
+    fields: {
+      instagram: "seed.boardroomclub",
+      website: "https://example.com/board-room",
+      newcomerNote: "Someone at the door pairs you with a table. Most people come on their own.",
+      skillLevel: "beginner",
+      whatToBring: "Nothing. Every game is taught at the table.",
+      typicalSize: "small",
+      languages: ["English", "Telugu"],
+    },
+  },
+  run: {
+    name: "Seed Lakeside Run Club",
+    series: { id: SEED_SERIES_IDS.run, title: "Sunday lakeside run", ruleText: "Every Sunday, 6 am" },
+    fields: {
+      instagram: "seed.lakesiderun",
+      website: null,
+      newcomerNote: "Pace groups from easy to quick, and a host runs at the back so nobody is left behind.",
+      skillLevel: "none_needed",
+      whatToBring: "Running shoes and water.",
+      typicalSize: "medium",
+      languages: ["English", "Hindi"],
+    },
+  },
+} as const;
+
+/**
+ * The guide data. Hosts are found by name and their fields set again; series have fixed ids; Chitra's attendance, save and follow
+ * are inserted once. Runs after the members, since her rows point at her member row.
+ */
+function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
+  const at = now.toISOString();
+  const venueIds = Object.fromEntries(
+    Object.entries(GUIDE_VENUES).map(([key, venue]) => {
+      const id = resolveVenueId(db, venue);
+      if (id === null) throw new Error(`the seed venue ${venue.name} could not be placed`);
+      return [key, id];
+    }),
+  ) as Record<keyof typeof GUIDE_VENUES, string>;
+  const hosts = Object.fromEntries(
+    Object.entries(GUIDE_HOSTS).map(([key, host]) => {
+      // Invariant: the name gives a slug, so resolveOrganiserId always returns an id.
+      const id = resolveOrganiserId(db, host.name, at) as string;
+      updateOrganiser(db, id, { ...host.fields, languages: [...host.fields.languages] }, at);
+      db.query(
+        `INSERT INTO series (id, organiser_id, title, rule_text, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, rule_text = excluded.rule_text, state = 'active'`,
+      ).run(host.series.id, id, host.series.title, host.series.ruleText, at);
+      return [key, { id, seriesId: host.series.id }];
+    }),
+  ) as Record<keyof typeof GUIDE_HOSTS, { id: string; seriesId: string }>;
+
+  for (const event of GUIDE_EVENTS) {
+    const venue = GUIDE_VENUES[event.venue];
+    putEvent(db, {
+      id: event.id,
+      title: event.title,
+      startsAt: new Date(now.getTime() + event.hours * HOUR).toISOString(),
+      venueId: venueIds[event.venue],
+      venueName: venue.name,
+      area: venue.area,
+      category: event.category,
+      priceMin: event.priceMin,
+      isFree: event.priceMin === null,
+      url: "https://example.com/e",
+      at,
+    });
+    if (event.organiser !== null) {
+      const host = hosts[event.organiser];
+      attachEvent(db, event.id, { organiserId: host.id, seriesId: host.seriesId, newcomerNote: null }, at);
+    }
+  }
+
+  db.query("INSERT OR IGNORE INTO attendance (id, event_id, member_id, method, at) VALUES (?, ?, ?, 'self_report', ?)").run(
+    "01seedattendance0000000001",
+    SEED_GUIDE_IDS.gamesPast,
+    chitra,
+    at,
+  );
+  // Jai went too and left a review, so the past event, its host and its series have a rating to show.
+  db.query("INSERT OR IGNORE INTO attendance (id, event_id, member_id, method, at) VALUES (?, ?, ?, 'self_report', ?)").run(
+    "01seedattendance0000000002",
+    SEED_GUIDE_IDS.gamesPast,
+    jai,
+    at,
+  );
+  db.query(
+    `INSERT OR IGNORE INTO review (id, event_id, member_id, attendance_id, rating, newcomer_friendly, was_welcomed, would_return, body,
+                                   created_at, updated_at)
+     VALUES ('01seedreview00000000000001', ?1, ?2, '01seedattendance0000000002', 5, 'yes', 1, 1, ?3, ?4, ?4)`,
+  ).run(SEED_GUIDE_IDS.gamesPast, jai, "I came alone and was at a table within five minutes.", at);
+  setEventSaved(db, chitra, SEED_GUIDE_IDS.runSoon, true, now);
+  setFollow(db, chitra, "organiser", hosts.games.id, true, now);
+}
 
 /** Puts one member back in their state: the member row, the profile and photo, consent, and no sessions. */
 async function upsertMember(db: Database, store: ObjectStore, entry: SeedMember, index: number, now: Date): Promise<SeededMember> {
@@ -229,9 +435,12 @@ export async function seedStaging(db: Database, store: ObjectStore, now: Date): 
   const shows = seedShows(db, now);
   // Added one millisecond apart and in reverse, so the feed (newest first) shows them in the list's order.
   for (const [index, reel] of [...SEED_REELS].reverse().entries())
-    addReel(db, reel.showId, reel.shortcode, new Date(now.getTime() + index));
+    addReel(db, reel.eventId, reel.shortcode, new Date(now.getTime() + index));
   const members: SeededMember[] = [];
   for (const [index, entry] of SEED_MEMBERS.entries()) members.push(await upsertMember(db, store, entry, index, now));
+  // Invariant: these members always have a row (only `undeliverable` has none).
+  const idOf = (state: SeedState) => members.find((member) => member.state === state)?.id as string;
+  seedGuide(db, now, idOf("ready"), idOf("stopped"));
   return { members, shows };
 }
 
@@ -254,7 +463,9 @@ if (import.meta.main) {
   const store = diskStore({ dir: flag("--files") ?? process.env.FILES_DIR ?? "data/files", link: () => "" });
   const result = await seedStaging(db, store, new Date());
   db.close();
-  console.log(`Seeded ${result.shows.length} events and ${result.members.filter((m) => m.id !== null).length} members.`);
+  console.log(
+    `Seeded ${result.shows.length + Object.keys(SEED_GUIDE_IDS).length} events and ${result.members.filter((m) => m.id !== null).length} members.`,
+  );
   console.log(`TEST_PHONE_ALLOWLIST=${SEED_PHONES.join(",")}`);
   console.log(`FAKE_UNDELIVERABLE_PHONES=${UNDELIVERABLE_PHONE}`);
 }

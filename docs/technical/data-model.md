@@ -441,8 +441,10 @@ Rules:
 `from`, `to` (ISO dates, IST), `area`, `category`, `free` (bool),
 `max_price` (rupees), `lat`, `lng`, `radius_km`, one slug per tag facet
 (`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
-an event must carry every one given, an unknown slug is a 400), `group_eligible` (`1` keeps only
-shows a group can be made for), `limit` (default 50, max 200), `cursor`.
+an event must carry every one given, an unknown slug is a 400), `organiser` (a host id),
+`limit` (default 50, max 200), `cursor`. Without `to` the list covers a week; with `organiser` it
+covers 60 days, as the host's page does. `group_eligible` is still accepted and ignored.
+
 
 ```json
 {
@@ -469,20 +471,42 @@ shows a group can be made for), `limit` (default 50, max 200), `cursor`.
     "source": { "name": "Instagram", "url": "https://..." },
     "ticket_url": null,
     "image_url": "https://.../thumb.jpg",
-    "group_eligible": true
+    "group_eligible": false,
+    "tags": ["activity:open-mic", "audience:solo-friendly"],
+    "organiser": { "id": "01j8o...", "name": "Lamakaan" }
   }]
 }
 ```
 
+`tags` are tag ids (`facet:slug`) in vocabulary order (`@turnout/contract/tags`); `organiser` is
+null for an event with no host.
+
 No API key, no rate limit beyond basic abuse protection, CORS open. The point is
 to be quoted, including by AI assistants. `next_cursor` is null on the last page.
 
-`group_eligible` is true when a group can be made for the show now: comedy, music or
-theatre, not free, from ₹499, a real start time, a placed venue, and more than 24 hours
-away (exactly 24 hours is already closed). The rule is `src/social/model/eligibility.ts`.
+`group_eligible` is always false while go-together is parked. The field stays for app builds that
+still read it.
 
-`GET /api/events/{id}` returns one event with `alternate_ticket_urls` and the
-full description.
+`GET /api/events/{id}` returns one event with `alternate_ticket_urls`, the
+full description, and what a newcomer reads before going alone:
+
+```json
+{
+  "organiser": { "id": "01j8o...", "slug": "board-room-club", "name": "Board Room Club",
+                 "instagram": "boardroomclub", "website": null },
+  "series": { "id": "01j8s...", "repeats": "Every Saturday, 6 pm" },
+  "newcomer": { "note": "Someone at the door pairs you with a table.", "skill_level": "beginner",
+                "what_to_bring": null, "typical_size": "small", "languages": ["English", "Telugu"] }
+}
+```
+
+`series` is the active series the date belongs to, or null. The event's own newcomer note wins over
+its host's; the other newcomer fields are the host's.
+
+`GET /api/organisers/{id}` is a host's page as JSON: `id`, `slug`, `name`, `url` (the site's
+`/o/{slug}` page), `instagram`, `website`, `newcomer` (as above), `series` (the active ones,
+`[{ "id", "repeats" }]`) and `rating`, the review rollup over all the host's events. A host with no
+listed event is a 404, as on the site. Its dates are `GET /api/events?organiser={id}`.
 
 ### 10.2 ICS
 - `/events.ics` all published events in the next 30 days

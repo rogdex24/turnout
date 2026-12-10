@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { eventDetailSchema, eventListResponseSchema, organiserDetailSchema } from "@turnout/contract/events";
 import { createOrganiserAction, setEventHostAction, updateOrganiserAction } from "../src/admin/api.js";
 import { attachEvent, createSeries, organiserSlug, resolveOrganiserId } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
@@ -181,7 +182,16 @@ test("an organiser's contact never reaches a public page or the public API", asy
   db.query(
     "INSERT INTO organiser_contact (id, organiser_id, contact_name, phone, email, created_at) VALUES ('c1', ?, 'Contact Person', ?, 'host@example.test', ?)",
   ).run(host, phone, AT);
-  for (const path of ["/e/e1", "/o/board-room-club", "/api/events", "/api/events/e1", "/", "/events.ics", "/sitemap.xml"]) {
+  for (const path of [
+    "/e/e1",
+    "/o/board-room-club",
+    "/api/events",
+    "/api/events/e1",
+    `/api/organisers/${host}`,
+    "/",
+    "/events.ics",
+    "/sitemap.xml",
+  ]) {
     const body = await siteResponse(db, new Request(`http://localhost${path}`), NOW).text();
     expect(body).not.toContain(phone.slice(3));
     expect(body).not.toContain("host@example.test");
@@ -196,5 +206,92 @@ test("the admin refuses a website that is not http(s) and a taken slug", () => {
   expect(() => updateOrganiserAction(db, id, { website: "javascript:alert(1)" }, NOW())).toThrow("http or https");
   expect(() => createOrganiserAction(db, { name: "Board room club" }, NOW())).toThrow("taken");
   expect(() => updateOrganiserAction(db, id, { unknown: 1 }, NOW())).toThrow();
+  db.close();
+});
+
+/** A host with newcomer details, a series with two dates, a date outside the series and another host's event. */
+function guideWorld() {
+  const db = memoryDb();
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  putEvent(db, { id: "e1", title: "Saturday games", startsAt: STARTS, venueId, organiser: "Board Room Club", at: AT });
+  putEvent(db, {
+    id: "e2",
+    title: "Saturday games again",
+    startsAt: "2026-09-19T13:30:00.000Z",
+    venueId,
+    organiser: "Board Room Club",
+    at: AT,
+  });
+  putEvent(db, { id: "e3", title: "Late tournament", startsAt: "2026-10-30T13:30:00.000Z", venueId, organiser: "Board Room Club", at: AT });
+  putEvent(db, { id: "e4", title: "Pottery evening", startsAt: STARTS, venueId, organiser: "Clay Studio", at: AT });
+  putEvent(db, { id: "e5", title: "Open mic", startsAt: STARTS, venueId, organiser: null, at: AT });
+  const host = resolveOrganiserId(db, "Board Room Club", AT)!;
+  updateOrganiserAction(
+    db,
+    host,
+    { newcomerNote: "Ask for the host at the door.", skillLevel: "beginner", typicalSize: "small", languages: ["English", "Telugu"] },
+    NOW(),
+  );
+  const series = createSeries(
+    db,
+    { organiserId: host, title: "Saturday games", ruleText: "Every Saturday, 7 pm", defaultVenueId: null },
+    AT,
+  )!;
+  for (const id of ["e1", "e2"]) attachEvent(db, id, { organiserId: host, seriesId: series, newcomerNote: null }, AT);
+  db.query("INSERT INTO event_tag (event_id, tag_id) VALUES ('e1', 'skill:beginner'), ('e1', 'activity:board-games')").run();
+  const get = (path: string) => siteResponse(db, new Request(`http://localhost${path}`), NOW);
+  return { db, host, series, get };
+}
+
+test("/api/events items name their host, and filter by host and by date range", async () => {
+  const { db, host, get } = guideWorld();
+  const list = async (query: string) => eventListResponseSchema.parse(await (await get(`/api/events?${query}`)).json()).events;
+  const all = await list("");
+  const e1 = all.find((e) => e.id === "e1");
+  expect(e1?.organiser).toEqual({ id: host, name: "Board Room Club" });
+  expect(e1?.tags).toEqual(["activity:board-games", "skill:beginner"]);
+  expect(all.find((e) => e.id === "e5")?.organiser).toBeNull();
+  // A host's dates look 60 days ahead, as its page does, so the late date is in.
+  expect((await list(`organiser=${host}`)).map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
+  expect((await list(`organiser=${host}&from=2026-09-19&to=2026-09-19`)).map((e) => e.id)).toEqual(["e2"]);
+  expect((await list("from=2026-09-12&to=2026-09-12")).map((e) => e.id).sort()).toEqual(["e1", "e4", "e5"]);
+  expect(await list("organiser=nobody")).toEqual([]);
+  expect((await get("/api/events?organiser=bad%20id")).status).toBe(400);
+  db.close();
+});
+
+test("/api/events/:id adds the host's links, the series and the newcomer block", async () => {
+  const { db, host, series, get } = guideWorld();
+  const detail = eventDetailSchema.parse(await (await get("/api/events/e1")).json());
+  expect(detail.organiser).toEqual({ id: host, slug: "board-room-club", name: "Board Room Club", instagram: null, website: null });
+  expect(detail.series).toEqual({ id: series, repeats: "Every Saturday, 7 pm" });
+  expect(detail.newcomer).toEqual({
+    note: "Ask for the host at the door.",
+    skill_level: "beginner",
+    what_to_bring: null,
+    typical_size: "small",
+    languages: ["English", "Telugu"],
+  });
+  const bare = eventDetailSchema.parse(await (await get("/api/events/e5")).json());
+  expect(bare).toMatchObject({ organiser: null, series: null, tags: ["activity:open-mic"] });
+  expect(bare.newcomer).toEqual({ note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] });
+  db.close();
+});
+
+test("/api/organisers/:id is a listed host's page as JSON, with its active series and rating; anything else is a 404", async () => {
+  const { db, host, series, get } = guideWorld();
+  const response = await get(`/api/organisers/${host}`);
+  expect(response.status).toBe(200);
+  const page = organiserDetailSchema.parse(await response.json());
+  expect(page).toMatchObject({ id: host, slug: "board-room-club", name: "Board Room Club", url: "http://localhost/o/board-room-club" });
+  expect(page.newcomer.skill_level).toBe("beginner");
+  expect(page.series).toEqual([{ id: series, repeats: "Every Saturday, 7 pm" }]);
+  expect(page.rating).toEqual({ count: 0, averageRating: null, newcomerFriendly: { yes: 0, somewhat: 0, no: 0 } });
+  db.query("UPDATE series SET state = 'ended'").run();
+  expect(organiserDetailSchema.parse(await (await get(`/api/organisers/${host}`)).json()).series).toEqual([]);
+  // A host with no listed event has no page, like the site's.
+  putEvent(db, { id: "e9", title: "Hidden", startsAt: STARTS, venueId: null, organiser: "Ghost Host", at: AT });
+  expect((await get(`/api/organisers/${resolveOrganiserId(db, "Ghost Host", AT)}`)).status).toBe(404);
+  expect((await get("/api/organisers/nobody")).status).toBe(404);
   db.close();
 });

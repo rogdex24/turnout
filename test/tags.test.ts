@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { eventListResponseSchema } from "@turnout/contract/events";
 import { deriveTags, findTag, TAG_FACETS, TAGS, tagId } from "../src/catalog/tagVocabulary.js";
 import type { FetchedItem } from "../src/ingestion/sources/types.js";
 import { runSync } from "../src/ingestion/sync.js";
@@ -141,4 +142,12 @@ test("the listing page offers a dropdown per facet with events and filters by it
   expect(telugu).toContain("Telugu Poetry Night for Beginners");
   expect(telugu).not.toContain("Hindi Poetry Night");
   expect(telugu).toContain("Clear filters");
+});
+
+test("/api/events items carry their tag ids in vocabulary order", async () => {
+  const db = await seeded();
+  const body = eventListResponseSchema.parse(await (await siteResponse(db, new Request("http://localhost/api/events"), NOW)).json());
+  const byTitle = Object.fromEntries(body.events.map((e) => [e.title, e.tags]));
+  expect(byTitle["Telugu Poetry Night for Beginners"]).toEqual(["activity:writing", "skill:beginner", "language:telugu"]);
+  expect(byTitle["Jazz Evening"]).toEqual([]);
 });
