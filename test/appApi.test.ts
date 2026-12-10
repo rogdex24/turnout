@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { configResponseSchema } from "@turnout/contract/app/config";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { consentResponseSchema, meResponseSchema } from "@turnout/contract/app/me";
@@ -295,6 +295,30 @@ describe("production settings", () => {
     // And the fake is still fine outside production.
     const staging = await createAppContext({ db: memoryDb(), env: { TURNOUT_ENV: "staging" }, sender: fakeOtpSender(), store });
     expect(staging.config.env).toBe("staging");
+  });
+
+  test("a production start on the disk store warns and alerts that photos are not backed up; S3 and staging do not", async () => {
+    const env = { ...(await fullProductionEnv()), OPERATOR_ALERT_WEBHOOK_URL: "https://hooks.example.com/alert" };
+    const real = { send: async () => ({ ok: true as const, wamid: "wamid.example" }) };
+    const posted: string[] = [];
+    const fetch = async (_url: string, init: RequestInit) => {
+      posted.push(String(init.body));
+      return new Response("", { status: 200 });
+    };
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await createAppContext({ db: memoryDb(), env: { ...env, FILES_DIR: "/tmp/turnout-test-files" }, sender: real, fetch });
+      expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining("OBJECT_STORE=disk")]);
+      expect(posted).toEqual([expect.stringContaining("files_not_backed_up")]);
+      warn.mockClear();
+      const s3 = { OBJECT_STORE: "s3", S3_BUCKET: "b", S3_ACCESS_KEY_ID: "k", S3_SECRET_ACCESS_KEY: "s" };
+      await createAppContext({ db: memoryDb(), env: { ...env, ...s3 }, sender: real, fetch });
+      await createAppContext({ db: memoryDb(), env: { TURNOUT_ENV: "staging", OBJECT_STORE: "disk" }, fetch });
+      expect(warn).not.toHaveBeenCalled();
+      expect(posted).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("serve needs TURNOUT_ENV: without it the settings are refused, not read as development", async () => {

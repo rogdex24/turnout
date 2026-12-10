@@ -3,7 +3,8 @@
 # Staging is not backed up: its data is the repeatable seed.
 # Reference: https://litestream.io/reference/config/
 snapshot:
-  interval: 24h
+  # Hourly, so a restore replays at most an hour of changes after the last snapshot (litestream.io/tips).
+  interval: 1h
   # Seven days of restore points, as the plan asks.
   retention: 168h
 
