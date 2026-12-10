@@ -1,5 +1,6 @@
-import type { ApiEvent } from "@turnout/contract/events";
-import { ArrowSquareOut, CaretLeft, Compass } from "phosphor-react-native";
+import type { ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
+import { ArrowSquareOut, BookmarkSimple, CaretLeft, Compass, Repeat, UsersThree } from "phosphor-react-native";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { common } from "@/copy/common";
@@ -7,13 +8,16 @@ import { event as copy } from "@/copy/event";
 import { areaLabel } from "@/model/eventList";
 import { formatEventWhen, priceFrom } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
+import { tagLabels } from "@/model/tags";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { Poster } from "@/ui/Poster";
 import { Button } from "@/ui/primitives/Button";
+import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { dimOnPress } from "@/ui/primitives/press";
+import { Row } from "@/ui/primitives/Row";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { displayFaceStyle } from "@/ui/textScale";
@@ -22,7 +26,7 @@ export type EventDetailState =
   | { status: "loading" }
   | { status: "not_found" }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
-  | { status: "ready"; show: ApiEvent };
+  | { status: "ready"; event: ApiEventDetail };
 
 export interface EventViewProps {
   detail: EventDetailState;
@@ -31,8 +35,16 @@ export interface EventViewProps {
   onSeeEvents: () => void;
   /** Opens a web address in the browser: the listing. */
   onOpenLink: (url: string) => void;
-  /** Opens the ticket page in the browser. Kept apart from `onOpenLink` so the screen can count the tap. */
-  onBuy: (url: string) => void;
+  /** Opens the booking page in the browser. Kept apart from `onOpenLink` so the screen can count the tap. */
+  onBook: (url: string) => void;
+  onOpenHost: (hostId: string) => void;
+  /** The event is in Saved. */
+  saved: boolean;
+  onToggleSave: () => void;
+  /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
+  reviewAction?: ReactNode;
+  /** The rollup and the first few reviews. Nothing when the reviews did not load. */
+  reviews?: ReactNode;
 }
 
 const BULBS = Array.from({ length: 28 }, (_, index) => `bulb-${index}`);
@@ -51,7 +63,7 @@ function Marquee({ when }: { when: string }) {
       accessible
       accessibilityLabel={when}
       className="h-14 justify-between border-b border-line bg-marquee py-1.5"
-      testID="show-marquee"
+      testID="event-marquee"
       importantForAccessibility="yes"
     >
       <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
@@ -67,16 +79,16 @@ function Marquee({ when }: { when: string }) {
   );
 }
 
-function Facts({ show }: { show: ApiEvent }) {
-  const price = priceFrom(show);
-  const area = areaLabel(show.venue.area);
+function Facts({ event }: { event: ApiEventDetail }) {
+  const price = priceFrom(event);
+  const area = areaLabel(event.venue.area);
   return (
     <View className="flex-row items-center justify-between gap-3 px-4 pb-3.5 pt-3">
       <View className="min-w-0 flex-1">
         <Text variant="control" className="font-semibold" numberOfLines={2}>
-          {show.venue.name ?? area}
+          {event.venue.name ?? area}
         </Text>
-        {show.venue.name ? (
+        {event.venue.name ? (
           <Text variant="meta" className="text-muted">
             {area}
           </Text>
@@ -104,83 +116,162 @@ function Facts({ show }: { show: ApiEvent }) {
   );
 }
 
-/** The ticket stub: venue and price over a dashed tear line, then the buy link, which opens in the browser. */
-function TicketStub({ show, onBuy }: { show: ApiEvent; onBuy: (url: string) => void }) {
-  const ticketUrl = safeWebUrl(show.ticket_url);
-  const source = show.source.name;
+/** The ticket stub: venue and price over a dashed tear line, then Book (opens in the browser) and Save. */
+function TicketStub({
+  event,
+  saved,
+  onBook,
+  onToggleSave,
+}: Pick<EventViewProps, "saved" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
+  const ticketUrl = safeWebUrl(event.ticket_url);
+  const source = event.source.name;
   return (
-    <View
-      accessible={false}
-      accessibilityLabel={copy.ticketLabel}
-      className="overflow-hidden rounded-card border border-line bg-surface"
-      testID="show-ticket"
-    >
-      <Facts show={show} />
-      {ticketUrl ? (
-        <>
-          <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
-          <View className="px-3.5 pb-3.5 pt-3">
-            <Button
-              variant="secondary"
-              title={source ? copy.buy(source) : copy.buyFallback}
-              accessibilityLabel={source ? copy.buyLabel(source) : copy.buyLabelFallback}
-              icon={ArrowSquareOut}
-              onPress={() => onBuy(ticketUrl)}
-              testID="show-buy"
-            />
-          </View>
-        </>
-      ) : null}
+    <View accessible={false} className="overflow-hidden rounded-card border border-line bg-surface" testID="event-ticket">
+      <Facts event={event} />
+      <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
+      <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
+        {ticketUrl ? (
+          <Button
+            title={source ? copy.book(source) : copy.bookFallback}
+            accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
+            icon={ArrowSquareOut}
+            onPress={() => onBook(ticketUrl)}
+            testID="event-book"
+          />
+        ) : null}
+        <Button
+          variant="secondary"
+          title={saved ? copy.saved : copy.save}
+          accessibilityLabel={saved ? copy.savedLabel : copy.saveLabel}
+          accessibilityState={{ selected: saved }}
+          icon={BookmarkSimple}
+          onPress={onToggleSave}
+          testID="event-save"
+        />
+      </View>
     </View>
   );
 }
 
-function Credit({ show, onOpenLink }: { show: ApiEvent; onOpenLink: (url: string) => void }) {
-  const sourceUrl = safeWebUrl(show.source.url);
-  if (!show.source.name) return null;
+function TagChips({ tags }: { tags: readonly string[] }) {
+  const labels = tagLabels(tags);
+  if (labels.length === 0) return null;
+  return (
+    <View
+      className="flex-row flex-wrap gap-2"
+      accessible
+      accessibilityLabel={`${copy.tagsLabel}: ${labels.map((t) => t.label).join(", ")}`}
+      testID="event-tags"
+    >
+      {labels.map((tag) => (
+        <View key={tag.id} className="rounded-pill border border-line px-3 py-1">
+          <Text variant="label">{tag.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The newcomer details, one line each. Nothing at all when the host has written none. */
+function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
+  const g = copy.goingAlone;
+  const lines = [
+    newcomer.skill_level ? { key: "skill", label: g.skill, value: g.skillLevel[newcomer.skill_level] } : null,
+    newcomer.what_to_bring ? { key: "bring", label: g.bring, value: newcomer.what_to_bring } : null,
+    newcomer.typical_size ? { key: "size", label: g.size, value: g.typicalSize[newcomer.typical_size] } : null,
+    newcomer.languages.length > 0 ? { key: "languages", label: g.languages, value: newcomer.languages.join(", ") } : null,
+  ].filter((line) => line !== null);
+  if (newcomer.note === null && lines.length === 0) return null;
+  return (
+    <View className="gap-2.5 rounded-card bg-surface-raised p-4" testID="event-going-alone">
+      <View className="flex-row items-center gap-2">
+        <Icon icon={UsersThree} size="sm" tone="muted" />
+        <Text variant="title" accessibilityRole="header">
+          {g.title}
+        </Text>
+      </View>
+      {newcomer.note ? <Text variant="body">{newcomer.note}</Text> : null}
+      {lines.map((line) => (
+        <View key={line.key} accessible accessibilityLabel={`${line.label}: ${line.value}`}>
+          <Text variant="label" className="text-muted">
+            {line.label}
+          </Text>
+          <Text variant="body">{line.value}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url: string) => void }) {
+  const sourceUrl = safeWebUrl(event.source.url);
+  if (!event.source.name) return null;
   if (!sourceUrl) {
     return (
-      <Text variant="meta" className="mt-1 text-muted" testID="show-credit">
-        {copy.credit(show.source.name)}
+      <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
+        {copy.credit(event.source.name)}
       </Text>
     );
   }
   return (
-    <View className="mt-0.5 flex-row items-center gap-1" testID="show-credit">
+    <View className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
       <Text variant="meta" className="text-muted">
         {copy.creditPrefix}
       </Text>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={copy.creditLabel(show.source.name)}
+        accessibilityLabel={copy.creditLabel(event.source.name)}
         onPress={() => onOpenLink(sourceUrl)}
         className="min-h-11 justify-center"
         style={dimOnPress}
-        testID="show-source"
+        testID="event-source"
       >
         <Text variant="meta" className="underline">
-          {show.source.name}
+          {event.source.name}
         </Text>
       </Pressable>
     </View>
   );
 }
 
-function ReadyShow({ show, ...props }: EventViewProps & { show: ApiEvent }) {
+function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetail }) {
   const insets = useSafeAreaInsets();
+  const host = event.organiser;
   return (
     <View className="flex-1 bg-bg">
       <ScrollView contentContainerClassName="pb-6">
         <View>
-          <Poster variant="hero" title={show.title} category={show.category} imageUrl={show.image_url} className="rounded-none" />
+          <Poster variant="hero" title={event.title} category={event.category} imageUrl={event.image_url} className="rounded-none" />
           <View className="absolute left-2" style={{ top: insets.top + 4 }}>
             <IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />
           </View>
         </View>
-        <Marquee when={formatEventWhen(show.starts_at_local).toUpperCase()} />
-        <View className="px-4 pt-3.5">
-          <TicketStub show={show} onBuy={props.onBuy} />
-          <Credit show={show} onOpenLink={props.onOpenLink} />
+        <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} />
+        {host ? (
+          <Row
+            title={copy.host(host.name)}
+            accessibilityLabel={copy.hostLabel(host.name)}
+            icon={UsersThree}
+            caret
+            onPress={() => props.onOpenHost(host.id)}
+            testID="event-host"
+          />
+        ) : null}
+        <View className="gap-3.5 px-4 pt-3.5">
+          {event.series ? (
+            <View className="flex-row items-center gap-2" testID="event-repeats">
+              <Icon icon={Repeat} size="sm" tone="muted" />
+              <Text variant="meta" className="flex-1 text-muted">
+                {event.series.repeats ? copy.repeats(event.series.repeats) : copy.repeatsPlain}
+              </Text>
+            </View>
+          ) : null}
+          <TagChips tags={event.tags} />
+          <TicketStub event={event} saved={props.saved} onBook={props.onBook} onToggleSave={props.onToggleSave} />
+          <GoingAlone newcomer={event.newcomer} />
+          {props.reviewAction}
+          {props.reviews}
+          <Credit event={event} onOpenLink={props.onOpenLink} />
         </View>
         {/* With no bar docked below, the end of the page clears the home indicator itself. */}
         <View style={{ height: insets.bottom }} />
@@ -189,21 +280,27 @@ function ReadyShow({ show, ...props }: EventViewProps & { show: ApiEvent }) {
   );
 }
 
-/** The show page: poster, date band, ticket stub with the buy link and the listing credit. */
+/** The event page: poster, date band, host, tags, ticket stub with Book and Save, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   if (detail.status === "ready") {
     return (
-      <View className="flex-1 bg-bg" testID="show">
-        <ReadyShow {...props} show={detail.show} />
+      <View className="flex-1 bg-bg" testID="event">
+        <ReadyEvent {...props} event={detail.event} />
       </View>
     );
   }
   return (
-    <SafeAreaView className="flex-1 bg-bg" testID="show">
+    <SafeAreaView className="flex-1 bg-bg" testID="event">
       <BackBar onBack={props.onBack} />
       {detail.status === "loading" ? (
-        <View className="gap-3 px-4" accessible accessibilityLabel={copy.loading} accessibilityState={{ busy: true }} testID="show-loading">
+        <View
+          className="gap-3 px-4"
+          accessible
+          accessibilityLabel={copy.loading}
+          accessibilityState={{ busy: true }}
+          testID="event-loading"
+        >
           <View className="h-72 rounded-card bg-skeleton" />
           <View className="h-4 w-3/4 rounded-pill bg-skeleton" />
           <View className="h-3 w-1/2 rounded-pill bg-skeleton" />

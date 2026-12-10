@@ -1,15 +1,20 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
+import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
+import { eventReviewsFixture } from "@/api/reviewFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
+import { review as reviewCopy } from "@/copy/review";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { EventScreen } from "./EventScreen";
 
 const mockTrack = jest.fn();
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
 
 let openURL: jest.SpyInstance;
@@ -23,26 +28,36 @@ afterEach(() => {
   mockTrack.mockClear();
 });
 
-async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, publicId = "monsoon-theory") {
+const NO_CONTENT = { status: 204, text: "", retryAfter: null };
+
+async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, eventId = "monsoon-theory") {
   const onBack = jest.fn();
   const onSeeEvents = jest.fn();
+  const onOpenHost = jest.fn();
   const app = await createTestApp({
     me: meFixture({ handle: { state: "approved" } }),
     welcomeSeen: true,
-    routes: { [`GET /api/events/${publicId}`]: json(200, eventDetailFixture()), ...routes },
+    routes: {
+      [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
+      "GET /saves": json(200, { saves: [] }),
+      [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
+      [`POST /events/${eventId}/click`]: NO_CONTENT,
+      [`PUT /events/${eventId}/save`]: NO_CONTENT,
+      ...routes,
+    },
   });
   await render(
     <AppProviders deps={app.deps}>
-      <EventScreen publicId={publicId} onBack={onBack} onSeeEvents={onSeeEvents} />
+      <EventScreen eventId={eventId} onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
     </AppProviders>,
   );
-  return { ...app, onBack, onSeeEvents, publicId };
+  return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
 }
 
 describe("EventScreen", () => {
   it("loads the show by its public id with no token, and shows it", async () => {
     const app = await open();
-    expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
     expect(screen.getByText("Phoenix Arena")).toBeOnTheScreen();
     const [call] = app.transport.callsTo("GET /api/events/monsoon-theory") as unknown as { headers: Record<string, string> }[];
     expect(call?.headers.authorization).toBeUndefined();
@@ -59,16 +74,16 @@ describe("EventScreen", () => {
         return json(200, eventDetailFixture());
       },
     });
-    expect(screen.getByTestId("show-loading")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-loading")).toBeOnTheScreen();
     await act(async () => release());
-    expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
   });
 
   it("hands the ticket and the listing to the browser", async () => {
     await open();
-    await fireEvent.press(await screen.findByTestId("show-buy"));
+    await fireEvent.press(await screen.findByTestId("event-book"));
     expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
-    await fireEvent.press(screen.getByTestId("show-source"));
+    await fireEvent.press(screen.getByTestId("event-source"));
     expect(openURL).toHaveBeenLastCalledWith("https://example.com/source/monsoon-theory");
   });
 
@@ -76,23 +91,23 @@ describe("EventScreen", () => {
     await open({
       "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ source: { name: "BookMyShow", url: "tel:+910000000100" } })),
     });
-    await screen.findByTestId("show-ticket");
-    expect(screen.queryByTestId("show-source")).toBeNull();
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-source")).toBeNull();
     expect(openURL).not.toHaveBeenCalled();
   });
 
   it("does not crash when the browser cannot open the link", async () => {
     openURL.mockRejectedValue(new Error("no browser"));
     await open();
-    await fireEvent.press(await screen.findByTestId("show-buy"));
-    expect(screen.getByTestId("show")).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(screen.getByTestId("event")).toBeOnTheScreen();
   });
 
-  it("counts the funnel: the show once it is on screen, and Buy", async () => {
+  it("counts the funnel: the show once it is on screen, and Book", async () => {
     await open();
-    await screen.findByTestId("show-ticket");
+    await screen.findByTestId("event-ticket");
     expect(mockTrack).toHaveBeenCalledWith("event_viewed", { event_id: "monsoon-theory" });
-    await fireEvent.press(screen.getByTestId("show-buy"));
+    await fireEvent.press(screen.getByTestId("event-book"));
     expect(mockTrack).toHaveBeenCalledWith("book_tapped", { event_id: "monsoon-theory" });
     expect(mockTrack.mock.calls.filter(([name]) => name === "event_viewed")).toHaveLength(1);
   });
@@ -112,19 +127,65 @@ describe("EventScreen", () => {
 
   it("shows a plain error with Try again for another failure, and the retry loads the show", async () => {
     const app = await open({ "GET /api/events/monsoon-theory": json(400, { error: "bad" }) });
-    app.queryClient.setQueryDefaults(queryKeys.eventDetail(app.publicId), { retry: false });
-    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail(app.publicId) }));
+    app.queryClient.setQueryDefaults(queryKeys.eventDetail(app.eventId), { retry: false });
+    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail(app.eventId) }));
     expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
     app.transport.set("GET /api/events/monsoon-theory", json(200, eventDetailFixture()));
     await fireEvent.press(screen.getByText(common.retry));
-    expect(await screen.findByTestId("show-ticket")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
   });
 
   it("goes back from the back button", async () => {
     const { onBack } = await open();
     // The loading view has its own back button, which the loaded show replaces; press the one that stays.
-    await screen.findByTestId("show-ticket");
+    await screen.findByTestId("event-ticket");
     await fireEvent.press(screen.getByTestId("back"));
     expect(onBack).toHaveBeenCalled();
+  });
+
+  it("records the booking click without waiting for it, and opens the page", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const app = await open({
+      "POST /events/monsoon-theory/click": async () => {
+        await held;
+        return NO_CONTENT;
+      },
+    });
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(app.transport.callsTo("POST /events/monsoon-theory/click")).toHaveLength(1);
+    await act(async () => release());
+  });
+
+  it("saves the event, shows it saved at once, and counts it", async () => {
+    const after = { saves: [savedFromEvent(eventDetailFixture(), "2026-10-29T10:00:00.000Z")] };
+    const app = await open({ "GET /saves": [json(200, { saves: [] }), json(200, after)] });
+    await fireEvent.press(await screen.findByTestId("event-save"));
+    expect(await screen.findByText(copy.saved)).toBeOnTheScreen();
+    expect(app.transport.callsTo("PUT /events/monsoon-theory/save")).toHaveLength(1);
+    expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "monsoon-theory", saved: true });
+  });
+
+  it("opens the host page", async () => {
+    const { onOpenHost } = await open();
+    await fireEvent.press(await screen.findByTestId("event-host"));
+    expect(onOpenHost).toHaveBeenCalledWith("org-monsoon");
+  });
+
+  it("shows the rollup and three reviews labelled as members' words, and the review action", async () => {
+    await open();
+    expect(await screen.findByText(reviewCopy.membersWords)).toBeOnTheScreen();
+    expect(screen.getAllByTestId("review-card")).toHaveLength(3);
+    expect(screen.getByTestId("review-action")).toBeOnTheScreen();
+  });
+
+  it("hides the reviews section when the reviews do not load", async () => {
+    await open({ "GET /events/monsoon-theory/reviews": json(500, { error: "internal" }) });
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-reviews")).toBeNull();
+    expect(screen.queryByText(reviewCopy.membersWords)).toBeNull();
   });
 });
