@@ -6,7 +6,7 @@ import { addNotice } from "../src/social/notices.js";
 import { acquireLease, finishLease, leaseStatus, TICK_LEASE } from "../src/social/tick.js";
 import { BASE, TEST_TOKEN, type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
-import { seedMember } from "./helpers/socialFixture.js";
+import { seedMember, seedShow } from "./helpers/socialFixture.js";
 import { memoryDb } from "./helpers.js";
 
 const MINUTE = 60_000;
@@ -67,7 +67,7 @@ describe("pushes", () => {
     expect(t.push.sent).toHaveLength(1);
     const [message] = t.push.sent;
     expect(message).toMatchObject({ token: TOKEN_A, title: NOTICE_PUSH_TEXT.head_over.title, body: NOTICE_PUSH_TEXT.head_over.body });
-    expect(pushPayloadSchema.parse(message?.data)).toEqual({ kind: "head_over", noticeId: id, planId: plan.id });
+    expect(pushPayloadSchema.parse(message?.data)).toEqual({ kind: "head_over", noticeId: id, planId: plan.id, eventId: null });
     expect(pushState(t, id)).toBe("sent");
     expect(deliveries(t)).toMatchObject([{ notice_id: id, status: "ticketed", error_code: null }]);
     t.clock.advance(MINUTE);
@@ -409,6 +409,30 @@ describe("the lease", () => {
     expect((await t.call("GET", "/health")).status).toBe(200);
     t.clock.advance(2 * MINUTE);
     expect((await t.call("GET", "/health")).status).toBe(503);
+  });
+
+  test("a guide notice's push names its event, so the app can open it without fetching the notice", async () => {
+    const t = await testApp();
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    seedShow(t.db, { id: "ev-guide" });
+    const id = addNotice(t.db, {
+      memberId: a.memberId,
+      kind: "event_reminder",
+      planId: null,
+      groupId: null,
+      eventId: "ev-guide",
+      dedupeKey: "reminder:ev-guide",
+      now: t.clock(),
+    });
+    if (id === null) throw new Error("notice not added");
+    await pass(t);
+    expect(pushPayloadSchema.parse(t.push.sent[0]?.data)).toEqual({
+      kind: "event_reminder",
+      noticeId: id,
+      planId: null,
+      eventId: "ev-guide",
+    });
   });
 });
 

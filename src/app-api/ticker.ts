@@ -62,7 +62,7 @@ async function sendPushes(app: AppContext, now: Date, timeoutMs: number): Promis
         token: device.expo_token,
         title: text.title,
         body: text.body,
-        data: { kind: notice.kind, noticeId: notice.id, planId: notice.plan_id },
+        data: { kind: notice.kind, noticeId: notice.id, planId: notice.plan_id, eventId: notice.event_id },
         ttlSeconds,
         channelId: NOTICE_CHANNEL[notice.kind],
         groupKey: pushGroupKey(notice.kind, notice.plan_id),

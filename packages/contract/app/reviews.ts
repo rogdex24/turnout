@@ -70,10 +70,20 @@ export type ReviewRollup = z.infer<typeof reviewRollupSchema>;
  */
 export const eventReviewsQuerySchema = z.object({ after: z.string().min(1).max(40).optional() }).strict();
 
+/**
+ * Where an event is in the review rules, so the app never copies them: `not_started` (too early to say you went), `not_ended`
+ * (you can say you went, not review yet), `open` (reviews can be written or edited), `closed` (the window has passed).
+ */
+export const REVIEW_WINDOWS = ["not_started", "not_ended", "open", "closed"] as const;
+export const reviewWindowSchema = z.enum(REVIEW_WINDOWS);
+export type ReviewWindow = z.infer<typeof reviewWindowSchema>;
+
 export const eventReviewsResponseSchema = z.object({
   rollup: reviewRollupSchema,
   reviews: z.array(publicReviewSchema),
   next: z.string().nullable(),
+  /** Optional so an older server still parses. */
+  reviewWindow: reviewWindowSchema.optional(),
   /** The caller said they went. Only when signed in. */
   attended: z.boolean().optional(),
   /** The caller's own review, null when they have none. Only when signed in. */

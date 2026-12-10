@@ -1,5 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { type MyReview, NEWCOMER_FRIENDLY, REVIEW_BODY_MAX, REVIEW_STATES, type ReviewWriteRequest } from "@turnout/contract/app/reviews";
+import {
+  type MyReview,
+  NEWCOMER_FRIENDLY,
+  REVIEW_BODY_MAX,
+  REVIEW_STATES,
+  type ReviewWindow as ReviewWindowState,
+  type ReviewWriteRequest,
+} from "@turnout/contract/app/reviews";
 import { ulid } from "../utils/ulid.js";
 import { canSayAttended, type EventTimes, reviewRequestDue, reviewWindow } from "./model/review.js";
 import type { Tunables } from "./model/tunables.js";
@@ -58,6 +65,13 @@ function listedEventTimes(db: Database, eventId: string): EventTimes | null {
   return db
     .query("SELECT starts_at AS startsAt, ends_at AS endsAt, time_kind AS timeKind FROM listable_event WHERE id = ?")
     .get(eventId) as EventTimes | null;
+}
+
+/** Where a listed event is in the review rules, or null when there is no such listed event. */
+export function eventReviewWindow(db: Database, eventId: string, now: Date, t: Pick<Tunables, "review">): ReviewWindowState | null {
+  const event = listedEventTimes(db, eventId);
+  if (event === null) return null;
+  return canSayAttended(event, now) ? reviewWindow(event, now, t) : "not_started";
 }
 
 export type AttendResult = { ok: true } | { ok: false; error: "not_found" | "not_started" };

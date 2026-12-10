@@ -16,4 +16,5 @@ export * from "./app/thread.js";
 export * from "./category.js";
 export * from "./events.js";
 export * from "./profile.js";
+export * from "./tags.js";
 export * from "./ticket.js";

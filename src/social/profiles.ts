@@ -15,13 +15,11 @@ export function getProfile(db: Database, memberId: string): ProfileRow | null {
   return db.query("SELECT * FROM member_private WHERE member_id = ?").get(memberId) as ProfileRow | null;
 }
 
-export function updateProfile(db: Database, memberId: string, patch: { firstName: string; gender: Gender; groupPref: GroupPref }): void {
-  db.query("UPDATE member_private SET first_name = ?, gender = ?, group_kind_pref = ? WHERE member_id = ?").run(
-    patch.firstName,
-    patch.gender,
-    patch.groupPref,
-    memberId,
-  );
+/** Sets the first name, and gender and group type when given. An absent field keeps what is stored. */
+export function updateProfile(db: Database, memberId: string, patch: { firstName: string; gender?: Gender; groupPref?: GroupPref }): void {
+  db.query(
+    "UPDATE member_private SET first_name = ?, gender = COALESCE(?, gender), group_kind_pref = COALESCE(?, group_kind_pref) WHERE member_id = ?",
+  ).run(patch.firstName, patch.gender ?? null, patch.groupPref ?? null, memberId);
 }
 
 export type ReplacePhotoResult = { ok: true; old: string | null } | { ok: false; error: "gone" };

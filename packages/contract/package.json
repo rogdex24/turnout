@@ -25,6 +25,7 @@
     "./category": "./category.ts",
     "./events": "./events.ts",
     "./profile": "./profile.ts",
+    "./tags": "./tags.ts",
     "./ticket": "./ticket.ts"
   },
   "dependencies": {
