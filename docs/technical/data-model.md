@@ -101,6 +101,9 @@ fields are copied from it. `listing` and `source` live in
 | `booking_url`, `image_url` | text | yes | The primary listing's links |
 | `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
 | `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |
+| `organiser_id` | text | yes | FK `organiser.id`. Sync maps the primary listing's `src_organiser` once, while this is null, and never changes it after; the operator may set it |
+| `series_id` | text | yes | Set by the operator. A composite FK `(series_id, organiser_id)` to `series(id, organiser_id)` and a `CHECK` keep it on the event's organiser |
+| `newcomer_note` | text | yes | The operator's note for this date. Overrides the organiser's `newcomer_note` on the event page |
 | `created_at`, `updated_at` | text | no | `updated_at` moves only when a copied field changed |
 
 **State semantics.** A listing is `active` while its source lists it. After two
@@ -118,7 +121,7 @@ surface reads `listable_event`, and `src/admin/reasons.ts` names the rule that
 hides an event, checked against the view by `test/adminReasons.test.ts`.
 
 **Indexes.** On `event`: `(starts_at, id)`, `(category, starts_at, id)` and
-`(area, starts_at, id)`, each partial on `state = 'active'`, and `(venue_id)`.
+`(area, starts_at, id)`, `(organiser_id, starts_at, id)` and `(series_id, starts_at, id)`, each partial on `state = 'active'`, and `(venue_id)`.
 On `listing`: unique `(event_id) WHERE is_primary = 1`, `(event_id)`,
 `(source_id, state)`, `(src_slug)`, and unique
 `(source_id, src_event_id, src_slot_id)`.
@@ -223,7 +226,27 @@ source still has the page.
 `id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
 `note`, `created_at`. Decides what is served; sync still ingests everything.
 
-There is no `organizer` table and no `digest_issue` or `digest_pick` table.
+### `organiser`, `organiser_contact` and `series`
+`src/catalog/organiser.ts` owns them.
+
+`organiser` is the host: `id` (ULID), `name`, `slug` (unique, lowercase letters,
+digits and hyphens, `CHECK`), `instagram` (the handle), `website` (http or https,
+checked by the admin), `is_partner`, and the newcomer fields: `newcomer_note`,
+`skill_level` (`none_needed`, `beginner`, `mixed`, `experienced`), `what_to_bring`,
+`typical_size` (`small`, `medium`, `large`) and `languages` (a JSON array). Sync
+creates a row from a host name (`name` and `slug` only, the slug from
+`organiserSlug`) and never updates one, so every other field is the operator's.
+The public page is `/o/<slug>`, shown once the host has at least one event in
+`listable_event`.
+
+`organiser_contact` (`organiser_id`, `contact_name`, `phone`, `email`) is how the
+operator reaches a host. No public page, feed or API reads it.
+
+`series` is a recurring event: `organiser_id` (not null), `title`, `rule_text`
+("every Saturday, 4 pm"), `default_venue_id`, `state` (`active`, `paused`,
+`ended`). Its dates are `event` rows with `series_id` set.
+
+There is no `digest_issue` or `digest_pick` table.
 
 ## 6. Source registry
 

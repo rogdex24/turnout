@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { resolveOrganiserId } from "../catalog/organiser.js";
 import { ulid } from "../utils/ulid.js";
 
 /** The run every directly placed listing names as last seen, so the listing's foreign key holds without a real sync. */
@@ -101,5 +102,8 @@ export function putEvent(db: Database, event: PutEvent): string {
     DIRECT_RUN_ID,
     event.slotId ?? "0",
   );
+  // As sync does: the host is mapped once, and an event that has one keeps it.
+  const organiserId = resolveOrganiserId(db, event.organiser, event.at);
+  if (organiserId) db.query("UPDATE event SET organiser_id = ? WHERE id = ? AND organiser_id IS NULL").run(organiserId, event.id);
   return event.id;
 }

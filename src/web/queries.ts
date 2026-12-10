@@ -4,7 +4,7 @@ import { isCategory } from "../catalog/category.js";
 import { haversineKm } from "../utils/geo.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
-import type { EventCard, EventCursor, FacetCounts, ListingFilters, NowFn } from "./types.js";
+import type { EventCard, EventCursor, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
 
 // latitude and longitude are the venue's point, and only when it is exact: a listing's own coordinates are a claim, and an
 // area centre is not a place to give as a location or to measure "near me" from.
@@ -86,6 +86,7 @@ export function emptyFilters(): ListingFilters {
     lng: null,
     radiusKm: null,
     venueId: null,
+    organiserId: null,
   };
 }
 
@@ -135,6 +136,11 @@ function queryEvents(
   if (filters.venueId) {
     clauses.push("venue_id = ?");
     params.push(filters.venueId);
+  }
+
+  if (filters.organiserId) {
+    clauses.push("organiser_id = ?");
+    params.push(filters.organiserId);
   }
 
   const wantDistance = filters.lat != null && filters.lng != null;
@@ -228,6 +234,31 @@ export function loadEligibleEvent(db: Database, publicId: string): EventCard | n
        LIMIT 1`,
     )
     .get(publicId, publicId, publicId) as EventCard | null;
+}
+
+/** The newcomer details for a listed event. The event's note overrides its host's. */
+export function loadNewcomerDetails(db: Database, eventId: string): NewcomerDetails {
+  return db
+    .prepare(
+      `SELECT o.name AS organiserName, o.slug AS organiserSlug, o.instagram, o.website,
+              COALESCE(e.newcomer_note, o.newcomer_note) AS newcomerNote, o.skill_level AS skillLevel,
+              o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, COALESCE(o.languages, '[]') AS languages,
+              CASE WHEN s.state = 'active' THEN s.rule_text END AS repeats
+       FROM event e LEFT JOIN organiser o ON o.id = e.organiser_id LEFT JOIN series s ON s.id = e.series_id
+       WHERE e.id = ?`,
+    )
+    .get(eventId) as NewcomerDetails;
+}
+
+/** A host with a public page: one that has had at least one listed event, so a name nobody can see never gets a page. */
+export function loadPublicOrganiser(db: Database, slug: string): OrganiserPageRow | null {
+  return db
+    .prepare(
+      `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.newcomer_note AS newcomerNote, o.skill_level AS skillLevel,
+              o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages
+       FROM organiser o WHERE o.slug = ? AND EXISTS (SELECT 1 FROM listable_event WHERE organiser_id = o.id)`,
+    )
+    .get(slug) as OrganiserPageRow | null;
 }
 
 /**

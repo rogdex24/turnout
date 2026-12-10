@@ -4,6 +4,7 @@ import { inferArea } from "../catalog/area.js";
 import { classify } from "../catalog/category.js";
 import { groupDuplicates } from "../catalog/dedupe.js";
 import { LIVE_LISTING_SQL } from "../catalog/listability.js";
+import { resolveOrganiserId } from "../catalog/organiser.js";
 import type { ListingRow } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import type { FetchLike } from "../utils/http.js";
@@ -418,6 +419,11 @@ function resolveEvents(db: Database, now: () => Date): void {
          OR event.is_free IS NOT l.src_is_free OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
          OR event.state != 'active'))`,
   );
+  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run.
+  const hostless = db.prepare(
+    "SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.id = ? WHERE e.id = ? AND e.organiser_id IS NULL",
+  );
+  const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
   const link = db.prepare("UPDATE listing SET event_id = ?, is_primary = ? WHERE id = ?");
 
@@ -439,6 +445,9 @@ function resolveEvents(db: Database, now: () => Date): void {
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
     refreshEvent.run(nowIso, primaryId, eventId);
+    const host = hostless.get(primaryId, eventId) as { name: string | null } | null;
+    const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
+    if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
   }
 
   db.prepare(

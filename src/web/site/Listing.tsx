@@ -128,7 +128,7 @@ function FilterForm({ filters, facets, now }: { filters: ListingFilters; facets:
 }
 
 /** One event: its title as the link, then date, time-of-day, price, venue and category, each in its own quiet style. */
-function Card({ row, moreDates }: ListingEntry) {
+export function Card({ row, moreDates }: ListingEntry) {
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "";
   const runs = moreDates > 0 ? ` · +${moreDates} more date${moreDates === 1 ? "" : "s"}` : "";

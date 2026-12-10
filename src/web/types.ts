@@ -41,6 +41,7 @@ export interface ListingFilters {
   lng: number | null;
   radiusKm: number | null;
   venueId: string | null;
+  organiserId: string | null;
 }
 
 /**
@@ -67,3 +68,28 @@ export interface ListingEntry {
 export type EventCursor =
   | { kind: "time"; startsAt: string; id: string }
   | { kind: "distance"; startsAt: string; id: string; distance: number };
+
+/**
+ * What a newcomer reads before going: the host's details, with the event's own note winning over the host's. Built from public
+ * columns only; organiser_contact is never read for it.
+ */
+export interface NewcomerDetails {
+  organiserName: string | null;
+  organiserSlug: string | null;
+  instagram: string | null;
+  website: string | null;
+  newcomerNote: string | null;
+  skillLevel: string | null;
+  whatToBring: string | null;
+  typicalSize: string | null;
+  /** JSON array of language names. */
+  languages: string;
+  /** The series' rule ("every Saturday, 4 pm") while the series is active. */
+  repeats: string | null;
+}
+
+export interface OrganiserPageRow extends Omit<NewcomerDetails, "repeats" | "organiserName" | "organiserSlug"> {
+  id: string;
+  name: string;
+  slug: string;
+}
