@@ -10,11 +10,14 @@ import { request } from "../api";
 export function ReviewActions({
   path,
   reasons,
+  body,
   done,
   onError,
 }: {
   /** The row's route, without the verb: `/api/tickets/<id>`. */
   path: string;
+  /** Sent with either answer, for a route that binds the answer to what was shown (a handle's revision). */
+  body?: Record<string, string>;
   reasons: Record<string, string>;
   done: () => void;
   onError: (message: string) => void;
@@ -26,7 +29,7 @@ export function ReviewActions({
   const send = async (verb: "approve" | "reject") => {
     setBusy(true);
     try {
-      await request(`${path}/${verb}`, { method: "POST", body: verb === "reject" ? { reason } : undefined });
+      await request(`${path}/${verb}`, { method: "POST", body: verb === "reject" ? { ...body, reason } : body });
       done();
     } catch (caught) {
       onError(caught instanceof Error ? caught.message : String(caught));

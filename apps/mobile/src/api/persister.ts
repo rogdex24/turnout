@@ -14,8 +14,9 @@ export function cacheBuster(appVersion: string, userId: string | null): string {
 /** Replayable mutations are stored with their variables so a restart can send them again. Success and failure are not. */
 export const REPLAYABLE_MUTATION_KEYS = ["checkin", "thread-send", "feedback", "report"] as const;
 
+/** A query whose last refresh failed still holds its last good answer (the meet card, the chat), so that answer is kept too. */
 export const dehydrateOptions: DehydrateOptions = {
-  shouldDehydrateQuery: (query) => query.state.status === "success" && isPersistedKey(query.queryKey),
+  shouldDehydrateQuery: (query) => query.state.data !== undefined && isPersistedKey(query.queryKey),
   shouldDehydrateMutation: (mutation) =>
     mutation.state.status === "pending" &&
     mutation.state.isPaused &&
@@ -27,7 +28,7 @@ export const dehydrateOptions: DehydrateOptions = {
  * keeps its newest messages only.
  */
 export function trimForDisk(client: PersistedClient): PersistedClient {
-  const queries = client.clientState.queries.map((query) => {
+  const queries = client.clientState.queries.map(asLastGoodAnswer).map((query) => {
     if (keyStartsWith(query.queryKey, ["thread"])) {
       const data = query.state.data as ThreadData | undefined;
       return data?.messages ? { ...query, state: { ...query.state, data: clipForDisk(data) } } : query;
@@ -41,6 +42,14 @@ export function trimForDisk(client: PersistedClient): PersistedClient {
     };
   });
   return { ...client, clientState: { ...client.clientState, queries } };
+}
+
+type DehydratedQuery = PersistedClient["clientState"]["queries"][number];
+
+/** A failed refresh is not worth restoring: the next start shows the last good answer and asks again. */
+function asLastGoodAnswer(query: DehydratedQuery): DehydratedQuery {
+  if (query.state.status !== "error") return query;
+  return { ...query, state: { ...query.state, status: "success", error: null, fetchFailureCount: 0, fetchFailureReason: null } };
 }
 
 export interface PersisterOptions {

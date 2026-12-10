@@ -19,6 +19,12 @@ export interface LogEntry {
   member?: string;
   /** For a failure nobody expected: the error's class name, nothing else. */
   error?: string;
+  /** SQLite's error code (`SQLITE_BUSY`) when the failure came from the database. */
+  code?: string;
+  /** The request's id, also sent back in `X-Request-Id`. */
+  requestId?: string;
+  /** A ticker step's numbers (notices pushed, the push backlog, plans grouped). Never an id or a name. */
+  counts?: Record<string, number>;
 }
 
 /** Everything a handler needs. Built once in `cli.ts` (or a test) and passed down; nothing below reads the process environment. */
@@ -36,6 +42,8 @@ export interface AppContext {
   extraRoutes?: Route[];
   /** Only on staging: the clock the test route moves. */
   adjustClock?: AdjustableClock;
+  /** Set by `startTicker` in the process that runs one; health holds a stalled ticker against it. */
+  tickerStartedAt?: Date;
 }
 
 export interface AuthedMember {

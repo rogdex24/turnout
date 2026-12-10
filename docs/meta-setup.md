@@ -60,9 +60,11 @@ Names only. Values live in the host environment (see `.env.example` and `docs/de
 URL: `https://<domain>/api/app/v1/webhooks/whatsapp`, subscribed to `messages` (status updates and
 the "I didn't request it" button). `GET` answers Meta's verify challenge when the verify token
 matches. `POST` checks the body signature against `WHATSAPP_APP_SECRET` and answers 401 on a bad
-one and 200 after a good one. It moves a challenge's delivery status up (`sent`, `delivered`,
-`read`), records `failed` and `undeliverable`, and blocks codes for a number whose owner pressed
-"I didn't request it". Register it only after the deploy; until then the app shows `sent` and the
+one, 200 once the update is stored (or has nothing to store), and 500 when storing failed, so Meta
+sends it again. It moves a challenge's delivery status up (`sent`, `delivered`, `read`), records
+`failed` and `undeliverable` (a status that arrives before the send answer is kept and applied when
+it does), and blocks codes for a number whose owner pressed "I didn't request it". The button
+counts only as a reply to that number's own code message from the last 24 hours, once per reply. Register it only after the deploy; until then the app shows `sent` and the
 server logs, and sign-in still works.
 
 ## Acceptance (needs the accounts, so not run here)

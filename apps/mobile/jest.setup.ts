@@ -18,6 +18,7 @@ jest.mock("@/api/pushNative", () => ({
     setUpChannels: async () => undefined,
     onTap: () => () => undefined,
     setForegroundHandler: () => undefined,
+    onTokenChange: () => () => undefined,
   },
 }));
 
@@ -49,4 +50,15 @@ jest.mock("expo-screen-capture", () => ({
 jest.mock("expo-glass-effect", () => {
   const { View } = require("react-native");
   return { GlassView: View, isLiquidGlassAvailable: () => false, isGlassEffectAPIAvailable: () => false };
+});
+
+// Jest has no web view: the reel embed is a plain view that carries its address, so a test can read which reel is loaded.
+jest.mock("react-native-webview", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const WebView = React.forwardRef(({ source, testID }: { source: { uri: string }; testID?: string }, ref: unknown) => {
+    React.useImperativeHandle(ref, () => ({ injectJavaScript: () => undefined }));
+    return React.createElement(View, { testID, accessibilityHint: source.uri });
+  });
+  return { __esModule: true, WebView, default: WebView };
 });

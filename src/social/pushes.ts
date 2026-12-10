@@ -17,10 +17,11 @@ export interface PushPlan {
 
 /**
  * Works out which pending notices to push now, and claims them. A notice past its `stale_after` is closed as `stale` (it stays in
- * the list). One whose member has no device is `no_device`; one whose devices are all on a platform that is not sending is
+ * the list). One whose member has no device with an open, unexpired session is `no_device`; one whose devices are all on a platform that is not sending is
  * `not_sent`. The rest are jobs, marked `sending` with `claimed_at` in the same immediate transaction that read them, so a second
  * pass cannot pick them up while the first is on the network. A claim older than `leaseSeconds` is taken again: the pass that
- * made it died or is stuck, and a repeated push is better than a lost one.
+ * made it died or is stuck, and a repeated push is better than a lost one. The job's `claimed_at` is the claim's token: results
+ * and releases name it, so a pass that lost its claim cannot change a newer one. A pending notice waits for its `retry_at`.
  */
 export function planPushes(db: Database, now: Date, platforms: readonly string[], leaseSeconds: number, limit = 200): PushPlan {
   const at = now.toISOString();
@@ -28,8 +29,11 @@ export function planPushes(db: Database, now: Date, platforms: readonly string[]
   return db
     .transaction(() => {
       const open = db
-        .query("SELECT * FROM notice WHERE push_state = 'pending' OR (push_state = 'sending' AND claimed_at <= ?) ORDER BY id LIMIT ?")
-        .all(lapsed, limit) as NoticeRow[];
+        .query(
+          `SELECT * FROM notice WHERE (push_state = 'pending' AND (retry_at IS NULL OR retry_at <= ?))
+             OR (push_state = 'sending' AND claimed_at <= ?) ORDER BY id LIMIT ?`,
+        )
+        .all(at, lapsed, limit) as NoticeRow[];
       const plan: PushPlan = { jobs: [], skipped: [] };
       const close = db.query("UPDATE notice SET push_state = ?, claimed_at = NULL WHERE id = ?");
       const claim = db.query("UPDATE notice SET push_state = 'sending', claimed_at = ? WHERE id = ?");
@@ -39,9 +43,14 @@ export function planPushes(db: Database, now: Date, platforms: readonly string[]
           plan.skipped.push({ noticeId: notice.id, state: "stale" });
           continue;
         }
+        // Only a phone still signed in: its session is open and has not run out.
         const devices = db
-          .query("SELECT * FROM device WHERE member_id = ? AND disabled_at IS NULL ORDER BY created_at, id")
-          .all(notice.member_id) as DeviceRow[];
+          .query(
+            `SELECT d.* FROM device d JOIN auth_session s ON s.id = d.session_id
+             WHERE d.member_id = ? AND d.disabled_at IS NULL AND s.revoked_at IS NULL AND s.expires_at > ?
+             ORDER BY d.created_at, d.id`,
+          )
+          .all(notice.member_id, at) as DeviceRow[];
         const sendable = devices.filter((d) => platforms.includes(d.platform));
         if (sendable.length === 0) {
           const state = devices.length === 0 ? "no_device" : "not_sent";
@@ -57,13 +66,31 @@ export function planPushes(db: Database, now: Date, platforms: readonly string[]
     .immediate();
 }
 
-/** Gives the claims back, for a send that never reached the push service. They are tried again on the next pass. */
-export function releaseClaims(db: Database, noticeIds: readonly string[]): void {
-  const release = db.query("UPDATE notice SET push_state = 'pending', claimed_at = NULL WHERE id = ? AND push_state = 'sending'");
+/** One claim `planPushes` made: the notice and the `claimed_at` it was given, which is the claim's token. */
+export interface PushClaim {
+  noticeId: string;
+  claimedAt: string;
+}
+
+/**
+ * Gives the claims back, for a send that never reached the push service, so they are tried again at `retryAt` (the next pass when
+ * null). A claim another pass has taken since is left alone.
+ */
+export function releaseClaims(db: Database, claims: readonly PushClaim[], retryAt: string | null = null): void {
+  const release = db.query(
+    "UPDATE notice SET push_state = 'pending', claimed_at = NULL, retry_at = ? WHERE id = ? AND push_state = 'sending' AND claimed_at = ?",
+  );
   db.transaction(() => {
-    for (const id of noticeIds) release.run(id);
+    for (const c of claims) release.run(retryAt, c.noticeId, c.claimedAt);
   })();
 }
+
+export interface PushRetry {
+  baseSeconds: number;
+  maxSeconds: number;
+}
+
+const DEFAULT_RETRY: PushRetry = { baseSeconds: 30, maxSeconds: 600 };
 
 export interface PushResult {
   deviceId: string;
@@ -75,33 +102,58 @@ export interface PushResult {
 }
 
 /**
- * Records what the push service answered for one notice. Any accepted message closes the notice as `sent`. When every device was
- * gone it closes as `no_device`. Otherwise the claim is released and the notice is tried again until it goes stale.
+ * Records what the push service answered for one claim. Each delivery is kept, unless its device or notice was deleted while the
+ * send was on the network (a sign-out, an erasure). Any accepted message closes the notice as `sent`. When every device was gone it
+ * closes as `no_device`. Otherwise the claim is released and the notice is tried again after a backoff that doubles with each
+ * failed try, up to `retry.maxSeconds`, until it goes stale. Returns null, and leaves the notice alone, when the claim is no longer
+ * this one's (another pass took it after the lease ran out).
  */
-export function recordPushResults(db: Database, noticeId: string, results: readonly PushResult[], now: Date): NoticePushState {
+export function recordPushResults(
+  db: Database,
+  claim: PushClaim,
+  results: readonly PushResult[],
+  now: Date,
+  retry: PushRetry = DEFAULT_RETRY,
+): NoticePushState | null {
   const at = now.toISOString();
-  return db.transaction(() => {
-    for (const r of results) {
-      const status = r.ticketId !== null ? "ticketed" : r.gone ? "device_gone" : "failed";
-      db.query(
-        "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, status, error_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).run(ulid(now), noticeId, r.deviceId, r.ticketId, status, r.errorCode, at);
-      if (r.gone) disableDevice(db, r.deviceId, now);
-    }
-    const state: NoticePushState = results.some((r) => r.ticketId !== null)
-      ? "sent"
-      : results.length > 0 && results.every((r) => r.gone)
-        ? "no_device"
-        : "pending";
-    if (state === "pending") {
-      releaseClaims(db, [noticeId]);
-    } else {
-      db.query(
-        "UPDATE notice SET push_state = ?, pushed_at = ?, claimed_at = NULL WHERE id = ? AND push_state IN ('pending', 'sending')",
-      ).run(state, at, noticeId);
-    }
-    return state;
-  })();
+  const insert = db.query(
+    `INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, status, error_code, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM notice WHERE id = ?) AND EXISTS (SELECT 1 FROM device WHERE id = ?)`,
+  );
+  return db
+    .transaction((): NoticePushState | null => {
+      for (const r of results) {
+        const status = r.ticketId !== null ? "ticketed" : r.gone ? "device_gone" : "failed";
+        insert.run(ulid(now), claim.noticeId, r.deviceId, r.ticketId, status, r.errorCode, at, claim.noticeId, r.deviceId);
+        if (r.gone) disableDevice(db, r.deviceId, now);
+      }
+      const mine = db
+        .query("SELECT 1 FROM notice WHERE id = ? AND push_state = 'sending' AND claimed_at = ?")
+        .get(claim.noticeId, claim.claimedAt);
+      if (mine === null) return null;
+      const state: NoticePushState = results.some((r) => r.ticketId !== null)
+        ? "sent"
+        : results.length > 0 && results.every((r) => r.gone)
+          ? "no_device"
+          : "pending";
+      if (state === "pending") {
+        const tries = (
+          db
+            .query("SELECT COUNT(DISTINCT created_at) AS n FROM push_delivery WHERE notice_id = ? AND status = 'failed'")
+            .get(claim.noticeId) as { n: number }
+        ).n;
+        const wait = Math.min(retry.maxSeconds, retry.baseSeconds * 2 ** Math.max(0, tries - 1));
+        releaseClaims(db, [claim], new Date(now.getTime() + wait * 1000).toISOString());
+      } else {
+        db.query("UPDATE notice SET push_state = ?, pushed_at = ?, claimed_at = NULL, retry_at = NULL WHERE id = ?").run(
+          state,
+          at,
+          claim.noticeId,
+        );
+      }
+      return state;
+    })
+    .immediate();
 }
 
 export interface ReceiptDue {

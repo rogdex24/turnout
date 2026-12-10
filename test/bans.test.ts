@@ -59,15 +59,18 @@ describe("ban list", () => {
     expect(isPhoneRefused(t.db, PEPPER, PHONES[3] as string)).toBe(false);
   });
 
-  test("a banned number is refused at request: the generic answer, no send, no challenge", async () => {
+  test("a banned number is refused at request without saying so: the usual answer, no send, a challenge no code can verify", async () => {
     const { t, pepper } = await setup();
     const phone = PHONES[0] as string;
     writeBan(t.db, pepper, phone, "report_upheld", t.clock());
     const response = await requestCode(t, phone);
-    expect(response.status).toBe(403);
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("sign_in_unavailable");
+    expect(response.status).toBe(200);
+    const { challengeId } = (await response.json()) as { challengeId: string };
     expect(t.sender.sent).toHaveLength(0);
-    expect(t.db.query("SELECT COUNT(*) AS n FROM otp_challenge").get()).toEqual({ n: 0 });
+    for (const code of ["000000", "123456", "999999"]) {
+      const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" } });
+      expect(verified.status).toBe(400);
+    }
   });
 
   test("a number banned after the code was sent is refused at verify, with no session and no member", async () => {
@@ -77,7 +80,7 @@ describe("ban list", () => {
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const code = t.sender.lastCode(phone);
     writeBan(t.db, pepper, phone, "operator", t.clock());
-    const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-10-26" } });
+    const verified = await t.call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-09" } });
     expect(verified.status).toBe(403);
     expect(((await verified.json()) as { error: { code: string } }).error.code).toBe("sign_in_unavailable");
     expect(getMemberByPhone(t.db, phone)).toBeNull();
@@ -88,8 +91,10 @@ describe("ban list", () => {
     const { t, pepper } = await setup();
     const phone = PHONES[0] as string;
     writeBan(t.db, pepper, phone, "report_upheld", t.clock());
-    expect((await requestCode(t, phone)).status).toBe(403);
+    expect((await requestCode(t, phone)).status).toBe(200);
+    expect(t.sender.sent).toHaveLength(0);
     expect(removeBan(t.db, pepper, phone)).toBe(true);
+    t.clock.advance(31 * 1000);
     expect(removeBan(t.db, pepper, phone)).toBe(false);
     const tokens = await t.signIn(phone);
     expect(tokens.accessToken.length).toBeGreaterThan(20);
@@ -116,7 +121,9 @@ describe("ban list", () => {
     expect(t.db.query("SELECT reason FROM ban_list").all()).toEqual([{ reason: "operator" }]);
     expect(banReason(t.db, pepper, who.phone)).toBe("operator");
     expect(getMemberByPhone(t.db, who.phone)).toBeNull();
-    expect((await requestCode(t, who.phone)).status).toBe(403);
+    const sent = t.sender.sent.length;
+    expect((await requestCode(t, who.phone)).status).toBe(200);
+    expect(t.sender.sent).toHaveLength(sent);
     expect(t.db.query("SELECT COUNT(*) AS n FROM auth_session WHERE member_id = ? AND revoked_at IS NULL").get(who.memberId)).toEqual({
       n: 0,
     });

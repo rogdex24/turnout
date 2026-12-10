@@ -43,6 +43,8 @@ export interface MeetCardData {
   /** The venue's name and pin, from the show. Null parts when the show has none. */
   venue: { name: string | null; lat: number | null; lng: number | null };
   members: GroupMember[];
+  /** Scopes the photos' memory cache keys to this group. */
+  groupId: string;
   belowPlan: boolean;
 }
 
@@ -174,7 +176,7 @@ function LocationRow({
   );
 }
 
-function Member({ member }: { member: GroupMember }) {
+function Member({ member, groupId }: { member: GroupMember; groupId: string }) {
   const name = member.isYou ? copy.group.you : member.firstName;
   return (
     <View
@@ -184,7 +186,12 @@ function Member({ member }: { member: GroupMember }) {
       testID={`meet-member-${member.memberRef}`}
     >
       <View importantForAccessibility="no-hide-descendants">
-        <PersonAvatar name={member.firstName} photoUrl={member.photoUrl} ring={member.checkedIn} />
+        <PersonAvatar
+          name={member.firstName}
+          photoUrl={member.photoUrl}
+          ring={member.checkedIn}
+          memoryCacheKey={`${groupId}:${member.memberRef}`}
+        />
       </View>
       <Text variant="meta" className="mt-1.5 font-semibold" numberOfLines={1} importantForAccessibility="no">
         {name}
@@ -193,7 +200,17 @@ function Member({ member }: { member: GroupMember }) {
   );
 }
 
-function Group({ members, belowPlan, onOpenThread }: { members: GroupMember[]; belowPlan: boolean; onOpenThread: () => void }) {
+function Group({
+  members,
+  groupId,
+  belowPlan,
+  onOpenThread,
+}: {
+  members: GroupMember[];
+  groupId: string;
+  belowPlan: boolean;
+  onOpenThread: () => void;
+}) {
   const count = hereCount(members);
   return (
     <View className="mt-5" testID="meet-group">
@@ -209,7 +226,7 @@ function Group({ members, belowPlan, onOpenThread }: { members: GroupMember[]; b
       </View>
       <View className="mt-3 flex-row flex-wrap gap-x-3 gap-y-4">
         {members.map((member) => (
-          <Member key={member.memberRef} member={member} />
+          <Member key={member.memberRef} member={member} groupId={groupId} />
         ))}
       </View>
       {belowPlan ? (
@@ -309,7 +326,7 @@ function Ready({ card, ...props }: MeetViewProps & { card: MeetCardData }) {
             </>
           ) : null}
         </View>
-        <Group members={card.members} belowPlan={card.belowPlan} onOpenThread={props.onOpenThread} />
+        <Group members={card.members} groupId={card.groupId} belowPlan={card.belowPlan} onOpenThread={props.onOpenThread} />
       </ScrollView>
       <SafeAreaView edges={["bottom"]} className="border-t border-line bg-bg px-4 pt-3">
         {hint ? (

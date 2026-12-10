@@ -86,6 +86,17 @@ export function blockPhone(db: Database, pepper: string, phone: string, now: Dat
   ).run(rateKey(pepper, "notrequested", phone), epoch, hours * 3600);
 }
 
+/** Records `key` for `seconds` and says whether it is new. A key still inside its window is a repeat, and false. */
+export function markOnce(db: Database, key: string, now: Date, seconds: number): boolean {
+  const epoch = Math.floor(now.getTime() / 1000);
+  if (db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start + window_seconds > ?").get(key, epoch) !== null)
+    return false;
+  db.query(
+    "INSERT INTO rate_bucket (bucket_key, window_start, window_seconds, count) VALUES (?, ?, ?, 1) ON CONFLICT (bucket_key, window_start) DO NOTHING",
+  ).run(key, epoch, seconds);
+  return true;
+}
+
 export function isPhoneBlocked(db: Database, pepper: string, phone: string, now: Date): boolean {
   const epoch = Math.floor(now.getTime() / 1000);
   return (
@@ -98,4 +109,13 @@ export function isPhoneBlocked(db: Database, pepper: string, phone: string, now:
 /** Every limit and "I didn't request this code" block starts again. Only the staging test route calls it. */
 export function clearLimits(db: Database): void {
   db.query("DELETE FROM rate_bucket").run();
+}
+
+/** Throws 429 when the limit is already used up, without counting a use. For a refusal before costly work that is counted later. */
+export function checkRoom(db: Database, pepper: string, scope: string, subject: string, rule: RateRule, now: Date): void {
+  const window = windowFor(rule.window, now);
+  if (used(db, rateKey(pepper, scope, subject), window.start) >= rule.limit) {
+    const left = window.start + window.seconds - Math.floor(now.getTime() / 1000);
+    throw new AppError(429, "rate_limited", "too many requests, try again later", retryAfter(Math.max(1, left)));
+  }
 }

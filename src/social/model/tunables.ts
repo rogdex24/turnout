@@ -31,6 +31,8 @@ export interface Tunables {
   thread: {
     /** A new message sends a notice only to a member who has not read the thread for this many minutes. */
     awayMinutes: number;
+    /** A read does not write presence again within this many seconds of the last one; far below `awayMinutes`, so the notice rule is unchanged. */
+    presenceWriteSeconds: number;
     /** At most one `thread_message` notice per plan in this many minutes. */
     noticeEveryMinutes: number;
   };
@@ -41,6 +43,8 @@ export interface Tunables {
     reAlertLeadHours: number;
     /** A closed report is deleted after this many days. */
     retentionDays: number;
+    /** Open reports from this many different members suspend the account. Fewer only take the person out of the reporter's group. */
+    suspendAfterReporters: number;
   };
   otp: {
     /** Digits in the code. */
@@ -53,8 +57,12 @@ export interface Tunables {
     reviewerFailCapPerDay: number;
     /** After "I didn't request a code", this number gets no code for this many hours. */
     notRequestedBlockHours: number;
-    /** Sends per IST day across everyone. The `OTP_DAILY_CAP` env var overrides it. */
+    /** Delivered sends per IST day across everyone. The `OTP_DAILY_CAP` env var overrides it. A failed send does not count. */
     dailyCap: number;
+    /** Send attempts per IST day, failed or not, are capped at `dailyCap` times this, so failing sends cannot run up without end. */
+    attemptCapFactor: number;
+    /** A second request for the same number inside this many seconds gets the challenge already made (a lost answer retried). */
+    resendCooldownSeconds: number;
     /** What one WhatsApp authentication message costs (INR, with GST), for the spend alerts. */
     priceInr: number;
     /** Monthly spend (INR) at which the operator is alerted. */
@@ -96,6 +104,13 @@ export interface Tunables {
     leaseSeconds: number;
     /** Expo push receipts are read this many minutes after the send. */
     receiptDelayMinutes: number;
+    /** A push that got no ticket is tried again after this many seconds, doubling each time up to `pushRetryMaxSeconds`. */
+    pushRetryBaseSeconds: number;
+    pushRetryMaxSeconds: number;
+    /** One network call of a pass (a push send, a receipt read, a file delete) is given up after this many seconds. */
+    networkTimeoutSeconds: number;
+    /** Health fails when the clock-driven step (grouping, the lock, the reveal) has not succeeded for this many seconds. */
+    healthStaleSeconds: number;
   };
   /** A notice older than this many minutes is listed but no longer pushed. */
   noticeStaleMinutes: Readonly<Record<NoticeKind, number>>;
@@ -132,8 +147,8 @@ export const DEFAULT_TUNABLES: Tunables = {
   morningAfterHourIst: 10,
   feedbackWindowHours: 72,
   stopRule: { voters: 3, shows: 3 },
-  thread: { awayMinutes: 10, noticeEveryMinutes: 5 },
-  report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365 },
+  thread: { awayMinutes: 10, presenceWriteSeconds: 30, noticeEveryMinutes: 5 },
+  report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365, suspendAfterReporters: 2 },
   otp: {
     digits: 6,
     expiresMinutes: 10,
@@ -142,6 +157,9 @@ export const DEFAULT_TUNABLES: Tunables = {
     reviewerFailCapPerDay: 20,
     notRequestedBlockHours: 24,
     dailyCap: 200,
+    attemptCapFactor: 5,
+    // The app's resend button opens after 30 s, so its resend is past the cooldown and gets a new code.
+    resendCooldownSeconds: 30,
     priceInr: 0.136,
     spendAlertsInr: [500, 1000, 1500],
   },
@@ -158,7 +176,15 @@ export const DEFAULT_TUNABLES: Tunables = {
     handleAlertHours: 12,
     cafeAlertHoursBefore: 6,
   },
-  ticker: { intervalSeconds: 30, leaseSeconds: 60, receiptDelayMinutes: 15 },
+  ticker: {
+    intervalSeconds: 30,
+    leaseSeconds: 60,
+    receiptDelayMinutes: 15,
+    pushRetryBaseSeconds: 30,
+    pushRetryMaxSeconds: 10 * 60,
+    networkTimeoutSeconds: 20,
+    healthStaleSeconds: 5 * 60,
+  },
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
     ticket_rejected: 6 * 60,
@@ -179,8 +205,9 @@ export const DEFAULT_TUNABLES: Tunables = {
   rate: {
     otpPerPhoneShort: { limit: 3, window: { seconds: 15 * 60 } },
     otpPerPhoneDay: { limit: 10, window: "ist_day" },
-    otpPerIpMinute: { limit: 5, window: { seconds: 60 } },
-    otpPerIpDay: { limit: 30, window: "ist_day" },
+    // One venue's Wi-Fi or a carrier's NAT puts many people behind one address, so these are wide; the per number limits do the work.
+    otpPerIpMinute: { limit: 30, window: { seconds: 60 } },
+    otpPerIpDay: { limit: 300, window: "ist_day" },
     ticketAttemptPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
     deviceRegisterPerMemberHour: { limit: 20, window: { seconds: 60 * 60 } },
     ticketUploadPerPlanHour: { limit: 5, window: { seconds: 60 * 60 } },

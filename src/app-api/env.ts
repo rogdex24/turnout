@@ -34,11 +34,14 @@ export interface AppConfig {
   otpSender: "whatsapp" | "fake";
   /** Exact E.164 numbers outside +91 that may sign in (test phones). */
   phoneAllowlist: readonly string[];
-  reviewer: { phone: string; code: string } | null;
+  /** The store-review login. Off unless set, and refused after `until`. */
+  reviewer: { phone: string; code: string; until: Date } | null;
   /** Numbers the fake sender reports as unreachable on WhatsApp (staging and tests only). */
   fakeUndeliverable: readonly string[];
   /** The request header that carries the client address behind the proxy, lower case; null means use the socket's address. */
   trustProxyHeader: string | null;
+  /** Peer addresses besides loopback whose proxy header is believed. */
+  trustedProxies: readonly string[];
   minAppVersion: string;
   support: { email: string };
   grievance: { name: string; address: string; email: string; phone: string };
@@ -199,12 +202,16 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
   for (const entry of allowlist) if (!E164.test(entry)) problems.push("TEST_PHONE_ALLOWLIST entries must be E.164 numbers");
   const reviewerPhone = clean(env.REVIEWER_PHONE);
   const reviewerCode = clean(env.REVIEWER_OTP);
+  const reviewerUntil = clean(env.REVIEWER_UNTIL);
   let reviewer: AppConfig["reviewer"] = null;
-  if (reviewerPhone !== undefined || reviewerCode !== undefined) {
-    if (reviewerPhone === undefined || reviewerCode === undefined) problems.push("REVIEWER_PHONE and REVIEWER_OTP go together");
+  if (reviewerPhone !== undefined || reviewerCode !== undefined || reviewerUntil !== undefined) {
+    const until = reviewerUntil === undefined ? Number.NaN : Date.parse(reviewerUntil);
+    if (reviewerPhone === undefined || reviewerCode === undefined || reviewerUntil === undefined)
+      problems.push("REVIEWER_PHONE, REVIEWER_OTP and REVIEWER_UNTIL go together");
     else if (!REVIEWER_PHONE.test(reviewerPhone)) problems.push("REVIEWER_PHONE must be a +1 <area> 555-01xx number");
     else if (!/^\d{6}$/.test(reviewerCode)) problems.push("REVIEWER_OTP must be 6 digits");
-    else reviewer = { phone: reviewerPhone, code: reviewerCode };
+    else if (Number.isNaN(until)) problems.push("REVIEWER_UNTIL must be a date, like 2027-01-31");
+    else reviewer = { phone: reviewerPhone, code: reviewerCode, until: new Date(until) };
   }
   if (production && allowlist.some((entry) => entry !== reviewer?.phone)) {
     problems.push("TEST_PHONE_ALLOWLIST may hold only the reviewer number in production");
@@ -223,7 +230,8 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     if (!/^\d{1,6}$/.test(capText)) problems.push("OTP_DAILY_CAP must be a whole number");
     else dailyCap = Number(capText);
   }
-  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "1.0.0";
+  // Nothing is blocked until an operator sets a minimum: the app enforces it (apps/mobile model/appVersion.ts).
+  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "0.0.0";
   if (!VERSION.test(minAppVersion)) problems.push("MIN_APP_VERSION must look like 1.0.0");
   const platforms = (clean(env.PUSH_PLATFORMS) ?? "android").split(",").map((p) => p.trim());
   for (const platform of platforms)
@@ -284,6 +292,10 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     reviewer,
     fakeUndeliverable,
     trustProxyHeader: clean(env.TRUST_PROXY_HEADER)?.toLowerCase() ?? null,
+    trustedProxies: (clean(env.TRUSTED_PROXIES) ?? "")
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean),
     minAppVersion,
     support: { email: supportEmail },
     grievance,

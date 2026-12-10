@@ -42,6 +42,17 @@ describe("reads", () => {
     expect(net.calls[0]?.headers.authorization).toBe("Bearer token");
   });
 
+  it("follows the plan list's pages to the end", async () => {
+    const { api, net } = setup({
+      "GET /plans": [
+        json(200, { plans: [{ ...PLANS.finding_group, id: "p2" }], next: "p2" }),
+        json(200, { plans: [{ ...PLANS.finding_group, id: "p1" }], next: null }),
+      ],
+    });
+    expect((await fetchPlans(api)).plans.map((p) => p.id)).toEqual(["p2", "p1"]);
+    expect(new URL(net.calls[1]?.url ?? "").searchParams.get("after")).toBe("p2");
+  });
+
   it("reads the member's view of a show with the plan in it", async () => {
     const { api } = setup({ "GET /shows/monsoon-theory": json(200, memberShowFixture({ plan: PLANS.needs_ticket })) });
     const show = await fetchMemberShow(api, "monsoon-theory");

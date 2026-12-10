@@ -10,6 +10,7 @@ import { z } from "zod";
 import { ApiError, isApiError, offlineError } from "../model/apiError";
 import { jwtSubject } from "../model/jwt";
 import { type ApiClient, buildUrl, type SessionPort, type Transport } from "./client";
+import type { Connectivity } from "./connectivity";
 import { type KeyValueStore, PREF_KEYS } from "./prefs";
 import { SECRET_KEYS, type SecretStore } from "./secureStorage";
 
@@ -32,6 +33,8 @@ export interface Session extends SessionPort {
   endLocal(): Promise<void>;
   /** Runs when the session ends for any reason (sign-out, a refresh the server refused), before the keychain is emptied. */
   onSignedOut(callback: () => void | Promise<void>): void;
+  /** Sends again the end of a signed-out session the server never confirmed. Call at start and when the network is back. */
+  retryPendingRevoke(): Promise<void>;
 }
 
 export interface SessionDeps {
@@ -40,11 +43,15 @@ export interface SessionDeps {
   origin: string;
   transport: Transport;
   now?: () => number;
+  /** Told whether each refresh got an answer, like every other call, so a dead network at refresh shows and pauses as offline. */
+  connectivity?: Connectivity;
   /**
    * Called when sign-out starts, before anything is wiped, so it can take what it needs from the phone. It returns the call that
    * tells the server to end the session; that call runs in the background once this phone is signed out, with a token that works.
    */
   startRevoke?: () => (accessToken: string) => Promise<void>;
+  /** Ends a session on the server with its access token, for `retryPendingRevoke`. */
+  retryRevoke?: (accessToken: string) => Promise<void>;
 }
 
 /** An access token with less than this left is refreshed before the request, so a call does not start with a token that dies mid-flight. */
@@ -52,7 +59,16 @@ const REFRESH_MARGIN_MS = 30_000;
 
 type RefreshOutcome = { kind: "ok"; pair: TokenPair } | { kind: "rejected" } | { kind: "unreachable" };
 
-export function createSession({ secure, prefs, origin, transport, now = Date.now, startRevoke }: SessionDeps): Session {
+export function createSession({
+  secure,
+  prefs,
+  origin,
+  transport,
+  now = Date.now,
+  connectivity,
+  startRevoke,
+  retryRevoke,
+}: SessionDeps): Session {
   let state: SessionState = { status: "loading", userId: null };
   let accessToken: string | null = null;
   let accessExpiresAt = 0;
@@ -80,13 +96,20 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
   }
 
   async function postRefresh(token: string): Promise<RefreshOutcome> {
+    let response: Awaited<ReturnType<Transport>>;
     try {
-      const response = await transport({
+      response = await transport({
         method: "POST",
         url: buildUrl(origin, "app", "/auth/refresh"),
         headers: { accept: "application/json", "content-type": "application/json" },
         body: JSON.stringify({ refreshToken: token }),
       });
+    } catch {
+      connectivity?.report(false);
+      return { kind: "unreachable" };
+    }
+    connectivity?.report(true);
+    try {
       if (response.status === 401 || response.status === 400) return { kind: "rejected" };
       if (response.status !== 200) return { kind: "unreachable" };
       const parsed = tokenPairSchema.safeParse(JSON.parse(response.text));
@@ -96,21 +119,41 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
     }
   }
 
-  /** The token the server is told to end: the held one while it has time left, else one from a refresh with the refresh token held at sign-out. */
-  async function tokenToRevoke(held: { access: string | null; expiresAt: number; refresh: string | null }): Promise<string | null> {
-    if (held.access !== null && held.expiresAt - now() > REFRESH_MARGIN_MS) return held.access;
-    if (held.refresh === null) return held.access;
-    const outcome = await postRefresh(held.refresh);
-    return outcome.kind === "ok" ? outcome.pair.accessToken : held.access;
+  /**
+   * Ends a signed-out session on the server: with the held access token while it has time left, else with one from a refresh of the
+   * held refresh token. The refresh token waits in `pendingRevoke` until the server confirms, so a failure is sent again later. A
+   * refresh the server refuses means it has already ended the session.
+   */
+  async function revokeHeld(
+    held: { access: string | null; expiresAt: number; refresh: string | null },
+    revoke: (token: string) => Promise<void>,
+  ) {
+    let token = held.access;
+    if (held.refresh !== null && (token === null || held.expiresAt - now() <= REFRESH_MARGIN_MS)) {
+      const outcome = await postRefresh(held.refresh);
+      if (outcome.kind === "rejected") await secure.remove(SECRET_KEYS.pendingRevoke);
+      if (outcome.kind === "ok") {
+        // The server rotated it: the new refresh token is the one a later retry needs.
+        await secure.set(SECRET_KEYS.pendingRevoke, outcome.pair.refreshToken);
+        token = outcome.pair.accessToken;
+      }
+    }
+    if (token === null) return;
+    await revoke(token);
+    await secure.remove(SECRET_KEYS.pendingRevoke);
   }
 
-  async function revokeInBackground(held: Parameters<typeof tokenToRevoke>[0], revoke: (accessToken: string) => Promise<void>) {
-    try {
-      const token = await tokenToRevoke(held);
-      if (token) await revoke(token);
-    } catch {
-      // Best effort: a phone with no network is signed out all the same, and the server ends the session when its token runs out.
-    }
+  // One revoke at a time, so a retry on reconnect does not race the one sign-out started with the same refresh token.
+  let revoking: Promise<void> | null = null;
+  function revokeOnce(run: () => Promise<void>): Promise<void> {
+    revoking ??= run()
+      .catch(() => {
+        // Kept in `pendingRevoke` for the next start or reconnect.
+      })
+      .finally(() => {
+        revoking = null;
+      });
+    return revoking;
   }
 
   async function endSession(options: { revokeOnServer: boolean }) {
@@ -127,6 +170,14 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
     accessExpiresAt = 0;
     // Without this the member's queries refetch with no token while the wipe runs, and their failures show as an error screen.
     set({ status: "signing_out", userId: null });
+    if (revoke && held.refresh !== null) {
+      try {
+        // shortcut: one slot, so a second unconfirmed sign-out replaces the first, whose session then lapses when its token runs out.
+        await secure.set(SECRET_KEYS.pendingRevoke, held.refresh);
+      } catch {
+        // Without the slot the call below is still tried once.
+      }
+    }
     try {
       // One callback that fails does not keep the others, the keychain or the state from ending.
       for (const callback of signedOutCallbacks) {
@@ -143,7 +194,8 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
         prefs.remove(PREF_KEYS.userId);
         set({ status: "signed_out", userId: null });
         // The phone is signed out before the server is asked, so a slow or missing network never holds the person on a screen of theirs.
-        if (revoke) void revokeInBackground(held, revoke);
+        const call = revoke;
+        if (call) void revokeOnce(() => revokeHeld(held, call));
       }
     }
   }
@@ -199,6 +251,11 @@ export function createSession({ secure, prefs, origin, transport, now = Date.now
       return refresh();
     },
     signOut: () => endSession({ revokeOnServer: true }),
+    retryPendingRevoke: () =>
+      revokeOnce(async () => {
+        const refresh = await secure.get(SECRET_KEYS.pendingRevoke);
+        if (refresh !== null && retryRevoke) await revokeHeld({ access: null, expiresAt: 0, refresh }, retryRevoke);
+      }),
     endLocal: () => endSession({ revokeOnServer: false }),
   };
 }

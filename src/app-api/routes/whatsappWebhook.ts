@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { applyDeliveryStatus } from "../../social/otpChallenges.js";
-import type { AppContext, Route } from "../context.js";
+import { applyDeliveryStatus, type WebhookStatus } from "../../social/otpChallenges.js";
+import type { Route } from "../context.js";
 import { AppError, notFound } from "../errors.js";
 import { readBytes } from "../http.js";
-import { handleNotRequested } from "../otp.js";
+import { handleNotRequested, type NotRequestedReply } from "../otp.js";
 
 /** What Meta posts is small; anything bigger is not from Meta. */
 const MAX_WEBHOOK_BYTES = 1024 * 1024;
@@ -23,35 +23,57 @@ export function validSignature(appSecret: string, body: Uint8Array, header: stri
   return sameText(header.slice("sha256=".length), expected);
 }
 
-interface WebhookValue {
-  statuses?: { id?: unknown; status?: unknown; errors?: { code?: unknown }[] }[];
-  messages?: { from?: unknown; type?: unknown; button?: { payload?: unknown } }[];
-}
-
 const STATUS_MAP = { sent: "sent", delivered: "delivered", read: "read", failed: "failed" } as const;
 
-async function applyValue(app: AppContext, value: WebhookValue, now: Date): Promise<void> {
-  for (const update of value.statuses ?? []) {
-    if (typeof update.id !== "string" || typeof update.status !== "string") continue;
-    const errorCode = update.errors?.map((entry) => entry.code).find((code) => typeof code === "number" || typeof code === "string");
-    const code = errorCode === undefined ? null : String(errorCode);
-    const status = STATUS_MAP[update.status as keyof typeof STATUS_MAP];
-    // 131026: the number cannot receive WhatsApp messages. It is not a send failure; the app shows its own message for it.
-    const mapped = code === "131026" ? "undeliverable" : status;
-    if (mapped === undefined) continue;
-    applyDeliveryStatus(app.db, update.id, mapped, code);
-    if (code === "131042") {
-      await app.alerts.notify(
-        "whatsapp_131042",
-        "WhatsApp reported a billing problem (131042). Check the WhatsApp Business payment method.",
-      );
+interface WebhookUpdates {
+  statuses: { wamid: string; status: WebhookStatus; errorCode: string | null }[];
+  replies: NotRequestedReply[];
+}
+
+const record = (value: unknown): Record<string, unknown> | null =>
+  typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** What the body says, with anything malformed or unknown left out. Never throws: a bad body has nothing to store. */
+export function readWebhook(body: Uint8Array): WebhookUpdates {
+  const updates: WebhookUpdates = { statuses: [], replies: [] };
+  let payload: unknown;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return updates;
+  }
+  for (const entry of list(record(payload)?.entry)) {
+    for (const change of list(record(entry)?.changes)) {
+      const value = record(record(change)?.value);
+      for (const raw of list(value?.statuses)) {
+        const update = record(raw);
+        if (typeof update?.id !== "string" || typeof update.status !== "string") continue;
+        const code = list(update.errors)
+          .map((error) => record(error)?.code)
+          .find((candidate) => typeof candidate === "number" || typeof candidate === "string");
+        const errorCode = code === undefined ? null : String(code);
+        // 131026: the number cannot receive WhatsApp messages. It is not a send failure; the app shows its own message for it.
+        const status = Object.hasOwn(STATUS_MAP, update.status) ? STATUS_MAP[update.status as keyof typeof STATUS_MAP] : undefined;
+        const mapped = errorCode === "131026" ? "undeliverable" : status;
+        if (mapped !== undefined) updates.statuses.push({ wamid: update.id, status: mapped, errorCode });
+      }
+      for (const raw of list(value?.messages)) {
+        const message = record(raw);
+        const contextId = record(message?.context)?.id;
+        if (
+          record(message?.button)?.payload !== DID_NOT_REQUEST_PAYLOAD ||
+          typeof message?.id !== "string" ||
+          typeof contextId !== "string" ||
+          typeof message.from !== "string" ||
+          !/^\d{6,15}$/.test(message.from)
+        )
+          continue;
+        updates.replies.push({ messageId: message.id, phone: `+${message.from}`, contextId });
+      }
     }
   }
-  for (const message of value.messages ?? []) {
-    if (message.button?.payload !== DID_NOT_REQUEST_PAYLOAD || typeof message.from !== "string" || !/^\d{6,15}$/.test(message.from))
-      continue;
-    handleNotRequested(app, `+${message.from}`, now);
-  }
+  return updates;
 }
 
 export const whatsappWebhookRoutes: Route[] = [
@@ -86,15 +108,19 @@ export const whatsappWebhookRoutes: Route[] = [
       const body = await readBytes(request, MAX_WEBHOOK_BYTES);
       if (!validSignature(whatsapp.appSecret, body, request.headers.get("x-hub-signature-256")))
         throw new AppError(401, "unauthorized", "bad signature");
-      // From here on the answer is always 200: Meta retries anything else, and a bad update is not worth a retry storm.
-      // The body is read for what it says and never stored or logged.
-      try {
-        const payload = JSON.parse(new TextDecoder().decode(body)) as { entry?: { changes?: { value?: WebhookValue }[] }[] };
-        for (const entry of payload.entry ?? []) {
-          for (const change of entry.changes ?? []) if (change.value) await applyValue(app, change.value, now);
-        }
-      } catch {
-        // Not JSON, or not the shape we expect.
+      // A body that is not JSON or not the shape we expect has nothing to store, so it gets a 200 and Meta does not retry it. The
+      // body is read for what it says and never stored or logged.
+      const updates = readWebhook(body);
+      // Everything is stored in one transaction. If that fails the answer is a 500, and Meta sends the update again.
+      app.db.transaction(() => {
+        for (const update of updates.statuses) applyDeliveryStatus(app.db, update.wamid, update.status, update.errorCode, now);
+        for (const reply of updates.replies) handleNotRequested(app, reply, now);
+      })();
+      if (updates.statuses.some((update) => update.errorCode === "131042")) {
+        await app.alerts.notify(
+          "whatsapp_131042",
+          "WhatsApp reported a billing problem (131042). Check the WhatsApp Business payment method.",
+        );
       }
       return new Response("ok", { headers: { "content-type": "text/plain; charset=utf-8" } });
     },

@@ -29,6 +29,7 @@ import { lockGroups, revealGroups, runGroupingPass } from "../src/social/groups.
 import { getMemberByPhone, type MemberStatus, recordConsent } from "../src/social/members.js";
 import { approveTicket, setCafe } from "../src/social/operator.js";
 import { createPlan } from "../src/social/plans.js";
+import { addReel } from "../src/social/reels.js";
 import { addTicket } from "../src/social/tickets.js";
 import { diskStore, type ObjectStore } from "../src/utils/objectStore.js";
 import { openDb } from "../src/utils/openDb.js";
@@ -261,6 +262,20 @@ function seedShows(db: Database, now: Date): SeededShow[] {
   });
 }
 
+/**
+ * Public promo reels from Hyderabad venues and performers, spread over the seeded shows, so the Reels tab has a feed to swipe. Only the
+ * shortcode is stored; the video stays on Instagram and plays through its embed.
+ */
+export const SEED_REELS: readonly { showId: string; shortcode: string }[] = [
+  { showId: SEED_SHOW_IDS.in2Days, shortcode: "DAAbb2hvF0e" },
+  { showId: SEED_SHOW_IDS.in2Days, shortcode: "C_ScmAcPM99" },
+  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DLW4KDoyUaS" },
+  { showId: SEED_SHOW_IDS.in2Hours, shortcode: "DHnx26Lt8QB" },
+  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCle2G_Nwt7" },
+  { showId: SEED_SHOW_IDS.meetLive, shortcode: "DDmY1TFzmSV" },
+  { showId: SEED_SHOW_IDS.in26Hours, shortcode: "DCBu1bjPoLG" },
+];
+
 /** Puts one member back in their state: the member row, the profile and photo, the handle, consent, and no sessions. */
 async function upsertMember(
   db: Database,
@@ -368,6 +383,9 @@ async function seedMeetGroup(db: Database, store: ObjectStore, members: SeededMe
  */
 export async function seedStaging(db: Database, store: ObjectStore, now: Date): Promise<SeedResult> {
   const shows = seedShows(db, now);
+  // Added one millisecond apart and in reverse, so the feed (newest first) shows them in the list's order.
+  for (const [index, reel] of [...SEED_REELS].reverse().entries())
+    addReel(db, reel.showId, reel.shortcode, new Date(now.getTime() + index));
   const members: SeededMember[] = [];
   for (const [index, entry] of SEED_MEMBERS.entries())
     members.push(await upsertMember(db, store, entry, index, `seed_${entry.state}`, now));

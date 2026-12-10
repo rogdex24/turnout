@@ -17,7 +17,7 @@ export async function mountSignIn(
   options: TestAppOptions & { challenge?: Challenge; draft?: string; installed?: boolean | null } = {},
 ): Promise<MountedSignIn> {
   const whatsapp = createStubWhatsAppOtp({ installed: options.installed ?? true });
-  const app = await createTestApp({ welcomeSeen: true, acceptedNotice: "2026-10-26", ...options, whatsappOtp: whatsapp });
+  const app = await createTestApp({ welcomeSeen: true, acceptedNotice: "2026-12-09", ...options, whatsappOtp: whatsapp });
   await render(
     <AppProviders deps={app.deps}>
       <SignInFlowProvider initial={{ challenge: options.challenge, draft: options.draft }}>{ui}</SignInFlowProvider>

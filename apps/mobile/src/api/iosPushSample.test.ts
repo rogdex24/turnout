@@ -4,7 +4,9 @@ import { VARIANT_CONFIG } from "../../config/variants";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
 import { resolveTapRoute } from "./notifications";
-import { routedTransport } from "./testing";
+import { clearTestClients, routedTransport, testQueryClient } from "./testing";
+
+afterEach(() => clearTestClients());
 
 // The sample payload that ci/ios-push-check.sh sends with `xcrun simctl push`, and the flows that wrap it. Nothing here runs a
 // simulator: it checks that the payload is in the shape the Expo push service sends, that expo-notifications hands the app the data
@@ -27,7 +29,7 @@ describe("the iOS push sample", () => {
       transport: net.transport,
     });
     // expo-notifications gives a remote push's handler the `body` entry of the payload as its data (NotificationRecords.swift).
-    expect(await resolveTapRoute(api, sample.body)).toBe("/settings/social");
+    expect(await resolveTapRoute(api, testQueryClient(), sample.body)).toBe("/settings/social");
     expect(net.calls).toHaveLength(0);
   });
 

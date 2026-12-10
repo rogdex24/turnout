@@ -38,6 +38,7 @@ other people in a group.
 | `auth_session.revoked_at` | Sign-out or reuse revocation time | Stops the session at once | Server | Same |
 | `auth_session.replaced_by` | The session that took over on rotation | Recognises reuse of an old token | Server | Same |
 | `auth_session.replaced_at` | When it was rotated | Reuse detection and the sweep | Server | Same |
+| `auth_session.used_at` | First time an access token from the session was accepted | Closes the refresh grace once the new pair is in use | Server | Same |
 
 ### `otp_challenge`
 
@@ -51,10 +52,19 @@ other people in a group.
 | `otp_challenge.created_at` | Request time | Expiry and rate limits | Server | 1 day |
 | `otp_challenge.expires_at` | Ten minutes after creation | Codes are short lived | Server | 1 day |
 | `otp_challenge.consumed_at` | When a code was used | A code works once | Server | 1 day |
-| `otp_challenge.voided_at` | When a newer request replaced it, or attempts ran out | Only the latest code works | Server | 1 day |
+| `otp_challenge.voided_at` | When a newer code was sent, "I did not request this" was pressed, or attempts ran out | Only the latest code works | Server | 1 day |
 | `otp_challenge.wamid` | WhatsApp message id | Matches the delivery webhook to the challenge | Server, Meta | 1 day |
 | `otp_challenge.delivery_status` | Where the message got to | Shows the person whether the code arrived | The requester (mapped), operator | 1 day |
 | `otp_challenge.delivery_error_code` | Meta error code on failure | Spend and delivery alerts | Operator | 1 day |
+
+### `otp_early_status`
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `otp_early_status.wamid` | WhatsApp message id a status came in for before the send answer named it | Applies the status once the challenge has its message id | Server, Meta | Until claimed, at most 1 day |
+| `otp_early_status.delivery_status` | Furthest status reported so far | Same | Server | Same |
+| `otp_early_status.delivery_error_code` | Meta error code, if any | Same | Server | Same |
+| `otp_early_status.received_at` | When it came in | Drops an unclaimed row after a day | Server | Same |
 
 ### `profile`
 
@@ -213,8 +223,9 @@ An in-app notice. The push, if any, carries only the kind and two ids.
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
 | `notice.stale_after` | When a push for it stops being useful | Past it the notice is listed but not pushed | Server | 30 days |
 | `notice.push_state` | `pending`, `sending`, `sent`, `stale`, `no_device` or `not_sent` | Sends each push once | Server, operator | 30 days |
-| `notice.claimed_at` | When a ticker pass took the notice to send it | Stops a second pass sending it again while the first is still at it | Server | 30 days |
+| `notice.claimed_at` | When a ticker pass took the notice to send it; also the claim's token | Stops a second pass sending it again while the first is still at it, and a late answer from changing a newer claim | Server | 30 days |
 | `notice.pushed_at` | When the push was handed to Expo | Audit | Server | 30 days |
+| `notice.retry_at` | When a push that got no ticket may be tried again | Backs off a failing send | Server | 30 days |
 
 ### `push_delivery`
 
@@ -265,6 +276,16 @@ Which process runs the ticker.
 | `scheduler_lease.holder` | Process that holds it | Only one process ticks | Server | Overwritten each tick |
 | `scheduler_lease.expires_at` | When the lease lapses | Another process can take over after it | Server, `/health` | Overwritten each tick |
 | `scheduler_lease.last_tick_at` | When a pass last finished | `/health` shows the age | Server, `/health` | Overwritten each tick |
+
+### `ticker_step`
+
+When each ticker step last succeeded and last failed. Holds no member data.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `ticker_step.step` | Step name (`tick`, `push`, `housekeeping` and the others) | One row per step | Server, `/health` | Overwritten each tick |
+| `ticker_step.ok_at` | When the step last succeeded | `/health` fails when the `tick` step has not succeeded lately | Server, `/health` | Overwritten each tick |
+| `ticker_step.failed_at` | When the step last failed | `/health` shows it | Server, `/health` | Overwritten each tick |
 
 ### `alert_sent`
 

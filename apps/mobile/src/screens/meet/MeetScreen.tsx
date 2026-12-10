@@ -120,6 +120,7 @@ export function MeetScreen({
           lng: venue?.point?.lng ?? null,
         },
         members: revealed.members,
+        groupId,
         belowPlan: revealed.belowPlan,
       },
     };

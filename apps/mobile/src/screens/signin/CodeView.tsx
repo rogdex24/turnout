@@ -9,6 +9,7 @@ import { Note } from "@/ui/primitives/Note";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
+import { isLargeText, useFontScale } from "@/ui/textScale";
 
 export interface CodeViewProps {
   /** The number the code went to, as it reads on screen: "+91 55501 00123". */
@@ -51,6 +52,8 @@ export function CodeView({
 }: CodeViewProps) {
   const entered = value.length;
   const line = checking ? signin.code.checking : resending ? signin.code.resending : message;
+  // At a large text size the prompt, its countdown and Paste no longer fit one row on a narrow phone, so Paste goes under them.
+  const large = isLargeText(useFontScale());
   return (
     <SafeAreaView className="flex-1 bg-bg" testID="code" edges={["top", "bottom"]}>
       <BackBar onBack={onBack} />
@@ -98,9 +101,12 @@ export function CodeView({
                   {line}
                 </Text>
               ) : null}
-              <View className="mt-4 -mr-3 flex-row items-center justify-between">
+              <View
+                className={large ? "mt-4 -mr-3 flex-col items-start gap-2" : "mt-4 -mr-3 flex-row items-center justify-between"}
+                testID="code-actions"
+              >
                 {askAgain ? (
-                  <View className="flex-row items-center">
+                  <View className="shrink flex-row flex-wrap items-center" testID="code-ask-again">
                     <Text variant="body" className="text-muted">
                       {signin.code.notThereYet}
                     </Text>
@@ -112,7 +118,7 @@ export function CodeView({
                       testID="send-again"
                     />
                   </View>
-                ) : (
+                ) : large ? null : (
                   <View />
                 )}
                 <TextButton icon={ClipboardText} title={signin.code.paste} onPress={onPaste} disabled={checking} testID="paste-code" />

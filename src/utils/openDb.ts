@@ -10,7 +10,7 @@ export interface OpenDbOptions {
 /**
  * The one way the server, the admin, sync and the tests open the SQLite file. Three writer processes
  * (serve, admin, sync) share one WAL file, so every handle waits out another writer for up to five
- * seconds instead of failing, and every handle enforces foreign keys (SQLite leaves them off by default).
+ * seconds instead of failing, commits sync at WAL checkpoints, and every handle enforces foreign keys (SQLite leaves them off by default).
  * See https://www.sqlite.org/wal.html.
  */
 export function openDb(path: string, { readonly = false, create = true }: OpenDbOptions = {}): Database {
@@ -18,6 +18,9 @@ export function openDb(path: string, { readonly = false, create = true }: OpenDb
   // busy_timeout first: switching the journal mode takes a lock too.
   db.exec("PRAGMA busy_timeout = 5000");
   if (!readonly) db.exec("PRAGMA journal_mode = WAL");
+  // NORMAL syncs the WAL at checkpoints, not every commit: about 4x the write throughput (bench/hot-show.ts). A power loss can drop
+  // the last commits but never corrupts the file, the same window Litestream's one-second replication already accepts.
+  db.exec("PRAGMA synchronous = NORMAL");
   db.exec("PRAGMA foreign_keys = ON");
   return db;
 }

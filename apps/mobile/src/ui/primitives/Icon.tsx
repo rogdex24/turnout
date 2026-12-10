@@ -1,6 +1,9 @@
 import type { ColorRole } from "@turnout/design-tokens";
 import { spacing } from "@turnout/design-tokens";
 import type { IconWeight, Icon as PhosphorIcon } from "phosphor-react-native";
+
+export type { IconWeight };
+
 import { useColors } from "../theme";
 
 /** Icon sizes in dp, on the spacing steps: 20 inside rows and buttons, 24 for toolbar and row icons. */

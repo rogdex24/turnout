@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { instagramShortcode, instagramShortcodeSchema } from "@turnout/contract/app/reels";
 import type { HandleRejectReason } from "@turnout/contract/profile";
 import type { TicketRejectReason } from "@turnout/contract/ticket";
 import { ulid } from "../utils/ulid.js";
@@ -6,14 +7,17 @@ import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
 import { REINSTATE_ACTION } from "./feedback.js";
 import { type GroupRow, getGroup, runGroupingPass } from "./groups.js";
-import { getHandle } from "./handles.js";
+import { currentHandleRevision, getHandle } from "./handles.js";
 import { getMember } from "./members.js";
 import { joinUntil } from "./model/eligibility.js";
 import { meetAt } from "./model/schedule.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
-import { getReport, removeFromGroups } from "./reports.js";
-import { type ReviewResult, reviewTicket } from "./tickets.js";
+import { createPlan, movePlan, type PlanRow } from "./plans.js";
+import { addReel } from "./reels.js";
+import { getReport, type ReportRow, removeFromGroups } from "./reports.js";
+import { SAME_SHOW_SQL } from "./shows.js";
+import { latestTicket, type ReviewResult, reviewTicket } from "./tickets.js";
 
 /**
  * Every write the operator makes goes through here, and each one leaves an `operator_action` row in the same transaction as the
@@ -23,7 +27,7 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectType: "ticket" | "event" | "group" | "member" | "report" | "ban";
+    subjectType: "ticket" | "event" | "group" | "member" | "report" | "ban" | "reel";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;
@@ -80,7 +84,12 @@ export function setStartTime(db: Database, eventId: string, startsAt: string, no
       if (event === null) return { ok: false, error: "not_found" };
       const at = new Date(startsAt).toISOString();
       if (now.getTime() >= Date.parse(joinUntil(at, t))) return { ok: false, error: "too_late" };
-      if (db.query("SELECT 1 FROM show_group WHERE event_id = ? AND state IN ('locked', 'live', 'done') LIMIT 1").get(eventId) !== null) {
+      // Every listing of the show: plans and groups made on another one take the same time.
+      if (
+        db
+          .query(`SELECT 1 FROM show_group WHERE event_id IN (${SAME_SHOW_SQL}) AND state IN ('locked', 'live', 'done') LIMIT 1`)
+          .get(eventId) !== null
+      ) {
         return { ok: false, error: "group_locked" };
       }
       const nowIso = now.toISOString();
@@ -89,14 +98,12 @@ export function setStartTime(db: Database, eventId: string, startsAt: string, no
          ON CONFLICT(event_id) DO UPDATE SET starts_at = excluded.starts_at, set_by = excluded.set_by, set_at = excluded.set_at`,
       ).run(eventId, at, OPERATOR, nowIso);
       db.query(
-        "UPDATE plan SET show_starts_at = ?, updated_at = ? WHERE event_id = ? AND state IN ('needs_ticket', 'checking_ticket', 'ticket_rejected', 'finding_group', 'group_confirmed')",
-      ).run(at, nowIso, eventId);
-      db.query("UPDATE show_group SET starts_at = ?, meet_at = ?, updated_at = ? WHERE event_id = ? AND state = 'confirmed'").run(
-        at,
-        meetAt(at, t),
-        nowIso,
-        eventId,
-      );
+        `UPDATE plan SET show_starts_at = ?2, updated_at = ?3 WHERE event_id IN (${SAME_SHOW_SQL})
+           AND state IN ('needs_ticket', 'checking_ticket', 'ticket_rejected', 'finding_group', 'group_confirmed')`,
+      ).run(eventId, at, nowIso);
+      db.query(
+        `UPDATE show_group SET starts_at = ?2, meet_at = ?3, updated_at = ?4 WHERE event_id IN (${SAME_SHOW_SQL}) AND state = 'confirmed'`,
+      ).run(eventId, at, meetAt(at, t), nowIso);
       recordAction(db, { action: "set_start_time", subjectType: "event", subjectId: eventId, detail: { startsAt: at }, now });
       return { ok: true, startsAt: at };
     })
@@ -133,7 +140,11 @@ export function setCafe(db: Database, groupId: string, cafe: CafeInput, now: Dat
     .immediate();
 }
 
-export type HandleReviewResult = { ok: true } | { ok: false; error: "not_found" | "not_pending" };
+export type HandleReviewResult = { ok: true } | { ok: false; error: "not_found" | "not_pending" | "changed" };
+
+/** False when the operator answered a revision that is no longer the stored one. No revision means no check (fixtures, scripts). */
+const sameRevision = (db: Database, memberId: string, revision: string | undefined): boolean =>
+  revision === undefined || currentHandleRevision(db, memberId) === revision;
 
 /** The shows this member is waiting on, for the grouping pass an approval triggers. */
 const waitingShows = (db: Database, memberId: string): string[] =>
@@ -141,11 +152,21 @@ const waitingShows = (db: Database, memberId: string): string[] =>
     db.query("SELECT DISTINCT event_id FROM plan WHERE member_id = ? AND state = 'finding_group'").all(memberId) as { event_id: string }[]
   ).map((r) => r.event_id);
 
-/** Approves a pending handle. The member's waiting plans get a grouping pass at once, so an approval can place them without a wait for the ticker. */
-export function approveHandle(db: Database, memberId: string, now: Date, t: Tunables = DEFAULT_TUNABLES): HandleReviewResult {
+/**
+ * Approves a pending handle. With `revision` (from `handleRevision`) it approves only the handle and photo the operator saw.
+ * The member's waiting plans get a grouping pass at once, so an approval can place them without a wait for the ticker.
+ */
+export function approveHandle(
+  db: Database,
+  memberId: string,
+  now: Date,
+  t: Tunables = DEFAULT_TUNABLES,
+  revision?: string,
+): HandleReviewResult {
   return db
     .transaction((): HandleReviewResult => {
       if (getHandle(db, memberId) === null) return { ok: false, error: "not_found" };
+      if (!sameRevision(db, memberId, revision)) return { ok: false, error: "changed" };
       const at = now.toISOString();
       const changed = db
         .query(
@@ -160,18 +181,20 @@ export function approveHandle(db: Database, memberId: string, now: Date, t: Tuna
     .immediate();
 }
 
-/** Rejects a pending handle with a fixed reason. The member gets a notice and fixes the handle; the reason stays on their record. */
+/** Rejects a pending handle with a fixed reason (bound to `revision` as for an approval). The member gets a notice and fixes the handle; the reason stays on their record. */
 export function rejectHandle(
   db: Database,
   memberId: string,
   reason: HandleRejectReason,
   now: Date,
   t: Tunables = DEFAULT_TUNABLES,
+  revision?: string,
 ): HandleReviewResult {
   return db
     .transaction((): HandleReviewResult => {
       const handle = getHandle(db, memberId);
       if (handle === null) return { ok: false, error: "not_found" };
+      if (!sameRevision(db, memberId, revision)) return { ok: false, error: "changed" };
       const at = now.toISOString();
       const changed = db
         .query(
@@ -284,6 +307,7 @@ export function closeReport(
           const stopListed = member.phone_e164 !== null && banReason(db, pepper, member.phone_e164) === "downvote_stop";
           if (report.subject_status_before === "active" && !stopListed) {
             db.query("UPDATE member SET status = 'active', status_reason = NULL, updated_at = ? WHERE id = ?").run(at, member.id);
+            restorePlans(db, member.id, suspensionStart(db, report), now, t);
           } else if (report.subject_status_before === "active" || report.subject_status_before === "stopped") {
             db.query("UPDATE member SET status = 'stopped', status_reason = 'downvote_stop', updated_at = ? WHERE id = ?").run(
               at,
@@ -295,6 +319,47 @@ export function closeReport(
       return { ok: true, fileKeys };
     })
     .immediate();
+}
+
+/**
+ * When the suspension a dismissal ends began: the earliest report about the person that was still open at some moment of the chain
+ * of open reports ending with this one. All of them are closed by now (a dismissal reinstates only when none is open).
+ */
+function suspensionStart(db: Database, report: ReportRow): string {
+  let start = report.created_at;
+  for (;;) {
+    const earlier = (
+      db
+        .query(
+          "SELECT MIN(created_at) AS at FROM report WHERE subject_id = ?1 AND created_at < ?2 AND (closed_at IS NULL OR closed_at >= ?2)",
+        )
+        .get(report.subject_id, start) as { at: string | null }
+    ).at;
+    if (earlier === null) return start;
+    start = earlier;
+  }
+}
+
+/**
+ * Gives back, where it still can, the plans a dismissed suspension withdrew: each becomes a new plan for the same show and group type
+ * when the show can still take one (before T-24h) and the person has no live plan for it. An approved ticket still on file moves to
+ * the new plan, which then waits for a group as before. A group the person left is not rejoined: it has moved on without them.
+ */
+function restorePlans(db: Database, memberId: string, since: string, now: Date, t: Tunables): void {
+  const withdrawn = db
+    .query(
+      "SELECT * FROM plan WHERE member_id = ? AND state = 'withdrawn' AND reason = 'suspended' AND updated_at >= ? ORDER BY created_at",
+    )
+    .all(memberId, since) as PlanRow[];
+  for (const old of withdrawn) {
+    const made = createPlan(db, { memberId, eventId: old.event_id, groupType: old.group_type, now }, t);
+    if (!made.ok) continue;
+    const ticket = latestTicket(db, old.id);
+    if (ticket?.status !== "approved" || ticket.file_deleted_at !== null) continue;
+    db.query("UPDATE ticket_proof SET plan_id = ? WHERE id = ?").run(made.plan.id, ticket.id);
+    const checking = movePlan(db, made.plan, { type: "ticket_uploaded" }, now);
+    if (checking !== null) movePlan(db, checking, { type: "ticket_approved" }, now);
+  }
 }
 
 export type AccountActionResult = { ok: true } | { ok: false; error: "not_found" | "not_allowed" };
@@ -389,6 +454,43 @@ export function liftBan(db: Database, pepper: string, e164: string, now: Date): 
       const removed = removeBan(db, pepper, e164);
       if (removed) recordAction(db, { action: "ban_lift", subjectType: "ban", subjectId: "ban_list", now });
       return { ok: removed };
+    })
+    .immediate();
+}
+
+export type AddReelResult = { ok: true; reelId: string } | { ok: false; error: "bad_link" | "not_listable" | "other_show" };
+
+/**
+ * Puts an Instagram reel on a show's feed. `link` is the reel's link or its bare shortcode. The show must be listed, so the feed
+ * never leads to a show the app cannot open. A reel already in for this show is published again; one on another show is refused.
+ */
+export function publishReel(db: Database, eventId: string, link: string, now: Date): AddReelResult {
+  const shortcode = instagramShortcode(link) ?? (instagramShortcodeSchema.safeParse(link.trim()).success ? link.trim() : null);
+  if (shortcode === null) return { ok: false, error: "bad_link" };
+  return db
+    .transaction((): AddReelResult => {
+      if (db.query("SELECT 1 FROM listable_event WHERE id = ?").get(eventId) === null) return { ok: false, error: "not_listable" };
+      const existing = db.query("SELECT event_id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as {
+        event_id: string;
+      } | null;
+      if (existing !== null && existing.event_id !== eventId) return { ok: false, error: "other_show" };
+      const reelId = addReel(db, eventId, shortcode, now);
+      recordAction(db, { action: "reel_publish", subjectType: "reel", subjectId: reelId, detail: { eventId, shortcode }, now });
+      return { ok: true, reelId };
+    })
+    .immediate();
+}
+
+/** Takes a reel off the feed. Saves stay, so publishing it again brings them back. False when there is no such reel; a repeat is fine. */
+export function unpublishReel(db: Database, reelId: string, now: Date): boolean {
+  return db
+    .transaction((): boolean => {
+      const reel = db.query("SELECT unpublished_at FROM reel WHERE id = ?").get(reelId) as { unpublished_at: string | null } | null;
+      if (reel === null) return false;
+      if (reel.unpublished_at !== null) return true;
+      db.query("UPDATE reel SET unpublished_at = ? WHERE id = ?").run(now.toISOString(), reelId);
+      recordAction(db, { action: "reel_unpublish", subjectType: "reel", subjectId: reelId, now });
+      return true;
     })
     .immediate();
 }

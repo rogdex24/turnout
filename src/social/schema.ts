@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 import { PLAN_REASONS, PLAN_STATES } from "@turnout/contract/app/plans";
 import { TICKET_REJECT_REASONS } from "@turnout/contract/ticket";
+import { hasColumn, replaceIfChanged } from "../utils/db.js";
 
 export const MEMBER_STATUSES = ["active", "suspended", "stopped", "banned", "deleted"] as const;
 export const OTP_PURPOSES = ["sign_in", "delete_account"] as const;
@@ -224,6 +225,11 @@ CREATE TABLE IF NOT EXISTS device (
 );
 CREATE INDEX IF NOT EXISTS idx_device_member ON device(member_id);
 CREATE INDEX IF NOT EXISTS idx_device_session ON device(session_id);
+-- A session that is deleted (the sweep, an erase) takes its device with it, so no push token outlives the sign-in it came from.
+CREATE TRIGGER IF NOT EXISTS device_goes_with_session BEFORE DELETE ON auth_session
+BEGIN
+  DELETE FROM device WHERE session_id = OLD.id;
+END;
 
 -- Ids are ULIDs, so id order is time order and GET /notices?after= pages on it.
 CREATE TABLE IF NOT EXISTS notice (
@@ -239,8 +245,11 @@ CREATE TABLE IF NOT EXISTS notice (
   -- After this instant the notice is listed but no longer pushed.
   stale_after TEXT NOT NULL,
   push_state TEXT NOT NULL DEFAULT 'pending' CHECK (push_state IN (${list(NOTICE_PUSH_STATES)})),
+  -- Also the claim's token: a pass records or releases only the claim it made.
   claimed_at TEXT,
-  pushed_at TEXT
+  pushed_at TEXT,
+  -- A push that got no ticket waits until then before the next try.
+  retry_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_notice_member ON notice(member_id, id);
 CREATE INDEX IF NOT EXISTS idx_notice_push ON notice(push_state, created_at);
@@ -280,6 +289,13 @@ CREATE TABLE IF NOT EXISTS scheduler_lease (
   last_tick_at TEXT
 );
 
+-- When each ticker step last succeeded and last failed, for the health check.
+CREATE TABLE IF NOT EXISTS ticker_step (
+  step TEXT PRIMARY KEY,
+  ok_at TEXT,
+  failed_at TEXT
+);
+
 -- An operator alert that has been sent, so a milestone alerts once however many ticks see it.
 CREATE TABLE IF NOT EXISTS alert_sent (
   alert_key TEXT PRIMARY KEY,
@@ -291,6 +307,27 @@ CREATE TABLE IF NOT EXISTS alert_sent (
  * The people tables. All times are ISO UTC text. Foreign keys are enforced (openDb turns them on), so a row can
  * never point at a member that is gone: erasing a member reduces `member` to a tombstone and deletes the rest.
  */
+const REELS_SQL = `-- Reels: short videos that already live on Instagram, each about one show. The server keeps only the link's shortcode, never a video.
+CREATE TABLE IF NOT EXISTS reel (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES event(id),
+  source TEXT NOT NULL CHECK (source IN ('instagram')),
+  shortcode TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  unpublished_at TEXT, -- set by the operator: the reel leaves the feed and cannot be saved
+  UNIQUE (source, shortcode)
+);
+CREATE INDEX IF NOT EXISTS idx_reel_event ON reel(event_id);
+
+-- A member's like on a reel, kept as a save.
+CREATE TABLE IF NOT EXISTS reel_save (
+  member_id TEXT NOT NULL REFERENCES member(id) ON DELETE CASCADE,
+  reel_id TEXT NOT NULL REFERENCES reel(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (member_id, reel_id)
+) WITHOUT ROWID;
+`;
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS member (
   id TEXT PRIMARY KEY,
@@ -318,7 +355,9 @@ CREATE TABLE IF NOT EXISTS auth_session (
   revoked_at TEXT,
   -- Set when this row's refresh token was exchanged for a new one. Presenting it again is reuse.
   replaced_by TEXT REFERENCES auth_session(id) ON DELETE SET NULL,
-  replaced_at TEXT
+  replaced_at TEXT,
+  -- Set once, the first time an access token from this session is accepted. A used replacement closes the refresh grace.
+  used_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_auth_session_member ON auth_session(member_id);
 CREATE INDEX IF NOT EXISTS idx_auth_session_expires ON auth_session(expires_at);
@@ -342,6 +381,15 @@ CREATE TABLE IF NOT EXISTS otp_challenge (
 CREATE INDEX IF NOT EXISTS idx_otp_challenge_phone ON otp_challenge(phone_hash, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_otp_challenge_wamid ON otp_challenge(wamid) WHERE wamid IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_otp_challenge_expires ON otp_challenge(expires_at);
+
+-- A delivery status that came before the send's answer named its message. Applied and deleted when the message id is recorded;
+-- one nobody claims is dropped after a day.
+CREATE TABLE IF NOT EXISTS otp_early_status (
+  wamid TEXT PRIMARY KEY,
+  delivery_status TEXT NOT NULL CHECK (delivery_status IN ('sent', 'delivered', 'read', 'failed', 'undeliverable')),
+  delivery_error_code TEXT,
+  received_at TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS profile (
   member_id TEXT PRIMARY KEY REFERENCES member(id) ON DELETE CASCADE,
@@ -392,7 +440,8 @@ CREATE TABLE IF NOT EXISTS rate_bucket (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS idx_rate_bucket_window ON rate_bucket(window_start);
 ${M3_SQL}
-${M4_SQL}`;
+${M4_SQL}
+${REELS_SQL}`;
 
 /**
  * The catalog side of "a show a group can be made for": `listable_event` with the operator's start time applied and the venue's
@@ -403,7 +452,6 @@ ${M4_SQL}`;
  */
 function eligibleShowSql(): string {
   return `
-DROP VIEW IF EXISTS eligible_show;
 CREATE VIEW eligible_show AS
 SELECT e.*,
   v.lat AS venue_lat,
@@ -413,11 +461,21 @@ SELECT e.*,
   COALESCE(o.starts_at, e.starts_at) AS effective_starts_at
 FROM listable_event e
 LEFT JOIN venue v ON v.id = e.venue_id
-LEFT JOIN start_override o ON o.event_id = e.id;
+-- The operator's time may sit on another listing of the same show (a sync made a new one canonical): the newest one counts.
+LEFT JOIN start_override o ON o.event_id = (
+  SELECT so.event_id FROM start_override so JOIN event x ON x.id = so.event_id
+  WHERE x.id = e.id OR x.dedupe_group_id = e.dedupe_group_id
+  ORDER BY so.set_at DESC, so.event_id LIMIT 1
+);
 `;
 }
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
-  db.exec(eligibleShowSql());
+  if (!hasColumn(db, "auth_session", "used_at")) db.exec("ALTER TABLE auth_session ADD COLUMN used_at TEXT");
+  // Devices left without a session before the trigger above existed can never be pushed to again.
+  db.exec("DELETE FROM device WHERE session_id IS NULL");
+  if (!hasColumn(db, "reel", "unpublished_at")) db.exec("ALTER TABLE reel ADD COLUMN unpublished_at TEXT");
+  if (!hasColumn(db, "notice", "retry_at")) db.exec("ALTER TABLE notice ADD COLUMN retry_at TEXT");
+  replaceIfChanged(db, "view", "eligible_show", eligibleShowSql());
 }

@@ -18,6 +18,8 @@ describe("openDb", () => {
       expect(pragma(db, "journal_mode")).toBe("wal");
       expect(pragma(db, "busy_timeout")).toBe(5000);
       expect(pragma(db, "foreign_keys")).toBe(1);
+      // NORMAL (1): with WAL, commits stay atomic and the file never corrupts; only a power loss can drop the last commits.
+      expect(pragma(db, "synchronous")).toBe(1);
       db.close();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

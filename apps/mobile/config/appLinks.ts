@@ -24,8 +24,8 @@ export function resolveLinkHost(env: Env): string | null {
 
 /**
  * Verified App Links for `https://<host>/e/...`. `autoVerify` makes Android fetch `/.well-known/assetlinks.json` from the host at
- * install. There is no iOS counterpart: Apple's associated domains need the Apple developer account (TN3155), so iOS opens these
- * links in the browser until then.
+ * install. iOS claims the same host through `ios.associatedDomains` in app.config.ts and checks `/.well-known/apple-app-site-association`,
+ * which the server serves once `APP_LINKS_IOS_APP_IDS` is set (it needs the Apple developer account's team id, TN3155).
  */
 export function androidIntentFilters(host: string | null): IntentFilter[] {
   if (host === null) return [];

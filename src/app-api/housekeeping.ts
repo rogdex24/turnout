@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { addDays } from "../social/dates.js";
+import { purgeErasedConsent } from "../social/deletion.js";
 import { allPhotoKeys } from "../social/profiles.js";
 import { deleteExpiredMessages } from "../social/thread.js";
 import { allTicketKeys } from "../social/tickets.js";
@@ -72,6 +73,7 @@ export async function housekeeping(app: AppContext): Promise<void> {
     () => sweepRows(app.db, now, app.config.tunables.session.revokedRetentionDays, app.config.tunables.noticeRetentionDays),
     () => deleteExpiredMessages(app.db, now, app.config.tunables),
     () => purgeClosedReports(app.db, now, app.config.tunables.report.retentionDays),
+    () => purgeErasedConsent(app.db, now),
     () => checkOtpSpend(app.db, now, app.alerts, app.config.tunables),
     () => sweepFiles(app, now),
   ];

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import type { SourceAdapter } from "../src/ingestion/sources/types.js";
-import { runSync, selectAdapters } from "../src/ingestion/sync.js";
+import { runSync, STORE_BATCH_ITEMS, selectAdapters } from "../src/ingestion/sync.js";
 import { migrate } from "../src/migrate.js";
 import { communitieItems, memoryDb } from "./helpers.js";
 
@@ -238,4 +238,47 @@ test("a caller-supplied runId names the sync_run row", async () => {
   expect(result.runId).toBe(runId);
   expect((db.prepare("SELECT status FROM sync_run WHERE id = ?").get(runId) as { status: string }).status).toBe("success");
   db.close();
+});
+
+describe("storing in batches", () => {
+  const item = (n: number, startsAt: string | null = "2026-09-12T13:30:00.000Z") => ({
+    id: `batch-${n}`,
+    raw: { id: `batch-${n}` },
+    occurrences: [{ ...occurrenceForVenueBackfill(`batch-${n}`, `Venue ${n}`), startsAt: startsAt as string }],
+  });
+
+  test("each batch is its own short transaction, and the final state is the same as one big one", async () => {
+    const db = openDb();
+    let transactions = 0;
+    const real = db.transaction.bind(db);
+    db.transaction = ((fn: never) => {
+      transactions += 1;
+      return real(fn);
+    }) as typeof db.transaction;
+    const many = Array.from({ length: STORE_BATCH_ITEMS * 2 + 5 }, (_, n) => item(n));
+    const result = await runSync({ db, fetchedBySource: { communitie: many } });
+    expect(result.created).toBe(many.length);
+    // Three store batches, then reconcile with dedupe, then the prune.
+    expect(transactions).toBe(5);
+    // Dedupe saw every new row: none is left hidden outside a group.
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE is_canonical = 0 AND dedupe_group_id IS NULL").get()).toEqual({ n: 0 });
+    db.close();
+  });
+
+  test("a run that fails in a later batch delists nothing and shows none of its new rows", async () => {
+    const db = openDb();
+    const first = Array.from({ length: 10 }, (_, n) => item(n));
+    await runSync({ db, fetchedBySource: { communitie: first } });
+    await runSync({ db, fetchedBySource: { communitie: first } });
+    const fresh = Array.from({ length: STORE_BATCH_ITEMS + 10 }, (_, n) => item(100 + n));
+    // A broken record in the second batch: starts_at may not be null.
+    const broken = [...fresh, item(999, null)];
+    await expect(runSync({ db, fetchedBySource: { communitie: broken } })).rejects.toThrow();
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE source_event_id LIKE 'batch-1__'").get()).toEqual({
+      n: STORE_BATCH_ITEMS,
+    });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM listable_event WHERE source_event_id LIKE 'batch-1__'").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE status = 'active' AND is_canonical = 1").get()).toEqual({ n: 10 });
+    db.close();
+  });
 });

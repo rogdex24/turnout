@@ -57,10 +57,16 @@ export function listMessages(
   if (found === null) return { ok: false, error: "not_found" };
   const window = threadWindow({ startsAt: found.group.starts_at, state: found.group.state }, now, t);
   if (!canReadThread(window)) return { ok: false, error: "not_found" };
-  db.query(
-    `INSERT INTO thread_presence (group_id, member_id, seen_at) VALUES (?, ?, ?)
-     ON CONFLICT (group_id, member_id) DO UPDATE SET seen_at = excluded.seen_at`,
-  ).run(groupId, memberId, now.toISOString());
+  // A polling app reads every few seconds; presence only needs to be fresh to `awayMinutes`, so a recent row is not written again.
+  const seen = db.query("SELECT seen_at FROM thread_presence WHERE group_id = ? AND member_id = ?").get(groupId, memberId) as {
+    seen_at: string;
+  } | null;
+  if (seen === null || seen.seen_at <= addMinutes(now, -t.thread.presenceWriteSeconds / 60).toISOString()) {
+    db.query(
+      `INSERT INTO thread_presence (group_id, member_id, seen_at) VALUES (?, ?, ?)
+       ON CONFLICT (group_id, member_id) DO UPDATE SET seen_at = excluded.seen_at`,
+    ).run(groupId, memberId, now.toISOString());
+  }
   const rows = db
     .query(`${SELECT_MESSAGE} WHERE m.group_id = ? AND m.id > ? ORDER BY m.id LIMIT ?`)
     .all(groupId, after ?? "", MESSAGE_PAGE) as MessageRow[];

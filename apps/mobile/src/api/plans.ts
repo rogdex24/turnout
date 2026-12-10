@@ -12,8 +12,20 @@ import type { ApiClient } from "./client";
 import { queryKeys } from "./keys";
 
 /** GET /plans: every plan the person has, newest show first as the server orders them. */
-export function fetchPlans(api: ApiClient): Promise<PlanListResponse> {
-  return api.request({ path: "/plans", schema: planListResponseSchema });
+/** Pages the server will be asked for at most: 20 of 50 plans, far past any member's history, so a bad cursor cannot loop forever. */
+const PLAN_PAGES_MAX = 20;
+
+/** Every plan, newest first: the list is short, and the badge and the Plans tab need all of it, so the pages are read in turn. */
+export async function fetchPlans(api: ApiClient): Promise<PlanListResponse> {
+  const plans: PlanListResponse["plans"] = [];
+  let after: string | undefined;
+  for (let page = 0; page < PLAN_PAGES_MAX; page++) {
+    const answer = await api.request({ path: "/plans", query: { after }, schema: planListResponseSchema });
+    plans.push(...answer.plans);
+    if (!answer.next) break;
+    after = answer.next;
+  }
+  return { plans, next: null };
 }
 
 export const plansListQuery = (api: ApiClient) => ({ queryKey: queryKeys.plansList(), queryFn: () => fetchPlans(api) });

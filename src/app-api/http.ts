@@ -123,12 +123,17 @@ export function parseQuery<S extends z.ZodType>(url: URL, schema: S): z.output<S
   return parsed.data;
 }
 
+/** 127.0.0.0/8 and ::1, also as an IPv4-mapped IPv6 address. */
+const LOOPBACK_PEER = /^(::ffff:)?127(\.\d{1,3}){3}$|^::1$/i;
+
 /**
- * The caller's address for the limits. Behind a proxy the configured header holds it (`x-forwarded-for` can list several, and the
- * last entry is the one our own proxy added); without one, the socket's address.
+ * The caller's address for the limits. The configured header holds it only when the socket's peer is our own proxy (loopback, or an
+ * address in `trustedPeers`); `x-forwarded-for` can list several, and the last entry is the one that proxy added. Any other peer
+ * could write the header itself, so its own address is used.
  */
-export function clientIp(request: Request, header: string | null, peerIp: string | null): string {
-  if (header !== null) {
+export function clientIp(request: Request, header: string | null, peerIp: string | null, trustedPeers: readonly string[] = []): string {
+  const fromProxy = peerIp !== null && (LOOPBACK_PEER.test(peerIp) || trustedPeers.includes(peerIp));
+  if (header !== null && fromProxy) {
     const value = request.headers.get(header);
     if (value) {
       const last = value.split(",").at(-1)?.trim();
@@ -188,17 +193,35 @@ export function createRouter(routes: readonly Route[]): Router {
   };
 }
 
+/** SQLite's error code (`SQLITE_BUSY`) when `error` came from bun:sqlite, else undefined. Codes only, never the message. */
+export function sqliteCode(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.name !== "SQLiteError") return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" && /^SQLITE_[A-Z_]+$/.test(code) ? code : undefined;
+}
+
+/** A caller's own request id is kept when it is short and plain, so it can be followed across systems; anything else is replaced. */
+const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
+
+/** How long a client is told to wait when the database was busy past `busy_timeout`. */
+const BUSY_RETRY_SECONDS = 2;
+
 /**
  * The whole request path: find the route, check the member, run the handler, turn a thrown AppError into the error body, and
- * write one log line (method, route pattern, status, duration, member hash). Anything unexpected is a 500 with no detail.
+ * write one log line (request id, method, route pattern, status, duration, member hash, and for a database failure SQLite's
+ * code). A database still busy after `busy_timeout` is a 503 with `Retry-After`, since trying again is the fix. Anything else
+ * unexpected is a 500 with no detail. Every answer carries the request id in `X-Request-Id`.
  */
 export async function handleRequest(app: AppContext, router: Router, request: Request, peerIp: string | null): Promise<Response> {
   const started = performance.now();
   const now = app.now();
+  const inbound = request.headers.get("x-request-id");
+  const requestId = inbound !== null && REQUEST_ID.test(inbound) ? inbound : crypto.randomUUID();
   let response: Response;
   let route = "(unmatched)";
   let member: string | undefined;
   let failure: string | undefined;
+  let code: string | undefined;
   try {
     const url = new URL(request.url);
     if (!url.pathname.startsWith(`${API_BASE}/`)) throw notFound();
@@ -211,7 +234,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       request,
       url,
       params: found.params,
-      ip: clientIp(request, app.config.trustProxyHeader, peerIp),
+      ip: clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies),
       member: null,
       now,
     };
@@ -225,17 +248,37 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       response = errorResponse(error);
     } else {
       failure = error instanceof Error ? error.name : "unknown";
-      response = errorResponse(new AppError(500, "server_error", "something went wrong"));
+      code = sqliteCode(error);
+      response =
+        // The extended codes count too: SQLITE_BUSY_SNAPSHOT is a read-then-write transaction another connection overtook.
+        code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code)
+          ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
+          : errorResponse(new AppError(500, "server_error", "something went wrong"));
     }
   }
+  response = withHeader(response, "x-request-id", requestId);
   app.log({
     at: now.toISOString(),
+    requestId,
     method: request.method,
     route,
     status: response.status,
     ms: Math.round(performance.now() - started),
     member,
     error: failure,
+    code,
   });
   return response;
+}
+
+/** Sets a header, copying the response when its headers are immutable (a redirect, a fetched response). */
+function withHeader(response: Response, name: string, value: string): Response {
+  try {
+    response.headers.set(name, value);
+    return response;
+  } catch {
+    const copy = new Response(response.body, response);
+    copy.headers.set(name, value);
+    return copy;
+  }
 }

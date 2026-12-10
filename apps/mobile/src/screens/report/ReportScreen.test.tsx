@@ -80,6 +80,18 @@ describe("ReportScreen", () => {
     expect(screen.queryByTestId("report-person-m-you")).toBeNull();
   });
 
+  it("lists someone who left after the reveal, with no photo, and sends a report about them", async () => {
+    const app = await openReport(
+      {},
+      { "GET /groups/g1": json(200, { ...groupFixture(), leftMembers: [{ memberRef: "m-ravi", firstName: "Ravi" }] }) },
+    );
+    await fireEvent.press(await screen.findByTestId("report-person-m-ravi"));
+    expect(screen.getByText("Ravi")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("report-send"));
+    await waitFor(() => expect(posts(app)).toHaveLength(1));
+    expect(bodyOf(posts(app)[0])).toMatchObject({ groupId: "g1", memberRef: "m-ravi" });
+  });
+
   it("starts on the person it was opened from", async () => {
     await openReport({ memberRef: "m-sana", messageId: "01J0000000000000000000A001" });
     const sana = await screen.findByTestId("report-person-m-sana");

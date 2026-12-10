@@ -1,7 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { startAdmin } from "./admin/start.js";
-import { APP_PREFIX, type AppContext, appResponse, ConfigError, createAppContext, startTicker } from "./app-api/index.js";
+import {
+  APP_PREFIX,
+  type AppContext,
+  afterRestore,
+  appResponse,
+  ConfigError,
+  createAppContext,
+  RESTORE_MARKER_SUFFIX,
+  startTicker,
+} from "./app-api/index.js";
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
 import { nominatimGeocoder } from "./ingestion/geocode/nominatim.js";
 import { runGeocode } from "./ingestion/geocode/runGeocode.js";
@@ -168,6 +177,12 @@ async function main(): Promise<void> {
     const rejectedLinks = rejectedAppLinkVars(process.env);
     if (rejectedLinks.length > 0) {
       console.warn(`Ignored a malformed value, so app link files may be 404: ${rejectedLinks.join(", ")}`);
+    }
+    // The database came back from the replica (deploy/prestart.sh): line it up with the world before answering anyone.
+    const restored = `${dbPath}${RESTORE_MARKER_SUFFIX}`;
+    if (fs.existsSync(restored)) {
+      console.warn(`Restored from a backup; after the restore: ${JSON.stringify(await afterRestore(app))}`);
+      fs.rmSync(restored);
     }
     const stopTicker = rest.includes("--no-ticker") ? undefined : startTicker(app);
     const server = Bun.serve({

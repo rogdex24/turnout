@@ -9,6 +9,7 @@ import { healthRoutes } from "./health.js";
 import { meRoutes } from "./me.js";
 import { noticeRoutes } from "./notices.js";
 import { planRoutes } from "./plans.js";
+import { reelRoutes } from "./reels.js";
 import { reportRoutes } from "./reports.js";
 import { showRoutes } from "./shows.js";
 import { testOnlyRoutes } from "./testOnly.js";
@@ -28,6 +29,7 @@ export function appRoutes(app: AppContext): Route[] {
     ...fileRoutes,
     ...meRoutes,
     ...showRoutes,
+    ...reelRoutes,
     ...planRoutes,
     ...groupRoutes,
     ...threadRoutes,

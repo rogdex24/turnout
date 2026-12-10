@@ -22,6 +22,15 @@ export const common = {
   errorServer: "Something went wrong on our side. Try again in a moment.",
   errorRateLimited: "Too many tries. Wait a moment and try again.",
   errorGeneric: "Something went wrong. Try again.",
+  /** A screen failed to draw and the route's error boundary took its place. */
+  /** The server's minimum app version is newer than this build. */
+  updateRequired: {
+    title: "Update Turnout",
+    body: "This version of Turnout no longer works. Update the app to carry on.",
+    noStore: "This version of Turnout no longer works. Install the latest version to carry on.",
+    button: "Update",
+  },
+  routeError: { message: "This screen didn't load. Try again, or go back to Home.", home: "Go to Home" },
   stepOf: (n: number, total: number) => `${n} of ${total}`,
   categories: { comedy: "Stand-up comedy", music: "Live music", theatre: "Theatre", other: "Live event" },
 } as const;

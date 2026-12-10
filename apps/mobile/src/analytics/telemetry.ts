@@ -16,6 +16,7 @@ export interface AnalyticsClient {
 
 export interface SentryHandle {
   stop(): Promise<void>;
+  captureException(error: unknown): void;
 }
 
 function clean(value: string | undefined): string | undefined {
@@ -40,6 +41,8 @@ export interface Telemetry {
   /** The "Share usage data" switch: saves the choice, then starts or stops everything. */
   setConsent(on: boolean): void;
   track<N extends EventName>(name: N, props: EventProps[N]): void;
+  /** An error the app caught itself (a route error boundary), which Sentry's global handler never sees. Sent only after consent. */
+  reportError(error: unknown): void;
 }
 
 export interface TelemetryParts {
@@ -92,6 +95,10 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry }: Telem
       if (client === null || !analyticsConsent(prefs)) return;
       const safe = safeProps(name, props);
       if (safe !== null) client.capture(name, safe);
+    },
+    reportError(error) {
+      if (sentry === null || !analyticsConsent(prefs)) return;
+      sentry.captureException(error);
     },
   };
 }

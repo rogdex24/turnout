@@ -196,21 +196,20 @@ describe("the staging seed", () => {
     expect((await meAfterSignIn(t, "stopped")).status).toBe("stopped");
   });
 
-  test("the banned number gets the generic refusal and no code", async () => {
+  test("the banned number gets the usual answer and no code", async () => {
     const { t } = await seeded();
     const response = await t.call("POST", "/auth/otp", { body: { phone: phoneOf("banned"), purpose: "sign_in" } });
-    expect(response.status).toBe(403);
-    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("sign_in_unavailable");
+    expect(response.status).toBe(200);
     expect(t.sender.lastCode(phoneOf("banned"))).toBeNull();
   });
 
-  test("the undeliverable number is accepted, and its challenge reports undeliverable", async () => {
+  test("the undeliverable number is accepted, and its challenge reports failed", async () => {
     const { t } = await seeded();
     const response = await t.call("POST", "/auth/otp", { body: { phone: UNDELIVERABLE_PHONE, purpose: "sign_in" } });
     expect(response.status).toBe(200);
     const { challengeId } = (await response.json()) as { challengeId: string };
     const status = await t.call("GET", `/auth/otp/${challengeId}`);
-    expect(((await status.json()) as { deliveryStatus: string }).deliveryStatus).toBe("undeliverable");
+    expect(((await status.json()) as { deliveryStatus: string }).deliveryStatus).toBe("failed");
   });
 
   test("a staging server marks the seed's undeliverable number from FAKE_UNDELIVERABLE_PHONES", async () => {

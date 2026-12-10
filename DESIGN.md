@@ -1063,6 +1063,56 @@ rows, the meet card, sheets and fields stay solid, so every pair in the contrast
   same scrim is the sheet backdrop and the round buttons on a photo.
 - The marquee band is dark in both themes; its text is `app-ink-dark`.
 
+Reels. The Reels tab is a feed of short videos, one per screen, each about one show. The videos stay on Instagram: the
+app shows Instagram's own embed and the server keeps only the link.
+
+- The reel page is `app-marquee` in both themes: a dark stage, the way video apps hold one. Its text is `app-on-photo`.
+- The embed shows only the video. The video runs from the top of the screen, under the status bar, down to the top of the
+  tab bar, and never under it; it is cropped to cover that frame the way video apps do. The app hides Instagram's header,
+  likes, comment row and play button. A clear layer over the video takes every touch, so a swipe always moves the reels.
+  Under the status bar a shallow `app-scrim` clears into the video over the status bar's height plus 48, so the light
+  status icons read over a bright frame.
+- While the Reels tab is open the tab bar is the stage: `app-marquee` behind it, with the dark scheme's `app-muted` and
+  `app-ink` for its icons and labels in both themes. On iOS 26 the system draws the glass bar from what is behind it, so
+  the bar reads dark because the stage under it is dark.
+- At the foot of the video sit the show's title and day and the save button, a round button on a photo (so glass on iOS
+  26). They sit on a gradient, not a strip: clear for the first 48 of its height so it fades into the video, `app-scrim`
+  where the text starts, and `app-marquee` at the bottom edge, where it meets the bar. The text never sits above the
+  `app-scrim` stop, so `app-on-photo` keeps its 4.5 over a white frame. A save is a filled heart. The line "Swipe left
+  for the show" carries a caret pointing left.
+- A tap plays or pauses. A double tap saves (it never removes a save) and a filled heart, twice the hit size (88), pops
+  where the finger was with the `snappy` spring, holds for `base` and fades out over `base`. With Reduce Motion it does not
+  pop, it only fades.
+- Swipe up for the next reel. Swipe left, or tap the show's line, and the show's page slides in beside the reel, the same
+  page as from the list. Its back button, or a swipe right, returns to the reel.
+- Only the reel on screen plays, and it starts by itself as soon as it covers half the screen, before the swipe settles.
+  The next reel is loaded; once the reel on screen has played for 3 seconds the next one's video is buffered too, paused
+  on its first frame, so the next swipe starts at once. The reel above and the rest load nothing. While another tab or
+  screen is in front or the app is in the background nothing is loaded at all, and the feed comes back on the same reel.
+- The feed keeps the reel on screen when reels are added or expire ahead of it. When the next reels are loading or would
+  not load, the feed ends on one more page, the stage with `app-on-photo` text: a spinner, or "We couldn't load more
+  reels." and Try again.
+- Loading, empty and error states sit on `app-bg` like any other tab, so the status icons follow the theme there and turn
+  light only once reels are on the stage. Scrolls the app makes (back from the show, a recycled page) jump instead of slide with Reduce
+  Motion.
+
+Broken reels. A reel can fail to play: a login wall, a removed post, too many requests, or a renderer the system killed.
+
+- The app mounts the embed again after a dead renderer, twice per reel at most.
+- When the reel on screen shows no frame within 8 seconds, or the embed reports an error, the stage shows a short line in
+  `app-on-photo` ("This reel won't play here."), Try again (a fresh embed) and View on Instagram, centred over the video
+  area above the foot. Nothing opens Instagram or the browser except that button and the credit below.
+
+Credit and privacy.
+
+- Every reel credits its source: under the show line, a text button with the Instagram glyph, "View on Instagram", opens
+  the reel on Instagram. The crop still hides the creator's name in the embed; whether that meets Meta's embed terms is
+  the owner's call (docs/review/codebase-review-2026-12-09.md, R12).
+- The embed keeps no third-party cookies and shares no cookies with the app. It contacts Instagram as soon as the tab
+  is open, before a tap, which the privacy notice must say (S7).
+- Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or
+  paused. Opening the show moves focus to its title; Android Back from the show returns to the reel.
+
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
 | Pair | Light | Dark | Needed |
@@ -1103,7 +1153,10 @@ and the phone field hid its +91. A poster title takes the largest `display-poste
 directions: at most three lines (four on the show hero) across, and above the category line, which scales, down. The meet time
 stays on one line: where the hour has two digits and the phone is narrow, it shrinks to fit and never wraps. At a text size
 of 1.3 or more the layout takes its large-text form: the countdown goes on its own row under the meet time, so the time keeps
-its width, and the plan steps stack in a column, each bar beside its label, so no label breaks inside a word. Radii (14 fields and
+its width, the plan steps stack in a column, each bar beside its label, so no label breaks inside a word, and on the code
+screen Paste goes on its own row under "Not there yet? Send again", which wraps rather than running into it. The chat field grows
+with its text to four lines but never past a fifth of the window's height, so on a small phone with the keyboard open the
+messages and the send button stay in view. Radii (14 fields and
 faces, 16 cards, 20 the featured card, 24 sheet top, pill), spacing in
 dp, hit areas (44 minimum, 56 primary button, 48 secondary), the springs and the pressed feedback are in `native.ts` too.
 

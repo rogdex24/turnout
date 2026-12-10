@@ -41,6 +41,7 @@ Versions that did not qualify, kept so nobody bumps to them by hand before the a
 | Server state | `react-native-mmkv` | 4.3.2 | 2026-06-22 | https://github.com/mrousavy/react-native-mmkv | installed (`apps/mobile`) |
 | Server state | `expo-crypto` | 58.0.7 (planned 58.0.6) | 2026-10-09 | https://docs.expo.dev/versions/v58.0.0/sdk/crypto/ | installed (`apps/mobile`) |
 | Server state | `expo-secure-store` | 58.0.2 (candidate) | 2026-10-01 | https://docs.expo.dev/versions/v58.0.0/sdk/securestore/ | installed (`apps/mobile`) |
+| Server state | `expo-network` | 58.0.5 | 2026-11-11 | https://docs.expo.dev/versions/v58.0.0/sdk/network/ | installed (`apps/mobile`): feeds TanStack Query's `onlineManager` |
 | Forms | `react-hook-form` | 7.90.0 (candidate) | 2026-10-11 | https://react-hook-form.com | installed (`apps/mobile`) |
 | Forms | `zod` | 4.6.6 | 2026-10-11 | https://zod.dev | planned (contract package, workspaces stream) |
 | Sessions | `jose` | 6.2.12 | 2026-09-05 | https://github.com/panva/jose | planned (server, S1) |

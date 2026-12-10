@@ -21,7 +21,10 @@ export type PushSendResult = { ok: true; ticketId: string } | { ok: false; error
 export type PushReceiptResult = { ok: true } | { ok: false; errorCode: string; gone: boolean };
 
 export interface PushSender {
-  /** One result per message, in the same order. Throws when the service could not be reached: nothing was sent and the caller tries again. */
+  /**
+   * One result per message, in the same order. A part of the batch that could not be sent answers `send_failed` for its messages.
+   * Throws when the service could not be reached at all: nothing was sent and the caller tries again.
+   */
   send(messages: readonly PushMessage[]): Promise<PushSendResult[]>;
   /** The receipts the service has for these ticket ids. An id it has no receipt for yet is left out. */
   receipts(ticketIds: readonly string[]): Promise<Map<string, PushReceiptResult>>;

@@ -18,9 +18,10 @@ export function useSendCode(): (phone: string) => Promise<SendResult> {
     whatsappOtp.cancelHandshake();
     whatsappOtp.startHandshake();
     try {
-      const { challengeId } = await requestOtp(api, phone);
+      const { challengeId, expiresAt } = await requestOtp(api, phone);
       const sentAt = Date.now();
-      begin({ phone, challengeId, sentAt, resendOpensAt: resendAt(sentAt) });
+      // A time that does not parse is NaN, and a NaN expiry is never restored after a restart.
+      begin({ phone, challengeId, sentAt, resendOpensAt: resendAt(sentAt), expiresAt: Date.parse(expiresAt) });
       return { ok: true };
     } catch (error) {
       whatsappOtp.cancelHandshake();

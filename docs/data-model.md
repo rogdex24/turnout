@@ -564,7 +564,8 @@ Rules the schema encodes:
 - A handle has no row until it is submitted ("missing" is the absence of a row). `reject_reason` is only set on a
   rejected row.
 - A challenge's `delivery_status` only moves up (`pending`, `sent`, `delivered`, `read`); `failed` and
-  `undeliverable` can follow any of them. The API reports `pending` as `sent` and `reviewer` as `delivered`.
+  `undeliverable` can follow any of them. The unauthenticated status poll says only `sent` (every other status) or
+  `failed` (`failed`, `undeliverable`), so it tells no caller who reads their messages or which numbers have WhatsApp.
 - Keys in `rate_bucket` are HMACs (scope plus subject, keyed with `OTP_PEPPER`), so the table holds no phone and no IP.
 - `phone_hash` is `HMAC-SHA256(OTP_PEPPER, "phone:" + e164)`.
 - A plan has a `reason` exactly when it is `no_group` or `withdrawn` (`CHECK`). A member has one live plan per

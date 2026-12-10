@@ -10,6 +10,13 @@ export function isTerminal(state: PlanState): boolean {
   return (TERMINAL_PLAN_STATES as readonly string[]).includes(state);
 }
 
+export const PLAN_POLL_MS = 60_000;
+
+/** How often the plan screen reads the plan again: every minute while it is on top and the plan can still move, else never. */
+export function planPollMs(state: PlanState | undefined, focused: boolean): number | false {
+  return focused && (state === undefined || !isTerminal(state)) ? PLAN_POLL_MS : false;
+}
+
 /**
  * The states where the person has something to do: add a ticket, send another one, or go to the meet card. The Plans tab shows a
  * badge for each such plan. A plan that is only waiting (checking, finding a group, confirmed) or has ended asks for nothing.

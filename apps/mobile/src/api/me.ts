@@ -1,4 +1,4 @@
-import type { Query } from "@tanstack/react-query";
+import type { Query, QueryFunctionContext } from "@tanstack/react-query";
 import {
   type DeleteAccountRequest,
   type DeleteCodeResponse,
@@ -7,15 +7,38 @@ import {
   meResponseSchema,
 } from "@turnout/contract/app/me";
 import { z } from "zod";
+import { offlineError } from "../model/apiError";
 import type { ApiClient } from "./client";
+import type { Connectivity } from "./connectivity";
 import { queryKeys } from "./keys";
 
 export function fetchMe(api: ApiClient): Promise<MeResponse> {
   return api.request({ path: "/me", schema: meResponseSchema });
 }
 
-/** The signed-in member. The gates read it, so it is also kept on disk (encrypted) and a start without a network still routes. */
-export const meQuery = (api: ApiClient) => ({ queryKey: queryKeys.me(), queryFn: () => fetchMe(api) });
+/** How long a start with no saved `me` waits for the server before the gate shows the retry screen. */
+export const ME_START_DEADLINE_MS = 8_000;
+
+/**
+ * The signed-in member. The gates read it, so it is also kept on disk (encrypted) and a start without a network still routes. With
+ * nothing saved the splash waits on it, so a server that does not answer within the deadline counts as offline: the query pauses and
+ * the gate shows the retry screen, instead of holding the splash through a dead network's timeouts and retries.
+ */
+export const meQuery = (api: ApiClient, connectivity: Connectivity) => ({
+  queryKey: queryKeys.me(),
+  queryFn: ({ client }: QueryFunctionContext) => {
+    const request = fetchMe(api);
+    if (client.getQueryData(queryKeys.me()) !== undefined) return request;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        connectivity.report(false);
+        reject(offlineError());
+      }, ME_START_DEADLINE_MS);
+    });
+    return Promise.race([request, deadline]).finally(() => clearTimeout(timer));
+  },
+});
 
 /** While the handle check is pending, `me` is asked again every minute so the strip clears or changes without a restart. */
 export const HANDLE_POLL_MS = 60_000;

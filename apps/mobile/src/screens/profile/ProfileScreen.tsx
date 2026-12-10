@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { clearPickOrigin, notePickOrigin, type PickOrigin, takePendingPick } from "@/api/pendingPick";
 import { deletePickedFile } from "@/api/pickedFiles";
 import { runSave, SaveError } from "@/api/saveProfile";
 import { profile } from "@/copy/profile";
@@ -9,7 +10,9 @@ import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
 import { problemsToErrors, saveErrorToErrors } from "./messages";
 import { type PhotoStatus, ProfileView } from "./ProfileView";
-import { choosePhoto, type PreparedPhoto, readPhoto } from "./photoFile";
+import { choosePhoto, type PreparedPhoto, preparePhoto, readPhoto } from "./photoFile";
+
+const PICK_ORIGIN: PickOrigin = { screen: "profile" };
 
 export interface ProfileScreenProps {
   /** Settings passes a way back; the onboarding step has none. */
@@ -23,7 +26,7 @@ export interface ProfileScreenProps {
  */
 export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const api = useApi();
-  const { queryClient } = useDeps();
+  const { queryClient, prefs } = useDeps();
   const me = useMe().data;
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFromMe(me));
   const [picked, setPicked] = useState<PreparedPhoto | null>(null);
@@ -36,6 +39,20 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const dropPicked = () => {
     if (picked) deletePickedFile(picked.uri);
   };
+
+  // Android can end the app while the photo library is open. The picture chosen then comes back here when the app starts again.
+  useEffect(() => {
+    let live = true;
+    void takePendingPick(prefs, PICK_ORIGIN)
+      .then((asset) => (asset ? preparePhoto(asset.uri) : null))
+      .then((photo) => {
+        if (live && photo) setPicked(photo);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [prefs]);
 
   const save = useMutation({
     mutationFn: (steps: Parameters<typeof runSave>[1]) =>
@@ -82,6 +99,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const pickPhoto = async () => {
     setPicking(true);
     setSaved(false);
+    notePickOrigin(prefs, PICK_ORIGIN);
     try {
       const photo = await choosePhoto();
       if (photo) {
@@ -92,6 +110,7 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
     } catch (error) {
       setErrors((current) => ({ ...current, photo: isApiError(error) ? profile.errors.server : profile.photo.errors.unreadable }));
     } finally {
+      clearPickOrigin(prefs);
       setPicking(false);
     }
   };

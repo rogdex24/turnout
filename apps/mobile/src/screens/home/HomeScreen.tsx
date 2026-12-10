@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState, useSyncExternalStore } from "react";
-import { areasQuery, showsListQuery } from "@/api/shows";
+import { areasQuery, refreshShowsList, showsListQuery } from "@/api/shows";
 import { pendingRead } from "@/model/apiError";
 import { dayGroups, listItems, mergePages } from "@/model/showList";
 import { useDeps } from "@/providers/AppProviders";
@@ -27,7 +27,7 @@ export interface HomeScreenProps {
  */
 export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScreenProps) {
   const api = useApi();
-  const { connectivity } = useDeps();
+  const { connectivity, queryClient } = useDeps();
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
   const now = useNow(CLOCK_EVERY_MS);
   const [area, setArea] = useState<string | null>(null);
@@ -57,13 +57,13 @@ export function HomeScreen({ onOpenShow, onOpenPlan, onChangeHandle }: HomeScree
       plan={glassBuilt() ? null : bar}
       offline={offline}
       refreshing={shows.isRefetching && !shows.isFetchingNextPage}
-      onRefresh={() => void shows.refetch()}
+      onRefresh={() => void refreshShowsList(queryClient, area)}
       onEndReached={() => {
         if (shows.hasNextPage && !shows.isFetchingNextPage && !shows.isFetchNextPageError) void shows.fetchNextPage();
       }}
       more={shows.isFetchingNextPage ? "loading" : shows.isFetchNextPageError ? "failed" : "idle"}
       onRetryMore={() => void shows.fetchNextPage()}
-      onRetry={() => void shows.refetch()}
+      onRetry={() => void refreshShowsList(queryClient, area)}
       onOpenShow={onOpenShow}
     />
   );

@@ -47,18 +47,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      // Universal Links for the same host and variant as the Android filters. The server's apple-app-site-association names the app
+      // from APP_LINKS_IOS_APP_IDS (team id and bundle id), so nothing secret is here.
+      ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
     },
     android: {
       package: v.bundleId,
       // Nothing on the phone should be restored onto another one (withNoDataExtraction below covers the device transfer): the cache key lives in the keystore and cannot follow it, so a
       // restored cache file would be noise, and the small facts in prefs (whose cache this is) should not follow either.
       allowBackup: false,
+      // Off on purpose: react-native-screens 4 does not take the predictive back callback, so with it on a back gesture leaves the app
+      // instead of popping the stack (expo/expo#39092, closed as fixed only in react-native-screens 5). Turn it on with that upgrade.
+      predictiveBackGestureEnabled: false,
       // The photo and the ticket come from system pickers, which hand over one file with no storage permission. The libraries add the old
       // shared storage permissions up to Android 12 anyway, so they are removed: the app never reads or writes shared storage.
+      // expo-screen-capture adds READ_MEDIA_IMAGES for a screenshot listener the app does not use; it only blocks capture.
       // The Expo template also asks to draw over other apps, which only the development overlay needs, so release builds drop it.
       blockedPermissions: [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
         ...(variant === "preview" || variant === "production" ? ["android.permission.SYSTEM_ALERT_WINDOW"] : []),
       ],
       ...(intentFilters.length > 0 ? { intentFilters } : {}),
