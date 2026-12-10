@@ -98,6 +98,28 @@ export function revealedMembers(db: Database, groupId: string, viewerMemberId: s
   });
 }
 
+/**
+ * The people who left the group after `revealedAt`, so the viewer has already seen them, and are not in it now. Only the ref and the
+ * first name: the app lists them in the report form and nowhere else, and a report finds the person by the ref.
+ */
+export function leftMembers(
+  db: Database,
+  groupId: string,
+  viewerMemberId: string,
+  revealedAt: string,
+): { memberRef: string; firstName: string }[] {
+  const rows = db
+    .query(
+      `SELECT gm.member_ref AS memberRef, COALESCE(p.first_name, '') AS firstName FROM group_member gm
+       LEFT JOIN profile p ON p.member_id = gm.member_id
+       WHERE gm.group_id = ?1 AND gm.member_id != ?2 AND gm.left_at IS NOT NULL AND gm.left_at >= ?3
+         AND gm.member_id NOT IN (SELECT member_id FROM group_member WHERE group_id = ?1 AND left_at IS NULL)
+       ORDER BY gm.left_at, gm.id`,
+    )
+    .all(groupId, viewerMemberId, revealedAt) as { memberRef: string; firstName: string }[];
+  return rows;
+}
+
 /** The photo key for one member of the group, by the opaque ref. Null when the ref is not a current member of this group. */
 export function memberPhotoKey(db: Database, groupId: string, memberRef: string): string | null {
   const row = db

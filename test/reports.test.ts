@@ -112,6 +112,36 @@ describe("POST /reports", () => {
     }
   });
 
+  test("the others see the reported person under leftMembers, without a photo, and a second report from them suspends", async () => {
+    const s = await setup();
+    const [a, b, c] = s.members as [Session, Session, Session];
+    await s.at(OPEN);
+    const bRef = refOf(s, b);
+    expect((await report(s, a, b)).status).toBe(201);
+    const group = (await (await s.t.call("GET", `/groups/${s.groupId}`, { token: c.token })).json()) as {
+      members: { memberRef: string }[];
+      leftMembers?: unknown[];
+    };
+    expect(group.members.map((m) => m.memberRef)).not.toContain(bRef);
+    expect(group.leftMembers).toEqual([{ memberRef: bRef, firstName: "Person1" }]);
+    const second = await s.t.call("POST", "/reports", {
+      token: c.token,
+      body: { groupId: s.groupId, memberRef: bRef, body: "Me too.", clientId: nextClient() },
+    });
+    expect(second.status).toBe(201);
+    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "suspended", status_reason: "report" });
+  });
+
+  test("someone who left before the reveal is never listed", async () => {
+    const s = await setup();
+    const [a, b] = s.members as [Session, Session];
+    await s.at(OPEN - HOUR);
+    s.t.db.query("UPDATE group_member SET left_at = ? WHERE member_id = ?").run(s.t.clock().toISOString(), b.memberId);
+    await s.at(OPEN);
+    const group = (await (await s.t.call("GET", `/groups/${s.groupId}`, { token: a.token })).json()) as { leftMembers?: unknown[] };
+    expect(group.leftMembers).toBeUndefined();
+  });
+
   test("the subject's next call is 403, and signing in again is refused", async () => {
     const s = await setup();
     const [a, b] = s.members as [Session, Session];

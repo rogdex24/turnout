@@ -6,7 +6,7 @@ import {
   type MemberPhotoResponse,
 } from "@turnout/contract/app/groups";
 import { downvotedRefs } from "../../social/feedback.js";
-import { belowPlan, checkIn, getGroupForMember, groupSize, memberPhotoKey, revealedMembers } from "../../social/groups.js";
+import { belowPlan, checkIn, getGroupForMember, groupSize, leftMembers, memberPhotoKey, revealedMembers } from "../../social/groups.js";
 import { canReveal, meetAt, milestones, revealAt, revealClosed } from "../../social/model/schedule.js";
 import { getPlan } from "../../social/plans.js";
 import { authed } from "../auth.js";
@@ -60,7 +60,9 @@ export const groupRoutes: Route[] = [
               downvotedRefs: downvotedRefs(app.db, group.id, row.id),
             }
           : {};
-      return ok({ ...before, cafe, members, ...feedback } satisfies GroupResponse);
+      // Only for the report form: someone a report or a leave took out can still be reported by the others.
+      const left = leftMembers(app.db, group.id, row.id, before.revealAt);
+      return ok({ ...before, cafe, members, ...(left.length > 0 ? { leftMembers: left } : {}), ...feedback } satisfies GroupResponse);
     },
   },
   {
