@@ -1,6 +1,6 @@
 /** The profile form: onboarding after sign-in, and Settings later. The guide asks for a first name only. */
 export const profile = {
-  title: "Your first name",
+  title: "Your profile",
   lead: "Reviews you write show your first name. Nothing else about you is shown.",
   firstName: {
     label: "First name",
