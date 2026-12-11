@@ -6,7 +6,7 @@ This is the notice a person agrees to when they sign in. The text below is the s
 
 Turnout is a guide to events in Hyderabad you can go to alone. This notice says what we keep about you and why.
 
-What we keep: your phone number, your first name, and what you do in the app: the events you save, the hosts and series you follow, the booking links you open, the events you say you went to, the reviews you write and any report you make. If an earlier version of the app asked you for your gender, a photo or an Instagram or LinkedIn handle, we keep what you gave until you delete your account. We no longer ask for them.
+What we keep: your phone number, your first name, and what you do in the app: the events you save, the hosts and series you follow, the booking links you open, the events you say you went to and the reviews you write. If an earlier version of the app asked you for your gender, a photo or an Instagram or LinkedIn handle, we keep what you gave until you delete your account. We no longer ask for them.
 
 Why: your phone number is how you sign in. Your saves and follows let us remind you before an event and tell you when a host you follow posts a new date. We count the booking links you open so a host can see how many people Turnout sent them; hosts see totals, never who. Saying you went to an event lets you review it.
 

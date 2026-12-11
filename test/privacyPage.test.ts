@@ -55,6 +55,8 @@ describe("/privacy and the notice", () => {
     ]) {
       expect(NOTICE_TEXT).toContain(phrase);
     }
+    // Member reports left with go-together, so the notice does not say we keep them.
+    expect(NOTICE_TEXT).not.toMatch(/report you make/i);
   });
 
   test("the text uses none of the banned words and no em dash", () => {
