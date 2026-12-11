@@ -1,4 +1,13 @@
-import { formatEventDay, formatEventShort, formatEventTime, formatEventWhen, formatPrice, parseLocal, priceFrom } from "./eventTime";
+import {
+  eventStarted,
+  formatEventDay,
+  formatEventShort,
+  formatEventTime,
+  formatEventWhen,
+  formatPrice,
+  parseLocal,
+  priceFrom,
+} from "./eventTime";
 
 describe("parseLocal", () => {
   it("reads a timed value with an offset", () => {
@@ -89,5 +98,22 @@ describe("formatEventShort", () => {
     expect(formatEventShort("2026-11-07T19:00:00+05:30")).toBe("Sat 7:00 PM");
     expect(formatEventShort("2026-11-07")).toBe("Sat 7 Nov");
     expect(formatEventShort("soon")).toBe("soon");
+  });
+});
+
+describe("eventStarted", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("turns at the start time", () => {
+    const event = { starts_at: "2026-10-30T14:30:00.000Z", starts_at_local: "2026-10-30T20:00:00+05:30" };
+    expect(eventStarted(event, at("2026-10-30T14:29:59Z"))).toBe(false);
+    expect(eventStarted(event, at("2026-10-30T14:30:00Z"))).toBe(true);
+  });
+  it("reads the local time when there is no instant, and a bare date from the start of that day in India", () => {
+    expect(eventStarted({ starts_at: null, starts_at_local: "2026-10-30T20:00:00+05:30" }, at("2026-10-30T14:31:00Z"))).toBe(true);
+    expect(eventStarted({ starts_at: null, starts_at_local: "2026-10-30" }, at("2026-10-29T18:29:00Z"))).toBe(false);
+    expect(eventStarted({ starts_at: null, starts_at_local: "2026-10-30" }, at("2026-10-29T18:30:00Z"))).toBe(true);
+  });
+  it("treats a time it cannot read as not started, so Book and Save stay", () => {
+    expect(eventStarted({ starts_at: null, starts_at_local: "soon" }, at("2030-01-01T00:00:00Z"))).toBe(false);
   });
 });

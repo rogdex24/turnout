@@ -5,9 +5,11 @@ import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { eventDetailQuery } from "@/api/events";
 import { isApiError, pendingRead } from "@/model/apiError";
+import { eventStarted } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
+import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
 import { EventReviews } from "./EventReviews";
@@ -35,6 +37,8 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
   const { prefs } = useDeps();
   const shown = query.data !== undefined;
   const saved = isSaved(saves.data, eventId);
+  // Read once a minute, so a page left open drops Book and Save when the event begins.
+  const now = useNow(60_000);
 
   // The top of the funnel: counted once per event page, when the event is on screen.
   useEffect(() => {
@@ -62,6 +66,7 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
         openInBrowser(url);
       }}
       saved={saved}
+      started={query.data ? eventStarted(query.data, now) : false}
       onToggleSave={() => {
         if (!query.data) return;
         const next = !saved;

@@ -23,6 +23,7 @@ const base: EventViewProps = {
   onOpenHost: noop,
   saved: false,
   onToggleSave: noop,
+  started: false,
   reviewAction: <ReviewActionView action="write" onIWent={noop} onWrite={noop} />,
   reviews: <EventReviewsView reviews={eventReviewsFixture()} />,
 };

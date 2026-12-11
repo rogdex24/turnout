@@ -14,6 +14,7 @@ const base = (over: Partial<EventViewProps> = {}): EventViewProps => ({
   onOpenHost: jest.fn(),
   saved: false,
   onToggleSave: jest.fn(),
+  started: false,
   ...over,
 });
 
@@ -143,6 +144,14 @@ describe("EventView, the guide parts", () => {
     expect(props.onToggleSave).toHaveBeenCalled();
     await draw({ saved: true });
     expect(screen.getByText(copy.saved)).toBeOnTheScreen();
+  });
+
+  it("leaves out Book and Save once the event has started, and keeps the review action", async () => {
+    await draw({ started: true, reviewAction: <Text>action slot</Text> });
+    expect(screen.getByTestId("event-ticket")).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-book")).toBeNull();
+    expect(screen.queryByTestId("event-save")).toBeNull();
+    expect(screen.getByText("action slot")).toBeOnTheScreen();
   });
 
   it("draws the review slots it is given", async () => {

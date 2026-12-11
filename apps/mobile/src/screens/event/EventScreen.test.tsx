@@ -18,13 +18,18 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
 
 let openURL: jest.SpyInstance;
+let now: jest.SpyInstance;
+/** The fixture starts at 8 PM IST on 30 Oct; the page is opened the day before unless a test moves the clock. */
+const BEFORE_START = Date.parse("2026-10-29T10:00:00.000Z");
 beforeEach(() => {
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  now = jest.spyOn(Date, "now").mockReturnValue(BEFORE_START);
 });
 
 afterEach(() => {
   clearTestClients();
   openURL.mockRestore();
+  now.mockRestore();
   mockTrack.mockClear();
 });
 
@@ -167,6 +172,15 @@ describe("EventScreen", () => {
     expect(await screen.findByText(copy.saved)).toBeOnTheScreen();
     expect(app.transport.callsTo("PUT /events/monsoon-theory/save")).toHaveLength(1);
     expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "monsoon-theory", saved: true });
+  });
+
+  it("drops Book and Save once the event has started, and keeps the review action", async () => {
+    now.mockReturnValue(Date.parse("2026-10-30T15:00:00.000Z"));
+    await open();
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-book")).toBeNull();
+    expect(screen.queryByTestId("event-save")).toBeNull();
+    expect(await screen.findByTestId("review-action")).toBeOnTheScreen();
   });
 
   it("opens the host page", async () => {

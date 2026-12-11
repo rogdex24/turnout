@@ -23,6 +23,16 @@ export function parseLocal(value: string): LocalTime | null {
   return valid ? { year, month, day, hour, minute, dateOnly } : null;
 }
 
+/**
+ * Whether the event has begun at `now`: from `starts_at`, else `starts_at_local` (a bare date counts from midnight in India). A time
+ * it cannot read is not started, so the page keeps Book and Save rather than hiding them by mistake.
+ */
+export function eventStarted(event: { starts_at: string | null; starts_at_local: string }, now: number): boolean {
+  const local = event.starts_at_local;
+  const start = Date.parse(event.starts_at ?? (/^\d{4}-\d{2}-\d{2}$/.test(local) ? `${local}T00:00:00+05:30` : local));
+  return !Number.isNaN(start) && now >= start;
+}
+
 /** "Sat 7 Nov" */
 export function formatEventDay(value: string): string {
   const t = parseLocal(value);

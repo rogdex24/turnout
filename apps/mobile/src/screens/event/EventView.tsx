@@ -41,6 +41,8 @@ export interface EventViewProps {
   /** The event is in Saved. */
   saved: boolean;
   onToggleSave: () => void;
+  /** The event has begun: Book and Save are left out, the review action stays. */
+  started: boolean;
   /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
   reviewAction?: ReactNode;
   /** The rollup and the first few reviews. Nothing when the reviews did not load. */
@@ -116,39 +118,44 @@ function Facts({ event }: { event: ApiEventDetail }) {
   );
 }
 
-/** The ticket stub: venue and price over a dashed tear line, then Book (opens in the browser) and Save. */
+/** The ticket stub: venue and price over a dashed tear line, then Book (opens in the browser) and Save until the event starts. */
 function TicketStub({
   event,
   saved,
+  started,
   onBook,
   onToggleSave,
-}: Pick<EventViewProps, "saved" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
+}: Pick<EventViewProps, "saved" | "started" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
   const ticketUrl = safeWebUrl(event.ticket_url);
   const source = event.source.name;
   return (
     <View accessible={false} className="overflow-hidden rounded-card border border-line bg-surface" testID="event-ticket">
       <Facts event={event} />
-      <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
-      <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
-        {ticketUrl ? (
-          <Button
-            title={source ? copy.book(source) : copy.bookFallback}
-            accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
-            icon={ArrowSquareOut}
-            onPress={() => onBook(ticketUrl)}
-            testID="event-book"
-          />
-        ) : null}
-        <Button
-          variant="secondary"
-          title={saved ? copy.saved : copy.save}
-          accessibilityLabel={saved ? copy.savedLabel : copy.saveLabel}
-          accessibilityState={{ selected: saved }}
-          icon={BookmarkSimple}
-          onPress={onToggleSave}
-          testID="event-save"
-        />
-      </View>
+      {started ? null : (
+        <>
+          <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
+          <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
+            {ticketUrl ? (
+              <Button
+                title={source ? copy.book(source) : copy.bookFallback}
+                accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
+                icon={ArrowSquareOut}
+                onPress={() => onBook(ticketUrl)}
+                testID="event-book"
+              />
+            ) : null}
+            <Button
+              variant="secondary"
+              title={saved ? copy.saved : copy.save}
+              accessibilityLabel={saved ? copy.savedLabel : copy.saveLabel}
+              accessibilityState={{ selected: saved }}
+              icon={BookmarkSimple}
+              onPress={onToggleSave}
+              testID="event-save"
+            />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -267,7 +274,7 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
             </View>
           ) : null}
           <TagChips tags={event.tags} />
-          <TicketStub event={event} saved={props.saved} onBook={props.onBook} onToggleSave={props.onToggleSave} />
+          <TicketStub event={event} saved={props.saved} started={props.started} onBook={props.onBook} onToggleSave={props.onToggleSave} />
           <GoingAlone newcomer={event.newcomer} />
           {props.reviewAction}
           {props.reviews}
