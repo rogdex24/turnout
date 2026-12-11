@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { migrate } from "../src/migrate.js";
-import { isInLockedGroup } from "../src/social/handles.js";
+import { eraseMember } from "../src/social/deletion.js";
 import { openDb } from "../src/utils/openDb.js";
 import { memoryDb } from "./helpers.js";
 
@@ -12,32 +12,25 @@ const SOCIAL_TABLES = [
   "auth_session",
   "otp_challenge",
   "otp_early_status",
-  "profile",
-  "social_handle",
+  "member_private",
   "consent_record",
   "rate_bucket",
-  "start_override",
-  "show_group",
-  "plan",
-  "ticket_proof",
-  "group_member",
   "device",
   "notice",
   "push_delivery",
+  "event_save",
+  "follow",
+  "outbound_click",
   "operator_action",
   "scheduler_lease",
   "ticker_step",
   "alert_sent",
-  "message",
-  "thread_presence",
-  "downvote",
-  "met_edge",
-  "feedback_close",
-  "report",
-  "ban_list",
+  "ban",
   "ban_pepper_check",
   "reel",
   "reel_save",
+  "attendance",
+  "review",
 ];
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -46,14 +39,15 @@ function schemaSnapshot(db: ReturnType<typeof openDb>): string {
   return JSON.stringify(rows);
 }
 
-function insertMember(db: ReturnType<typeof openDb>, id: string, phone: string | null = `+120255501${id.slice(1).padStart(2, "0")}`) {
-  db.query("INSERT INTO member (id, phone_e164, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    id,
-    phone,
-    phone === null ? "deleted" : "active",
-    NOW,
-    NOW,
-  );
+function insertMember(db: ReturnType<typeof openDb>, id: string, phone = `+120255501${id.slice(1).padStart(2, "0")}`) {
+  db.query("INSERT INTO member (id, state, created_at) VALUES (?, 'active', ?)").run(id, NOW);
+  db.query("INSERT INTO member_private (member_id, phone) VALUES (?, ?)").run(id, phone);
+}
+
+function insertSession(db: ReturnType<typeof openDb>, id: string, memberId: string) {
+  db.query(
+    "INSERT INTO auth_session (id, member_id, refresh_hash, created_at, last_used_at, expires_at, chain_started_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run(id, memberId, `h-${id}`, NOW, NOW, NOW, NOW);
 }
 
 describe("social schema", () => {
@@ -90,9 +84,7 @@ describe("social schema", () => {
 
   test("foreign keys are enforced", () => {
     const db = memoryDb();
-    expect(() => db.query("INSERT INTO profile (member_id, created_at, updated_at) VALUES ('nobody', ?, ?)").run(NOW, NOW)).toThrow(
-      /FOREIGN KEY/,
-    );
+    expect(() => db.query("INSERT INTO member_private (member_id, phone) VALUES ('nobody', '+12025550101')").run()).toThrow(/FOREIGN KEY/);
     expect(() =>
       db
         .query("INSERT INTO consent_record (id, member_id, notice_version, purpose, given_at) VALUES ('c1', 'nobody', 'v1', 'service', ?)")
@@ -100,57 +92,93 @@ describe("social schema", () => {
     ).toThrow(/FOREIGN KEY/);
   });
 
-  test("deleting a member removes sessions, profile and handle but not consent", () => {
+  test("erasing a member leaves only the tombstone and its consent", () => {
     const db = memoryDb();
     insertMember(db, "m1");
-    db.query("INSERT INTO profile (member_id, created_at, updated_at) VALUES ('m1', ?, ?)").run(NOW, NOW);
+    insertMember(db, "m2");
+    insertSession(db, "s1", "m1");
     db.query(
-      "INSERT INTO auth_session (id, member_id, refresh_hash, created_at, last_used_at, expires_at) VALUES ('s1', 'm1', 'h', ?, ?, ?)",
-    ).run(NOW, NOW, NOW);
+      "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('d1', 'm1', 's1', 'ExponentPushToken[a]', 'ios', ?, ?)",
+    ).run(NOW, NOW);
     db.query("INSERT INTO consent_record (id, member_id, notice_version, purpose, given_at) VALUES ('c1', 'm1', 'v1', 'service', ?)").run(
       NOW,
     );
-    expect(() => db.query("DELETE FROM member WHERE id = 'm1'").run()).toThrow(/FOREIGN KEY/);
-    db.query("DELETE FROM profile WHERE member_id = 'm1'").run();
-    db.query("DELETE FROM auth_session WHERE member_id = 'm1'").run();
-    db.query("UPDATE member SET status = 'deleted', phone_e164 = NULL WHERE id = 'm1'").run();
-    expect(db.query("SELECT status, phone_e164 FROM member WHERE id = 'm1'").get()).toEqual({
-      status: "deleted",
-      phone_e164: null,
+    expect(eraseMember(db, "m1", { kind: "self" }, new Date(NOW))).toEqual({ ok: true, fileKeys: [] });
+
+    expect(db.query("SELECT * FROM member WHERE id = 'm1'").get()).toEqual({
+      id: "m1",
+      state: "deleted",
+      state_reason: "self",
+      created_at: NOW,
+      deleted_at: NOW,
     });
+    const holding: string[] = [];
+    for (const table of SOCIAL_TABLES) {
+      const columns = (db.query(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+      if (!columns.includes("member_id")) continue;
+      const n = (db.query(`SELECT COUNT(*) AS n FROM ${table} WHERE member_id = 'm1'`).get() as { n: number }).n;
+      if (n > 0) holding.push(table);
+    }
+    expect(holding).toEqual(["consent_record"]);
+    expect(db.query("SELECT COUNT(*) AS n FROM device").get()).toEqual({ n: 0 });
+    // The other member is untouched.
+    expect(db.query("SELECT COUNT(*) AS n FROM member_private WHERE member_id = 'm2'").get()).toEqual({ n: 1 });
+  });
+
+  test("a deleted session takes its device with it, and a device needs a session", () => {
+    const db = memoryDb();
+    insertMember(db, "m1");
+    insertSession(db, "s1", "m1");
+    insertSession(db, "s2", "m1");
+    const device =
+      "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES (?, 'm1', ?, ?, 'android', ?, ?)";
+    db.query(device).run("d1", "s1", "ExponentPushToken[a]", NOW, NOW);
+    db.query(device).run("d2", "s2", "ExponentPushToken[b]", NOW, NOW);
+    expect(() => db.query(device).run("d3", null, "ExponentPushToken[c]", NOW, NOW)).toThrow(/NOT NULL/);
+    db.query("DELETE FROM auth_session WHERE id = 's1'").run();
+    expect(db.query("SELECT id FROM device").all()).toEqual([{ id: "d2" }]);
+  });
+
+  test("tables are STRICT: a wrong-typed value is refused, not stored", () => {
+    const db = memoryDb();
+    insertMember(db, "m1");
+    expect(() =>
+      db.query("INSERT INTO rate_bucket (bucket_key, window_start, window_seconds, count) VALUES ('k', 'yesterday', 60, 0)").run(),
+    ).toThrow(/cannot store TEXT value in INTEGER column/);
+    const notStrict = db
+      .query(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (" +
+          SOCIAL_TABLES.map(() => "?").join(", ") +
+          ") AND sql NOT LIKE '%STRICT%'",
+      )
+      .all(...SOCIAL_TABLES);
+    expect(notStrict).toEqual([]);
   });
 
   test("checks reject bad values", () => {
     const db = memoryDb();
     insertMember(db, "m1");
     expect(() => insertMember(db, "m2", "+12025550150")).not.toThrow();
-    expect(() => insertMember(db, "m3", "+12025550150")).toThrow(/UNIQUE/);
-    expect(() => insertMember(db, "m4", null)).not.toThrow();
-    expect(() =>
-      db.query("INSERT INTO member (id, phone_e164, status, created_at, updated_at) VALUES ('m5', NULL, 'active', ?, ?)").run(NOW, NOW),
-    ).toThrow(/CHECK/);
-    expect(() =>
-      db.query("INSERT INTO member (id, phone_e164, status, created_at, updated_at) VALUES ('m6', '9876', 'active', ?, ?)").run(NOW, NOW),
-    ).toThrow(/CHECK/);
-    expect(() =>
-      db
-        .query("INSERT INTO member (id, phone_e164, status, created_at, updated_at) VALUES ('m7', '+12025550107', 'vip', ?, ?)")
-        .run(NOW, NOW),
-    ).toThrow(/CHECK/);
-    expect(() =>
-      db.query("INSERT INTO profile (member_id, gender, created_at, updated_at) VALUES ('m1', 'other', ?, ?)").run(NOW, NOW),
-    ).toThrow(/CHECK/);
-    expect(() =>
-      db
-        .query(
-          "INSERT INTO social_handle (member_id, kind, handle, status, reject_reason, submitted_at, submissions_day, updated_at) VALUES ('m1', 'instagram', 'a.b', 'approved', 'not_found', ?, '2026-01-01', ?)",
-        )
-        .run(NOW, NOW),
-    ).toThrow(/CHECK/);
+    expect(() => db.query("INSERT INTO member_private (member_id, phone) VALUES ('m2', '+12025550150')").run()).toThrow(/UNIQUE/);
+    db.query("INSERT INTO member (id, state, created_at) VALUES ('m3', 'active', ?)").run(NOW);
+    expect(() => db.query("INSERT INTO member_private (member_id, phone) VALUES ('m3', '9876')").run()).toThrow(/CHECK/);
+    expect(() => db.query("INSERT INTO member_private (member_id, phone) VALUES ('m3', NULL)").run()).toThrow(/NOT NULL/);
+    expect(() => db.query("INSERT INTO member (id, state, created_at) VALUES ('m7', 'vip', ?)").run(NOW)).toThrow(/CHECK/);
+    // A tombstone and only a tombstone has a deletion time.
+    expect(() => db.query("INSERT INTO member (id, state, created_at) VALUES ('m8', 'deleted', ?)").run(NOW)).toThrow(/CHECK/);
+    expect(() => db.query("INSERT INTO member (id, state, created_at, deleted_at) VALUES ('m9', 'active', ?, ?)").run(NOW, NOW)).toThrow(
+      /CHECK/,
+    );
+    expect(() => db.query("UPDATE member_private SET gender = 'other' WHERE member_id = 'm1'").run()).toThrow(/CHECK/);
+    // The contract's women-only rule.
+    expect(() => db.query("UPDATE member_private SET gender = 'man', group_kind_pref = 'women_only' WHERE member_id = 'm1'").run()).toThrow(
+      /CHECK/,
+    );
+    db.query("UPDATE member_private SET gender = 'non_binary', group_kind_pref = 'women_only' WHERE member_id = 'm1'").run();
     expect(() =>
       db
         .query(
-          "INSERT INTO otp_challenge (id, phone_hash, purpose, code_hmac, created_at, expires_at, delivery_status) VALUES ('o1', 'h', 'sign_in', 'c', ?, ?, 'bounced')",
+          "INSERT INTO otp_challenge (id, phone_hash, purpose, code_hmac, created_at, expires_at, delivery_state) VALUES ('o1', 'h', 'sign_in', 'c', ?, ?, 'bounced')",
         )
         .run(NOW, NOW),
     ).toThrow(/CHECK/);
@@ -168,116 +196,20 @@ describe("social schema", () => {
     const db = memoryDb();
     const columns = (db.query("PRAGMA table_info(otp_challenge)").all() as { name: string }[]).map((c) => c.name);
     expect(columns).not.toContain("code");
-    expect(columns).not.toContain("phone_e164");
+    expect(columns).not.toContain("phone");
   });
 });
 
-type Db = ReturnType<typeof openDb>;
-
-function insertShow(db: Db, id: string) {
-  db.query(
-    "INSERT OR IGNORE INTO venue (id, name, name_key, geocode_state, created_at, updated_at) VALUES ('v1', 'Hall', 'hall', 'resolved', ?, ?)",
-  ).run(NOW, NOW);
-  db.query(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, time_kind, venue_id, venue_name, category, source_url, content_hash,
-       first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-     VALUES (?, ?, '0', 'A show', '2026-02-01T14:00:00.000Z', 'timed', 'v1', 'Hall', 'comedy', 'https://example.test/x', 'h', ?, ?, 'run', ?)`,
-  ).run(id, id, NOW, NOW, NOW);
-}
-
-function insertPlan(db: Db, id: string, memberId: string, state = "needs_ticket", reason: string | null = null, eventId = "e1") {
-  db.query(
-    `INSERT INTO plan (id, member_id, event_id, dedupe_key, group_type, state, reason, show_title, show_starts_at, venue_name, created_at, updated_at)
-     VALUES (?, ?, ?, 'e1', 'open', ?, ?, 'A show', '2026-02-01T14:00:00.000Z', 'Hall', ?, ?)`,
-  ).run(id, memberId, eventId, state, reason, NOW, NOW);
-}
-
-function insertGroup(db: Db, id: string, state = "confirmed") {
-  db.query(
-    "INSERT INTO show_group (id, event_id, starts_at, group_type, state, created_at, updated_at) VALUES (?, 'e1', ?, 'open', ?, ?, ?)",
-  ).run(id, "2026-02-01T14:00:00.000Z", state, NOW, NOW);
-}
-
-describe("M3 social tables", () => {
+describe("M3 tables", () => {
   function seeded() {
     const db = memoryDb();
     insertMember(db, "m1");
     insertMember(db, "m2");
-    insertShow(db, "e1");
     return db;
   }
 
-  test("a member has one live plan per show, and a finished one frees the slot", () => {
-    const db = seeded();
-    insertPlan(db, "p1", "m1");
-    expect(() => insertPlan(db, "p2", "m1")).toThrow(/UNIQUE/);
-    expect(() => insertPlan(db, "p3", "m2")).not.toThrow();
-    db.query("UPDATE plan SET state = 'withdrawn', reason = 'cancelled' WHERE id = 'p1'").run();
-    expect(() => insertPlan(db, "p4", "m1")).not.toThrow();
-    db.close();
-  });
-
-  test("a reason belongs to exactly the plans that ended without a show", () => {
-    const db = seeded();
-    expect(() => insertPlan(db, "p1", "m1", "no_group", null)).toThrow(/CHECK/);
-    expect(() => insertPlan(db, "p2", "m1", "finding_group", "no_match")).toThrow(/CHECK/);
-    expect(() => insertPlan(db, "p3", "m1", "no_group", "no_match")).not.toThrow();
-    expect(() => insertPlan(db, "p4", "m1", "sleeping")).toThrow(/CHECK/);
-    db.close();
-  });
-
-  test("a ticket proof keeps a reason only when rejected and drops the hash with the file", () => {
-    const db = seeded();
-    insertPlan(db, "p1", "m1");
-    const insert = (status: string, reason: string | null, key: string | null, sha: string | null, deletedAt: string | null) =>
-      db
-        .query(
-          `INSERT INTO ticket_proof (id, plan_id, object_key, mime, bytes, sha256, status, reject_reason, uploaded_at, file_deleted_at)
-           VALUES (lower(hex(randomblob(4))), 'p1', ?, 'image/jpeg', 10, ?, ?, ?, ?, ?)`,
-        )
-        .run(key, sha, status, reason, NOW, deletedAt);
-    expect(() => insert("pending", null, "tickets/a", "aa", null)).not.toThrow();
-    expect(() => insert("pending", "unreadable", "tickets/b", "bb", null)).toThrow(/CHECK/);
-    expect(() => insert("rejected", null, "tickets/c", "cc", null)).toThrow(/CHECK/);
-    expect(() => insert("rejected", "unreadable", "tickets/d", "dd", null)).not.toThrow();
-    expect(() => insert("approved", null, "tickets/e", "ee", NOW)).toThrow(/CHECK/);
-    expect(() => insert("approved", null, null, null, NOW)).not.toThrow();
-    expect(() =>
-      db.query("INSERT INTO ticket_proof (id, plan_id, mime, bytes, uploaded_at) VALUES ('z', 'p1', 'image/png', 0, ?)").run(NOW),
-    ).toThrow(/CHECK/);
-    db.close();
-  });
-
-  test("a member sits in a group once at a time, with a ref that is unique inside it", () => {
-    const db = seeded();
-    insertPlan(db, "p1", "m1");
-    insertPlan(db, "p2", "m2");
-    insertGroup(db, "g1");
-    const join = (id: string, memberId: string, planId: string, ref: string) =>
-      db
-        .query("INSERT INTO group_member (id, group_id, member_id, plan_id, member_ref, joined_at) VALUES (?, 'g1', ?, ?, ?, ?)")
-        .run(id, memberId, planId, ref, NOW);
-    join("gm1", "m1", "p1", "r1");
-    expect(() => join("gm2", "m1", "p1", "r2")).toThrow(/UNIQUE/);
-    expect(() => join("gm3", "m2", "p2", "r1")).toThrow(/UNIQUE/);
-    db.query("UPDATE group_member SET left_at = ? WHERE id = 'gm1'").run(NOW);
-    expect(() => join("gm4", "m1", "p1", "r3")).not.toThrow();
-    db.close();
-  });
-
-  test("a group's cafe point is both coordinates or neither, and its state is one of the known ones", () => {
-    const db = seeded();
-    const sql =
-      "INSERT INTO show_group (id, event_id, starts_at, group_type, state, cafe_lat, cafe_lng, created_at, updated_at) VALUES (?, 'e1', ?, 'open', ?, ?, ?, ?, ?)";
-    expect(() => db.query(sql).run("g1", NOW, "confirmed", 17.4, null, NOW, NOW)).toThrow(/CHECK/);
-    expect(() => db.query(sql).run("g2", NOW, "confirmed", 17.4, 78.4, NOW, NOW)).not.toThrow();
-    expect(() => db.query(sql).run("g3", NOW, "pending", null, null, NOW, NOW)).toThrow(/CHECK/);
-    db.close();
-  });
-
   test("a notice is recorded once per milestone, and goes with its member", () => {
     const db = seeded();
-    insertPlan(db, "p1", "m1");
     const sql =
       "INSERT INTO notice (id, member_id, kind, plan_id, dedupe_key, created_at, stale_after) VALUES (?, 'm1', 'group_confirmed', 'p1', ?, ?, ?)";
     db.query(sql).run("n1", "plan:p1:group_confirmed", NOW, NOW);
@@ -294,34 +226,12 @@ describe("M3 social tables", () => {
 
   test("a device token is held once", () => {
     const db = seeded();
+    insertSession(db, "s1", "m1");
+    insertSession(db, "s2", "m2");
     const sql =
-      "INSERT INTO device (id, member_id, expo_token, platform, created_at, last_seen_at) VALUES (?, ?, 'ExponentPushToken[abc]', 'android', ?, ?)";
-    db.query(sql).run("d1", "m1", NOW, NOW);
-    expect(() => db.query(sql).run("d2", "m2", NOW, NOW)).toThrow(/UNIQUE/);
-    db.close();
-  });
-
-  test("a member is in a locked group while a current row sits in a group that has not met", () => {
-    const db = seeded();
-    insertPlan(db, "p1", "m1");
-    insertGroup(db, "g1");
-    expect(isInLockedGroup(db, "m1")).toBe(false);
-    db.query(
-      "INSERT INTO group_member (id, group_id, member_id, plan_id, member_ref, joined_at) VALUES ('gm1', 'g1', 'm1', 'p1', 'r1', ?)",
-    ).run(NOW);
-    expect(isInLockedGroup(db, "m1")).toBe(true);
-    expect(isInLockedGroup(db, "m2")).toBe(false);
-    for (const state of ["locked", "live"]) {
-      db.query("UPDATE show_group SET state = ? WHERE id = 'g1'").run(state);
-      expect(isInLockedGroup(db, "m1")).toBe(true);
-    }
-    for (const state of ["done", "called_off", "dissolved"]) {
-      db.query("UPDATE show_group SET state = ? WHERE id = 'g1'").run(state);
-      expect(isInLockedGroup(db, "m1")).toBe(false);
-    }
-    db.query("UPDATE show_group SET state = 'confirmed' WHERE id = 'g1'").run();
-    db.query("UPDATE group_member SET left_at = ? WHERE id = 'gm1'").run(NOW);
-    expect(isInLockedGroup(db, "m1")).toBe(false);
+      "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES (?, ?, ?, 'ExponentPushToken[abc]', 'android', ?, ?)";
+    db.query(sql).run("d1", "m1", "s1", NOW, NOW);
+    expect(() => db.query(sql).run("d2", "m2", "s2", NOW, NOW)).toThrow(/UNIQUE/);
     db.close();
   });
 });

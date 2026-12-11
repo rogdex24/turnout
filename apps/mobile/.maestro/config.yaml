@@ -12,23 +12,8 @@ executionOrder:
     - otp-errors
     - browse
     - offline-home
-    - deeplink-show
+    - deeplink-event
+    - save
     - push-routing
-    # loop-meet, thread, report and funnel use the seed's live group, whose show starts 75 minutes after the server does. They run early,
-    # before any flow moves the server's clock past the check-in window.
-    - loop-meet
-    - thread
-    - report
-    - funnel
-    - loop-join
-    - ticket-rejected
-    - cancel
-    - profile-check
     - settings
     - delete-account
-    - loop-group
-    - loop-no-group
-    - group-shrinks
-    # Maestro ends the ordered run at the first listed flow it does not run, so an excluded flow in this list would split after-show
-    # off into a flow that runs even when the sequence aborts (test/maestroFlows.test.ts checks this).
-    - after-show

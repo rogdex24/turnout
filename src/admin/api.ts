@@ -1,52 +1,48 @@
 /**
  * Plain functions over the database for the admin routes. They validate their
  * input and throw HttpError; server.ts turns that into a response. Reads use
- * the read handle; only the mute functions take the write handle.
+ * the read handle; the mute, host and account functions take the write handle.
  */
 import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { handleRejectReasonSchema } from "@turnout/contract/profile";
-import { ticketRejectReasonSchema } from "@turnout/contract/ticket";
+import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
 import { z } from "zod";
+import {
+  attachEvent,
+  createOrganiser,
+  createSeries,
+  organiserSlug,
+  SERIES_STATES,
+  SKILL_LEVEL_LABELS,
+  SKILL_LEVELS,
+  type SkillLevel,
+  setSeriesState,
+  TYPICAL_SIZE_LABELS,
+  TYPICAL_SIZES,
+  type TypicalSize,
+  updateOrganiser,
+} from "../catalog/organiser.js";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
-import {
-  accountDetail,
-  failedNotices,
-  funnel,
-  memberIdByPhone,
-  pendingHandles,
-  reelList,
-  reportQueue,
-  upcomingShows,
-} from "../social/adminReads.js";
+import { accountDetail, failedNotices, memberIdByPhone, reelList } from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
-import { handleRevision } from "../social/handles.js";
 import { normalizePhone } from "../social/model/phone.js";
-import { DEFAULT_TUNABLES } from "../social/model/tunables.js";
 import {
-  approveHandle,
-  approveTicket,
   banMember,
-  closeReport,
   eraseMemberOnRequest,
   liftBan,
-  markContacted,
-  OperatorRuleError,
+  moderateReview,
   publishReel,
   reinstateMember,
-  rejectHandle,
-  rejectTicket,
-  setCafe,
-  setStartTime,
+  replyToReview,
   suspendMember,
   unpublishReel,
 } from "../social/operator.js";
-import { ticketQueue } from "../social/tickets.js";
-import { addDaysToDate, endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
+import { moderationList } from "../social/reviews.js";
+import { endOfDayIst, startOfDayIst } from "../utils/time.js";
 import { isUuid } from "../utils/uuid.js";
-import { type AdminFiles, signAdminLink } from "./files.js";
+import type { AdminFiles } from "./files.js";
 import { hiddenReasons, IS_LISTED_SQL } from "./reasons.js";
 
 export class HttpError extends Error {
@@ -130,7 +126,7 @@ interface RunRow {
 function runView(db: Database, row: RunRow) {
   const sources = db
     .prepare(
-      "SELECT source, status, items_fetched, occurrences, missing_venue, error FROM sync_run_source WHERE sync_run_id = ? ORDER BY source",
+      "SELECT source, outcome AS status, items_fetched, occurrences, missing_venue, error FROM sync_run_source WHERE sync_run_id = ? ORDER BY source",
     )
     .all(row.id) as SourceRunRow[];
   return {
@@ -149,7 +145,7 @@ function runView(db: Database, row: RunRow) {
 
 export function listSources(db: Database) {
   const recent = db.prepare(
-    `SELECT s.sync_run_id, r.started_at, s.source, s.status, s.items_fetched, s.occurrences, s.missing_venue, s.error
+    `SELECT s.sync_run_id, r.started_at, s.source, s.outcome AS status, s.items_fetched, s.occurrences, s.missing_venue, s.error
      FROM sync_run_source s JOIN sync_run r ON r.id = s.sync_run_id
      WHERE s.source = ? ORDER BY r.started_at DESC LIMIT 7`,
   );
@@ -162,7 +158,7 @@ export function listSources(db: Database) {
 
 export function listRuns(db: Database, params: URLSearchParams) {
   const limit = intParam(params, "limit", 20, 1, 200);
-  const rows = db.prepare("SELECT * FROM sync_run ORDER BY started_at DESC LIMIT ?").all(limit) as RunRow[];
+  const rows = db.prepare("SELECT *, state AS status FROM sync_run ORDER BY started_at DESC LIMIT ?").all(limit) as RunRow[];
   return { runs: rows.map((row) => runView(db, row)) };
 }
 
@@ -179,7 +175,7 @@ function readAgentReport(agentRunsDir: string, runId: string, source: string): u
 
 export function getRun(db: Database, id: string, agentRunsDir: string) {
   if (!isUuid(id)) throw bad("run id must be a uuid");
-  const row = db.prepare("SELECT * FROM sync_run WHERE id = ?").get(id) as RunRow | null;
+  const row = db.prepare("SELECT *, state AS status FROM sync_run WHERE id = ?").get(id) as RunRow | null;
   if (!row) throw new HttpError(404, "no such run");
   const run = runView(db, row);
   const agentReports: Record<string, unknown> = {};
@@ -205,7 +201,7 @@ interface EventListRow {
   category: string;
   price_min: number | null;
   is_free: number;
-  source_url: string;
+  booking_url: string | null;
   status: string;
   listed: number;
 }
@@ -219,9 +215,9 @@ export function listEvents(db: Database, params: URLSearchParams) {
   };
 
   const source = textParam(params, "source");
-  if (source) add("event.source = ?", source);
+  if (source) add("EXISTS (SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = event.id AND s.key = ?)", source);
   const status = enumParam(params, "status", STATUSES);
-  if (status) add("event.status = ?", status);
+  if (status) add("event.state = ?", status);
   const visibility = enumParam(params, "visibility", VISIBILITIES);
   if (visibility) add(visibility === "listed" ? IS_LISTED_SQL : `NOT ${IS_LISTED_SQL}`);
   const category = textParam(params, "category");
@@ -242,12 +238,12 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const pageSize = intParam(params, "pageSize", 50, 1, 200);
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : "";
 
-  const total = (db.prepare(`SELECT COUNT(*) c FROM event ${clause}`).get(...values) as { c: number }).c;
+  const total = (db.prepare(`SELECT COUNT(*) c FROM event_summary AS event ${clause}`).get(...values) as { c: number }).c;
   const rows = db
     .prepare(
       `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
-              event.category, event.price_min, event.is_free, event.source_url, event.status, ${IS_LISTED_SQL} AS listed
-       FROM event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
+              event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed
+       FROM event_summary AS event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
     )
     .all(...values, pageSize, (page - 1) * pageSize) as EventListRow[];
 
@@ -266,7 +262,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
       category: row.category,
       priceMin: row.price_min,
       isFree: row.is_free === 1,
-      sourceUrl: row.source_url,
+      sourceUrl: row.booking_url,
       status: row.status,
       listed: row.listed === 1,
       hiddenReasons: row.listed === 1 ? [] : hiddenReasons(db, row.id),
@@ -274,30 +270,31 @@ export function listEvents(db: Database, params: URLSearchParams) {
   };
 }
 
-interface DedupeMember {
+interface ListingSummary {
   id: string;
   source: string;
   title: string;
   startsAt: string;
   venueName: string | null;
-  isCanonical: number;
+  url: string;
+  isPrimary: number;
   status: string;
 }
 
 export function getEvent(db: Database, id: string) {
-  const row = db.prepare(`SELECT event.*, ${IS_LISTED_SQL} AS listed FROM event WHERE event.id = ?`).get(id) as
-    | (Record<string, unknown> & { listed: number; source: string; source_event_id: string; dedupe_group_id: string | null })
+  const row = db.prepare(`SELECT event.*, ${IS_LISTED_SQL} AS listed FROM event_summary AS event WHERE event.id = ?`).get(id) as
+    | (Record<string, unknown> & { listed: number; source: string | null; source_event_id: string | null })
     | null;
   if (!row) throw new HttpError(404, "no such event");
 
-  const group: DedupeMember[] = row.dedupe_group_id
-    ? (db
-        .prepare(
-          `SELECT id, source, title, starts_at AS startsAt, venue_name AS venueName, is_canonical AS isCanonical, status
-           FROM event WHERE dedupe_group_id = ? AND id != ? ORDER BY is_canonical DESC, source, id`,
-        )
-        .all(row.dedupe_group_id, id) as DedupeMember[])
-    : [];
+  // Every listing dedupe linked to this event, the primary first: what each source said about it.
+  const listings = db
+    .prepare(
+      `SELECT l.id, s.key AS source, l.src_title AS title, l.src_starts_at AS startsAt, l.src_venue_name AS venueName,
+              l.src_url AS url, l.is_primary AS isPrimary, l.state AS status
+       FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = ? ORDER BY l.is_primary DESC, s.key, l.id`,
+    )
+    .all(id) as ListingSummary[];
 
   const payload = db
     .prepare(
@@ -318,7 +315,7 @@ export function getEvent(db: Database, id: string) {
     event: { ...event, categories: parseList(row.categories), tags: parseList(row.tags) },
     listed: listed === 1,
     hiddenReasons: listed === 1 ? [] : hiddenReasons(db, id),
-    dedupeGroup: group,
+    listings,
     rawPayload,
   };
 }
@@ -377,8 +374,6 @@ export function deleteMute(db: Database, id: string): void {
   removeMuteRule(db, row.field, row.value);
 }
 
-// ---- tickets, shows, cafes and handles ----
-
 /** The body, read with a strict schema: a field the route does not know is a 400, and so is a reason outside the fixed list. */
 function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const parsed = schema.safeParse(body);
@@ -386,155 +381,7 @@ function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   return parsed.data;
 }
 
-/** A link to an admin file route, or null when the admin has no store or secret to sign with. */
-const fileLink = (files: AdminFiles | null, pathname: string, now: Date): string | null =>
-  files === null ? null : signAdminLink(files, pathname, now);
-
-export const ticketFilePath = (ticketId: string): string => `/api/tickets/${encodeURIComponent(ticketId)}/file`;
-export const handlePhotoPath = (memberId: string): string => `/api/handles/${encodeURIComponent(memberId)}/photo`;
-
-/** Pending tickets, the ones that run out of time first at the top. Duplicates are counts: no other member is named. */
-export function listTickets(db: Database, files: AdminFiles | null, now: Date) {
-  return {
-    tickets: ticketQueue(db, now).map((item) => ({
-      ...item,
-      minutesLeft: Math.max(0, Math.floor((Date.parse(item.lockAt) - now.getTime()) / 60_000)),
-      fileUrl: fileLink(files, ticketFilePath(item.ticketId), now),
-    })),
-  };
-}
-
-export type TicketFile = { key: string; mime: string };
-
-/** The stored file of a ticket that still has one. */
-export function ticketFile(db: Database, ticketId: string): TicketFile {
-  const row = db
-    .prepare("SELECT object_key AS key, mime FROM ticket_proof WHERE id = ? AND object_key IS NOT NULL")
-    .get(ticketId) as TicketFile | null;
-  if (!row) throw new HttpError(404, "no such ticket file");
-  return row;
-}
-
-const rejectTicketBody = z.strictObject({ reason: ticketRejectReasonSchema });
-
-const REVIEW_ERRORS = {
-  not_found: new HttpError(404, "no such ticket"),
-  not_pending: new HttpError(409, "this ticket is not waiting for an answer"),
-  too_late: new HttpError(409, "the plan has passed T-24h, so the ticket can no longer be answered"),
-} as const;
-
-export function approveTicketAction(db: Database, ticketId: string, now: Date) {
-  const result = approveTicket(db, ticketId, now);
-  if (!result.ok) throw REVIEW_ERRORS[result.error];
-  return { ticketId, status: result.ticket.status, planState: result.plan.state };
-}
-
-export function rejectTicketAction(db: Database, ticketId: string, body: unknown, now: Date) {
-  const { reason } = parseBody(rejectTicketBody, body);
-  const result = rejectTicket(db, ticketId, reason, now);
-  if (!result.ok) throw REVIEW_ERRORS[result.error];
-  return { ticketId, status: result.ticket.status, planState: result.plan.state };
-}
-
-/** Shows an operator may act on, with their pool and groups. */
-export const listUpcomingShows = (db: Database, now: Date) => ({ shows: upcomingShows(db, now) });
-
-const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
-const startTimeBody = z.strictObject({
-  startsAt: z
-    .string()
-    .refine(
-      (v) => ISO_WITH_ZONE.test(v) && !Number.isNaN(Date.parse(v)),
-      "must be a date and time with a zone, like 2026-11-10T19:30:00+05:30",
-    ),
-});
-
-export function putStartTime(db: Database, eventId: string, body: unknown, now: Date) {
-  const { startsAt } = parseBody(startTimeBody, body);
-  const result = setStartTime(db, eventId, startsAt, now);
-  if (result.ok) return { eventId, startsAt: result.startsAt };
-  if (result.error === "not_found") throw new HttpError(404, "no such event");
-  if (result.error === "too_late") throw new HttpError(409, "that start time is already inside the T-24h window");
-  throw new HttpError(409, "a group for this show has locked, so its time can no longer change");
-}
-
-const cafeBody = z
-  .strictObject({
-    name: z.string().trim().min(1).max(100),
-    address: z.string().trim().min(1).max(200).nullish(),
-    lat: z.number().min(-90).max(90).nullish(),
-    lng: z.number().min(-180).max(180).nullish(),
-  })
-  .refine((c) => (c.lat == null) === (c.lng == null), { message: "send both lat and lng, or neither", path: ["lat"] });
-
-export function putCafe(db: Database, groupId: string, body: unknown, now: Date) {
-  const cafe = parseBody(cafeBody, body);
-  const result = setCafe(
-    db,
-    groupId,
-    { name: cafe.name, address: cafe.address ?? null, lat: cafe.lat ?? null, lng: cafe.lng ?? null },
-    now,
-  );
-  if (result.ok) return { groupId, cafeName: cafe.name };
-  if (result.error === "not_found") throw new HttpError(404, "no such group");
-  throw new HttpError(409, "this group has already met or been called off");
-}
-
-const PROFILE_URLS: Record<string, (handle: string) => string> = {
-  instagram: (handle) => `https://www.instagram.com/${encodeURIComponent(handle)}/`,
-  linkedin: (handle) => `https://www.linkedin.com/in/${encodeURIComponent(handle)}/`,
-};
-
-/** Handles waiting for a check. The operator opens the profile URL; the server never fetches either site. */
-export function listHandles(db: Database, files: AdminFiles | null, params: URLSearchParams, now: Date) {
-  enumParam(params, "status", ["pending"] as const);
-  return {
-    handles: pendingHandles(db).map(({ photoKey, ...h }) => ({
-      ...h,
-      /** Sent back with the answer: a handle or photo that changed since is refused. */
-      revision: handleRevision({ ...h, photoKey }),
-      profileUrl: PROFILE_URLS[h.kind]?.(h.handle) ?? null,
-      photoUrl: photoKey === null ? null : fileLink(files, handlePhotoPath(h.memberId), now),
-    })),
-  };
-}
-
-/** The member's profile photo key, for the signed photo route. */
-export function handlePhotoKey(db: Database, memberId: string): string {
-  const row = db
-    .prepare(
-      "SELECT p.photo_key AS key FROM social_handle h JOIN profile p ON p.member_id = h.member_id WHERE h.member_id = ? AND h.status = 'pending' AND p.photo_key IS NOT NULL",
-    )
-    .get(memberId) as { key: string } | null;
-  if (!row) throw new HttpError(404, "no such photo");
-  return row.key;
-}
-
-const revision = z.string().min(1).max(64);
-const approveHandleBody = z.strictObject({ revision });
-const rejectHandleBody = z.strictObject({ reason: handleRejectReasonSchema, revision });
-
-const HANDLE_ERRORS = {
-  not_found: new HttpError(404, "no such handle"),
-  not_pending: new HttpError(409, "this handle is not waiting for a check"),
-  changed: new HttpError(409, "the handle or photo changed since the list loaded, reload and look again"),
-} as const;
-
-export function approveHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
-  const { revision } = parseBody(approveHandleBody, body);
-  const result = approveHandle(db, memberId, now, DEFAULT_TUNABLES, revision);
-  if (!result.ok) throw HANDLE_ERRORS[result.error];
-  return { memberId, status: "approved" as const };
-}
-
-export function rejectHandleAction(db: Database, memberId: string, body: unknown, now: Date) {
-  const { reason, revision } = parseBody(rejectHandleBody, body);
-  const result = rejectHandle(db, memberId, reason, now, DEFAULT_TUNABLES, revision);
-  if (!result.ok) throw HANDLE_ERRORS[result.error];
-  return { memberId, status: "rejected" as const, reason };
-}
-
-// ---- reports, accounts, bans and failed notices ----
+// ---- accounts, bans and failed notices ----
 
 /**
  * The ban pepper, or a 503: without the same BAN_PEPPER as the app, a number hashed here would never match one hashed there. The app
@@ -552,46 +399,6 @@ async function deleteStored(files: AdminFiles | null, keys: readonly string[]): 
   for (const key of keys) await files.store.delete(key).catch(() => {});
 }
 
-export const listReports = (db: Database, now: Date) => ({ reports: reportQueue(db, now) });
-
-const REPORT_ERRORS = {
-  not_found: new HttpError(404, "no such report"),
-  already_closed: new HttpError(409, "this report is already closed"),
-} as const;
-
-export function contactedAction(db: Database, reportId: string, now: Date) {
-  const result = markContacted(db, reportId, now);
-  if (!result.ok) throw REPORT_ERRORS[result.error];
-  return { reportId, contacted: true as const };
-}
-
-const closeReportBody = z.strictObject({
-  outcome: z.enum(["upheld", "dismissed"]),
-  /** Kept on the report row for the year it is retained. It never goes into the operator's action log. */
-  note: z.string().trim().min(1).max(2000),
-});
-
-export async function closeReportAction(
-  db: Database,
-  pepper: string | null | undefined,
-  files: AdminFiles | null,
-  reportId: string,
-  body: unknown,
-  now: Date,
-) {
-  const { outcome, note } = parseBody(closeReportBody, body);
-  let result: ReturnType<typeof closeReport>;
-  try {
-    result = closeReport(db, needPepper(db, pepper), reportId, outcome, note, now, DEFAULT_TUNABLES);
-  } catch (error) {
-    if (error instanceof OperatorRuleError) throw new HttpError(409, "contact the reporter first, then mark it contacted");
-    throw error;
-  }
-  if (!result.ok) throw REPORT_ERRORS[result.error];
-  await deleteStored(files, result.fileKeys);
-  return { reportId, status: "closed" as const, outcome };
-}
-
 export function getAccount(db: Database, memberId: string) {
   const account = accountDetail(db, memberId);
   if (account === null) throw new HttpError(404, "no such account");
@@ -604,7 +411,7 @@ const ACCOUNT_ERRORS = {
 } as const;
 
 export function suspendAction(db: Database, memberId: string, now: Date) {
-  const result = suspendMember(db, memberId, now, DEFAULT_TUNABLES);
+  const result = suspendMember(db, memberId, now);
   if (!result.ok) throw ACCOUNT_ERRORS[result.error];
   return { memberId, status: "suspended" as const };
 }
@@ -613,14 +420,14 @@ export function reinstateAction(db: Database, pepper: string | null | undefined,
   const result = reinstateMember(db, needPepper(db, pepper), memberId, now);
   if (!result.ok) {
     throw result.error === "not_allowed"
-      ? new HttpError(409, "only a suspended or stopped account can be reinstated, and not while a report about it is open")
+      ? new HttpError(409, "only a suspended or stopped account can be reinstated")
       : ACCOUNT_ERRORS.not_found;
   }
   return { memberId, status: (accountDetail(db, memberId)?.status ?? "active") as string };
 }
 
 export async function banAction(db: Database, pepper: string | null | undefined, files: AdminFiles | null, memberId: string, now: Date) {
-  const result = banMember(db, needPepper(db, pepper), memberId, now, DEFAULT_TUNABLES);
+  const result = banMember(db, needPepper(db, pepper), memberId, now);
   if (!result.ok) throw ACCOUNT_ERRORS.not_found;
   await deleteStored(files, result.fileKeys);
   return { memberId, status: "banned" as const };
@@ -628,7 +435,7 @@ export async function banAction(db: Database, pepper: string | null | undefined,
 
 /** Erases an account the member asked to have erased. No ban row and no pepper: the number can sign up again. */
 export async function eraseAction(db: Database, files: AdminFiles | null, memberId: string, now: Date) {
-  const result = eraseMemberOnRequest(db, memberId, now, DEFAULT_TUNABLES);
+  const result = eraseMemberOnRequest(db, memberId, now);
   if (!result.ok) throw ACCOUNT_ERRORS.not_found;
   await deleteStored(files, result.fileKeys);
   return { memberId, status: "deleted" as const };
@@ -666,14 +473,6 @@ export function listFailedNotices(db: Database, params: URLSearchParams) {
   return { notices: failedNotices(db) };
 }
 
-/** The v1 funnel for shows on IST dates `from` to `to`, both included. The last 90 days when not given. */
-export function listFunnel(db: Database, params: URLSearchParams, now: Date) {
-  const to = dateParam(params, "to") ?? istCalendarDate(now);
-  const from = dateParam(params, "from") ?? addDaysToDate(to, -90);
-  if (from > to) throw bad("from must not be after to");
-  return { from, to, ...funnel(db, startOfDayIst(from), startOfDayIst(addDaysToDate(to, 1))) };
-}
-
 /** Every reel, published or not, with its show. */
 export const listAdminReels = (db: Database) => ({ reels: reelList(db) });
 
@@ -695,4 +494,187 @@ export function addReelAction(db: Database, body: unknown, now: Date) {
 export function unpublishReelAction(db: Database, reelId: string, now: Date) {
   if (!unpublishReel(db, reelId, now)) throw new HttpError(404, "no such reel");
   return { reelId, unpublished: true as const };
+}
+
+// ---- organisers, series and an event's host ----
+
+interface OrganiserRow {
+  id: string;
+  name: string;
+  slug: string;
+  instagram: string | null;
+  website: string | null;
+  isPartner: number;
+  newcomerNote: string | null;
+  skillLevel: SkillLevel | null;
+  whatToBring: string | null;
+  typicalSize: TypicalSize | null;
+  languages: string;
+  updatedAt: string;
+  activeEvents: number;
+}
+
+interface SeriesRow {
+  id: string;
+  organiserId: string;
+  title: string;
+  ruleText: string | null;
+  defaultVenueId: string | null;
+  state: (typeof SERIES_STATES)[number];
+  activeEvents: number;
+}
+
+/** Every host with its counts and series, plus the vocabularies the edit form offers. Contacts are not part of it. */
+export function listOrganisers(db: Database) {
+  const organisers = db
+    .prepare(
+      `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
+              o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
+              o.updated_at AS updatedAt,
+              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active') AS activeEvents
+       FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
+    )
+    .all() as OrganiserRow[];
+  const series = db
+    .prepare(
+      `SELECT s.id, s.organiser_id AS organiserId, s.title, s.rule_text AS ruleText, s.default_venue_id AS defaultVenueId, s.state,
+              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active') AS activeEvents
+       FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
+    )
+    .all() as SeriesRow[];
+  return {
+    organisers: organisers.map((row) => ({ ...row, isPartner: row.isPartner === 1, languages: parseList(row.languages).map(String) })),
+    series,
+    skillLevels: SKILL_LEVELS.map((value) => ({ value, label: SKILL_LEVEL_LABELS[value] })),
+    typicalSizes: TYPICAL_SIZES.map((value) => ({ value, label: TYPICAL_SIZE_LABELS[value] })),
+    seriesStates: SERIES_STATES,
+  };
+}
+
+/** Free text the operator may clear: an empty string is stored as null. */
+const clearable = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .transform((value) => value || null);
+
+const organiserFields = {
+  name: z.string().trim().min(1).max(120),
+  // The handle without the @, as Instagram allows it.
+  instagram: clearable(31)
+    .transform((value) => value?.replace(/^@/, "") || null)
+    .refine(
+      (value) => value === null || /^[A-Za-z0-9._]{1,30}$/.test(value),
+      "an Instagram handle is letters, digits, dots and underscores",
+    ),
+  // Only http(s), so a stored link can never run script on the public page.
+  website: clearable(300).refine(
+    (value) => value === null || (/^https?:\/\//i.test(value) && URL.canParse(value)),
+    "a website is an http or https link",
+  ),
+  isPartner: z.boolean(),
+  newcomerNote: clearable(1000),
+  skillLevel: z.enum(SKILL_LEVELS).nullable(),
+  whatToBring: clearable(300),
+  typicalSize: z.enum(TYPICAL_SIZES).nullable(),
+  languages: z.array(z.string().trim().min(1).max(40)).max(10),
+};
+
+const organiserUpdate = z.strictObject(organiserFields).partial();
+const organiserCreate = z.strictObject({
+  ...z.strictObject(organiserFields).partial().shape,
+  name: organiserFields.name,
+  slug: z
+    .string()
+    .trim()
+    .max(80)
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "a slug is lowercase letters and digits joined by hyphens")
+    .optional(),
+});
+
+export function createOrganiserAction(db: Database, body: unknown, now: Date) {
+  const { slug, ...fields } = parseBody(organiserCreate, body);
+  const chosen = slug ?? organiserSlug(fields.name);
+  if (!chosen) throw bad("that name gives no slug; set one");
+  const id = createOrganiser(db, chosen, fields, now.toISOString());
+  if (id === null) throw new HttpError(409, `the slug ${chosen} is taken`);
+  return { id, slug: chosen };
+}
+
+export function updateOrganiserAction(db: Database, id: string, body: unknown, now: Date) {
+  if (!updateOrganiser(db, id, parseBody(organiserUpdate, body), now.toISOString())) throw new HttpError(404, "no such organiser");
+  return { id };
+}
+
+const seriesCreate = z.strictObject({
+  organiserId: z.string().trim().min(1).max(100),
+  title: z.string().trim().min(1).max(160),
+  ruleText: clearable(160).optional(),
+  defaultVenueId: clearable(100).optional(),
+});
+
+export function createSeriesAction(db: Database, body: unknown, now: Date) {
+  const { organiserId, title, ruleText, defaultVenueId } = parseBody(seriesCreate, body);
+  const id = createSeries(
+    db,
+    { organiserId, title, ruleText: ruleText ?? null, defaultVenueId: defaultVenueId ?? null },
+    now.toISOString(),
+  );
+  if (id === null) throw new HttpError(404, "no such organiser or venue");
+  return { id };
+}
+
+const seriesUpdate = z.strictObject({ state: z.enum(SERIES_STATES) });
+
+export function updateSeriesAction(db: Database, id: string, body: unknown, now: Date) {
+  if (!setSeriesState(db, id, parseBody(seriesUpdate, body).state, now.toISOString())) throw new HttpError(404, "no such series");
+  return { id };
+}
+
+const eventHost = z.strictObject({ organiserId: clearable(100), seriesId: clearable(100), newcomerNote: clearable(1000) });
+
+const HOST_ERRORS = {
+  no_event: new HttpError(404, "no such event"),
+  no_organiser: new HttpError(404, "no such organiser"),
+  no_series: new HttpError(409, "no such series for that organiser"),
+} as const;
+
+/** Sets an event's host, series and newcomer note in one write. Null clears each. */
+export function setEventHostAction(db: Database, eventId: string, body: unknown, now: Date) {
+  const result = attachEvent(db, eventId, parseBody(eventHost, body), now.toISOString());
+  if (!result.ok) throw HOST_ERRORS[result.error];
+  return { eventId };
+}
+
+// ---- reviews ----
+
+const REVIEW_STATE_LIST = ["visible", "hidden", "removed"] as const;
+
+/** Member reviews for moderation, newest first, optionally one state. */
+export function listAdminReviews(db: Database, params: URLSearchParams) {
+  return { reviews: moderationList(db, enumParam(params, "state", REVIEW_STATE_LIST) ?? null) };
+}
+
+const MODERATE = { hide: "hidden", remove: "removed", restore: "visible" } as const;
+
+/** Hide, remove or restore a review. Each change is an operator_action row. */
+export function moderateReviewAction(db: Database, reviewId: string, verb: string, now: Date) {
+  if (!Object.hasOwn(MODERATE, verb)) throw bad("action must be hide, remove or restore");
+  const state = MODERATE[verb as keyof typeof MODERATE];
+  if (!moderateReview(db, reviewId, state, now)) throw new HttpError(404, "no such review");
+  return { reviewId, state };
+}
+
+const replyBody = z.strictObject({ reply: z.string().trim().min(1).max(REVIEW_BODY_MAX) });
+
+/** The host's one reply, entered by the operator on the host's behalf. The reviewer gets a host_reply notice. */
+export function replyToReviewAction(db: Database, reviewId: string, body: unknown, now: Date) {
+  const { reply } = parseBody(replyBody, body);
+  const result = replyToReview(db, reviewId, reply, now);
+  if (!result.ok) {
+    throw result.error === "not_found" ? new HttpError(404, "no such review") : new HttpError(409, "this review already has a reply");
+  }
+  return { reviewId, replied: true as const };
 }

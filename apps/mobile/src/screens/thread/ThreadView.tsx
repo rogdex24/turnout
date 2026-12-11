@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { FlashList } from "@shopify/flash-list";
 import { MESSAGE_MAX_CHARS } from "@turnout/contract/app/thread";
 import { spacing } from "@turnout/design-tokens";

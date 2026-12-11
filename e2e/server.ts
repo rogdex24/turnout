@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { startAdmin } from "../src/admin/start.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
 import { appLinksFromEnv } from "../src/web/appLinks.js";
 import { siteResponse } from "../src/web/index.js";
@@ -70,10 +71,6 @@ export function seed(file: string, now: Date = NOW): void {
   const hours = (h: number) => new Date(now.getTime() + h * 3_600_000).toISOString();
   const db = new Database(file, { create: true, strict: true });
   migrate(db);
-  const insert = db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, is_free, price_min, source_url, content_hash,
-       first_seen_at, last_seen_at, last_seen_run_id, updated_at) VALUES (?, ?, 's', ?, ?, ?, ?, ?, ?, ?, 'https://example.com/e', 'h', ?, ?, 'r', ?)`,
-  );
   let n = 0;
   for (const v of VENUES) {
     const venueId = resolveVenueId(
@@ -82,26 +79,22 @@ export function seed(file: string, now: Date = NOW): void {
     )!;
     for (const [title, category, h] of v.events) {
       n += 1;
-      insert.run(
-        `e${n}`,
-        `e${n}`,
+      putEvent(db, {
+        id: `e${n}`,
         title,
-        hours(h),
+        startsAt: hours(h),
         venueId,
-        v.name,
+        venueName: v.name,
         category,
-        n % 3 === 0 ? 1 : 0,
-        n % 3 === 1 ? 499 : null,
-        hours(0),
-        hours(0),
-        hours(0),
-      );
+        isFree: n % 3 === 0,
+        priceMin: n % 3 === 1 ? 499 : null,
+        url: "https://example.com/e",
+        imageUrl: n === 1 ? `${IMAGE_HOST}/landscape.svg` : n === 4 ? `${IMAGE_HOST}/portrait.svg` : null,
+        organiser: n === 2 ? "Laugh Club" : null,
+        at: hours(0),
+      });
     }
   }
-  // Covers and a host for the screenshot matrix: a landscape cover, a portrait poster and an organiser (fixtures.ts serves the images).
-  db.prepare("UPDATE event SET image_url = ? WHERE id = 'e1'").run(`${IMAGE_HOST}/landscape.svg`);
-  db.prepare("UPDATE event SET image_url = ? WHERE id = 'e4'").run(`${IMAGE_HOST}/portrait.svg`);
-  db.prepare("UPDATE event SET organiser_name = 'Laugh Club' WHERE id = 'e2'").run();
   db.close();
 }
 

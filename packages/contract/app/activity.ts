@@ -1,0 +1,62 @@
+import { z } from "zod";
+import { CATEGORIES } from "../category.js";
+
+/**
+ * A member's own activity: the events they saved, the organisers and series they follow, and the booking links they opened.
+ * Saves drive the event reminder, follows drive the new-date notice, and clicks are the attribution count.
+ */
+
+/**
+ * PUT and DELETE /events/:eventId/save, PUT and DELETE /organisers/:organiserId/follow and /series/:seriesId/follow take no
+ * query and an empty body (or `{}`), and answer 204 with no body, the first time and on a repeat. A save needs an event the
+ * catalogue lists and a follow needs a target that exists; taking either back only needs the id.
+ */
+export const activityToggleRequestSchema = z.object({}).strict();
+
+/** GET /saves and GET /follows take no query. */
+export const activityListQuerySchema = z.object({}).strict();
+
+/** One saved event, soonest first. The app opens its detail from the catalogue. */
+export const savedEventSchema = z.object({
+  eventId: z.string(),
+  title: z.string(),
+  /** The event's start, as an ISO time. For an all-day event it is IST midnight of the day and is not a start time. */
+  startsAt: z.string(),
+  isAllDay: z.boolean(),
+  savedAt: z.string(),
+  /** Optional so an older server still parses. */
+  area: z.string().optional(),
+  category: z.enum(CATEGORIES).optional(),
+  venueName: z.string().nullable().optional(),
+});
+export type SavedEvent = z.infer<typeof savedEventSchema>;
+
+/** GET /saves: the caller's saved events that are still listed and still to come. */
+export const savedEventsResponseSchema = z.object({ saves: z.array(savedEventSchema) });
+export type SavedEventsResponse = z.infer<typeof savedEventsResponseSchema>;
+
+export const FOLLOW_KINDS = ["organiser", "series"] as const;
+export const followKindSchema = z.enum(FOLLOW_KINDS);
+export type FollowKind = z.infer<typeof followKindSchema>;
+
+/** `name` is the organiser's name or the series' title. */
+export const followSchema = z.object({ kind: followKindSchema, id: z.string(), name: z.string(), followedAt: z.string() });
+export type Follow = z.infer<typeof followSchema>;
+
+/** GET /follows: everything the caller follows, newest first. */
+export const followsResponseSchema = z.object({ follows: z.array(followSchema) });
+export type FollowsResponse = z.infer<typeof followsResponseSchema>;
+
+/** Where a booking link was opened from. The public site's `/go/:eventId` records `web`; the app records `app`. */
+export const CLICK_CHANNELS = ["web", "app"] as const;
+export type ClickChannel = (typeof CLICK_CHANNELS)[number];
+
+/** A short campaign or partner code carried on a link, for attribution. Letters, digits, `_` and `-` only. */
+export const refCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+
+/**
+ * POST /events/:eventId/click: the app opened the event's booking link. Answers 204. The app opens the link itself; the server
+ * only counts it.
+ */
+export const clickRequestSchema = z.object({ refCode: refCodeSchema.optional() }).strict();
+export type ClickRequest = z.infer<typeof clickRequestSchema>;

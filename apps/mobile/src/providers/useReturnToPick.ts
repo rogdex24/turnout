@@ -11,7 +11,6 @@ export function useReturnToPick(): void {
   const { prefs } = useDeps();
   useEffect(() => {
     const origin = pickOrigin(prefs);
-    if (origin?.screen === "ticket") router.push({ pathname: "/plans/[planId]/ticket", params: { planId: origin.planId } });
-    else if (origin?.screen === "profile") router.push("/settings/profile");
+    if (origin?.screen === "profile") router.push("/settings/profile");
   }, [prefs]);
 }

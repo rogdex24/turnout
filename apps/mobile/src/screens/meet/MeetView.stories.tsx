@@ -1,6 +1,8 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { groupFixture, MEET_AT, MEMBERS, memberFixture, REVEAL_AT, SHOW_STARTS_AT } from "@/api/groupFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
+import { groupFixture, MEET_AT, MEMBERS, memberFixture, REVEAL_AT, SHOW_STARTS_AT } from "./fixtures";
 import { type MeetCardData, MeetView, type MeetViewProps } from "./MeetView";
 
 const meta: Meta = { title: "Screens/Meet", component: MeetView };
@@ -33,7 +35,7 @@ const base: MeetViewProps = {
   realMap: false,
   onBack: noop,
   onRetry: noop,
-  onOpenShow: noop,
+  onOpenEvent: noop,
   onOpenMaps: noop,
   onAskLocation: noop,
   onOpenSettings: noop,
@@ -88,7 +90,7 @@ export const LocationFinding: Story = { render: ready({}, { line: { kind: "findi
 export const LocationWalk: Story = { render: ready({}, { line: { kind: "walk", minutes: 6 } }) };
 export const AtTheCafe: Story = { render: ready({}, { line: { kind: "at_cafe" } }) };
 export const SmallerGroup: Story = { render: ready({ belowPlan: true, members: MEMBERS.slice(0, 3) }) };
-export const OfflineWithoutPlan: Story = { render: ready({}, { offline: true, onOpenShow: null, onLeave: null }) };
+export const OfflineWithoutPlan: Story = { render: ready({}, { offline: true, onOpenEvent: null, onLeave: null }) };
 export const Closed: Story = { render: framed({ state: { status: "closed" } }) };
 export const ClosedAfterShow: Story = { render: framed({ state: { status: "closed" }, onOpenAfter: noop }) };
 export const ErrorServer: Story = { render: framed({ state: { status: "error", kind: "server" } }) };

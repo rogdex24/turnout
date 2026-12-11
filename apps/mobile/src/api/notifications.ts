@@ -1,12 +1,7 @@
-import type { QueryClient } from "@tanstack/react-query";
 import { registerDeviceResponseSchema } from "@turnout/contract/app/devices";
-import type { Plan, PlanListResponse } from "@turnout/contract/app/plans";
 import { z } from "zod";
-import { holdsThreadPush, needsGroupId, parsePushData, routeForNotice, UNKNOWN_PUSH_ROUTE } from "@/model/notificationRoute";
+import { parsePushData, routeForNotice, UNKNOWN_PUSH_ROUTE } from "@/model/notificationRoute";
 import type { ApiClient } from "./client";
-import type { MeetContext } from "./groups";
-import { queryKeys } from "./keys";
-import { fetchPlan } from "./plans";
 import { type KeyValueStore, PREF_KEYS } from "./prefs";
 
 export type PushPermission = { status: "granted" | "denied" | "undetermined"; canAskAgain: boolean };
@@ -124,7 +119,7 @@ async function register({ api, prefs, native, pushEnabled, userId, mayAsk }: Reg
 
 const permissionListeners = new Set<() => void>();
 
-/** The ticket page's question was answered yes and the system asked: the registration runs again, so a grant reaches the server. */
+/** The settings page's question was answered yes and the system asked: the registration runs again, so a grant reaches the server. */
 export function permissionChanged(): void {
   for (const listener of permissionListeners) listener();
 }
@@ -160,58 +155,10 @@ export function removeDeviceOnSignOut(api: ApiClient, prefs: KeyValueStore): (ac
   };
 }
 
-/** A tap waits this long for the one read of the plan, then opens the plan instead of the group screen. */
-export const TAP_LOOKUP_MS = 3_000;
-
-/** The group of a plan from the phone's own copies (the plan, the plan list, the meet context), with no request. */
-function cachedGroupOf(queryClient: QueryClient, planId: string): string | null {
-  const fromPlan = (plan: Plan | undefined) => plan?.group?.id ?? null;
-  const detail = fromPlan(queryClient.getQueryData<Plan>(queryKeys.planDetail(planId)));
-  if (detail) return detail;
-  const listed = fromPlan(queryClient.getQueryData<PlanListResponse>(queryKeys.plansList())?.plans.find((p) => p.id === planId));
-  if (listed) return listed;
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: ["group"] })) {
-    const [, groupId, part] = query.queryKey;
-    if (part === "context" && typeof groupId === "string" && (query.state.data as MeetContext | null)?.planId === planId) return groupId;
-  }
-  return null;
-}
-
-/** One read of the plan, given up after `TAP_LOOKUP_MS`. Null when it fails or is too slow. */
-async function readGroupOf(api: ApiClient, planId: string): Promise<string | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), TAP_LOOKUP_MS);
-  });
-  try {
-    return await Promise.race([fetchPlan(api, planId).then((plan) => plan.group?.id ?? null), deadline]);
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Where a tap goes. Push data that is not ours opens Home. A kind that opens a group screen takes the plan's group from the phone's
- * own copy (the push carries ids of the plan only), else from one short read of the plan; when neither has it the plan opens instead.
- */
-export async function resolveTapRoute(api: ApiClient, queryClient: QueryClient, data: unknown): Promise<string> {
+/** Where a tap goes. Push data that is not ours opens Home. */
+export function resolveTapRoute(data: unknown): string {
   const payload = parsePushData(data);
-  if (payload === null) return UNKNOWN_PUSH_ROUTE;
-  const { kind, planId } = payload;
-  const groupId = needsGroupId(kind) && planId !== null ? (cachedGroupOf(queryClient, planId) ?? (await readGroupOf(api, planId))) : null;
-  return routeForNotice(kind, { planId, groupId });
-}
-
-let openThread: string | null = null;
-
-/** The thread screen calls this while it is on screen, and calls the function it returns when it leaves. */
-export function holdThreadPushes(groupId: string): () => void {
-  openThread = groupId;
-  return () => {
-    if (openThread === groupId) openThread = null;
-  };
+  return payload === null ? UNKNOWN_PUSH_ROUTE : routeForNotice(payload);
 }
 
 export interface ForegroundBehavior {
@@ -221,15 +168,10 @@ export interface ForegroundBehavior {
   shouldSetBadge: boolean;
 }
 
-const SHOWN: ForegroundBehavior = { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false };
-const HIDDEN: ForegroundBehavior = { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
-
-/**
- * A push that arrives with the app open is shown, except a message for the thread the person is reading. Decided from the phone's
- * own copy with no request, so it answers inside the system's deadline; when the plan's group is not known, the push is shown.
- */
-export function foregroundBehavior(queryClient: QueryClient, data: unknown): ForegroundBehavior {
-  const payload = parsePushData(data);
-  if (payload === null || payload.kind !== "thread_message" || openThread === null || payload.planId === null) return SHOWN;
-  return holdsThreadPush(payload.kind, cachedGroupOf(queryClient, payload.planId), openThread) ? HIDDEN : SHOWN;
-}
+/** A push that arrives with the app open is shown. */
+export const FOREGROUND: ForegroundBehavior = {
+  shouldShowBanner: true,
+  shouldShowList: true,
+  shouldPlaySound: true,
+  shouldSetBadge: false,
+};

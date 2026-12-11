@@ -15,7 +15,7 @@
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { SEED_MEET_MEMBERS, SEED_MEMBERS, type SeedMember, seedPhone } from "./seed-staging.js";
+import { SEED_MEMBERS, type SeedMember, seedPhone } from "./seed-staging.js";
 
 /** Interface names that are never the network a phone is on: containers, VMs and VPN tunnels. */
 const VIRTUAL_INTERFACE = /^(docker|br-|veth|virbr|vmnet|vboxnet|utun|tun|tap|lo|bridge|awdl|llw|zt|tailscale)/;
@@ -49,16 +49,9 @@ export function devTarget(options: { host: string; apiUrl?: string; port: number
   return { apiUrl: apiUrl ?? (address === null ? null : `http://${address}:${port}`), packagerHost: address };
 }
 
-const DESCRIBE: Record<string, string> = {
+const DESCRIBE: Record<SeedMember["state"], string> = {
   new: "new member, starts at onboarding",
-  handle_pending: "Instagram check pending",
-  handle_rejected: "Instagram handle rejected",
-  matchable: "ready to join shows (women-only groups)",
-  waiting: "has a plan, waiting for a group",
-  grouped_before_reveal: "in a group, before the reveal",
-  meet_card_live: "group meets today",
-  group_of_3: "in a group of three",
-  done: "after a show",
+  ready: "signed up, profile filled in",
   suspended: "suspended",
   stopped: "stopped",
   banned: "banned",
@@ -66,10 +59,8 @@ const DESCRIBE: Record<string, string> = {
 };
 
 /** One line per test number: the number to type, the name and what state the member is in. */
-export function seedTable(members: readonly SeedMember[] = [...SEED_MEMBERS, ...SEED_MEET_MEMBERS]): string {
-  return members
-    .map((member) => `  ${seedPhone(member)}  ${(member.firstName ?? "-").padEnd(6)} ${DESCRIBE[member.state] ?? member.state}`)
-    .join("\n");
+export function seedTable(members: readonly SeedMember[] = SEED_MEMBERS): string {
+  return members.map((member) => `  ${seedPhone(member)}  ${(member.firstName ?? "-").padEnd(6)} ${DESCRIBE[member.state]}`).join("\n");
 }
 
 /**
@@ -91,7 +82,7 @@ export function readLogLine(line: string): { hide: boolean; signIn: boolean } {
 
 /** Asks the server for the last sign-in code of each test number and prints the ones that changed. Never throws. */
 async function printNewCodes(serverUrl: string, token: string, printed: Map<string, string>): Promise<void> {
-  const phones = [...SEED_MEMBERS, ...SEED_MEET_MEMBERS].map(seedPhone);
+  const phones = SEED_MEMBERS.map(seedPhone);
   await Promise.all(
     phones.map(async (phone) => {
       try {

@@ -1,6 +1,6 @@
 # Second half of the iOS push check, run after the script has sent push/handle-rejected.json. The app is in the background: the flow
-# opens Notification Center, taps the push and checks that the app opens the social handle screen, which is where a turned-down
-# handle goes (src/model/notificationRoute.ts). It does not launch the app, a launch would open it without the tap.
+# opens Notification Center, taps the push and checks that the app opens Home, which is where every notice goes while go-together is
+# parked (src/model/notificationRoute.ts). It does not launch the app, a launch would open it without the tap.
 # Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: ios push tap
@@ -18,5 +18,5 @@ name: ios push tap
 - tapOn: "Push routing check"
 - extendedWaitUntil:
     visible:
-      id: settings-social
+      id: home
     timeout: 20000

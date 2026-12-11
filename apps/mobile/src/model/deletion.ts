@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Plan } from "@turnout/contract/app/plans";
 import { meetPhase } from "./meetWindow";
 import { isTerminal } from "./plan";

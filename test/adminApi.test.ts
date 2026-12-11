@@ -21,7 +21,7 @@ const status = (fn: () => unknown): number | "ok" => {
 test("listEvents carries listed and hiddenReasons and filters on visibility", async () => {
   const db = await seedAdmin();
   const all = listEvents(db, q());
-  expect(all.total).toBe(6);
+  expect(all.total).toBe(5);
   const byTitle = Object.fromEntries(all.events.map((e) => [e.title, e]));
   expect(byTitle["Standup Night"]!.listed).toBe(true);
   expect(byTitle["Standup Night"]!.hiddenReasons).toEqual([]);
@@ -29,7 +29,7 @@ test("listEvents carries listed and hiddenReasons and filters on visibility", as
 
   const hidden = listEvents(db, q("visibility=hidden"));
   expect(hidden.events.every((e) => !e.listed && e.hiddenReasons.length > 0)).toBe(true);
-  expect(hidden.total).toBe(4);
+  expect(hidden.total).toBe(3);
   expect(
     listEvents(db, q("visibility=listed"))
       .events.map((e) => e.title)
@@ -40,22 +40,23 @@ test("listEvents carries listed and hiddenReasons and filters on visibility", as
 
 test("listEvents filters by source, status, category, area, dates and text, and pages", async () => {
   const db = await seedAdmin();
-  expect(listEvents(db, q("source=district")).total).toBe(1);
+  // A source matches any of the event's listings: the twin concert is listed by luma (primary) and district.
+  expect(listEvents(db, q("source=district")).events.map((e) => e.title)).toEqual(["Twin Concert"]);
   expect(listEvents(db, q("category=comedy")).events.map((e) => e.title)).toEqual(["Standup Night"]);
-  expect(listEvents(db, q("area=other")).total).toBe(6);
+  expect(listEvents(db, q("area=other")).total).toBe(5);
   expect(listEvents(db, q("area=madhapur")).total).toBe(0);
   expect(listEvents(db, q("q=PHOENIX")).total).toBe(1); // venue substring, case-insensitive
-  expect(listEvents(db, q("q=twin")).total).toBe(2);
+  expect(listEvents(db, q("q=twin")).total).toBe(1);
   expect(listEvents(db, q("q=%25")).total).toBe(0); // LIKE wildcards are literal
   // 2026-09-13T13:30Z is 19:00 IST on the 13th; the twins are on the 20th.
   expect(listEvents(db, q("from=2026-09-13&to=2026-09-13")).total).toBe(4);
-  expect(listEvents(db, q("from=2026-09-14")).total).toBe(2);
-  db.prepare("UPDATE event SET status = 'delisted' WHERE source_event_id = 'listed'").run();
+  expect(listEvents(db, q("from=2026-09-14")).total).toBe(1);
+  db.prepare("UPDATE event SET state = 'delisted' WHERE id = (SELECT event_id FROM listing WHERE src_event_id = 'listed')").run();
   expect(listEvents(db, q("status=delisted")).events.map((e) => e.hiddenReasons)).toEqual([["delisted"]]);
-  expect(listEvents(db, q("status=active")).total).toBe(5);
+  expect(listEvents(db, q("status=active")).total).toBe(4);
 
   const page = listEvents(db, q("pageSize=2&page=3"));
-  expect(page.events).toHaveLength(2);
+  expect(page.events).toHaveLength(1);
   expect(listEvents(db, q("pageSize=2&page=4")).events).toHaveLength(0);
   db.close();
 });
@@ -80,21 +81,25 @@ test("listEvents rejects bad parameters with 400", () => {
   expect(status(() => listEvents(db, q("pageSize=200")))).toBe("ok");
 });
 
-test("getEvent returns reasons, the dedupe group and the newest raw payload", async () => {
+test("getEvent returns reasons, the listings and the newest raw payload", async () => {
   const db = await seedAdmin();
   const id = (sourceEventId: string) =>
-    (db.prepare("SELECT id FROM event WHERE source_event_id = ?").get(sourceEventId) as { id: string }).id;
+    (db.prepare("SELECT event_id AS id FROM listing WHERE src_event_id = ?").get(sourceEventId) as { id: string }).id;
 
   const listed = getEvent(db, id("listed"));
   expect(listed.listed).toBe(true);
   expect(listed.event.categories).toEqual(["Comedy Shows"]);
   expect(listed.rawPayload?.body).toEqual({ id: "listed", note: "raw body" });
-  expect(listed.dedupeGroup).toEqual([]);
+  expect(listed.listings.map((l) => [l.source, l.isPrimary])).toEqual([["luma", 1]]);
 
-  const dup = ["dup", "dup-d"].map((s) => getEvent(db, id(s)));
-  for (const view of dup) expect(view.dedupeGroup).toHaveLength(1);
-  const hidden = dup.find((view) => !view.listed)!;
-  expect(hidden.hiddenReasons[0]).toMatch(/^duplicate of /);
+  // Two sources listing one occurrence are one event with two listings, the primary first.
+  expect(id("dup")).toBe(id("dup-d"));
+  const twin = getEvent(db, id("dup"));
+  expect(twin.listed).toBe(true);
+  expect(twin.listings.map((l) => [l.source, l.isPrimary, l.status])).toEqual([
+    ["luma", 1, "active"],
+    ["district", 0, "active"],
+  ]);
 
   // newest of several payloads wins
   const row = db.prepare("SELECT * FROM raw_payload WHERE source_event_id = 'listed'").get() as Record<string, string>;
@@ -136,9 +141,9 @@ test("mutes: create validates, lists a hide count, delete is by id", async () =>
 
 test("sources lists every registry adapter with its last 7 runs, newest first", async () => {
   const db = await seedAdmin();
-  const insertRun = db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES (?, ?, 'success')");
+  const insertRun = db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES (?, ?, 'success')");
   const insertSource = db.prepare(
-    "INSERT INTO sync_run_source (sync_run_id, source, status, occurrences) VALUES (?, 'communitie', 'ok', ?)",
+    "INSERT INTO sync_run_source (sync_run_id, source, outcome, occurrences) VALUES (?, 'communitie', 'ok', ?)",
   );
   for (let i = 0; i < 9; i += 1) {
     const id = `00000000-0000-4000-8000-00000000000${i}`;
@@ -150,7 +155,8 @@ test("sources lists every registry adapter with its last 7 runs, newest first", 
   const communitie = sources.find((s) => s.name === "communitie")!;
   expect(communitie.optIn).toBe(false);
   expect(communitie.recentRuns.map((r) => r.occurrences)).toEqual([8, 7, 6, 5, 4, 3, 2]);
-  expect(sources.find((s) => s.name === "bookmyshow")!.recentRuns).toHaveLength(1);
+  expect(sources.find((s) => s.name === "luma")!.recentRuns).toHaveLength(1);
+  expect(sources.find((s) => s.name === "bookmyshow")!.recentRuns).toHaveLength(0);
   db.close();
 });
 
@@ -158,12 +164,12 @@ test("runs: list newest first with per-source rows; detail reads an agent report
   const db = await seedAdmin();
   const runs = listRuns(db, q("limit=5")).runs;
   expect(runs).toHaveLength(1);
-  expect(runs[0]!.sources.map((s) => s.source)).toEqual(["bookmyshow", "district"]);
+  expect(runs[0]!.sources.map((s) => s.source)).toEqual(["district", "luma"]);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "admin-runs-"));
   const runId = runs[0]!.id;
-  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, status) VALUES (?, 'agent:grok', 'ok')").run(runId);
-  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, status) VALUES (?, 'agent:other', 'ok')").run(runId);
+  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, outcome) VALUES (?, 'agent:grok', 'ok')").run(runId);
+  db.prepare("INSERT INTO sync_run_source (sync_run_id, source, outcome) VALUES (?, 'agent:other', 'ok')").run(runId);
   fs.mkdirSync(path.join(dir, `${runId}-grok`));
   fs.writeFileSync(
     path.join(dir, `${runId}-grok`, "report.json"),
@@ -187,7 +193,7 @@ test("runs: list newest first with per-source rows; detail reads an agent report
 
 test("admin raw payload lookup cannot select another source's matching ID", async () => {
   const db = await seedAdmin();
-  const row = db.query("SELECT id, source FROM event WHERE source_event_id = 'listed'").get() as { id: string; source: string };
+  const row = db.query("SELECT id, source FROM event_summary WHERE source_event_id = 'listed'").get() as { id: string; source: string };
   const run = db.query("SELECT sync_run_id FROM raw_payload LIMIT 1").get() as { sync_run_id: string };
   db.query(
     "INSERT INTO raw_payload (id, sync_run_id, source, source_event_id, fetched_at, body, content_hash) VALUES ('collision', ?, 'other', 'listed', '2999-01-01', '{}', 'hash')",

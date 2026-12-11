@@ -1,19 +1,8 @@
-import { planFixture, REVEAL_AT } from "@/model/planFixtures";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
-import { queryKeys } from "./keys";
-import {
-  foregroundBehavior,
-  holdThreadPushes,
-  type PushNative,
-  type PushPermission,
-  registerDevice,
-  removeDeviceOnSignOut,
-  resolveTapRoute,
-  TAP_LOOKUP_MS,
-} from "./notifications";
+import { type PushNative, type PushPermission, registerDevice, removeDeviceOnSignOut, resolveTapRoute } from "./notifications";
 import { memoryKv, PREF_KEYS } from "./prefs";
-import { clearTestClients, json, type RouteReply, routedTransport, testQueryClient } from "./testing";
+import { clearTestClients, json, type RouteReply, routedTransport } from "./testing";
 
 afterEach(() => clearTestClients());
 
@@ -77,7 +66,7 @@ describe("registerDevice", () => {
     expect(asked).toHaveBeenCalledTimes(1);
   });
 
-  it("does not ask before the person has a plan", async () => {
+  it("does not ask unless the person asked for notifications", async () => {
     const { api, prefs, net } = setup({});
     const { native, asked } = fakeNative();
     expect(await registerDevice({ api, prefs, native, ...base, mayAsk: false })).toEqual({ kind: "skipped", reason: "not_asked" });
@@ -148,81 +137,11 @@ describe("removeDeviceOnSignOut", () => {
   });
 });
 
-const planWithGroup = (groupId: string) =>
-  planFixture({ id: "p1", state: "meet_card_live", group: { id: groupId, state: "live", size: 5, revealAt: REVEAL_AT } });
-
-/** A query client whose plan list holds plan p1 in group `groupId`, as the phone keeps it on disk. */
-function cachedPlans(groupId?: string) {
-  const queryClient = testQueryClient();
-  if (groupId) queryClient.setQueryData(queryKeys.plansList(), { plans: [planWithGroup(groupId)] });
-  return queryClient;
-}
-
 describe("resolveTapRoute", () => {
-  const data = (kind: string) => ({ kind, noticeId: "n1", planId: "p1" });
-
-  // M5: a tap walked up to five notice pages before it navigated.
-  it("opens the meet card for the plan's group from the phone's own copy, with no request", async () => {
-    const { api, net } = setup({});
-    expect(await resolveTapRoute(api, cachedPlans("g7"), data("meet_card_live"))).toBe("/groups/g7/meet");
-    expect(await resolveTapRoute(api, cachedPlans("g7"), data("morning_after"))).toBe("/groups/g7/after");
-    expect(net.calls).toHaveLength(0);
-  });
-
-  it("reads the plan once when the phone has no copy of it", async () => {
-    const { api, net } = setup({ "GET /plans/p1": json(200, planWithGroup("g7")) });
-    expect(await resolveTapRoute(api, cachedPlans(), data("thread_message"))).toBe("/groups/g7/thread");
-    expect(net.calls).toHaveLength(1);
-  });
-
-  it("does not wait long for that read: past the deadline the plan opens", async () => {
-    jest.useFakeTimers();
-    try {
-      const { api } = setup({ "GET /plans/p1": () => new Promise(() => {}) });
-      const route = resolveTapRoute(api, cachedPlans(), data("head_over"));
-      await jest.advanceTimersByTimeAsync(TAP_LOOKUP_MS);
-      expect(await route).toBe("/plans/p1");
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it("does not read anything for a kind that opens the plan", async () => {
-    const { api, net } = setup({});
-    expect(await resolveTapRoute(api, cachedPlans(), data("group_confirmed"))).toBe("/plans/p1");
-    expect(net.calls).toHaveLength(0);
-  });
-
-  it("opens the plan when the group cannot be read, and Home for data that is not ours", async () => {
-    const { api } = setup({ "GET /plans/p1": new Error("offline") });
-    expect(await resolveTapRoute(api, cachedPlans(), data("head_over"))).toBe("/plans/p1");
-    expect(await resolveTapRoute(api, cachedPlans(), { kind: "promo", noticeId: "x", planId: null })).toBe("/");
-    expect(await resolveTapRoute(api, cachedPlans(), null)).toBe("/");
-  });
-});
-
-describe("foregroundBehavior", () => {
-  const thread = { kind: "thread_message", noticeId: "n1", planId: "p1" };
-
-  it("shows a push while the app is open", () => {
-    expect(foregroundBehavior(cachedPlans("g1"), { kind: "group_changed", noticeId: "n1", planId: "p1" }).shouldShowBanner).toBe(true);
-  });
-
-  // M5: the decision walked notice pages and could miss Expo's deadline for the handler.
-  it("hides a message for the thread that is open, and shows it for any other, from the phone's own copy", () => {
-    const queryClient = cachedPlans("g1");
-    expect(foregroundBehavior(queryClient, thread).shouldShowBanner).toBe(true);
-    const release = holdThreadPushes("g1");
-    expect(foregroundBehavior(queryClient, thread).shouldShowBanner).toBe(false);
-    release();
-    const releaseOther = holdThreadPushes("g2");
-    expect(foregroundBehavior(queryClient, thread).shouldShowBanner).toBe(true);
-    releaseOther();
-  });
-
-  it("shows the push when the phone does not know the plan's group", () => {
-    const release = holdThreadPushes("g1");
-    expect(foregroundBehavior(cachedPlans(), thread).shouldShowBanner).toBe(true);
-    release();
+  it("opens Home for every notice kind while go-together is parked, and for data that is not ours", () => {
+    expect(resolveTapRoute({ kind: "meet_card_live", noticeId: "n1", planId: "p1" })).toBe("/");
+    expect(resolveTapRoute({ kind: "promo", noticeId: "x", planId: null })).toBe("/");
+    expect(resolveTapRoute(null)).toBe("/");
+    expect(resolveTapRoute({ kind: "review_request", noticeId: "n1", planId: null, eventId: "e1" })).toBe("/event/e1/review");
   });
 });

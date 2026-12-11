@@ -35,7 +35,7 @@ env:
     visible:
       id: settings-notifications
     timeout: 10000
-# A device run that already asked (the ticket page asks after a first ticket) has no button, and the status says what it got.
+# A device run that already asked has no button, and the status says what it got.
 - runFlow:
     when:
       visible:

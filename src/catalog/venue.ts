@@ -1,7 +1,8 @@
 import type { Database } from "bun:sqlite";
-import { randomUUID } from "node:crypto";
 import { haversineKm } from "../utils/geo.js";
-import { AREA_CENTRES, type LatLng, nearestArea } from "./area.js";
+import { ulid } from "../utils/ulid.js";
+import { AREA_CENTRES, nearestArea } from "./area.js";
+import { HYDERABAD } from "./city.js";
 
 export function normalizeVenueKey(name: string): string {
   return name
@@ -18,8 +19,8 @@ export function normalizeVenueKey(name: string): string {
  * publish these before a venue is confirmed, and an event whose venue is a
  * placeholder cannot be filtered by area or shown on a venue page.
  *
- * The listable_event view (web/schema.ts) encodes the same rule in SQL. test/venue.test.ts
- * checks the two agree.
+ * resolveVenueId attaches no venue to one, so listable_event (venue_id IS NOT NULL) hides it. hasRealVenue
+ * in listability.ts is the same rule for dedupe ranking.
  */
 export function isPlaceholderVenueName(nameKey: string): boolean {
   return (
@@ -38,14 +39,9 @@ export type GeocodeState = (typeof GEOCODE_STATES)[number];
 export const GEOCODE_SOURCES = ["source", "nominatim", "google", "area", "manual"] as const;
 export type GeocodeSource = (typeof GEOCODE_SOURCES)[number];
 
-/**
- * Greater Hyderabad: ORR, Shamshabad and, at the west edge, Sangareddy (78.09 E),
- * which sources do tag as an area. A point outside it is bad source data.
- */
-export const HYDERABAD_BOX = { minLat: 17.2, maxLat: 17.7, minLng: 78.0, maxLng: 78.7 } as const;
-
-/** The generic "Hyderabad" point sources fall back to. A placeholder, not a location. */
-const CITY_CENTRE_PLACEHOLDER: LatLng = { lat: 17.385, lng: 78.4867 };
+/** A point outside the city's box is bad source data. */
+export const HYDERABAD_BOX = HYDERABAD.box;
+const CITY_CENTRE_PLACEHOLDER = HYDERABAD.centre;
 const PLACEHOLDER_RADIUS_KM = 0.05;
 
 export function inHyderabad(lat: number, lng: number): boolean {
@@ -101,8 +97,8 @@ export function placeVenue(
 /**
  * The one writer of a venue's coordinates for automation (the geocode job).
  * Returns false and writes nothing when the venue is manual, the state is not
- * one we define, or the point is not usable. The venue_geocode_* triggers in
- * schema.ts reject bad values from any other writer.
+ * one we define, or the point is not usable. The CHECKs on venue in schema.ts
+ * reject bad values from any other writer.
  */
 export function writeVenueLocation(
   db: Database,
@@ -168,7 +164,12 @@ export function resolveVenueId(db: Database, input: VenueResolveInput): string |
   if (!key || isPlaceholderVenueName(key)) return null;
 
   const nowIso = input.nowIso ?? new Date().toISOString();
-  const existing = db.prepare(`${VENUE_PLACEMENT_SELECT} WHERE name_key = ?`).get(key) as VenueRow | null | undefined;
+  // shortcut: every venue is in Hyderabad until a second city has a source that says which city it is in.
+  const cityId = HYDERABAD.id;
+  const existing = db.prepare(`${VENUE_PLACEMENT_SELECT} WHERE city_id = ? AND name_key = ?`).get(cityId, key) as
+    | VenueRow
+    | null
+    | undefined;
 
   if (existing) {
     const address = existing.address ?? input.address ?? null;
@@ -201,16 +202,16 @@ export function resolveVenueId(db: Database, input: VenueResolveInput): string |
     return existing.id;
   }
 
-  const id = randomUUID();
+  const id = ulid(new Date(nowIso));
   const area = input.area ?? "other";
   const placement = placeVenue(null, { lat: input.latitude, lng: input.longitude }, area);
   db.prepare(
     `INSERT INTO venue (
-      id, name, name_key, aliases, area, address, lat, lng, google_place_id,
-      geocode_state, geocode_source, geocoded_at, venue_type, instagram_handle, is_verified, created_at, updated_at
-    ) VALUES (?, ?, ?, '[]', ?, ?, ?, ?, NULL, ?, ?, ?, 'other', NULL, 0, ?, ?)`,
+      id, city_id, name, name_key, area, address, lat, lng, geocode_state, geocode_source, geocoded_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
+    cityId,
     raw,
     key,
     areaFor(area, placement),
@@ -231,81 +232,4 @@ export function venueArea(db: Database, venueId: string | null): string | null {
   if (!venueId) return null;
   const row = db.prepare("SELECT area FROM venue WHERE id = ?").get(venueId) as { area: string } | null;
   return row?.area ?? null;
-}
-
-/**
- * Re-applies the coordinate rules to venues stored before they existed:
- * out-of-box and city-centre points go back to pending (or to their area centre),
- * and an `other` venue with a real point takes the nearest area, which its events
- * then inherit. Idempotent; manual venues are skipped.
- */
-export function backfillVenueLocations(db: Database): void {
-  const venues = db.prepare(`${VENUE_PLACEMENT_SELECT} WHERE geocode_state != 'manual'`).all() as VenueRow[];
-  const update = db.prepare(
-    `UPDATE venue SET lat = ?, lng = ?, area = ?, geocode_state = ?, geocode_source = ?, geocoded_at = ? WHERE id = ?`,
-  );
-  const nowIso = new Date().toISOString();
-  db.transaction(() => {
-    for (const venue of venues) {
-      const placement = placeVenue(venue, { lat: null, lng: null }, venue.area);
-      const area = areaFor(venue.area, placement);
-      const changed = placement.lat !== venue.lat || placement.lng !== venue.lng || placement.state !== venue.state;
-      if (!changed && area === venue.area && placement.source === venue.source) continue;
-      update.run(
-        placement.lat,
-        placement.lng,
-        area,
-        placement.state,
-        placement.source,
-        changed || !venue.geocodedAt ? nowIso : venue.geocodedAt,
-        venue.id,
-      );
-    }
-    db.exec(
-      `UPDATE event SET area = (SELECT area FROM venue WHERE venue.id = event.venue_id)
-       WHERE area = 'other' AND venue_id IN (SELECT id FROM venue WHERE area != 'other')`,
-    );
-  })();
-}
-
-/** Resolve missing event.venue_id from venue_name (+ optional event lat/lng). Idempotent. */
-export function backfillVenueIds(db: Database): { venues: number; eventsUpdated: number } {
-  const rows = db
-    .prepare(
-      `SELECT id, venue_name AS name, address, area, latitude, longitude
-       FROM event
-       WHERE venue_id IS NULL
-         AND venue_name IS NOT NULL
-         AND TRIM(venue_name) != ''`,
-    )
-    .all() as Array<{
-    id: string;
-    name: string | null;
-    address: string | null;
-    area: string;
-    latitude: number | null;
-    longitude: number | null;
-  }>;
-
-  const update = db.prepare("UPDATE event SET venue_id = ? WHERE id = ?");
-  let eventsUpdated = 0;
-  const tx = db.transaction(() => {
-    for (const row of rows) {
-      const venueId = resolveVenueId(db, {
-        name: row.name,
-        address: row.address,
-        area: row.area,
-        latitude: row.latitude,
-        longitude: row.longitude,
-      });
-      if (venueId) {
-        update.run(venueId, row.id);
-        eventsUpdated += 1;
-      }
-    }
-  });
-  tx();
-
-  const venues = (db.prepare("SELECT COUNT(*) AS c FROM venue").get() as { c: number }).c;
-  return { venues, eventsUpdated };
 }

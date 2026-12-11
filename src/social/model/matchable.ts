@@ -1,12 +1,13 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import type { Gender } from "@turnout/contract/profile";
 
 /** What is still missing before a person can be put in a group. The codes are the contract's `MatchableItem`. */
 export type MissingItem = "phone" | "account" | "name" | "gender" | "photo" | "handle";
 
 export interface MatchableInput {
-  /** `member.phone_verified_at`: a code has proved the number. */
+  /** A code has proved the number (every live member: sign-in is the proof). */
   phoneVerified: boolean;
-  /** `member.status`. Only `active` can be matched; `stopped` is a person who asked not to be (the ticker's rule). */
+  /** `member.state`. Only `active` can be matched; `stopped` is a person who asked not to be (the ticker's rule). */
   status: string;
   firstName: string | null;
   gender: Gender | null;

@@ -1,5 +1,15 @@
 import { z } from "zod";
+import { reviewRollupSchema } from "./app/reviews.js";
 import { CATEGORIES } from "./category.js";
+import { TAG_FACETS, type TagFacet } from "./tags.js";
+
+/** How much a newcomer needs to know already, as the operator sets it on a host. */
+export const SKILL_LEVELS = ["none_needed", "beginner", "mixed", "experienced"] as const;
+export type SkillLevel = (typeof SKILL_LEVELS)[number];
+
+/** How many people usually come. */
+export const TYPICAL_SIZES = ["small", "medium", "large"] as const;
+export type TypicalSize = (typeof TYPICAL_SIZES)[number];
 
 /**
  * The public event JSON from GET /api/events and GET /api/events/:publicId (snake_case, as the
@@ -30,13 +40,35 @@ export const eventSchema = z.object({
   source: z.object({ name: z.string(), url: z.string() }),
   ticket_url: z.string(),
   image_url: z.string().nullable(),
-  /** A group can be made for this show right now (category, price, a real start time, a placed venue, before T-24h). */
-  group_eligible: z.boolean(),
+  /** Go-together is parked: the server sends `false`. Optional so the app stops depending on it. */
+  group_eligible: z.boolean().optional(),
+  /** Tag ids (`skill:beginner`), in vocabulary order. See `@turnout/contract/tags`. */
+  tags: z.array(z.string()),
+  /** The host, when the event has one. */
+  organiser: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
+
+/** What a member reads before going alone. The event's own note wins over its host's; the rest is the host's. */
+export const newcomerSchema = z.object({
+  note: z.string().nullable(),
+  skill_level: z.enum(SKILL_LEVELS).nullable(),
+  what_to_bring: z.string().nullable(),
+  typical_size: z.enum(TYPICAL_SIZES).nullable(),
+  languages: z.array(z.string()),
+});
+
+/** A recurring event. `repeats` is the operator's rule text ("every Saturday, 4 pm"), null when none is written. */
+export const seriesSchema = z.object({ id: z.string(), repeats: z.string().nullable() });
 
 export const eventDetailSchema = eventSchema.extend({
   description: z.string().nullable(),
   alternate_ticket_urls: z.array(z.string()),
+  organiser: z
+    .object({ id: z.string(), slug: z.string(), name: z.string(), instagram: z.string().nullable(), website: z.string().nullable() })
+    .nullable(),
+  /** The active series this date belongs to. */
+  series: seriesSchema.nullable(),
+  newcomer: newcomerSchema,
 });
 
 export const eventListResponseSchema = z.object({
@@ -48,12 +80,25 @@ export const eventListResponseSchema = z.object({
   events: z.array(eventSchema),
 });
 
-/** Query for GET /api/events as the app sends it. `group_eligible=1` lists only shows a group can be made for. */
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const tagSlugSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .regex(/^[a-z0-9-]+$/);
+
+/**
+ * Query for GET /api/events as the app sends it. `from` and `to` are IST calendar days, inclusive. Each tag facet takes one slug
+ * (`skill=beginner`); an event must carry every one sent. `organiser` is a host id.
+ */
 export const eventListQuerySchema = z
   .object({
     area: z.string().min(1).max(64),
     category: z.enum(CATEGORIES),
-    group_eligible: z.literal("1"),
+    from: dateSchema,
+    to: dateSchema,
+    ...(Object.fromEntries(TAG_FACETS.map((facet) => [facet, tagSlugSchema])) as Record<TagFacet, typeof tagSlugSchema>),
+    organiser: z.string().min(1).max(64),
     cursor: z
       .string()
       .max(1024)
@@ -68,3 +113,22 @@ export type ApiEvent = z.infer<typeof eventSchema>;
 export type ApiEventDetail = z.infer<typeof eventDetailSchema>;
 export type EventListResponse = z.infer<typeof eventListResponseSchema>;
 export type EventListQuery = z.infer<typeof eventListQuerySchema>;
+export type EventNewcomer = z.infer<typeof newcomerSchema>;
+export type EventSeries = z.infer<typeof seriesSchema>;
+
+/** GET /api/organisers/:id: a host's public page. Only a host with at least one listed event has one. */
+export const organiserDetailSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  /** The host's page on the public site. */
+  url: z.string(),
+  instagram: z.string().nullable(),
+  website: z.string().nullable(),
+  newcomer: newcomerSchema,
+  /** The host's active series. */
+  series: z.array(seriesSchema),
+  /** Over the visible reviews of every event of this host. */
+  rating: reviewRollupSchema,
+});
+export type OrganiserDetail = z.infer<typeof organiserDetailSchema>;

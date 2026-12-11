@@ -6,7 +6,7 @@ import { reels as copy } from "@/copy/reels";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { EMBED_DEADLINE_MS } from "./InstagramEmbed";
-import type { ShowPageProps } from "./ReelPage";
+import type { EventPageProps } from "./ReelPage";
 import { ReelsScreen } from "./ReelsScreen";
 import { PRIME_AFTER_MS } from "./ReelsView";
 
@@ -48,19 +48,19 @@ const reel = (n: number, saved = false): Reel => ({
   id: `reel-${n}`,
   source: "instagram",
   shortcode: `CODE${n}x`,
-  showId: `show-${n}`,
-  showTitle: `Show ${n}`,
+  eventId: `event-${n}`,
+  eventTitle: `Event ${n}`,
   startsAt: "2026-12-12T13:30:00.000Z",
   saved,
 });
 
-const ShowPage = ({ publicId }: ShowPageProps) => <Text>{`show page ${publicId}`}</Text>;
+const EventPage = ({ eventId }: EventPageProps) => <Text>{`event page ${eventId}`}</Text>;
 
 async function open(routes: Record<string, RouteReply | RouteReply[]>, playing = true) {
   const app = await createTestApp({ me: meFixture({ handle: { state: "approved" } }), welcomeSeen: true, routes });
   const view = await render(
     <AppProviders deps={app.deps}>
-      <ReelsScreen ShowPage={ShowPage} playing={playing} />
+      <ReelsScreen EventPage={EventPage} playing={playing} />
     </AppProviders>,
   );
   // The feed measures its frame before it draws a page. The loading view has the same test id, so let the feed arrive first.
@@ -85,11 +85,11 @@ describe("ReelsScreen", () => {
     await open({ "GET /reels": json(200, { reels: [reel(1), reel(2)], next: null }) });
     const [embed] = await screen.findAllByTestId("reel-embed", hidden);
     expect(embed?.props.accessibilityHint).toBe("https://www.instagram.com/reel/CODE1x/embed/");
-    expect(screen.getByText("Show 1")).toBeOnTheScreen();
+    expect(screen.getByText("Event 1")).toBeOnTheScreen();
     // The hint is hidden from screen readers, which read the show line instead.
     expect(screen.getAllByText(copy.swipeHint, { includeHiddenElements: true }).length).toBeGreaterThan(0);
     // The show's page waits for the member to head towards it, and screen readers skip it meanwhile.
-    expect(screen.queryByText("show page show-1", { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByText("event page event-1", { includeHiddenElements: true })).toBeNull();
     expect(screen.getAllByTestId("reel-show", { includeHiddenElements: true })[0]?.props.importantForAccessibility).toBe(
       "no-hide-descendants",
     );
@@ -156,7 +156,7 @@ describe("ReelsScreen", () => {
     const line = await screen.findByTestId("reel-show-line");
     expect(line.props.accessibilityHint).toBe(copy.openShow);
     await fireEvent.press(line);
-    expect(screen.getByText("show page show-1")).toBeOnTheScreen();
+    expect(screen.getByText("event page event-1")).toBeOnTheScreen();
     expect(screen.getAllByTestId("reel-show")[0]?.props.importantForAccessibility).toBe("auto");
   });
 
@@ -165,7 +165,7 @@ describe("ReelsScreen", () => {
     const [pager] = await screen.findAllByTestId("reel-page");
     if (!pager) throw new Error("no pager");
     await fireEvent(pager, "scrollBeginDrag", { nativeEvent: { contentOffset: { x: 10, y: 0 } } });
-    expect(screen.getByText("show page show-1", { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText("event page event-1", { includeHiddenElements: true })).toBeTruthy();
   });
 
   test("Android Back on the show returns to the reel instead of leaving the tab", async () => {
@@ -301,13 +301,13 @@ describe("ReelsScreen", () => {
       const page = screen.getAllByTestId("reel-page").find((p) => within(p).queryAllByLabelText(copy.video.playing).length > 0);
       return page ? within(page).getByTestId("reel-show-line").props.accessibilityLabel : null;
     };
-    expect(playingTitle()).toContain("Show 2");
+    expect(playingTitle()).toContain("Event 2");
     app.transport.set("GET /reels", json(200, { reels: [reel(0), reel(1), reel(2), reel(3)], next: null }));
     await act(async () => {
       await app.queryClient.refetchQueries();
     });
     await settle();
-    expect(playingTitle()).toContain("Show 2");
+    expect(playingTitle()).toContain("Event 2");
   });
 
   test("save then unsave sends one request at a time and ends unsaved", async () => {
@@ -362,7 +362,7 @@ describe("ReelsScreen", () => {
     await waitFor(() => expect(screen.queryByText(copy.more.failed)).toBeNull());
     expect(app.transport.callsTo("GET /reels")).toHaveLength(3);
     expect(screen.getByLabelText(copy.video.playing)).toBeOnTheScreen();
-    expect(screen.getByText("Show 2")).toBeOnTheScreen();
+    expect(screen.getByText("Event 2")).toBeOnTheScreen();
   });
 
   test("says so when there are no reels", async () => {

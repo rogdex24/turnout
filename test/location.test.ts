@@ -63,21 +63,15 @@ describe("the server never takes a location", () => {
       ["POST", "/auth/otp/verify"],
       ["POST", "/auth/refresh"],
       ["PATCH", "/me/profile"],
-      ["PUT", "/me/handle"],
       ["POST", "/me/consent"],
       ["POST", "/me/delete-code"],
       ["DELETE", "/me"],
-      ["POST", "/plans"],
-      ["POST", "/plans/x1/withdraw"],
-      ["POST", "/groups/x1/checkin"],
-      ["POST", "/groups/x1/messages"],
-      ["POST", "/groups/x1/downvotes"],
       ["POST", "/notices/read"],
       ["POST", "/devices"],
     ];
     const known = new Set(appRoutes(t.app).map((route) => `${route.method} ${route.pattern.replace(/:[A-Za-z]+/g, "x1")}`));
     const real = bodies.filter(([method, path]) => known.has(`${method} ${path}`));
-    expect(real.length).toBeGreaterThanOrEqual(12);
+    expect(real.length).toBe(bodies.length);
     for (const [method, path] of real) {
       const response = await t.call(method, path, { token: who.token, body: { lat: LAT, lng: LNG } });
       expect([method, path, response.status]).toEqual([method, path, 400]);

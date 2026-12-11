@@ -1,14 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import type { DeleteCodeResponse } from "@turnout/contract/app/me";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BackHandler } from "react-native";
 import { otpDeliveryStatus } from "@/api/auth";
 import { deleteAccount as deleteAccountCall, requestDeleteCode } from "@/api/me";
-import { plansListQuery } from "@/api/plans";
 import { endAfterDeletion } from "@/api/signOut";
 import { deleteAccount } from "@/copy/deleteAccount";
 import { isApiError } from "@/model/apiError";
-import { groupWillBeTold } from "@/model/deletion";
 import {
   deliveryOutcome,
   OTP,
@@ -53,8 +50,6 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
   const api = useApi();
   const { session, wipe } = useDeps();
   const me = useMe().data;
-  const plans = useQuery(plansListQuery(api));
-  const now = useNow(60_000);
   const tick = useNow();
 
   const [step, setStep] = useState<DeleteStep>("explain");
@@ -176,7 +171,6 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
     <DeleteAccountView
       step={step}
       last4={me?.phoneLast4 ?? ""}
-      groupWillBeTold={groupWillBeTold(plans.data?.plans ?? [], now)}
       code={code}
       onCodeChange={(digits) => {
         setCode(digits);

@@ -1,19 +1,15 @@
 import type { AppContext, Route } from "../context.js";
+import { activityRoutes } from "./activity.js";
 import { authRoutes } from "./auth.js";
 import { configRoutes } from "./config.js";
 import { deviceRoutes } from "./devices.js";
-import { feedbackRoutes } from "./feedback.js";
 import { fileRoutes } from "./files.js";
-import { groupRoutes } from "./groups.js";
 import { healthRoutes } from "./health.js";
 import { meRoutes } from "./me.js";
 import { noticeRoutes } from "./notices.js";
-import { planRoutes } from "./plans.js";
 import { reelRoutes } from "./reels.js";
-import { reportRoutes } from "./reports.js";
-import { showRoutes } from "./shows.js";
+import { reviewRoutes } from "./reviews.js";
 import { testOnlyRoutes } from "./testOnly.js";
-import { threadRoutes } from "./thread.js";
 import { whatsappWebhookRoutes } from "./whatsappWebhook.js";
 
 /**
@@ -28,15 +24,11 @@ export function appRoutes(app: AppContext): Route[] {
     ...whatsappWebhookRoutes,
     ...fileRoutes,
     ...meRoutes,
-    ...showRoutes,
     ...reelRoutes,
-    ...planRoutes,
-    ...groupRoutes,
-    ...threadRoutes,
-    ...feedbackRoutes,
-    ...reportRoutes,
+    ...reviewRoutes,
     ...noticeRoutes,
     ...deviceRoutes,
+    ...activityRoutes,
   ];
   if (app.config.env !== "production" && app.config.stagingTestToken !== null) routes.push(...testOnlyRoutes);
   if (app.extraRoutes) routes.push(...app.extraRoutes);

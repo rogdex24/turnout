@@ -1,0 +1,92 @@
+# A member who went to a past event writes a review from the event page: the rating, the three newcomer questions and one line,
+# then the thanks. The seed has Chitra attend the past board games night with the review window open. Written for CI; it has not
+# run on a device yet.
+appId: com.turnout.app.e2e
+name: review
+tags:
+  - review
+env:
+  ATTENDED_MEMBER: "+12025550104"
+  EVENT_ID: seed-event-games-past
+---
+- runFlow:
+    file: ../subflows/sign-in-seed.yaml
+    env:
+      PHONE: ${ATTENDED_MEMBER}
+      SERVER_URL: ${SERVER_URL}
+      TEST_TOKEN: ${TEST_TOKEN}
+
+- runFlow:
+    file: ../subflows/open-link-to.yaml
+    env:
+      LINK: turnout-e2e://event/${EVENT_ID}
+      SCREEN: event
+- scrollUntilVisible:
+    element:
+      id: review-action
+    direction: DOWN
+    centerElement: true
+- tapOn: "Write a review"
+- extendedWaitUntil:
+    visible:
+      id: review-form
+    timeout: 10000
+
+# Posting with nothing chosen asks for the answers and sends nothing.
+- scrollUntilVisible:
+    element:
+      id: review-submit
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: review-submit
+- assertVisible: "Pick a rating and answer the three questions."
+
+- scrollUntilVisible:
+    element:
+      id: review-star-4
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: review-star-4
+# Three "Yes" choices, in order: newcomer-friendly, welcomed, would go again.
+- tapOn:
+    text: "Yes"
+    index: 0
+- tapOn:
+    text: "Yes"
+    index: 1
+- tapOn:
+    text: "Yes"
+    index: 2
+- scrollUntilVisible:
+    element:
+      id: review-body
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: review-body
+- inputText: "Came alone and was paired up in five minutes."
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: review-submit
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: review-submit
+- extendedWaitUntil:
+    visible:
+      id: review-posted
+    timeout: 15000
+- assertVisible: "Thanks. That helps the next person going alone."
+
+# Back on the event page the slot now offers an edit.
+- runFlow:
+    file: ../subflows/back-to.yaml
+    env:
+      SCREEN: event
+- scrollUntilVisible:
+    element: "Edit your review"
+    direction: DOWN
+    centerElement: true

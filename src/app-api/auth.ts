@@ -23,9 +23,9 @@ export async function requireMember(
   const session = getSession(context.app.db, claims.sessionId);
   if (session === null || session.member_id !== claims.memberId) throw unauthorized();
   const member = getMember(context.app.db, claims.memberId);
-  if (member === null || member.deleted_at !== null || member.status === "banned" || member.status === "deleted") throw unauthorized();
+  if (member === null || member.deleted_at !== null || member.state === "banned" || member.state === "deleted") throw unauthorized();
   // A suspension signs the member out everywhere, so their next call with the token they hold is told why (403) and not just 401.
-  if (member.status === "suspended") {
+  if (member.state === "suspended") {
     if (!allowSuspended) throw new AppError(403, "account_suspended", "this account is suspended");
     return { member, sessionId: session.id };
   }

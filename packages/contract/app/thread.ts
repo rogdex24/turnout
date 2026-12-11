@@ -1,3 +1,4 @@
+// Parked: go-together. No live route or screen uses it; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { z } from "zod";
 
 export const MESSAGE_MAX_CHARS = 1000;

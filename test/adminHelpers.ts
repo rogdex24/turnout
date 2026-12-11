@@ -34,13 +34,13 @@ export function item(
   };
 }
 
-/** One event per hidden reason plus a listed one, and a duplicate pair across sources. */
+/** One event per hidden reason plus a listed one, and one event listed by two sources. */
 export async function seedAdmin(): Promise<Database> {
   const db = memoryDb();
   await runSync({
     db,
     fetchedBySource: {
-      bookmyshow: [
+      luma: [
         item("listed", { title: "Standup Night", categories: ["Comedy Shows"] }),
         item("novenue", { title: "Mystery Show", venueName: null }),
         item("tbd", { title: "Placeholder Show", venueName: "Venue TBA" }),

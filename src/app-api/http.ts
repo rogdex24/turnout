@@ -73,7 +73,6 @@ const KNOWN_CODES: ReadonlySet<string> = new Set(ERROR_CODES);
 
 const CODE_MESSAGES: Partial<Record<ErrorCode, string>> = {
   women_only: "women-only groups are for women and non-binary people",
-  bad_handle: "that is not a handle or profile link we can read",
 };
 
 /** A failed parse as a 400. The text says which field and what is wrong; it never repeats the value. */

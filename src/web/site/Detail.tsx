@@ -1,22 +1,23 @@
-import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon, Users } from "lucide-react";
+import type { PublicReview, ReviewRollup } from "@turnout/contract/app/reviews";
+import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
 import { publicSourceUrl } from "../source-url.js";
-import type { EventCard } from "../types.js";
+import type { EventCard, NewcomerDetails } from "../types.js";
 import { Header } from "./Header.js";
+import { NewcomerFacts } from "./Host.js";
+import { rollupLine, shortRollup } from "./rating.js";
 
 const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
   <Icon className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
 );
 
-export const GROUP_BLURB = "Meet 3 to 5 others with tickets at a cafe nearby, an hour before.";
-
 /**
- * /e/<id>: what, when, where and price, with the way out to the source and to the calendar. Only listing-eligible events get one.
- * `groupLink` is the "Go with a group" link, or null when the show cannot have a group or the go host is not set.
+ * /e/<id>: what, when, where and price, who hosts it and what a newcomer should expect, with the way out to the source and to the
+ * calendar. Only listing-eligible events get one.
  */
-export function Detail({ row, groupLink }: { row: EventCard; groupLink: string | null }) {
+export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerDetails; reviews?: DetailReviews }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "Price TBA";
@@ -47,11 +48,30 @@ export function Detail({ row, groupLink }: { row: EventCard; groupLink: string |
         <dd>
           <CategoryTag category={row.category} size={LAYOUT.categoryIcon.inline} />
         </dd>
+        {host.organiserName && host.organiserSlug ? (
+          <>
+            <dt>Host</dt>
+            <dd>
+              <a href={`/o/${host.organiserSlug}`}>{host.organiserName}</a>
+              {shortRollup(reviews?.host ?? null) ? ` · ${shortRollup(reviews?.host ?? null)}` : null}
+            </dd>
+          </>
+        ) : null}
+        {host.repeats ? (
+          <>
+            <dt>Repeats</dt>
+            <dd>
+              {host.repeats}
+              {shortRollup(reviews?.series ?? null) ? ` · ${shortRollup(reviews?.series ?? null)}` : null}
+            </dd>
+          </>
+        ) : null}
+        <NewcomerFacts facts={host} />
       </dl>
       {row.description ? <p className="description">{row.description}</p> : null}
       <p className="actions">
         {sourceUrl ? (
-          <a className="button primary source" href={sourceUrl} rel="noopener noreferrer">
+          <a className="button primary source" href={`/go/${encodeURIComponent(row.publicId)}`} rel="nofollow noopener noreferrer">
             View source
             <Glyph as={ExternalLink} />
           </a>
@@ -65,61 +85,53 @@ export function Detail({ row, groupLink }: { row: EventCard; groupLink: string |
           Show on the map
         </a>
       </p>
-      {groupLink ? (
-        <section className="go-group" aria-label="Go with a group">
-          <a className="button secondary" href={groupLink}>
-            <Glyph as={Users} />
-            Go with a group
-          </a>
-          <p className="lede">{GROUP_BLURB}</p>
-        </section>
-      ) : null}
+      {reviews ? <Reviews {...reviews} /> : null}
     </>
   );
 }
 
-/**
- * /e/<id>/go: where a "Go with a group" link lands on a phone without the app. The title, one sentence, the Play link once the app is
- * public (before that a line saying it is in testing, and a way to write to us), and the way back. There is no App Store link.
- */
-export function GoFallback({
-  row,
-  playStoreUrl,
-  contactEmail,
-}: {
-  row: EventCard;
-  playStoreUrl: string | null;
-  contactEmail: string | null;
-}) {
+export interface DetailReviews {
+  rollup: ReviewRollup;
+  reviews: PublicReview[];
+  /** The host's and the series' rollups over all their events, or null when the event has none. */
+  host: ReviewRollup | null;
+  series: ReviewRollup | null;
+}
+
+const NEWCOMER_LABEL: Record<PublicReview["newcomerFriendly"], string> = {
+  yes: "Newcomer-friendly",
+  somewhat: "Somewhat newcomer-friendly",
+  no: "Not newcomer-friendly",
+};
+
+/** Member reviews: the rollup and the latest visible ones, labelled as members' own words. The operator writes none of them. */
+function Reviews({ rollup, reviews }: Pick<DetailReviews, "rollup" | "reviews">) {
   return (
-    <>
-      <Header />
-      <a className="link back" href={`/e/${row.publicId}`}>
-        <Glyph as={ArrowLeft} />
-        Back to the event
-      </a>
-      <h1>{row.title}</h1>
-      <p>Go with a group is in the Turnout app. {GROUP_BLURB}</p>
-      {playStoreUrl ? (
-        <p className="actions">
-          <a className="button primary" href={playStoreUrl} rel="noopener noreferrer">
-            Get it on Google Play
-            <Glyph as={ExternalLink} />
-          </a>
-        </p>
+    <section aria-labelledby="reviews-heading">
+      <h2 id="reviews-heading" className="section-heading">
+        Member reviews
+      </h2>
+      {rollup.count === 0 ? (
+        <p className="empty">No reviews yet. Only members who went can review.</p>
       ) : (
-        <div className="card app-status">
-          <p>The app is in testing on Android.</p>
-          {contactEmail ? (
-            <p>
-              <a className="link" href={`mailto:${contactEmail}`}>
-                Contact us
-              </a>
-            </p>
-          ) : null}
-        </div>
+        <>
+          <p className="lede">{rollupLine(rollup)}</p>
+          <div className="listing">
+            {reviews.map((review) => (
+              <article className="card" key={review.id}>
+                <p>
+                  <span className="m-date">{review.rating} out of 5</span> · {review.firstName ?? "A member"} ·{" "}
+                  {NEWCOMER_LABEL[review.newcomerFriendly]}
+                </p>
+                {review.body ? <p className="description">{review.body}</p> : null}
+                {review.hostReply ? <p className="lede">Host reply: {review.hostReply}</p> : null}
+              </article>
+            ))}
+          </div>
+          <p className="lede">Reviews are members' own words. Turnout does not review events.</p>
+        </>
       )}
-    </>
+    </section>
   );
 }
 

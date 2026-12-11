@@ -78,6 +78,19 @@ export const springs = {
   reveal: { damping: 18, stiffness: 120, mass: 1 },
 } as const;
 
+/**
+ * The motion vocabulary's numbers (DESIGN.md, Mobile app, Motion): `enter` rises `enterOffset`, `reveal` rises `revealOffset` and
+ * staggers the first `revealCap` items by `revealStaggerMs`, `celebrate` scales to `celebrateScale`. Fades take `fadeMs` (`base`).
+ */
+export const motion = {
+  fadeMs: 250,
+  enterOffset: 12,
+  revealOffset: 8,
+  revealStaggerMs: 40,
+  revealCap: 6,
+  celebrateScale: 1.12,
+} as const;
+
 /** Loops (the finding pulse, the marquee bulbs, the equalizer) play a few times and stop. */
 export const loopPlays = { pulse: 3, bulbs: 2, equalizer: 3 } as const;
 

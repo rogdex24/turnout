@@ -1,58 +1,133 @@
 import type { Database } from "bun:sqlite";
-import { hasColumn } from "../utils/db.js";
+import { ulid } from "../utils/ulid.js";
 
 /** A run still marked 'running' after this long was killed, not still working. */
 export const ABANDONED_RUN_HOURS = 6;
 
+export const SOURCE_KINDS = ["api", "scrape", "host_submitted", "manual"] as const;
+export const TERMS_STATES = ["allowed", "partner", "restricted"] as const;
+
+/**
+ * The sources seeded into a fresh file, so each one's terms are decided on purpose. An adapter whose key is missing here gets a
+ * row on its first run (`disabledSources` in sync.ts). test/listing.test.ts checks every registry adapter is listed.
+ */
+export const SEEDED_SOURCES: readonly { key: string; kind: (typeof SOURCE_KINDS)[number]; terms: (typeof TERMS_STATES)[number] }[] = [
+  { key: "communitie", kind: "api", terms: "allowed" },
+  { key: "district", kind: "scrape", terms: "allowed" },
+  { key: "allevents", kind: "scrape", terms: "allowed" },
+  { key: "luma", kind: "api", terms: "allowed" },
+  { key: "meraevents", kind: "api", terms: "allowed" },
+  // Its terms forbid this use, so it stays disabled until there is a partner agreement. The parser and its fixture test stay.
+  { key: "bookmyshow", kind: "api", terms: "restricted" },
+  { key: "growezy", kind: "api", terms: "allowed" },
+  { key: "agent:grok", kind: "scrape", terms: "allowed" },
+];
+
+const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
+
 const SCHEMA_SQL = `
+-- Where listings come from. A restricted source cannot be enabled.
+CREATE TABLE IF NOT EXISTS source (
+  id TEXT PRIMARY KEY,
+  key TEXT NOT NULL UNIQUE,
+  kind TEXT NOT NULL CHECK (kind IN (${quoted(SOURCE_KINDS)})),
+  terms_state TEXT NOT NULL CHECK (terms_state IN (${quoted(TERMS_STATES)})),
+  is_enabled INTEGER NOT NULL CHECK (is_enabled IN (0, 1)),
+  CHECK (terms_state != 'restricted' OR is_enabled = 0)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS sync_run (
   id TEXT PRIMARY KEY,
   started_at TEXT NOT NULL,
   finished_at TEXT,
-  status TEXT NOT NULL DEFAULT 'running',
-  events_fetched INTEGER NOT NULL DEFAULT 0,
-  events_created INTEGER NOT NULL DEFAULT 0,
-  events_updated INTEGER NOT NULL DEFAULT 0,
-  events_delisted INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'running' CHECK (state IN ('running', 'success', 'failed', 'abandoned')),
+  listings_fetched INTEGER NOT NULL DEFAULT 0,
+  listings_created INTEGER NOT NULL DEFAULT 0,
+  listings_updated INTEGER NOT NULL DEFAULT 0,
+  listings_delisted INTEGER NOT NULL DEFAULT 0,
   error TEXT
-);
+) STRICT;
 
--- One row per source per run. sync_run's totals cannot say which source went
--- quiet, which is what a degraded scraper looks like.
+-- One row per source per run. sync_run's totals cannot say which source went quiet, which is what a degraded scraper looks
+-- like. Only an 'ok' outcome may delist. 'skipped' is a disabled source that was asked for.
 CREATE TABLE IF NOT EXISTS sync_run_source (
   sync_run_id TEXT NOT NULL REFERENCES sync_run(id),
   source TEXT NOT NULL,
-  status TEXT NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('ok', 'unhealthy', 'failed', 'skipped')),
   items_fetched INTEGER NOT NULL DEFAULT 0,
   occurrences INTEGER NOT NULL DEFAULT 0,
   missing_venue INTEGER NOT NULL DEFAULT 0,
   error TEXT,
   PRIMARY KEY (sync_run_id, source)
-);
-CREATE INDEX IF NOT EXISTS idx_sync_run_source_health ON sync_run_source(source, status);
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_sync_run_source_health ON sync_run_source(source, outcome);
 
+-- Cold, for debugging and replay only. One row per changed record body. A record can explode into several listings, so this is
+-- keyed by the source's record id, not by listing.
 CREATE TABLE IF NOT EXISTS raw_payload (
   id TEXT PRIMARY KEY,
   sync_run_id TEXT NOT NULL REFERENCES sync_run(id),
-  source TEXT,
+  source TEXT NOT NULL,
   source_event_id TEXT NOT NULL,
   fetched_at TEXT NOT NULL,
   body TEXT NOT NULL,
   content_hash TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_raw_payload_source_event ON raw_payload(source_event_id);
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_raw_payload_identity ON raw_payload(source, source_event_id, fetched_at);
 CREATE INDEX IF NOT EXISTS idx_raw_payload_fetched_at ON raw_payload(fetched_at);
+
+-- What one source said about one occurrence. The src_ columns are the source's claims; venue_id, category and area are our
+-- decisions at ingest. event_id is the dedupe decision: null until the run's dedupe links it. One listing per event is the
+-- primary, whose claims the event shows.
+CREATE TABLE IF NOT EXISTS listing (
+  id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL REFERENCES source(id),
+  src_event_id TEXT NOT NULL,
+  src_slot_id TEXT NOT NULL,
+  event_id TEXT REFERENCES event(id),
+  is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+  state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'delisted')),
+  src_slug TEXT,
+  src_title TEXT NOT NULL,
+  src_description TEXT,
+  src_starts_at TEXT NOT NULL,
+  src_time_kind TEXT NOT NULL CHECK (src_time_kind IN ('timed', 'date-only')),
+  src_ends_at TEXT,
+  src_venue_name TEXT,
+  src_address TEXT,
+  src_lat REAL,
+  src_lng REAL,
+  src_categories TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(src_categories)),
+  src_tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(src_tags)),
+  src_price_min REAL,
+  src_is_free INTEGER NOT NULL CHECK (src_is_free IN (0, 1)),
+  src_url TEXT NOT NULL,
+  src_image_url TEXT,
+  src_organiser TEXT,
+  venue_id TEXT REFERENCES venue(id),
+  category TEXT NOT NULL,
+  area TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  missed_runs INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  last_seen_run_id TEXT NOT NULL REFERENCES sync_run(id),
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_id, src_event_id, src_slot_id),
+  CHECK (is_primary = 0 OR event_id IS NOT NULL),
+  CHECK (src_time_kind = 'timed' OR src_ends_at IS NULL)
+) STRICT;
+-- One primary listing per event.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_listing_one_primary ON listing(event_id) WHERE is_primary = 1;
+CREATE INDEX IF NOT EXISTS idx_listing_event ON listing(event_id);
+CREATE INDEX IF NOT EXISTS idx_listing_source_state ON listing(source_id, state);
+-- An event page is looked up by slug, and a slug counts only when one event holds it.
+CREATE INDEX IF NOT EXISTS idx_listing_slug ON listing(src_slug);
 `;
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
-  if (!hasColumn(db, "raw_payload", "source")) {
-    db.exec("ALTER TABLE raw_payload ADD COLUMN source TEXT");
-    // A single-source historical run is attributable; multi-source runs are not.
-    db.exec(`UPDATE raw_payload SET source = (
-      SELECT MIN(source) FROM sync_run_source
-      WHERE sync_run_id = raw_payload.sync_run_id HAVING COUNT(*) = 1
-    )`);
-  }
-  db.exec("CREATE INDEX IF NOT EXISTS idx_raw_payload_identity ON raw_payload(source, source_event_id, fetched_at)");
+  const seed = db.prepare("INSERT INTO source (id, key, kind, terms_state, is_enabled) VALUES (?, ?, ?, ?, ?) ON CONFLICT(key) DO NOTHING");
+  // A row that exists is left alone, so an operator's later change to it survives every start.
+  for (const { key, kind, terms } of SEEDED_SOURCES) seed.run(ulid(), key, kind, terms, terms === "restricted" ? 0 : 1);
 }

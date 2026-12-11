@@ -1,9 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { PREF_KEYS } from "@/api/prefs";
-import { clearTestClients, json, type RouteReply } from "@/api/testing";
-import { common } from "@/copy/common";
+import { clearTestClients } from "@/api/testing";
 import { you } from "@/copy/you";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
@@ -17,10 +16,10 @@ afterEach(() => {
   mockSetConsent.mockClear();
 });
 
-async function open(me: MeResponse, routes: Record<string, RouteReply | RouteReply[]> = {}) {
+async function open(me: MeResponse) {
   const onOpen = jest.fn();
   const onSignOut = jest.fn();
-  const app = await createTestApp({ me, welcomeSeen: true, routes });
+  const app = await createTestApp({ me, welcomeSeen: true });
   app.queryClient.setQueryData(["me"], me);
   await render(
     <AppProviders deps={app.deps}>
@@ -31,49 +30,30 @@ async function open(me: MeResponse, routes: Record<string, RouteReply | RouteRep
 }
 
 describe("YouScreen", () => {
-  it("shows the handle check state, the notice version and a row for each page", async () => {
+  it("shows the first name, the notice version and a row for each page", async () => {
     const app = await open(meFixture());
-    expect(screen.getByText(you.social.state.pending)).toBeOnTheScreen();
+    expect(screen.getByText("Ananya")).toBeOnTheScreen();
     expect(screen.getByText(you.privacy.sub(NOTICE_VERSION))).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("you-blocked"));
-    expect(app.onOpen).toHaveBeenCalledWith("blocked");
-    await fireEvent.press(screen.getByTestId("you-grievance"));
-    expect(app.onOpen).toHaveBeenCalledWith("grievance");
-    await fireEvent.press(screen.getByTestId("you-delete-account"));
-    expect(app.onOpen).toHaveBeenCalledWith("deleteAccount");
+    for (const [id, target] of [
+      ["you-profile", "profile"],
+      ["you-notifications", "notifications"],
+      ["you-privacy", "privacy"],
+      ["you-grievance", "grievance"],
+      ["you-delete-account", "deleteAccount"],
+    ] as const) {
+      await fireEvent.press(screen.getByTestId(id));
+      expect(app.onOpen).toHaveBeenLastCalledWith(target);
+    }
     await fireEvent.press(screen.getByTestId("you-sign-out"));
     expect(app.onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the handle was approved", async () => {
-    await open(meFixture({ handle: { state: "approved" } }));
-    expect(screen.getByText(you.social.state.approved)).toBeOnTheScreen();
-  });
-
-  it("offers women-only to a woman, and saves it at once with the whole profile", async () => {
-    const saved = meFixture({ profile: { groupPref: "women_only" } });
-    const app = await open(meFixture(), { "PATCH /me/profile": json(200, saved) });
-    expect(screen.getByText(you.womenOnly.sub)).toBeOnTheScreen();
-    await fireEvent(screen.getByTestId("you-women-only"), "valueChange", true);
-    await waitFor(() => expect(app.transport.callsTo("PATCH /me/profile")).toHaveLength(1));
-    expect(JSON.parse(String(app.transport.callsTo("PATCH /me/profile")[0]?.body))).toEqual({
-      firstName: "Ananya",
-      gender: "woman",
-      groupPref: "women_only",
-    });
-    await waitFor(() => expect(app.queryClient.getQueryData<MeResponse>(["me"])?.profile.groupPref).toBe("women_only"));
-  });
-
-  it("does not offer women-only to a man", async () => {
-    await open(meFixture({ profile: { gender: "man" } }));
-    expect(screen.queryByTestId("you-women-only")).toBeNull();
-  });
-
-  it("says so when the choice did not save, and keeps it off", async () => {
-    const app = await open(meFixture(), { "PATCH /me/profile": json(500, { error: { code: "server_error", message: "No." } }) });
-    await fireEvent(screen.getByTestId("you-women-only"), "valueChange", true);
-    expect(await screen.findByText(you.womenOnly.errors.server)).toBeOnTheScreen();
-    expect(app.queryClient.getQueryData<MeResponse>(["me"])?.profile.groupPref).toBe("open");
+  // The handle row, the women-only switch, blocked people, safety and how matching works left with go-together.
+  it("has no go-together rows, and no stopped line for a stopped member", async () => {
+    await open(meFixture({ status: "stopped" }));
+    for (const id of ["you-social", "you-women-only", "you-blocked", "you-safety", "you-how-matching", "you-stopped"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
   });
 
   it("turns usage data off for PostHog, and on again", async () => {
@@ -83,21 +63,5 @@ describe("YouScreen", () => {
     expect(mockSetConsent).toHaveBeenLastCalledWith(false);
     await fireEvent(screen.getByTestId("you-usage"), "valueChange", true);
     expect(mockSetConsent).toHaveBeenLastCalledWith(true);
-  });
-
-  it("tells a stopped member that grouping has stopped, and keeps every row working", async () => {
-    const app = await open(meFixture({ status: "stopped" }));
-    expect(screen.getByText(common.groupingStopped)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("you-profile"));
-    expect(app.onOpen).toHaveBeenCalledWith("profile");
-    await fireEvent.press(screen.getByTestId("you-delete-account"));
-    expect(app.onOpen).toHaveBeenCalledWith("deleteAccount");
-    await fireEvent.press(screen.getByTestId("you-sign-out"));
-    expect(app.onSignOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not show the stopped line to an active member", async () => {
-    await open(meFixture());
-    expect(screen.queryByText(common.groupingStopped)).toBeNull();
   });
 });

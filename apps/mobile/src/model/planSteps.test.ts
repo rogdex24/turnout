@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { PLAN_STATES } from "@turnout/contract/app/plans";
 import { PLANS, planFixture } from "./planFixtures";
 import { planSteps } from "./planSteps";

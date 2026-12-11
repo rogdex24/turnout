@@ -5,23 +5,19 @@ import { housekeeping } from "../src/app-api/housekeeping.js";
 import { banReason, isPhoneRefused } from "../src/social/bans.js";
 import { eraseMember, purgeErasedConsent } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
+import { suspendMember } from "../src/social/operator.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
-import { type Setup, setup } from "./helpers/groupFixture.js";
-import { seedShow, waitingPlan } from "./helpers/socialFixture.js";
 
 const MINUTE = 60_000;
 const errorOf = async (response: Response) => errorBodySchema.parse(await response.json()).error;
 
-/** Puts a photo and a ticket file in the store for the member and points their rows at them, with keys the store accepts. */
+/** Puts a photo in the store for the member and points their profile at it, with a key the store accepts. */
 async function storeFiles(t: TestApp, memberId: string, n: number): Promise<string[]> {
   const photo = `photos/file-${n}.jpg`;
-  const ticket = `tickets/file-${n}/a.jpg`;
-  t.db.query("UPDATE profile SET photo_key = ? WHERE member_id = ?").run(photo, memberId);
-  t.db.query("UPDATE ticket_proof SET object_key = ? WHERE plan_id IN (SELECT id FROM plan WHERE member_id = ?)").run(ticket, memberId);
+  t.db.query("UPDATE member_private SET photo_key = ? WHERE member_id = ?").run(photo, memberId);
   await t.app.store.put(photo, new Uint8Array([1, 2, 3]), "image/jpeg");
-  await t.app.store.put(ticket, new Uint8Array([4, 5, 6]), "image/jpeg");
-  return [photo, ticket];
+  return [photo];
 }
 
 async function deleteCode(t: TestApp, who: Session): Promise<{ challengeId: string; code: string; expiresAt: string }> {
@@ -73,7 +69,7 @@ describe("POST /me/delete-code and DELETE /me", () => {
     const response = await confirm(t, who, challengeId, code);
     expect(response.status).toBe(403);
     expect((await errorOf(response)).code).toBe("forbidden");
-    expect(getMember(t.db, who.memberId)?.status).toBe("active");
+    expect(getMember(t.db, who.memberId)?.state).toBe("active");
   });
 
   test("a delete code cannot sign anyone in: /auth/otp/verify answers 400 and opens no session", async () => {
@@ -111,7 +107,7 @@ describe("POST /me/delete-code and DELETE /me", () => {
     expect((await confirm(t, a, second.challengeId, second.code)).status).toBe(204);
     const again = await t.call("DELETE", "/me", { token: a.token, body: { challengeId: second.challengeId, code: second.code } });
     expect(again.status).toBe(401);
-    expect(getMember(t.db, b.memberId)?.status).toBe("active");
+    expect(getMember(t.db, b.memberId)?.state).toBe("active");
   });
 
   test("the body is strict", async () => {
@@ -123,7 +119,7 @@ describe("POST /me/delete-code and DELETE /me", () => {
       body: { challengeId: issued.challengeId, code: issued.code, why: "x" },
     });
     expect(response.status).toBe(400);
-    expect(getMember(t.db, who.memberId)?.status).toBe("active");
+    expect(getMember(t.db, who.memberId)?.state).toBe("active");
   });
 
   test("the delete code is under the sign-in limits: a number asked too often gets a 429", async () => {
@@ -137,59 +133,34 @@ describe("POST /me/delete-code and DELETE /me", () => {
     expect(statuses).toContain(429);
   });
 
-  test("after deletion the id, the phone and the handle are found only in the tombstone, consent and report rows", async () => {
-    const s: Setup = await setup(5);
-    const [gone, other] = s.members as [Session, Session];
-    const files = await storeFiles(s.t, gone.memberId, 1);
-    const handle = s.t.db.query("SELECT handle FROM social_handle WHERE member_id = ?").get(gone.memberId) as { handle: string };
-    s.t.db
+  test("after deletion the id, the phone and the name are found only in the tombstone and consent rows", async () => {
+    const t = await testApp();
+    const gone = await memberSession(t, 0);
+    await memberSession(t, 1);
+    const files = await storeFiles(t, gone.memberId, 1);
+    const now = t.clock().toISOString();
+    t.db
       .query(
-        "INSERT INTO message (id, group_id, member_id, member_ref, client_id, body, created_at) VALUES ('m1', ?, ?, 'r', 'c1', 'hello', ?)",
+        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('dev1', ?1, (SELECT id FROM auth_session WHERE member_id = ?1 LIMIT 1), 'ExponentPushToken[abcdefgh1234]', 'ios', ?2, ?2)",
       )
-      .run(s.groupId, gone.memberId, s.t.clock().toISOString());
-    s.t.db
-      .query("INSERT INTO thread_presence (group_id, member_id, seen_at) VALUES (?, ?, ?)")
-      .run(s.groupId, gone.memberId, s.t.clock().toISOString());
-    s.t.db
-      .query("INSERT INTO downvote (id, group_id, voter_id, target_id, created_at) VALUES ('d1', ?, ?, ?, ?)")
-      .run(s.groupId, other.memberId, gone.memberId, s.t.clock().toISOString());
-    const [a, b] = [gone.memberId, other.memberId].sort() as [string, string];
-    s.t.db
-      .query("INSERT INTO met_edge (group_id, member_a, member_b, created_at) VALUES (?, ?, ?, ?)")
-      .run(s.groupId, a, b, s.t.clock().toISOString());
-    s.t.db
-      .query(
-        "INSERT INTO device (id, member_id, expo_token, platform, created_at, last_seen_at) VALUES ('dev1', ?, 'ExponentPushToken[abcdefgh1234]', 'ios', ?, ?)",
-      )
-      .run(gone.memberId, s.t.clock().toISOString(), s.t.clock().toISOString());
-    expect(whereFound(s.t, gone.memberId).length).toBeGreaterThan(3);
+      .run(gone.memberId, now);
+    t.db
+      .query("INSERT INTO notice (id, member_id, kind, dedupe_key, created_at, stale_after) VALUES ('n1', ?, 'no_group', 'k1', ?, ?)")
+      .run(gone.memberId, now, now);
+    expect(whereFound(t, gone.memberId).length).toBeGreaterThan(3);
 
-    const issued = await deleteCode(s.t, gone);
-    expect((await confirm(s.t, gone, issued.challengeId, issued.code)).status).toBe(204);
+    const issued = await deleteCode(t, gone);
+    expect((await confirm(t, gone, issued.challengeId, issued.code)).status).toBe(204);
 
-    // The audit trail names the tombstone id (and a code, never a handle or a name) for its year, so it stays.
+    // The audit trail names the tombstone id (and a code, never a name) for its year, so it stays.
     const allowed = new Set(["member.id", "consent_record.member_id", "operator_action.subject_id"]);
-    for (const needle of [gone.memberId, gone.phone, gone.phone.slice(1), handle.handle, "Person0"]) {
-      const places = whereFound(s.t, needle).filter((place) => !allowed.has(place) && !place.startsWith("report."));
-      expect(places).toEqual([]);
+    for (const needle of [gone.memberId, gone.phone, gone.phone.slice(1), "Member0"]) {
+      expect(whereFound(t, needle).filter((place) => !allowed.has(place))).toEqual([]);
     }
-    expect(getMember(s.t.db, gone.memberId)).toMatchObject({ status: "deleted", status_reason: "self", phone_e164: null });
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(gone.memberId)).toEqual({ n: 1 });
-    for (const key of files) expect(await s.t.app.store.get(key)).toBeNull();
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
-  });
-
-  test("the group is told someone left, and not who", async () => {
-    const s = await setup(5);
-    const [gone, other] = s.members as [Session, Session];
-    const before = s.t.db.query("SELECT COUNT(*) AS n FROM notice WHERE member_id = ?").get(other.memberId) as { n: number };
-    const issued = await deleteCode(s.t, gone);
-    expect((await confirm(s.t, gone, issued.challengeId, issued.code)).status).toBe(204);
-    const after = s.t.db.query("SELECT COUNT(*) AS n FROM notice WHERE member_id = ?").get(other.memberId) as { n: number };
-    expect(after.n).toBe(before.n + 1);
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM group_member WHERE group_id = ? AND left_at IS NULL").get(s.groupId)).toEqual({ n: 4 });
-    const group = await s.t.call("GET", `/groups/${s.groupId}`, { token: other.token });
-    expect(JSON.stringify(await group.json())).not.toContain("Person0");
+    expect(getMember(t.db, gone.memberId)).toMatchObject({ state: "deleted", state_reason: "self", phone: null });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM consent_record WHERE member_id = ?").get(gone.memberId)).toEqual({ n: 1 });
+    for (const key of files) expect(await t.app.store.get(key)).toBeNull();
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
   });
 
   test("every token stops working", async () => {
@@ -208,41 +179,25 @@ describe("POST /me/delete-code and DELETE /me", () => {
     const again = await t.signIn(who.phone);
     const me = await t.call("GET", "/me", { token: again.accessToken });
     expect(me.status).toBe(200);
-    const row = t.db.query("SELECT id, status FROM member WHERE phone_e164 = ?").get(who.phone) as { id: string; status: string };
+    const row = t.db
+      .query("SELECT m.id, m.state AS status FROM member m JOIN member_private p ON p.member_id = m.id WHERE p.phone = ?")
+      .get(who.phone) as { id: string; status: string };
     expect(row.id).not.toBe(who.memberId);
     expect(row.status).toBe("active");
     expect(banReason(t.db, t.app.config.banPepper, who.phone)).toBeNull();
-  });
-
-  test("a member with a plan in a locked group deletes through the loss rule", async () => {
-    const s = await setup(5);
-    await s.at(-23 * 3_600_000);
-    const [gone] = s.members as [Session];
-    const result = eraseMember(s.t.db, gone.memberId, { kind: "self" }, s.t.clock(), s.t.app.config.tunables);
-    expect(result.ok).toBe(true);
-    expect(s.t.db.query("SELECT state FROM show_group WHERE id = ?").get(s.groupId)).toEqual({ state: "locked" });
-    expect(s.t.db.query("SELECT COUNT(*) AS n FROM plan WHERE member_id = ?").get(gone.memberId)).toEqual({ n: 0 });
   });
 });
 
 describe("eraseMember with a ban", () => {
   test("it writes one ban row with no member id, erases the account and refuses the number at sign-in", async () => {
     const t = await testApp();
-    seedShow(t.db, { id: "show-y" });
     const who = await memberSession(t, 0);
-    waitingPlan(t.db, who.memberId, "show-y", t.clock());
     const files = await storeFiles(t, who.memberId, 2);
-    const result = eraseMember(
-      t.db,
-      who.memberId,
-      { kind: "ban", pepper: t.app.config.banPepper, reason: "report_upheld" },
-      t.clock(),
-      t.app.config.tunables,
-    );
+    const result = eraseMember(t.db, who.memberId, { kind: "ban", pepper: t.app.config.banPepper, reason: "report_upheld" }, t.clock());
     expect(result).toEqual({ ok: true, fileKeys: expect.arrayContaining(files) });
-    expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 1 });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 1 });
     expect(isPhoneRefused(t.db, t.app.config.banPepper, who.phone)).toBe(true);
-    expect(getMember(t.db, who.memberId)).toMatchObject({ status: "deleted", status_reason: "ban", phone_e164: null });
+    expect(getMember(t.db, who.memberId)).toMatchObject({ state: "deleted", state_reason: "ban", phone: null });
     // The number gets the answer anyone gets, but no message and no code that could ever verify.
     const sent = t.sender.sent.length;
     const refused = await t.call("POST", "/auth/otp", { body: { phone: who.phone, purpose: "sign_in" } });
@@ -256,56 +211,31 @@ describe("eraseMember with a ban", () => {
     expect(eraseMember(t.db, who.memberId, { kind: "self" }, t.clock()).ok).toBe(true);
     expect(eraseMember(t.db, who.memberId, { kind: "self" }, t.clock())).toEqual({ ok: false, error: "not_found" });
   });
-
-  test("a plan waiting for a group is withdrawn with the reason banned before it is removed", async () => {
-    const t = await testApp();
-    seedShow(t.db, { id: "show-x" });
-    const who = await memberSession(t, 0);
-    waitingPlan(t.db, who.memberId, "show-x", t.clock());
-    expect(eraseMember(t.db, who.memberId, { kind: "ban", pepper: t.app.config.banPepper, reason: "operator" }, t.clock()).ok).toBe(true);
-    expect(t.db.query("SELECT COUNT(*) AS n FROM plan WHERE member_id = ?").get(who.memberId)).toEqual({ n: 0 });
-  });
 });
 
 describe("eraseMember on request", () => {
-  test("it behaves like a self deletion: the plan goes, no ban row, the number is free, a second erase changes nothing", async () => {
+  test("it behaves like a self deletion: no ban row, the number is free, a second erase changes nothing", async () => {
     const t = await testApp();
-    seedShow(t.db, { id: "show-r" });
     const who = await memberSession(t, 0);
-    waitingPlan(t.db, who.memberId, "show-r", t.clock());
     const result = eraseMember(t.db, who.memberId, { kind: "request" }, t.clock());
     expect(result.ok).toBe(true);
-    expect(getMember(t.db, who.memberId)).toMatchObject({ status: "deleted", status_reason: "request", phone_e164: null });
-    expect(t.db.query("SELECT COUNT(*) AS n FROM ban_list").get()).toEqual({ n: 0 });
+    expect(getMember(t.db, who.memberId)).toMatchObject({ state: "deleted", state_reason: "request", phone: null });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM ban").get()).toEqual({ n: 0 });
     expect(isPhoneRefused(t.db, t.app.config.banPepper, who.phone)).toBe(false);
-    expect(t.db.query("SELECT COUNT(*) AS n FROM plan WHERE member_id = ?").get(who.memberId)).toEqual({ n: 0 });
     expect(eraseMember(t.db, who.memberId, { kind: "request" }, t.clock())).toEqual({ ok: false, error: "not_found" });
   });
 });
 
 describe("a suspended member's own deletion", () => {
-  test("a member suspended by a report can still ask for a delete code and delete; the open report stays", async () => {
-    const s: Setup = await setup(5);
-    const [a, b] = s.members as [Session, Session];
-    s.t.app.config.tunables.report.suspendAfterReporters = 1;
-    await s.at(-3 * 3_600_000);
-    const ref = (
-      s.t.db.query("SELECT member_ref AS ref FROM group_member WHERE group_id = ? AND member_id = ?").get(s.groupId, b.memberId) as {
-        ref: string;
-      }
-    ).ref;
-    const reported = await s.t.call("POST", "/reports", {
-      token: a.token,
-      body: { groupId: s.groupId, memberRef: ref, body: "They made me uncomfortable.", clientId: "client-000001" },
-    });
-    expect(reported.status).toBe(201);
-    expect(getMember(s.t.db, b.memberId)?.status).toBe("suspended");
-    // The suspension signed them out, and every other route still says why; these two are let through.
-    expect((await s.t.call("GET", "/me", { token: b.token })).status).toBe(403);
-    const issued = await deleteCode(s.t, b);
-    expect((await confirm(s.t, b, issued.challengeId, issued.code)).status).toBe(204);
-    expect(getMember(s.t.db, b.memberId)).toMatchObject({ status: "deleted", phone_e164: null });
-    expect(s.t.db.query("SELECT status FROM report WHERE subject_id = ?").all(b.memberId)).toEqual([{ status: "open" }]);
+  test("a member the operator suspended can still ask for a delete code and delete", async () => {
+    const t = await testApp();
+    const b = await memberSession(t, 1);
+    expect(suspendMember(t.db, b.memberId, t.clock()).ok).toBe(true);
+    // Every other route says why; these two are let through.
+    expect((await t.call("GET", "/me", { token: b.token })).status).toBe(403);
+    const issued = await deleteCode(t, b);
+    expect((await confirm(t, b, issued.challengeId, issued.code)).status).toBe(204);
+    expect(getMember(t.db, b.memberId)).toMatchObject({ state: "deleted", phone: null });
   });
 });
 

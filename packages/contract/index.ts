@@ -1,3 +1,4 @@
+export * from "./app/activity.js";
 export * from "./app/auth.js";
 export * from "./app/config.js";
 export * from "./app/devices.js";
@@ -10,8 +11,10 @@ export * from "./app/notices.js";
 export * from "./app/plans.js";
 export * from "./app/reels.js";
 export * from "./app/reports.js";
+export * from "./app/reviews.js";
 export * from "./app/thread.js";
 export * from "./category.js";
 export * from "./events.js";
 export * from "./profile.js";
+export * from "./tags.js";
 export * from "./ticket.js";

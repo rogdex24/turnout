@@ -1,0 +1,313 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import { eventReviewsResponseSchema, reviewWriteResponseSchema } from "@turnout/contract/app/reviews";
+import { apiResponse } from "../src/admin/server.js";
+import { runTickerPass } from "../src/app-api/index.js";
+import { attachEvent, createOrganiser, createSeries } from "../src/catalog/organiser.js";
+import { reviewRollup, visibleReviews } from "../src/catalog/reviews.js";
+import { eraseMember } from "../src/social/deletion.js";
+import { eventEndsAt, reviewRequestAt, reviewWindow } from "../src/social/model/review.js";
+import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
+import { queueReviewRequests } from "../src/social/reviews.js";
+import { detailPage, organiserPage } from "../src/web/pages.js";
+import { testApp } from "./appHelpers.js";
+import { memberSession } from "./helpers/appFixture.js";
+import { seedShow } from "./helpers/socialFixture.js";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const GOOD = { rating: 5, newcomerFriendly: "yes", wasWelcomed: true, wouldReturn: true, body: "The host sat me at a table." };
+
+// The test clock reads 2026-10-27T06:00Z (11:30 IST). "Past" started 18:30 IST yesterday and ended three hours later.
+async function world() {
+  const t = await testApp();
+  seedShow(t.db, { id: "ev-past", title: "Board games", startsAt: "2026-10-26T13:00:00.000Z" });
+  seedShow(t.db, { id: "ev-later", title: "Run club", startsAt: "2026-10-28T13:00:00.000Z" });
+  const me = await memberSession(t, 0, { name: "Asha" });
+  const other = await memberSession(t, 1, { name: "Ravi" });
+  const as = (s: { token: string }) => ({
+    attend: (eventId: string) => t.call("PUT", `/events/${eventId}/attendance`, { token: s.token }),
+    review: (eventId: string, body: unknown = GOOD) => t.call("PUT", `/events/${eventId}/review`, { token: s.token, body }),
+    list: async (eventId: string) =>
+      eventReviewsResponseSchema.parse(await (await t.call("GET", `/events/${eventId}/reviews`, { token: s.token })).json()),
+  });
+  return { t, me, other, mine: as(me), theirs: as(other) };
+}
+
+function admin(db: Database, now: Date) {
+  return (method: string, path: string, body?: unknown) =>
+    apiResponse(
+      { read: db, write: db, agentRunsDir: "/nonexistent", token: "t", now: () => now, startRun: () => ({ runId: "r", logPath: "x" }) },
+      new Request(`http://127.0.0.1:3001${path}`, {
+        method,
+        headers: { authorization: "Bearer t", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }),
+    );
+}
+
+describe("attendance", () => {
+  test("I went works once the event started, repeats are fine, and an unknown event is a 404", async () => {
+    const { t, mine } = await world();
+    expect((await mine.attend("ev-past")).status).toBe(204);
+    expect((await mine.attend("ev-past")).status).toBe(204);
+    expect(t.db.query("SELECT method FROM attendance").all()).toEqual([{ method: "self_report" }]);
+    expect((await mine.attend("ev-later")).status).toBe(409);
+    expect((await mine.attend("nope")).status).toBe(404);
+  });
+});
+
+describe("writing a review", () => {
+  test("needs attendance", async () => {
+    const { mine } = await world();
+    const response = await mine.review("ev-past");
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("forbidden");
+  });
+
+  test("needs the event over and the window open", async () => {
+    const { t, me, mine } = await world();
+    t.clock.set("2026-10-26T14:00:00.000Z"); // an hour in
+    expect((await mine.attend("ev-past")).status).toBe(204);
+    expect((await mine.review("ev-past")).status).toBe(409);
+    t.clock.set(new Date(Date.parse("2026-10-26T16:00:00.000Z") + DEFAULT_TUNABLES.review.windowDays * DAY));
+    // The access token from two weeks ago has run out: sign in again.
+    const { accessToken } = await t.signIn(me.phone);
+    const closed = await t.call("PUT", "/events/ev-past/review", { token: accessToken, body: GOOD });
+    expect(closed.status).toBe(409);
+    expect(((await closed.json()) as { error: { code: string } }).error.code).toBe("outside_window");
+  });
+
+  test("one review per member per event: a second write edits it", async () => {
+    const { t, mine } = await world();
+    await mine.attend("ev-past");
+    const first = reviewWriteResponseSchema.parse(await (await mine.review("ev-past")).json());
+    expect(first.review).toMatchObject({ rating: 5, state: "visible", body: GOOD.body });
+    const second = reviewWriteResponseSchema.parse(await (await mine.review("ev-past", { ...GOOD, rating: 3, body: "  " })).json());
+    expect(second.review).toMatchObject({ id: first.review.id, rating: 3, body: null });
+    expect(t.db.query("SELECT COUNT(*) AS n FROM review").get()).toEqual({ n: 1 });
+  });
+
+  test("refuses an unknown field and a body over 500 characters", async () => {
+    const { mine } = await world();
+    await mine.attend("ev-past");
+    expect((await mine.review("ev-past", { ...GOOD, photo: "x" })).status).toBe(400);
+    expect((await mine.review("ev-past", { ...GOOD, body: "x".repeat(501) })).status).toBe(400);
+    expect((await mine.review("ev-past", { ...GOOD, rating: 6 })).status).toBe(400);
+  });
+
+  test("the database refuses a review whose attendance is another member's", async () => {
+    const { t, me, other, theirs } = await world();
+    await theirs.attend("ev-past");
+    const attendanceId = (t.db.query("SELECT id FROM attendance WHERE member_id = ?").get(other.memberId) as { id: string }).id;
+    const at = t.clock().toISOString();
+    expect(() =>
+      t.db
+        .query(
+          `INSERT INTO review (id, event_id, member_id, attendance_id, rating, newcomer_friendly, was_welcomed, would_return, created_at, updated_at)
+           VALUES ('r1', 'ev-past', ?, ?, 4, 'yes', 1, 1, ?, ?)`,
+        )
+        .run(me.memberId, attendanceId, at, at),
+    ).toThrow(/FOREIGN KEY/);
+  });
+});
+
+describe("the review window", () => {
+  test("the reviews answer says where the event is in the review rules", async () => {
+    const { t } = await world();
+    const windowAt = async (eventId: string) =>
+      eventReviewsResponseSchema.parse(await (await t.call("GET", `/events/${eventId}/reviews`)).json()).reviewWindow;
+    expect(await windowAt("ev-later")).toBe("not_started");
+    expect(await windowAt("ev-past")).toBe("open");
+    t.clock.set("2026-10-26T14:00:00.000Z"); // an hour into ev-past
+    expect(await windowAt("ev-past")).toBe("not_ended");
+    t.clock.set(new Date(Date.parse("2026-10-26T16:00:00.000Z") + DEFAULT_TUNABLES.review.windowDays * DAY));
+    expect(await windowAt("ev-past")).toBe("closed");
+  });
+});
+
+describe("reading reviews", () => {
+  test("lists visible reviews with the first name only, and the rollup", async () => {
+    const { t, mine, theirs } = await world();
+    await mine.attend("ev-past");
+    await theirs.attend("ev-past");
+    await mine.review("ev-past");
+    await theirs.review("ev-past", { ...GOOD, rating: 4, newcomerFriendly: "somewhat", body: null });
+    const body = await mine.list("ev-past");
+    expect(body.rollup).toEqual({ count: 2, averageRating: 4.5, newcomerFriendly: { yes: 1, somewhat: 1, no: 0 } });
+    expect(body.reviews.map((r) => r.firstName).sort()).toEqual(["Asha", "Ravi"]);
+    expect(JSON.stringify(body.reviews)).not.toMatch(/\+1202|photos\//);
+    expect(body.attended).toBe(true);
+    expect(body.mine?.rating).toBe(5);
+    expect((await t.call("GET", "/events/nope/reviews", { token: "x" })).status).toBe(401);
+  });
+
+  test("anyone can read them; only a signed-in caller gets their own review and attendance", async () => {
+    const { t, mine } = await world();
+    await mine.attend("ev-past");
+    await mine.review("ev-past");
+    const anonymous = eventReviewsResponseSchema.parse(await (await t.call("GET", "/events/ev-past/reviews")).json());
+    expect(anonymous.rollup.count).toBe(1);
+    expect(anonymous.reviews[0]?.firstName).toBe("Asha");
+    expect("mine" in anonymous || "attended" in anonymous).toBe(false);
+    expect((await t.call("GET", "/events/nope/reviews")).status).toBe(404);
+    expect((await t.call("GET", "/events/ev-past/reviews?limit=1")).status).toBe(400);
+  });
+
+  test("a host's and a series' rollups cover all their events and show on the host page and the event page", async () => {
+    const { t, mine, theirs } = await world();
+    const at = t.clock().toISOString();
+    const organiserId = createOrganiser(t.db, "board-club", { name: "Board Club" }, at) as string;
+    const seriesId = createSeries(
+      t.db,
+      { organiserId, title: "Game night", ruleText: "Every Monday, 6:30 pm", defaultVenueId: null },
+      at,
+    ) as string;
+    seedShow(t.db, { id: "ev-earlier", title: "Board games", startsAt: "2026-10-19T13:00:00.000Z" });
+    expect(attachEvent(t.db, "ev-past", { organiserId, seriesId, newcomerNote: null }, at)).toEqual({ ok: true });
+    expect(attachEvent(t.db, "ev-earlier", { organiserId, seriesId: null, newcomerNote: null }, at)).toEqual({ ok: true });
+    await mine.attend("ev-past");
+    await mine.review("ev-past");
+    await theirs.attend("ev-earlier");
+    await theirs.review("ev-earlier", { ...GOOD, rating: 3, newcomerFriendly: "no" });
+    expect(reviewRollup(t.db, "organiser", organiserId)).toEqual({
+      count: 2,
+      averageRating: 4,
+      newcomerFriendly: { yes: 1, somewhat: 0, no: 1 },
+    });
+    expect(reviewRollup(t.db, "series", seriesId).count).toBe(1);
+    const page = await organiserPage(t.db, new URL("http://x/o/board-club"), t.clock, "board-club").text();
+    expect(page).toContain("4.0 out of 5 from 2 members who went. 50% said it was newcomer-friendly.");
+    const detail = await detailPage(t.db, "ev-past", "http://x").text();
+    expect(detail).toContain("4.0 out of 5 from 2 members, 50% newcomer-friendly");
+    expect(detail).toContain("5.0 out of 5 from 1 member, 100% newcomer-friendly");
+  });
+
+  test("hidden and removed reviews are left out of lists, rollups and the event page", async () => {
+    const { t, mine, theirs } = await world();
+    await mine.attend("ev-past");
+    await theirs.attend("ev-past");
+    await mine.review("ev-past");
+    await theirs.review("ev-past", { ...GOOD, rating: 1, newcomerFriendly: "no", body: "Hidden words" });
+    const theirId = (t.db.query("SELECT id FROM review WHERE rating = 1").get() as { id: string }).id;
+    // A removed review cannot be edited by its author; a hidden one can.
+    const call = admin(t.db, t.clock());
+    expect((await call("POST", `/api/reviews/${theirId}/hide`)).status).toBe(200);
+    expect(reviewRollup(t.db, "event", "ev-past")).toEqual({
+      count: 1,
+      averageRating: 5,
+      newcomerFriendly: { yes: 1, somewhat: 0, no: 0 },
+    });
+    expect(visibleReviews(t.db, "ev-past", undefined).reviews).toHaveLength(1);
+    const html = await detailPage(t.db, "ev-past", "http://x").text();
+    expect(html).toContain("5.0 out of 5 from 1 member who went. 100% said it was newcomer-friendly.");
+    expect(html).toContain("Asha");
+    expect(html).not.toContain("Hidden words");
+    // The author still sees their own review and its state.
+    expect((await theirs.list("ev-past")).mine?.state).toBe("hidden");
+    expect((await theirs.review("ev-past", { ...GOOD, rating: 2, body: "Hidden words" })).status).toBe(200);
+    expect((await call("POST", `/api/reviews/${theirId}/remove`)).status).toBe(200);
+    expect(reviewRollup(t.db, "event", "ev-past").count).toBe(1);
+    const refused = await theirs.review("ev-past");
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("forbidden");
+    expect(t.db.query("SELECT rating FROM review WHERE id = ?").get(theirId)).toEqual({ rating: 2 });
+  });
+});
+
+describe("erasure", () => {
+  test("deletes the member's attendance and reviews", async () => {
+    const { t, me, mine } = await world();
+    await mine.attend("ev-past");
+    await mine.review("ev-past");
+    eraseMember(t.db, me.memberId, { kind: "self" }, t.clock());
+    expect(t.db.query("SELECT (SELECT COUNT(*) FROM attendance) + (SELECT COUNT(*) FROM review) AS n").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("the review request", () => {
+  test("goes once per member per event the morning after, however often the pass runs", async () => {
+    const { t, me, mine, theirs } = await world();
+    await mine.attend("ev-past");
+    await theirs.attend("ev-past");
+    await theirs.review("ev-past");
+    t.clock.set("2026-10-27T04:29:00.000Z"); // 09:59 IST: not yet
+    expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
+    t.clock.set("2026-10-27T04:30:00.000Z");
+    await runTickerPass(t.app, "holder");
+    await runTickerPass(t.app, "holder");
+    expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
+    // The member who already reviewed gets none.
+    expect(t.db.query("SELECT member_id AS memberId, kind, event_id AS eventId FROM notice WHERE kind = 'review_request'").all()).toEqual([
+      { memberId: me.memberId, kind: "review_request", eventId: "ev-past" },
+    ]);
+  });
+
+  test("also goes to a member who saved the event, but not twice to one who saved it and went", async () => {
+    const { t, me, other, mine } = await world();
+    await mine.attend("ev-past");
+    const at = t.clock().toISOString();
+    for (const memberId of [me.memberId, other.memberId]) {
+      t.db.query("INSERT INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?, 'ev-past', ?, ?)").run(memberId, at, at);
+    }
+    expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(2);
+    expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
+  });
+
+  test("is not sent after the review window closes", async () => {
+    const { t, mine } = await world();
+    await mine.attend("ev-past");
+    t.clock.set(new Date(Date.parse("2026-10-26T16:00:00.000Z") + DEFAULT_TUNABLES.review.windowDays * DAY));
+    expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
+  });
+});
+
+describe("moderation and host replies", () => {
+  test("each state change writes an operator_action; a repeat writes nothing", async () => {
+    const { t, mine } = await world();
+    await mine.attend("ev-past");
+    const { review } = reviewWriteResponseSchema.parse(await (await mine.review("ev-past")).json());
+    const call = admin(t.db, t.clock());
+    await call("POST", `/api/reviews/${review.id}/hide`);
+    await call("POST", `/api/reviews/${review.id}/hide`);
+    await call("POST", `/api/reviews/${review.id}/restore`);
+    expect(t.db.query("SELECT action, subject_kind AS type, subject_id AS id, detail FROM operator_action ORDER BY id").all()).toEqual([
+      { action: "review_hidden", type: "review", id: review.id, detail: '{"from":"visible"}' },
+      { action: "review_visible", type: "review", id: review.id, detail: '{"from":"hidden"}' },
+    ]);
+    expect((await call("POST", "/api/reviews/nope/hide")).status).toBe(404);
+    expect((await call("POST", `/api/reviews/${review.id}/delete`)).status).toBe(404);
+    const listed = (await (await call("GET", "/api/reviews?state=visible")).json()) as { reviews: { id: string }[] };
+    expect(listed.reviews.map((r) => r.id)).toEqual([review.id]);
+  });
+
+  test("the host replies once and the reviewer gets a host_reply notice", async () => {
+    const { t, me, mine } = await world();
+    await mine.attend("ev-past");
+    const { review } = reviewWriteResponseSchema.parse(await (await mine.review("ev-past")).json());
+    const call = admin(t.db, t.clock());
+    expect((await call("POST", `/api/reviews/${review.id}/reply`, { reply: "Thanks for coming!" })).status).toBe(200);
+    expect((await call("POST", `/api/reviews/${review.id}/reply`, { reply: "Again" })).status).toBe(409);
+    expect((await mine.list("ev-past")).reviews[0]?.hostReply).toBe("Thanks for coming!");
+    expect(t.db.query("SELECT member_id AS memberId, event_id AS eventId FROM notice WHERE kind = 'host_reply'").all()).toEqual([
+      { memberId: me.memberId, eventId: "ev-past" },
+    ]);
+    expect(t.db.query("SELECT action FROM operator_action").all()).toEqual([{ action: "review_host_reply" }]);
+  });
+});
+
+describe("the review time rules", () => {
+  const t = DEFAULT_TUNABLES;
+  test("a date-only event ends at the end of its IST day and is asked about the next morning", () => {
+    const day = { startsAt: "2026-10-25T18:30:00.000Z", endsAt: null, timeKind: "date-only" as const };
+    expect(eventEndsAt(day, t).toISOString()).toBe("2026-10-26T18:30:00.000Z");
+    expect(reviewRequestAt(day, t).toISOString()).toBe("2026-10-27T04:30:00.000Z");
+  });
+
+  test("an event ending after midnight IST is asked about the morning after its last day", () => {
+    const late = { startsAt: "2026-10-26T16:00:00.000Z", endsAt: "2026-10-26T19:00:00.000Z", timeKind: "timed" as const };
+    expect(reviewRequestAt(late, t).toISOString()).toBe("2026-10-28T04:30:00.000Z");
+    expect(reviewWindow(late, new Date("2026-10-26T18:00:00.000Z"), t)).toBe("not_ended");
+    expect(reviewWindow(late, new Date("2026-10-26T19:00:00.000Z"), t)).toBe("open");
+  });
+});

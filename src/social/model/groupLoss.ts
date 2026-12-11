@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import type { NoticeKind } from "@turnout/contract/app/notices";
 import { DEFAULT_TUNABLES, type Tunables } from "./tunables.js";
 

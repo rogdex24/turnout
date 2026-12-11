@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrate, STEPS, schemaVersion } from "../src/migrate.js";
+import { BASELINE_APPLICATION_ID, migrate, STEPS, schemaVersion } from "../src/migrate.js";
 import { openDb } from "../src/utils/openDb.js";
 
 const viewSql = (db: ReturnType<typeof openDb>, name: string) =>
@@ -24,7 +24,7 @@ test("a reader in another process never sees a view missing while migrate runs a
          let errors = 0, reads = 0;
          const end = Date.now() + 1500;
          while (Date.now() < end) {
-           try { db.query("SELECT COUNT(*) FROM listable_event").get(); db.query("SELECT COUNT(*) FROM eligible_show").get(); reads++; }
+           try { db.query("SELECT COUNT(*) FROM listable_event").get(); reads++; }
            catch (e) { if (!String(e).includes("locked") && !String(e).includes("busy")) errors++; }
          }
          console.log(JSON.stringify({ errors, reads }));`,
@@ -71,31 +71,32 @@ test("a fresh database ends at the latest schema version", () => {
   db.close();
 });
 
-test("a database at version 0 with old data is fixed once, and a second migrate changes nothing", () => {
+test("migrate refuses a database made by the schema before the baseline and changes nothing in it", () => {
+  const db = openDb(":memory:");
+  // The old line created event with a status column and ended at user_version 2, with no application id.
+  db.exec("CREATE TABLE event (id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'active'); PRAGMA user_version = 2");
+  expect(() => migrate(db)).toThrow("start from a fresh file");
+  expect(db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([{ name: "event" }]);
+  expect(db.query("PRAGMA application_id").get()).toEqual({ application_id: 0 });
+  db.close();
+});
+
+test("a fresh file is stamped as the new baseline, and migrating it again is accepted", () => {
   const db = openDb(":memory:");
   migrate(db);
-  const at = "2026-09-01T00:00:00.000Z";
-  db.exec(`INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_name, categories, source_url, content_hash,
-             first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-           VALUES ('e1', 's', 's', 'Open mic comedy night', '${at}', 'Lamakaan', '["comedy"]', 'u', 'h', '${at}', '${at}', 'r', '${at}')`);
-  db.exec(`INSERT INTO member (id, phone_e164, created_at, updated_at) VALUES ('m1', '+10000000000', '${at}', '${at}')`);
-  db.exec(`INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at)
-           VALUES ('d1', 'm1', NULL, 'token', 'android', '${at}', '${at}')`);
-  db.exec("PRAGMA user_version = 0");
-
+  expect(db.query("PRAGMA application_id").get()).toEqual({ application_id: BASELINE_APPLICATION_ID });
   migrate(db);
-  expect(schemaVersion(db)).toBe(STEPS.length);
-  const event = db.query("SELECT venue_id, category FROM event WHERE id = 'e1'").get() as { venue_id: string | null; category: string };
-  expect(event.venue_id).not.toBeNull();
-  expect(event.category).toBe("comedy");
-  expect(db.query("SELECT COUNT(*) AS n FROM device").get()).toEqual({ n: 0 });
+  expect(db.query("SELECT slug, timezone FROM city").all()).toEqual([{ slug: "hyderabad", timezone: "Asia/Kolkata" }]);
+  db.close();
+});
 
-  // At the latest version the steps are skipped: a row they would fix stays as it is.
-  db.exec("UPDATE event SET category = 'other'");
-  const schema = (db.query("PRAGMA schema_version").get() as { schema_version: number }).schema_version;
+test("every catalog, ingestion and curation table is STRICT", () => {
+  const db = openDb(":memory:");
   migrate(db);
-  expect((db.query("PRAGMA schema_version").get() as { schema_version: number }).schema_version).toBe(schema);
-  expect(db.query("SELECT category FROM event WHERE id = 'e1'").get()).toEqual({ category: "other" });
+  for (const table of ["city", "venue", "event", "sync_run", "sync_run_source", "raw_payload", "mute_rule"]) {
+    const row = db.query("SELECT strict FROM pragma_table_list WHERE name = ?").get(table) as { strict: number } | null;
+    expect({ table, strict: row?.strict }).toEqual({ table, strict: 1 });
+  }
   db.close();
 });
 

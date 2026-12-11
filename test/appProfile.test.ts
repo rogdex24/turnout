@@ -30,36 +30,6 @@ async function fetchLink(t: TestApp, url: string): Promise<Response> {
   return t.call("GET", url.replace(BASE, ""));
 }
 
-/** Puts the only member in a confirmed group for a show, the state the handle and the profile are locked in. */
-function putInLockedGroup(t: TestApp): void {
-  const stamp = t.clock().toISOString();
-  const memberId = (t.db.query("SELECT id FROM member").get() as { id: string }).id;
-  t.db
-    .query("INSERT INTO venue (id, name, name_key, geocode_state, created_at, updated_at) VALUES ('v1', 'Hall', 'hall', 'resolved', ?, ?)")
-    .run(stamp, stamp);
-  t.db
-    .query(
-      `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, time_kind, venue_id, venue_name, category, source_url, content_hash,
-         first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-       VALUES ('e1', 'e1', '0', 'A show', '2026-11-20T14:00:00.000Z', 'timed', 'v1', 'Hall', 'comedy', 'https://example.test/x', 'h', ?, ?, 'run', ?)`,
-    )
-    .run(stamp, stamp, stamp);
-  t.db
-    .query(
-      `INSERT INTO plan (id, member_id, event_id, dedupe_key, group_type, state, show_title, show_starts_at, venue_name, created_at, updated_at)
-       VALUES ('p1', ?, 'e1', 'e1', 'open', 'group_confirmed', 'A show', '2026-11-20T14:00:00.000Z', 'Hall', ?, ?)`,
-    )
-    .run(memberId, stamp, stamp);
-  t.db
-    .query(
-      "INSERT INTO show_group (id, event_id, starts_at, group_type, created_at, updated_at) VALUES ('g1', 'e1', '2026-11-20T14:00:00.000Z', 'open', ?, ?)",
-    )
-    .run(stamp, stamp);
-  t.db
-    .query("INSERT INTO group_member (id, group_id, member_id, plan_id, member_ref, joined_at) VALUES ('gm1', 'g1', ?, 'p1', 'r1', ?)")
-    .run(memberId, stamp);
-}
-
 describe("PATCH /me/profile", () => {
   test("saves the name, gender and group type, and trims the name", async () => {
     const { t, token } = await signedIn();
@@ -67,7 +37,6 @@ describe("PATCH /me/profile", () => {
     expect(response.status).toBe(200);
     const body = meResponseSchema.parse(await response.json());
     expect(body.profile).toMatchObject({ firstName: "Asha", gender: "woman", groupPref: "women_only" });
-    expect(body.matchable.missing).toEqual(["photo", "handle"]);
   });
 
   test("a man asking for a women-only group is 400 women_only; a non-binary person may", async () => {
@@ -76,6 +45,31 @@ describe("PATCH /me/profile", () => {
     expect(refused.status).toBe(400);
     expect((await errorOf(refused)).code).toBe("women_only");
     expect((await setProfile(t, token, { firstName: "Sam", gender: "non_binary", groupPref: "women_only" })).status).toBe(200);
+  });
+
+  test("a first name alone is enough and keeps the stored gender and group type", async () => {
+    const { t, token } = await signedIn();
+    await setProfile(t, token, { firstName: "Asha", gender: "woman", groupPref: "women_only" });
+    const response = await setProfile(t, token, { firstName: "Chitra" });
+    expect(response.status).toBe(200);
+    expect(meResponseSchema.parse(await response.json()).profile).toMatchObject({
+      firstName: "Chitra",
+      gender: "woman",
+      groupPref: "women_only",
+    });
+    expect((await setProfile(t, token, {})).status).toBe(400);
+    expect((await setProfile(t, token, { firstName: "Chitra", photo: "x" })).status).toBe(400);
+  });
+
+  test("a group type sent without a gender is checked against the stored one", async () => {
+    const { t, token } = await signedIn();
+    const noGender = await setProfile(t, token, { firstName: "Ravi", groupPref: "women_only" });
+    expect(noGender.status).toBe(400);
+    expect((await errorOf(noGender)).code).toBe("women_only");
+    await setProfile(t, token, { firstName: "Ravi", gender: "man", groupPref: "open" });
+    expect((await errorOf(await setProfile(t, token, { firstName: "Ravi", groupPref: "women_only" }))).code).toBe("women_only");
+    await setProfile(t, token, { firstName: "Sam", gender: "non_binary" });
+    expect((await setProfile(t, token, { firstName: "Sam", groupPref: "women_only" })).status).toBe(200);
   });
 
   test("a name over 40 characters, an unknown gender and extra fields are 400", async () => {
@@ -90,16 +84,7 @@ describe("PATCH /me/profile", () => {
   });
 });
 
-describe("PUT /me/handle", () => {
-  test("a pasted link becomes the bare handle and waits for review", async () => {
-    const { t, token } = await signedIn();
-    const response = await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "instagram.com/some.name/?hl=en" } });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ state: "pending" });
-    const body = await me(t, token);
-    expect(body.handle).toEqual({ state: "pending", kind: "instagram", handle: "some.name", rejectReason: null });
-  });
-
+describe("normalizeHandle", () => {
   test("normalizeHandle covers the usual spellings", () => {
     expect(normalizeHandle("instagram", "instagram.com/some.name/?hl=en")).toBe("some.name");
     expect(normalizeHandle("instagram", "https://www.instagram.com/Some.Name/")).toBe("some.name");
@@ -108,76 +93,6 @@ describe("PUT /me/handle", () => {
     expect(normalizeHandle("instagram", "two words")).toBeNull();
     expect(normalizeHandle("linkedin", "https://www.linkedin.com/in/some-name-123/?trk=x")).toBe("some-name-123");
     expect(normalizeHandle("linkedin", "ab")).toBeNull();
-  });
-
-  test("a bad handle is 400 bad_handle", async () => {
-    const { t, token } = await signedIn();
-    const response = await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "not a handle!" } });
-    expect(response.status).toBe(400);
-    expect((await errorOf(response)).code).toBe("bad_handle");
-  });
-
-  test("a rejected handle can be sent again and goes back to pending", async () => {
-    const { t, token } = await signedIn();
-    await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "first.try" } });
-    t.db.query("UPDATE social_handle SET status = 'rejected', reject_reason = 'not_found'").run();
-    expect((await me(t, token)).handle).toMatchObject({ state: "rejected", rejectReason: "not_found" });
-    await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "second.try" } });
-    expect((await me(t, token)).handle).toEqual({ state: "pending", kind: "instagram", handle: "second.try", rejectReason: null });
-  });
-
-  test("the 4th change in an IST day is 429", async () => {
-    const { t, token } = await signedIn();
-    for (let i = 0; i < 3; i++)
-      expect((await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: `name${i}` } })).status).toBe(200);
-    const fourth = await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "name9" } });
-    expect(fourth.status).toBe(429);
-    expect(fourth.headers.get("retry-after")).toBe(String(12.5 * 3600));
-    expect((await me(t, token)).handle.handle).toBe("name2");
-  });
-
-  test("it is locked with 409 handle_locked while the member is in a locked group", async () => {
-    const { t, token } = await signedIn();
-    const put = (handle: string) => t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle } });
-    expect((await put("free.to.change")).status).toBe(200);
-    putInLockedGroup(t);
-    const locked = await put("changed.mind");
-    expect(locked.status).toBe(409);
-    expect((await errorOf(locked)).code).toBe("handle_locked");
-    expect((await me(t, token)).handle.handle).toBe("free.to.change");
-    t.db.query("UPDATE show_group SET state = 'done' WHERE id = 'g1'").run();
-    expect((await put("changed.mind")).status).toBe(200);
-  });
-});
-
-describe("the profile in a group", () => {
-  test("a name or gender change is 409 profile_locked while the member is in a group, and a group type change is not", async () => {
-    const { t, token } = await signedIn();
-    expect((await setProfile(t, token)).status).toBe(200);
-    putInLockedGroup(t);
-    for (const body of [
-      { firstName: "Asha B", gender: "woman", groupPref: "open" },
-      { firstName: "Asha", gender: "man", groupPref: "open" },
-    ]) {
-      const refused = await setProfile(t, token, body);
-      expect(refused.status).toBe(409);
-      expect((await errorOf(refused)).code).toBe("profile_locked");
-    }
-    expect((await me(t, token)).profile).toMatchObject({ firstName: "Asha", gender: "woman" });
-    expect((await setProfile(t, token, { firstName: "Asha", gender: "woman", groupPref: "women_only" })).status).toBe(200);
-    t.db.query("UPDATE show_group SET state = 'done' WHERE id = 'g1'").run();
-    expect((await setProfile(t, token, { firstName: "Asha B", gender: "woman", groupPref: "open" })).status).toBe(200);
-  });
-
-  test("a new photo is 409 profile_locked while the member is in a group, and nothing is stored", async () => {
-    const { t, token } = await signedIn();
-    expect((await uploadJpeg(t, token)).status).toBe(200);
-    const before = (await me(t, token)).profile.photo;
-    putInLockedGroup(t);
-    const refused = await uploadJpeg(t, token);
-    expect(refused.status).toBe(409);
-    expect((await errorOf(refused)).code).toBe("profile_locked");
-    expect((await me(t, token)).profile.photo?.url.split("?")[0]).toBe(before?.url.split("?")[0]);
   });
 });
 
@@ -240,7 +155,7 @@ describe("PUT /me/photo", () => {
     await uploadJpeg(t, token);
     t.clock.advance(1000);
     await uploadJpeg(t, token);
-    const key = (t.db.query("SELECT photo_key FROM profile").get() as { photo_key: string }).photo_key;
+    const key = (t.db.query("SELECT photo_key FROM member_private").get() as { photo_key: string }).photo_key;
     expect(key).toMatch(/^photos\/[0-9a-z]{26}\.jpg$/);
     expect(key).not.toContain(memberId.toLowerCase());
     const { photo } = photoResponseSchema.parse(await (await t.call("GET", "/me/photo", { token })).json());
@@ -329,41 +244,16 @@ describe("PUT /me/photo", () => {
     expect((await t.app.store.list("photos/")).length).toBe(0);
   });
 
-  test("a new photo replaces the old file and sends an approved handle back to pending", async () => {
+  test("a new photo replaces the old file", async () => {
     const { t, token } = await signedIn();
     await setProfile(t, token);
-    await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "some.name" } });
     await uploadJpeg(t, token);
-    t.db.query("UPDATE social_handle SET status = 'approved', reviewed_at = ?, reviewed_by = 'operator'").run(t.clock().toISOString());
-    expect((await me(t, token)).matchable).toEqual({ ok: true, missing: [] });
     const [firstKey] = await t.app.store.list("photos/");
     t.clock.advance(1000);
     await uploadJpeg(t, token);
     const keys = await t.app.store.list("photos/");
     expect(keys).toHaveLength(1);
     expect(keys[0]?.key).not.toBe(firstKey?.key);
-    const after = await me(t, token);
-    expect(after.handle.state).toBe("pending");
-    expect(after.matchable).toEqual({ ok: false, missing: ["handle"] });
-  });
-
-  test("a group that confirms while the photo is being stored refuses it, keeps the approved handle and leaves no file", async () => {
-    const { t, token } = await signedIn();
-    await setProfile(t, token);
-    await t.call("PUT", "/me/handle", { token, body: { kind: "instagram", handle: "some.name" } });
-    await uploadJpeg(t, token);
-    t.db.query("UPDATE social_handle SET status = 'approved', reviewed_at = ?, reviewed_by = 'operator'").run(t.clock().toISOString());
-    const [firstKey] = await t.app.store.list("photos/");
-    const put0 = t.app.store.put.bind(t.app.store);
-    t.app.store.put = async (...args) => {
-      putInLockedGroup(t);
-      return put0(...args);
-    };
-    const refused = await uploadJpeg(t, token);
-    expect(refused.status).toBe(409);
-    expect((await errorOf(refused)).code).toBe("profile_locked");
-    expect((await t.app.store.list("photos/")).map((k) => k.key)).toEqual([firstKey?.key as string]);
-    expect((await me(t, token)).handle.state).toBe("approved");
   });
 
   test("an account erased while the photo is being stored leaves no file behind", async () => {

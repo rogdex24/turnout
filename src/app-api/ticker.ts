@@ -1,5 +1,5 @@
 import { NOTICE_CHANNEL, NOTICE_PUSH_TEXT, pushGroupKey } from "@turnout/contract/app/notices";
-import { closeFeedback } from "../social/feedback.js";
+import { queueEventReminders, queueNewDateNotices } from "../social/activity.js";
 import {
   expireReceipts,
   type PushClaim,
@@ -10,8 +10,8 @@ import {
   recordReceipt,
   releaseClaims,
 } from "../social/pushes.js";
-import { acquireLease, finishLease, markAlertSent, recordStep, TICK_LEASE, TRANSITION_STEP, tick } from "../social/tick.js";
-import { dueTicketFiles, lateTickets, markTicketFileDeleted } from "../social/tickets.js";
+import { queueReviewRequests } from "../social/reviews.js";
+import { acquireLease, finishLease, HEALTH_STEP, recordStep, TICK_LEASE } from "../social/tick.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
 import { housekeeping } from "./housekeeping.js";
@@ -42,20 +42,6 @@ async function alertFailure(app: AppContext, step: string, error: unknown): Prom
 }
 
 /**
- * Tells the operator the ticket queue is running late: a count and the earliest lock, never who. Its own kind, so the hourly
- * throttle repeats it while tickets wait and never hides another alert. Handles and reports already alert per item in `tick`.
- */
-async function queueAlerts(app: AppContext): Promise<{ lateTickets: number }> {
-  const late = lateTickets(app.db, app.now(), app.config.tunables);
-  if (late === null) return { lateTickets: 0 };
-  await app.alerts.notify(
-    "queue_tickets",
-    `${late.count} ticket proof${late.count === 1 ? " is" : "s are"} still pending; the first plan ends as late_review at ${late.earliestLockAt}.`,
-  );
-  return { lateTickets: late.count };
-}
-
-/**
  * Sends the pending notices, claimed first so a second holder does not send them too. A send that cannot reach the push service
  * releases the claims and leaves them pending, to be tried again until they go stale. Results are recorded against the claim
  * they answer, also when they arrive after the pass stopped waiting, so a late answer never changes a newer claim.
@@ -76,7 +62,7 @@ async function sendPushes(app: AppContext, now: Date, timeoutMs: number): Promis
         token: device.expo_token,
         title: text.title,
         body: text.body,
-        data: { kind: notice.kind, noticeId: notice.id, planId: notice.plan_id },
+        data: { kind: notice.kind, noticeId: notice.id, planId: notice.plan_id, eventId: notice.event_id },
         ttlSeconds,
         channelId: NOTICE_CHANNEL[notice.kind],
         groupKey: pushGroupKey(notice.kind, notice.plan_id),
@@ -140,21 +126,8 @@ async function readReceipts(app: AppContext, now: Date, timeoutMs: number): Prom
   expireReceipts(app.db, now);
 }
 
-/** Deletes the ticket files that must not be kept any longer. A file the store cannot drop is tried again on the next pass. */
-async function deleteTicketFiles(app: AppContext, now: Date, timeoutMs: number): Promise<void> {
-  for (const file of dueTicketFiles(app.db, now, app.config.tunables)) {
-    try {
-      await withTimeout(app.store.delete(file.objectKey), timeoutMs);
-      markTicketFileDeleted(app.db, file.ticketId, now);
-    } catch (error) {
-      logFailure(app, "ticket-file-delete", error);
-    }
-  }
-}
-
 /**
- * One pass of the ticker: the clock-driven changes, the operator alerts, the queue alerts, the pushes, the receipts, the ticket-file deletion and
- * the housekeeping. Only the process that holds the lease runs it. The lease is renewed before each step and each network call
+ * One pass of the ticker: the guide notices (saved-event reminders, new dates from follows, review requests), the pushes, the receipts and the housekeeping. Only the process that holds the lease runs it. The lease is renewed before each step and each network call
  * is cut off after `networkTimeoutSeconds`, so a step never outlives the lease; a pass that finds the lease taken stops. The
  * lease is given up when the pass ends. Each step is independent, so one failing (the push service is down) does not stop the
  * others, and each step's last success and failure are recorded for the health check.
@@ -165,25 +138,13 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
   const renew = () => acquireLease(app.db, TICK_LEASE, holder, app.now(), t.ticker.leaseSeconds);
   if (!renew()) return { ran: false };
   const steps: [string, () => unknown][] = [
-    [
-      TRANSITION_STEP,
-      async () => {
-        const result = tick(app.db, app.now(), t);
-        for (const alert of result.alerts) {
-          if (!renew()) throw new LeaseLost();
-          await app.alerts.deliver(alert.kind, alert.text);
-          markAlertSent(app.db, alert.key, app.now());
-        }
-        const { alerts, ...counts } = result;
-        return { ...counts, alerts: alerts.length };
-      },
-    ],
-    ["queue-alerts", () => queueAlerts(app)],
-    ["feedback", () => closeFeedback(app.db, app.config.banPepper, app.now(), t)],
+    // Before the push step, so a notice written here goes out in the same pass.
+    ["event-reminders", () => ({ written: queueEventReminders(app.db, app.now(), t) })],
+    ["new-dates", () => ({ written: queueNewDateNotices(app.db, app.now(), t) })],
+    ["review-requests", () => ({ added: queueReviewRequests(app.db, app.now(), t) })],
     ["push", () => sendPushes(app, app.now(), timeoutMs)],
     ["receipts", () => readReceipts(app, app.now(), timeoutMs)],
-    ["ticket-files", () => deleteTicketFiles(app, app.now(), timeoutMs)],
-    ["housekeeping", () => housekeeping(app)],
+    [HEALTH_STEP, () => housekeeping(app)],
   ];
   try {
     for (const [name, step] of steps) {
@@ -194,7 +155,6 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
         recordStep(app.db, name, true, app.now());
         logStep(app, name, started, counts);
       } catch (error) {
-        if (error instanceof LeaseLost) break;
         recordStep(app.db, name, false, app.now());
         logFailure(app, name, error);
         await alertFailure(app, name, error);
@@ -206,9 +166,7 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
   return { ran: true };
 }
 
-class LeaseLost extends Error {}
-
-/** A step's numbers on the log, so saturation shows: a push backlog that keeps growing, a grouping step that takes longer. */
+/** A step's numbers on the log, so saturation shows: a push backlog that keeps growing, a step that takes longer. */
 function logStep(app: AppContext, step: string, started: number, counts: unknown): void {
   const numbers =
     counts !== null && typeof counts === "object"

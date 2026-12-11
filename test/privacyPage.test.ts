@@ -41,18 +41,22 @@ describe("/privacy and the notice", () => {
       "phone number",
       "first name",
       "gender",
-      "one photo",
+      "a photo",
       "handle",
+      "the events you save",
+      "the booking links you open",
+      "the reviews you write",
       "WhatsApp, a service of Meta",
       "one-way scrambled form of your phone number",
       "delete your account",
       "do not sell your data",
       "grievance officer",
-      "30 days after the show",
       "for one year",
     ]) {
       expect(NOTICE_TEXT).toContain(phrase);
     }
+    // Member reports left with go-together, so the notice does not say we keep them.
+    expect(NOTICE_TEXT).not.toMatch(/report you make/i);
   });
 
   test("the text uses none of the banned words and no em dash", () => {

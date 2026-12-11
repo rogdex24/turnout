@@ -1,4 +1,5 @@
 import type { Category } from "../catalog/category.js";
+import type { TagFacet } from "../catalog/tagVocabulary.js";
 
 /** One event as the site reads it: the listing, detail, API and ICS shape. */
 export interface EventCard {
@@ -12,14 +13,9 @@ export interface EventCard {
   venueName: string | null;
   address: string | null;
   area: string;
+  /** The venue's point when it is exact (resolved or set by hand), never a listing's own claim. "Near me" measures from it. */
   latitude: number | null;
   longitude: number | null;
-  /** The venue row's point and state, which the placed-venue rule reads. The event's own latitude is not used for that. */
-  venueLat: number | null;
-  venueLng: number | null;
-  venueGeocodeState: string | null;
-  /** The operator's confirmed start (`start_override`), which the group rule prefers to `startsAt`. Null when there is none. */
-  overrideStartsAt: string | null;
   categories: string;
   category: Category;
   isFree: number;
@@ -27,6 +23,10 @@ export interface EventCard {
   source: string;
   sourceUrl: string;
   description: string | null;
+  organiserId: string | null;
+  organiserName: string | null;
+  /** Comma-separated tag ids, in no order; `eventTagIds` orders them. */
+  tagIds: string | null;
 }
 
 export type NowFn = () => Date;
@@ -46,8 +46,9 @@ export interface ListingFilters {
   lng: number | null;
   radiusKm: number | null;
   venueId: string | null;
-  /** Only shows a group can be made for (`group_eligible=1`). */
-  groupEligible: boolean;
+  /** At most one tag slug per facet (`?skill=beginner&language=telugu`); an event must carry every one. */
+  tags: Partial<Record<TagFacet, string>>;
+  organiserId: string | null;
 }
 
 /**
@@ -62,6 +63,8 @@ export interface FacetCounts {
   category: Map<string, number>;
   source: Map<string, number>;
   area: Map<string, number>;
+  /** Keyed by tag id (`skill:beginner`). */
+  tags: Map<string, number>;
   total: number;
 }
 
@@ -74,3 +77,32 @@ export interface ListingEntry {
 export type EventCursor =
   | { kind: "time"; startsAt: string; id: string }
   | { kind: "distance"; startsAt: string; id: string; distance: number };
+
+/**
+ * What a newcomer reads before going: the host's details, with the event's own note winning over the host's. Built from public
+ * columns only; organiser_contact is never read for it.
+ */
+export interface NewcomerDetails {
+  organiserId: string | null;
+  organiserName: string | null;
+  organiserSlug: string | null;
+  instagram: string | null;
+  website: string | null;
+  newcomerNote: string | null;
+  skillLevel: string | null;
+  whatToBring: string | null;
+  typicalSize: string | null;
+  /** JSON array of language names. */
+  languages: string;
+  /** The series' rule ("every Saturday, 4 pm") while the series is active. */
+  repeats: string | null;
+  /** The series while it is active. */
+  seriesId: string | null;
+}
+
+export interface OrganiserPageRow
+  extends Omit<NewcomerDetails, "repeats" | "seriesId" | "organiserId" | "organiserName" | "organiserSlug"> {
+  id: string;
+  name: string;
+  slug: string;
+}

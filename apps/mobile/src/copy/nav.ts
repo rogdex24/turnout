@@ -1,9 +1,9 @@
 export const nav = {
-  tabs: { shows: "Shows", reels: "Reels", plans: "Plans", you: "You" },
+  tabs: { events: "Events", saved: "Saved", reels: "Reels", you: "You" },
   notFound: {
     title: "We can't find that page",
-    body: "The link may be old. Shows are one tap away.",
-    action: "Go to Shows",
+    body: "The link may be old. Events are one tap away.",
+    action: "Go to Events",
   },
   starting: "Starting Turnout",
 } as const;

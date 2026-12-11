@@ -1,0 +1,95 @@
+import { z } from "zod";
+
+/**
+ * Attendance and reviews. Only a member who said they went can review, and only after the event ended, inside the review window.
+ * A review is a member's words: the app and the site label it so, and the operator never writes one.
+ */
+
+export const NEWCOMER_FRIENDLY = ["yes", "somewhat", "no"] as const;
+export const newcomerFriendlySchema = z.enum(NEWCOMER_FRIENDLY);
+export type NewcomerFriendly = z.infer<typeof newcomerFriendlySchema>;
+
+export const REVIEW_STATES = ["visible", "hidden", "removed"] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+
+/** The longest review text and the longest host reply, in characters. */
+export const REVIEW_BODY_MAX = 500;
+
+/** PUT /events/:eventId/attendance ("I went") takes an empty body and answers 204, the first time and on a repeat. */
+export const attendRequestSchema = z.object({}).strict();
+
+/** PUT /events/:eventId/review writes or replaces the caller's review. An empty or blank body is stored as no text. */
+export const reviewWriteRequestSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5),
+    newcomerFriendly: newcomerFriendlySchema,
+    wasWelcomed: z.boolean(),
+    wouldReturn: z.boolean(),
+    body: z
+      .string()
+      .trim()
+      .max(REVIEW_BODY_MAX)
+      .nullable()
+      .optional()
+      .transform((value) => (value ? value : null)),
+  })
+  .strict();
+export type ReviewWriteRequest = z.input<typeof reviewWriteRequestSchema>;
+
+const reviewFields = {
+  id: z.string(),
+  rating: z.number().int().min(1).max(5),
+  newcomerFriendly: newcomerFriendlySchema,
+  wasWelcomed: z.boolean(),
+  wouldReturn: z.boolean(),
+  body: z.string().nullable(),
+  createdAt: z.string(),
+  hostReply: z.string().nullable(),
+  hostRepliedAt: z.string().nullable(),
+};
+
+/** A visible review as anyone sees it. The reviewer is their first name only: never a phone, a photo or a handle. */
+export const publicReviewSchema = z.object({ ...reviewFields, firstName: z.string().nullable() });
+export type PublicReview = z.infer<typeof publicReviewSchema>;
+
+/** The caller's own review, with its moderation state. */
+export const myReviewSchema = z.object({ ...reviewFields, state: z.enum(REVIEW_STATES), updatedAt: z.string() });
+export type MyReview = z.infer<typeof myReviewSchema>;
+
+/** Visible reviews only. `averageRating` is null when there are none. */
+export const reviewRollupSchema = z.object({
+  count: z.number().int(),
+  averageRating: z.number().nullable(),
+  newcomerFriendly: z.object({ yes: z.number().int(), somewhat: z.number().int(), no: z.number().int() }),
+});
+export type ReviewRollup = z.infer<typeof reviewRollupSchema>;
+
+/**
+ * GET /events/:eventId/reviews?after=<cursor>. Readable without signing in, as the website shows the same reviews. Newest first;
+ * `next` is the cursor for the following page, null at the end.
+ */
+export const eventReviewsQuerySchema = z.object({ after: z.string().min(1).max(40).optional() }).strict();
+
+/**
+ * Where an event is in the review rules, so the app never copies them: `not_started` (too early to say you went), `not_ended`
+ * (you can say you went, not review yet), `open` (reviews can be written or edited), `closed` (the window has passed).
+ */
+export const REVIEW_WINDOWS = ["not_started", "not_ended", "open", "closed"] as const;
+export const reviewWindowSchema = z.enum(REVIEW_WINDOWS);
+export type ReviewWindow = z.infer<typeof reviewWindowSchema>;
+
+export const eventReviewsResponseSchema = z.object({
+  rollup: reviewRollupSchema,
+  reviews: z.array(publicReviewSchema),
+  next: z.string().nullable(),
+  /** Optional so an older server still parses. */
+  reviewWindow: reviewWindowSchema.optional(),
+  /** The caller said they went. Only when signed in. */
+  attended: z.boolean().optional(),
+  /** The caller's own review, null when they have none. Only when signed in. */
+  mine: myReviewSchema.nullable().optional(),
+});
+export type EventReviewsResponse = z.infer<typeof eventReviewsResponseSchema>;
+
+export const reviewWriteResponseSchema = z.object({ review: myReviewSchema });
+export type ReviewWriteResponse = z.infer<typeof reviewWriteResponseSchema>;

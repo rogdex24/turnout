@@ -1,8 +1,8 @@
 import { getPendingResultAsync, type ImagePickerAsset } from "expo-image-picker";
 import { type KeyValueStore, PREF_KEYS } from "./prefs";
 
-/** The screen that opened the photo library: the profile photo, or a plan's ticket. */
-export type PickOrigin = { screen: "profile" } | { screen: "ticket"; planId: string };
+/** The screen that opened the photo library: only the profile photo does. */
+export type PickOrigin = { screen: "profile" };
 
 type PendingResult = Awaited<ReturnType<typeof getPendingResultAsync>>;
 
@@ -19,19 +19,15 @@ export function pickOrigin(prefs: KeyValueStore): PickOrigin | null {
   const raw = prefs.getString(PREF_KEYS.pickOrigin);
   if (raw === undefined) return null;
   try {
-    const value = JSON.parse(raw) as { screen?: unknown; planId?: unknown };
+    const value = JSON.parse(raw) as { screen?: unknown };
     if (value.screen === "profile") return { screen: "profile" };
-    if (value.screen === "ticket" && typeof value.planId === "string" && value.planId !== "") {
-      return { screen: "ticket", planId: value.planId };
-    }
   } catch {
     // An unreadable note is treated as none.
   }
   return null;
 }
 
-const same = (a: PickOrigin, b: PickOrigin) =>
-  a.screen === b.screen && (a.screen !== "ticket" || (b.screen === "ticket" && a.planId === b.planId));
+const same = (a: PickOrigin, b: PickOrigin) => a.screen === b.screen;
 
 /**
  * Android can destroy the app while the photo picker is open; the chosen picture then waits in expo-image-picker

@@ -35,7 +35,7 @@ export function pepperCheck(db: Database, pepper: string): "match" | "mismatch" 
 
 /** Why this number is on the list, or null. */
 export function banReason(db: Database, pepper: string, e164: string): BanReason | null {
-  const row = db.query("SELECT reason FROM ban_list WHERE phone_hash = ?").get(banHash(pepper, e164)) as { reason: BanReason } | null;
+  const row = db.query("SELECT reason FROM ban WHERE phone_hash = ?").get(banHash(pepper, e164)) as { reason: BanReason } | null;
   return row === null ? null : row.reason;
 }
 
@@ -46,7 +46,10 @@ export function banReason(db: Database, pepper: string, e164: string): BanReason
 export function isPhoneRefused(db: Database, pepper: string, e164: string): boolean {
   const reason = banReason(db, pepper, e164);
   if (reason !== null && REFUSING.includes(reason)) return true;
-  return db.query("SELECT 1 FROM member WHERE phone_e164 = ? AND status = 'banned'").get(e164) !== null;
+  return (
+    db.query("SELECT 1 FROM member m JOIN member_private p ON p.member_id = m.id WHERE p.phone = ? AND m.state = 'banned'").get(e164) !==
+    null
+  );
 }
 
 /**
@@ -56,14 +59,14 @@ export function isPhoneRefused(db: Database, pepper: string, e164: string): bool
 export function writeBan(db: Database, pepper: string, e164: string, reason: BanReason, now: Date): boolean {
   const hash = banHash(pepper, e164);
   const inserted = db
-    .query("INSERT OR IGNORE INTO ban_list (phone_hash, reason, created_at) VALUES (?, ?, ?)")
+    .query("INSERT OR IGNORE INTO ban (phone_hash, reason, created_at) VALUES (?, ?, ?)")
     .run(hash, reason, now.toISOString());
   if (inserted.changes > 0) return true;
   if (reason === "downvote_stop") return false;
-  return db.query("UPDATE ban_list SET reason = ? WHERE phone_hash = ? AND reason = 'downvote_stop'").run(reason, hash).changes > 0;
+  return db.query("UPDATE ban SET reason = ? WHERE phone_hash = ? AND reason = 'downvote_stop'").run(reason, hash).changes > 0;
 }
 
 /** Removes the number from the list. The number is hashed here, so the operator never handles the hash. */
 export function removeBan(db: Database, pepper: string, e164: string): boolean {
-  return db.query("DELETE FROM ban_list WHERE phone_hash = ?").run(banHash(pepper, e164)).changes > 0;
+  return db.query("DELETE FROM ban WHERE phone_hash = ?").run(banHash(pepper, e164)).changes > 0;
 }

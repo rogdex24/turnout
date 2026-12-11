@@ -23,7 +23,7 @@ export interface LogEntry {
   code?: string;
   /** The request's id, also sent back in `X-Request-Id`. */
   requestId?: string;
-  /** A ticker step's numbers (notices pushed, the push backlog, plans grouped). Never an id or a name. */
+  /** A ticker step's numbers (notices pushed, the push backlog). Never an id or a name. */
   counts?: Record<string, number>;
 }
 

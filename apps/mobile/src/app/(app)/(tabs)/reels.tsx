@@ -1,19 +1,19 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
 import { useState } from "react";
-import type { ShowPageProps } from "@/screens/reels/ReelPage";
+import { EventScreen } from "@/screens/event/EventScreen";
+import type { EventPageProps } from "@/screens/reels/ReelPage";
 import { ReelsScreen } from "@/screens/reels/ReelsScreen";
-import { ShowScreen } from "@/screens/show/ShowScreen";
 
-/** The show's page beside a reel: the same screen as from the list, with its back button returning to the reel. */
-function ReelShow({ publicId, onBack }: ShowPageProps) {
+/** The event's page beside a reel: the same screen as from the list, with its back button returning to the reel. */
+function ReelEvent({ eventId, onBack }: EventPageProps) {
   const router = useRouter();
   return (
-    <ShowScreen
-      publicId={publicId}
+    <EventScreen
+      eventId={eventId}
       onBack={onBack}
-      onSeeShows={() => router.navigate("/")}
-      onGo={(id) => router.push({ pathname: "/show/[publicId]/go", params: { publicId: id } })}
+      onSeeEvents={() => router.navigate("/")}
+      onOpenHost={(hostId) => router.push({ pathname: "/host/[id]", params: { id: hostId } })}
     />
   );
 }
@@ -30,5 +30,5 @@ export default function Reels() {
       setStatusBarStyle("auto");
     };
   });
-  return <ReelsScreen ShowPage={ReelShow} playing={focused} />;
+  return <ReelsScreen EventPage={ReelEvent} playing={focused} />;
 }

@@ -1,13 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
+import { areasBody, EVENTS, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { areasBody, eventPage, SHOWS } from "@/api/showFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { home } from "@/copy/home";
-import { plans } from "@/copy/plans";
-import { profileCheck } from "@/copy/profileCheck";
-import { PLANS } from "@/model/planFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { HomeScreen } from "./HomeScreen";
@@ -21,34 +18,31 @@ afterEach(async () => {
 });
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: MeResponse = meFixture({ handle: { state: "approved" } })) {
-  const onOpenShow = jest.fn();
-  const onChangeHandle = jest.fn();
-  const onOpenPlan = jest.fn();
+  const onOpenEvent = jest.fn();
   const app = await createTestApp({
     me,
     welcomeSeen: true,
     routes: {
-      "GET /api/events": json(200, eventPage(SHOWS)),
+      "GET /api/events": json(200, eventPage(EVENTS)),
       "GET /tools/list_areas": json(200, areasBody()),
-      "GET /plans": json(200, { plans: [] }),
       ...routes,
     },
   });
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenShow={onOpenShow} onOpenPlan={onOpenPlan} onChangeHandle={onChangeHandle} />
+      <HomeScreen onOpenEvent={onOpenEvent} />
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenShow, onOpenPlan, onChangeHandle };
+  return { ...app, onOpenEvent };
 }
 
 const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string }[] } }) =>
   app.transport.callsTo("GET /api/events").map((call) => new URL(call.url).searchParams);
 
 describe("HomeScreen", () => {
-  it("shows the skeleton while the list loads, then the shows by day", async () => {
+  it("shows the skeleton while the list loads, then the events by day", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -56,33 +50,33 @@ describe("HomeScreen", () => {
     await open({
       "GET /api/events": async () => {
         await held;
-        return json(200, eventPage(SHOWS));
+        return json(200, eventPage(EVENTS));
       },
     });
     expect(screen.getByTestId("home-loading")).toBeOnTheScreen();
     await act(async () => release());
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
     expect(screen.queryByTestId("home-loading")).toBeNull();
     expect(screen.getByText(home.title)).toBeOnTheScreen();
-    expect(screen.getByTestId("show-card-biryani-wars")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-biryani-wars")).toBeOnTheScreen();
   });
 
-  it("asks the catalogue for group-eligible shows and sends no token", async () => {
+  it("asks the catalogue for every listed event and sends no token", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     const [params] = eventCalls(app);
-    expect(params?.get("group_eligible")).toBe("1");
+    expect(params?.has("group_eligible")).toBe(false);
     const call = app.transport.callsTo("GET /api/events")[0] as unknown as { headers: Record<string, string> };
     expect(call.headers.authorization).toBeUndefined();
   });
 
   it("never puts a count of people on a card", async () => {
     await open();
-    const card = await screen.findByTestId("show-card-monsoon-theory");
+    const card = await screen.findByTestId("event-card-monsoon-theory");
     expect(card.props.accessibilityLabel).not.toMatch(/looking|going|interested|people/i);
   });
 
-  it("lists the areas that have shows and hides the empty ones", async () => {
+  it("lists the areas that have events and hides the empty ones", async () => {
     await open();
     expect(await screen.findByTestId("area-all")).toBeOnTheScreen();
     expect(screen.getByTestId("area-hitec-city")).toBeOnTheScreen();
@@ -92,7 +86,7 @@ describe("HomeScreen", () => {
 
   it("picking an area asks for that area, and All areas goes back", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-banjara-hills"));
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("area") === "banjara-hills")).toBe(true));
     await fireEvent.press(screen.getByTestId("area-all"));
@@ -106,120 +100,100 @@ describe("HomeScreen", () => {
     });
     await open({
       "GET /api/events": [
-        json(200, eventPage(SHOWS)),
+        json(200, eventPage(EVENTS)),
         async () => {
           await held;
-          return json(200, eventPage(SHOWS));
+          return json(200, eventPage(EVENTS));
         },
       ],
     });
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-banjara-hills"));
     expect(screen.queryByTestId("home-loading")).toBeNull();
-    expect(screen.getByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
     await act(async () => release());
   });
 
-  it("opens a show with its public id", async () => {
-    const { onOpenShow } = await open();
-    await fireEvent.press(await screen.findByTestId("show-card-telugu-standup"));
-    expect(onOpenShow).toHaveBeenCalledWith("telugu-standup");
+  it("opens an event with its id", async () => {
+    const { onOpenEvent } = await open();
+    await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
+    expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
   });
 
-  it("says so when there are no shows, with a way back to every area when one is chosen", async () => {
+  it("says so when there are no events, with no filter to clear", async () => {
     await open({ "GET /api/events": json(200, eventPage([])) });
     expect(await screen.findByText(home.empty.title)).toBeOnTheScreen();
     expect(screen.getByText(home.empty.body)).toBeOnTheScreen();
-    expect(screen.queryByText(home.empty.allAreas)).toBeNull();
+    expect(screen.queryByText(home.empty.clear)).toBeNull();
   });
 
-  it("offers Show all areas when an area has nothing", async () => {
-    await open({ "GET /api/events": [json(200, eventPage(SHOWS)), json(200, eventPage([]))] });
-    await screen.findByTestId("show-card-monsoon-theory");
+  it("offers Clear filters when the filters match nothing, and clearing shows everything again", async () => {
+    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([])), json(200, eventPage(EVENTS))] });
+    await screen.findByTestId("event-card-monsoon-theory");
     await fireEvent.press(screen.getByTestId("area-hitec-city"));
-    expect(await screen.findByText(home.empty.areaBody)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText(home.empty.allAreas));
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByText(home.empty.narrowedBody)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(home.empty.clear));
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+    expect(screen.getByTestId("area-all").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("asks for this weekend's IST dates when the weekend is picked, and offers upcoming when it is empty", async () => {
+    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
+    await screen.findByTestId("event-card-monsoon-theory");
+    await fireEvent.press(screen.getByTestId("window-weekend"));
+    await waitFor(() => expect(eventCalls(app).some((p) => p.has("from") && p.has("to"))).toBe(true));
+    const params = eventCalls(app).find((p) => p.has("from"));
+    expect(params?.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(await screen.findByText(home.empty.weekendBody)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(home.empty.upcoming));
+    expect(screen.getByTestId("window-upcoming").props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("sends each tag chip as its facet, one activity at a time", async () => {
+    const app = await open();
+    await screen.findByTestId("event-card-monsoon-theory");
+    await fireEvent.press(screen.getByTestId("chip-solo"));
+    await waitFor(() => expect(eventCalls(app).some((p) => p.get("audience") === "solo-friendly")).toBe(true));
+    await fireEvent.press(screen.getByTestId("chip-beginner"));
+    await waitFor(() =>
+      expect(eventCalls(app).some((p) => p.get("skill") === "beginner" && p.get("audience") === "solo-friendly")).toBe(true),
+    );
+    await fireEvent.press(screen.getByTestId("chip-running"));
+    await fireEvent.press(screen.getByTestId("chip-quiz"));
+    await waitFor(() => expect(eventCalls(app).at(-1)?.get("activity")).toBe("quiz"));
+    expect(screen.getByTestId("chip-running").props.accessibilityState).toMatchObject({ selected: false });
+  });
+
+  it("shows the host name and the newcomer badges on a card", async () => {
+    await open();
+    const card = await screen.findByTestId("event-card-monsoon-theory");
+    expect(card.props.accessibilityLabel).toContain("Hosted by Monsoon Collective");
+    expect(card.props.accessibilityLabel).toContain("Solo-friendly, Beginner-friendly");
   });
 
   it("shows a plain error with Try again, and the retry loads the list", async () => {
     const app = await open({ "GET /api/events": json(400, { error: "bad" }) });
-    app.queryClient.setQueryDefaults(queryKeys.showsList(null), { retry: false });
-    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.showsList(null) }));
+    app.queryClient.setQueryDefaults(queryKeys.eventsList({}), { retry: false });
+    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventsList({}) }));
     expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    app.transport.set("GET /api/events", json(200, eventPage(SHOWS)));
+    app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
     await fireEvent.press(screen.getByText(common.retry));
-    expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
   });
 
   it("follows the cursor when the list reaches its end", async () => {
     const app = await open({
-      "GET /api/events": [json(200, eventPage(SHOWS.slice(0, 2), "c2")), json(200, eventPage(SHOWS.slice(2), null))],
+      "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 2), "c2")), json(200, eventPage(EVENTS.slice(2), null))],
     });
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("cursor") === "c2")).toBe(true));
   });
 
   it("reads the offline bar from the connection", async () => {
     const app = await open();
-    await screen.findByTestId("show-card-monsoon-theory");
+    await screen.findByTestId("event-card-monsoon-theory");
     expect(screen.queryByText(common.offlineBar)).toBeNull();
     await act(async () => app.deps.connectivity.report(false));
     expect(screen.getByText(common.offlineBar)).toBeOnTheScreen();
-  });
-
-  describe("the handle check strip", () => {
-    it("shows nothing for an approved handle", async () => {
-      await open();
-      await screen.findByTestId("show-card-monsoon-theory");
-      expect(screen.queryByTestId("profile-check-strip")).toBeNull();
-    });
-
-    it("says the handle is being checked while it is pending", async () => {
-      await open({}, meFixture({ handle: { state: "pending" } }));
-      expect(await screen.findByText(profileCheck.pending)).toBeOnTheScreen();
-    });
-
-    it("gives the reason a handle was turned down and opens the profile to change it", async () => {
-      const { onChangeHandle } = await open({}, meFixture({ handle: { state: "rejected", rejectReason: "not_a_person" } }));
-      expect(await screen.findByText(profileCheck.rejected.not_a_person)).toBeOnTheScreen();
-      await fireEvent.press(screen.getByText(profileCheck.change));
-      expect(onChangeHandle).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not block the list", async () => {
-      await open({}, meFixture({ handle: { state: "rejected", rejectReason: null } }));
-      expect(await screen.findByTestId("show-card-monsoon-theory")).toBeOnTheScreen();
-      expect(screen.getByText(profileCheck.rejected.unknown)).toBeOnTheScreen();
-    });
-  });
-
-  describe("plan bar", () => {
-    // The bar reads the plans, which are asked for only in a build with groups on.
-    beforeEach(() => {
-      process.env.EXPO_PUBLIC_GROUPS_ENABLED = "1";
-    });
-    afterEach(() => {
-      delete process.env.EXPO_PUBLIC_GROUPS_ENABLED;
-    });
-
-    it("has no bar when there is no plan that can move", async () => {
-      await open({ "GET /plans": json(200, { plans: [PLANS.withdrawn, PLANS.done] }) });
-      await screen.findByTestId("show-card-monsoon-theory");
-      expect(screen.queryByTestId("plan-bar")).toBeNull();
-    });
-
-    it("docks the active plan and opens it on tap", async () => {
-      const app = await open({ "GET /plans": json(200, { plans: [PLANS.finding_group] }) });
-      const bar = await screen.findByTestId("plan-bar");
-      expect(bar).toHaveAccessibleName(home.planBar.label("The Monsoon Theory", "Fri 8:00 PM", plans.status.finding_group));
-      await fireEvent.press(bar);
-      expect(app.onOpenPlan).toHaveBeenCalledWith(PLANS.finding_group.id);
-    });
-
-    it("puts a plan that needs the person ahead of one that is only waiting", async () => {
-      await open({ "GET /plans": json(200, { plans: [PLANS.finding_group, PLANS.needs_ticket] }) });
-      expect(await screen.findByText(plans.status.needs_ticket)).toBeOnTheScreen();
-    });
   });
 });

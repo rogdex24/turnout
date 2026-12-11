@@ -30,7 +30,6 @@ describe("routing and errors", () => {
     for (const [method, path] of [
       ["GET", "/me"],
       ["PATCH", "/me/profile"],
-      ["PUT", "/me/handle"],
       ["PUT", "/me/photo"],
       ["GET", "/me/photo"],
       ["POST", "/me/consent"],
@@ -223,10 +222,10 @@ describe("GET /config", () => {
     });
   });
 
-  test("blocks no app version until an operator sets a minimum", async () => {
+  test("without a minimum set, asks for the guide app (0.2.0), whose reels say eventId", async () => {
     const t = await testApp({ env: { ...GRIEVANCE } });
     const config = configResponseSchema.parse(await (await t.call("GET", "/config")).json());
-    expect(config.minAppVersion).toBe("0.0.0");
+    expect(config.minAppVersion).toBe("0.2.0");
   });
 });
 
@@ -467,7 +466,7 @@ describe("GET /me and POST /me/consent", () => {
     const me = meResponseSchema.parse(await response.json());
     expect(me.status).toBe("active");
     expect(me.phoneLast4).toBe(String(PHONES[0]).slice(-4));
-    expect(me.matchable).toEqual({ ok: false, missing: ["name", "gender", "photo", "handle"] });
+    expect(me.matchable).toEqual({ ok: false, missing: [] });
     expect(me.consent).toEqual({ noticeVersion: NOTICE_VERSION, current: true });
     expect(me.handle.state).toBe("missing");
     expect(me.profile.photo).toBeNull();

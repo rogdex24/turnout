@@ -1,13 +1,11 @@
-# A seeded member with an approved handle browses the shows: the list loads, an area pill narrows it and All areas widens it, and
-# a card opens its show. Two more members check the handle strip. Written for CI.
+# A seeded member browses the events: the list loads with host names, a tag chip narrows it, a chip that matches nothing offers
+# Clear filters, and a card opens its event with the host row and the ticket stub. Written for CI.
 appId: com.turnout.app.e2e
 name: browse
 tags:
   - browse
 env:
   MATCHABLE_MEMBER: "+12025550104"
-  PENDING_MEMBER: "+12025550102"
-  REJECTED_MEMBER: "+12025550103"
 ---
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
@@ -16,77 +14,61 @@ env:
       SERVER_URL: ${SERVER_URL}
       TEST_TOKEN: ${TEST_TOKEN}
 
-# The list: the title, the area pills, and at least one show card. An approved handle shows no strip.
-- assertVisible: "Shows coming up"
+# The list: the title, the window toggle, the area pills, the tag chips and at least one event card.
+- assertVisible: "What's on"
+- assertVisible:
+    id: window-upcoming
 - assertVisible:
     id: area-all
 - assertVisible:
-    id: "show-card-.*"
-- assertNotVisible:
-    id: profile-check-strip
-
-# An area narrows the list and All areas goes back to every show. Every seeded show is at Seed Hall, which has no named area, so
-# Gachibowli shows the empty state. iOS reads the empty state's title and body as one label, so the text match is a pattern.
-- tapOn:
-    id: area-gachibowli
-- extendedWaitUntil:
-    visible: ".*No shows here yet.*"
-    timeout: 10000
-- tapOn:
-    id: area-all
+    id: chip-solo
 - assertVisible:
-    id: "show-card-.*"
+    id: "event-card-.*"
 
-# A card opens its show: the ticket stub, the buy link and Go with a group. Go opens the Go with a group sheet, and Not now closes it.
-# The show's own back button goes back to the list. Maestro's back command presses the Android system back and does nothing on iOS.
+# Solo-friendly keeps the seeded board games night ("come alone").
 - tapOn:
-    id: "show-card-.*"
+    id: chip-solo
 - extendedWaitUntil:
     visible:
-      id: show
+      id: "event-card-seed-event-games-1"
     timeout: 10000
-- assertVisible:
-    id: show-ticket
-- assertVisible: "How it works"
 - tapOn:
-    id: show-go
+    id: chip-solo
+
+# No seeded event is karaoke, so the chip shows the empty state, and Clear filters brings the list back. iOS reads the empty
+# state's title and body as one label, so the text match is a pattern.
+- scrollUntilVisible:
+    element:
+      id: chip-karaoke
+    direction: RIGHT
+    centerElement: true
+- tapOn:
+    id: chip-karaoke
+- extendedWaitUntil:
+    visible: ".*Nothing matches these filters.*"
+    timeout: 10000
+- tapOn: "Clear filters"
 - extendedWaitUntil:
     visible:
-      id: go-sheet
+      id: "event-card-.*"
     timeout: 10000
+
+# A card opens its event: the host row, the ticket stub with Book and Save, and no Go with a group button while go-together is
+# parked. The event's own back button goes back to the list.
 - tapOn:
-    id: go-not-now
+    id: "event-card-seed-event-games-1"
+- extendedWaitUntil:
+    visible:
+      id: event
+    timeout: 10000
+- assertVisible:
+    id: event-host
+- assertVisible:
+    id: event-ticket
 - assertNotVisible:
-    id: go-sheet
+    id: event-go
 - runFlow:
     file: ../subflows/back-to.yaml
     env:
       SCREEN: home
-- assertVisible: "Shows coming up"
-
-# A handle in review shows the strip, and the list still works.
-- runFlow:
-    file: ../subflows/sign-in-seed.yaml
-    env:
-      PHONE: ${PENDING_MEMBER}
-      SERVER_URL: ${SERVER_URL}
-      TEST_TOKEN: ${TEST_TOKEN}
-- assertVisible:
-    id: profile-check-strip
-- assertVisible: "We're checking your profile. Usually within a day. You can add a ticket in the meantime."
-- assertVisible:
-    id: "show-card-.*"
-
-# A handle that was turned down says why and offers Change handle, which opens the handle page in Settings.
-- runFlow:
-    file: ../subflows/sign-in-seed.yaml
-    env:
-      PHONE: ${REJECTED_MEMBER}
-      SERVER_URL: ${SERVER_URL}
-      TEST_TOKEN: ${TEST_TOKEN}
-- assertVisible: "We couldn't find that account."
-- tapOn: "Change handle"
-- extendedWaitUntil:
-    visible:
-      id: settings-social
-    timeout: 10000
+- assertVisible: "What's on"

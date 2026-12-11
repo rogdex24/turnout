@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 /** Every user-facing string lives under src/copy. The meet card (B11.1) and its Safety sheet (B11.2). */
 export const meet = {
   title: "Meet card",

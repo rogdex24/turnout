@@ -2,12 +2,10 @@ import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
 import {
   addReelAction,
-  approveHandleAction,
-  approveTicketAction,
   banAction,
-  closeReportAction,
-  contactedAction,
   createMute,
+  createOrganiserAction,
+  createSeriesAction,
   deleteMute,
   eraseAction,
   findAccountByPhone,
@@ -15,29 +13,25 @@ import {
   getEvent,
   getRun,
   HttpError,
-  handlePhotoKey,
   liftBanAction,
   listAdminReels,
+  listAdminReviews,
   listEvents,
   listFailedNotices,
-  listFunnel,
-  listHandles,
   listMutes,
-  listReports,
+  listOrganisers,
   listRuns,
   listSources,
-  listTickets,
-  listUpcomingShows,
-  putCafe,
-  putStartTime,
+  moderateReviewAction,
   reinstateAction,
-  rejectHandleAction,
-  rejectTicketAction,
+  replyToReviewAction,
+  setEventHostAction,
   suspendAction,
-  ticketFile,
   unpublishReelAction,
+  updateOrganiserAction,
+  updateSeriesAction,
 } from "./api.js";
-import { type AdminFiles, verifyAdminLink } from "./files.js";
+import type { AdminFiles } from "./files.js";
 import type { StartRun } from "./runs.js";
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
@@ -66,11 +60,11 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, and through social/operator.ts the tickets, handles, start times, cafes, reports, accounts, the ban list and reels. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), and through social/operator.ts the accounts, the ban list and reels. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
-  /** The stored tickets and photos, and the secret that signs the links to them. Null when the admin has none, so no link is shown. */
+  /** The stored photos, deleted when an account is erased or banned. Null when the admin has none. */
   files?: AdminFiles | null;
   /** The same BAN_PEPPER as the app. Without it the ban and lift routes answer 503: a number hashed with another pepper would never match. */
   banPepper?: string | null;
@@ -126,22 +120,6 @@ async function readJson(request: Request): Promise<unknown> {
 
 const noContent = () => new Response(null, { status: 204 });
 
-/** The bytes of a stored file. An image opens in the tab; a PDF or anything else downloads, and nothing is ever run as a page. */
-async function fileResponse(files: AdminFiles | null | undefined, key: string, mime: string): Promise<Response> {
-  const stored = files ? await files.store.get(key) : null;
-  if (!stored) throw new HttpError(404, "the file is not there");
-  const inline = mime.startsWith("image/");
-  return new Response(Buffer.from(stored.bytes), {
-    headers: {
-      "content-type": inline ? mime : "application/octet-stream",
-      "content-disposition": inline ? "inline" : "attachment",
-      "x-content-type-options": "nosniff",
-      "content-security-policy": "sandbox",
-      "cache-control": "no-store",
-    },
-  });
-}
-
 type Handler = (ctx: AdminContext, request: Request, url: URL, params: [string, ...string[]]) => Response | Promise<Response>;
 
 const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
@@ -151,6 +129,16 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/runs$/, async (c, r) => json(c.startRun(await readJson(r)), 202)],
   ["GET", /^\/api\/events$/, (c, _r, url) => json(listEvents(c.read, url.searchParams))],
   ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id))],
+  ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
+  ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read))],
+  ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
+  [
+    "PUT",
+    /^\/api\/organisers\/([^/]+)$/,
+    async (c, r, _u, [id]) => json(updateOrganiserAction(c.write, id, await readJson(r), clock(c)())),
+  ],
+  ["POST", /^\/api\/series$/, async (c, r) => json(createSeriesAction(c.write, await readJson(r), clock(c)()), 201)],
+  ["PUT", /^\/api\/series\/([^/]+)$/, async (c, r, _u, [id]) => json(updateSeriesAction(c.write, id, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/mutes$/, (c) => json(listMutes(c.read))],
   ["POST", /^\/api\/mutes$/, async (c, r) => json(createMute(c.write, await readJson(r)), 201)],
   [
@@ -160,43 +148,6 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
       deleteMute(c.write, id);
       return noContent();
     },
-  ],
-  ["GET", /^\/api\/tickets$/, (c) => json(listTickets(c.read, c.files ?? null, clock(c)()))],
-  [
-    "GET",
-    /^\/api\/tickets\/([^/]+)\/file$/,
-    (c, _r, _u, [id]) => {
-      const file = ticketFile(c.read, id);
-      return fileResponse(c.files, file.key, file.mime);
-    },
-  ],
-  ["POST", /^\/api\/tickets\/([^/]+)\/approve$/, (c, _r, _u, [id]) => json(approveTicketAction(c.write, id, clock(c)()))],
-  [
-    "POST",
-    /^\/api\/tickets\/([^/]+)\/reject$/,
-    async (c, r, _u, [id]) => json(rejectTicketAction(c.write, id, await readJson(r), clock(c)())),
-  ],
-  ["GET", /^\/api\/shows$/, (c) => json(listUpcomingShows(c.read, clock(c)()))],
-  ["PUT", /^\/api\/events\/([^/]+)\/start-time$/, async (c, r, _u, [id]) => json(putStartTime(c.write, id, await readJson(r), clock(c)()))],
-  ["PUT", /^\/api\/groups\/([^/]+)\/cafe$/, async (c, r, _u, [id]) => json(putCafe(c.write, id, await readJson(r), clock(c)()))],
-  ["GET", /^\/api\/handles$/, (c, _r, url) => json(listHandles(c.read, c.files ?? null, url.searchParams, clock(c)()))],
-  ["GET", /^\/api\/handles\/([^/]+)\/photo$/, (c, _r, _u, [id]) => fileResponse(c.files, handlePhotoKey(c.read, id), "image/jpeg")],
-  [
-    "POST",
-    /^\/api\/handles\/([^/]+)\/approve$/,
-    async (c, r, _u, [id]) => json(approveHandleAction(c.write, id, await readJson(r), clock(c)())),
-  ],
-  [
-    "POST",
-    /^\/api\/handles\/([^/]+)\/reject$/,
-    async (c, r, _u, [id]) => json(rejectHandleAction(c.write, id, await readJson(r), clock(c)())),
-  ],
-  ["GET", /^\/api\/reports$/, (c) => json(listReports(c.read, clock(c)()))],
-  ["POST", /^\/api\/reports\/([^/]+)\/contacted$/, (c, _r, _u, [id]) => json(contactedAction(c.write, id, clock(c)()))],
-  [
-    "POST",
-    /^\/api\/reports\/([^/]+)\/close$/,
-    async (c, r, _u, [id]) => json(await closeReportAction(c.write, c.banPepper, c.files ?? null, id, await readJson(r), clock(c)())),
   ],
   ["POST", /^\/api\/accounts\/find$/, async (c, r) => json(findAccountByPhone(c.read, await readJson(r)))],
   ["GET", /^\/api\/accounts\/([^/]+)$/, (c, _r, _u, [id]) => json(getAccount(c.read, id))],
@@ -214,27 +165,28 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ],
   ["POST", /^\/api\/bans\/lift$/, async (c, r) => json(liftBanAction(c.write, c.banPepper, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/notices$/, (c, _r, url) => json(listFailedNotices(c.read, url.searchParams))],
-  ["GET", /^\/api\/funnel$/, (c, _r, url) => json(listFunnel(c.read, url.searchParams, clock(c)()))],
   ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read))],
   ["POST", /^\/api\/reels$/, async (c, r) => json(addReelAction(c.write, await readJson(r), clock(c)()), 201)],
   ["POST", /^\/api\/reels\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishReelAction(c.write, id, clock(c)()))],
+  ["GET", /^\/api\/reviews$/, (c, _r, url) => json(listAdminReviews(c.read, url.searchParams))],
+  [
+    "POST",
+    /^\/api\/reviews\/([^/]+)\/(hide|remove|restore)$/,
+    (c, _r, _u, [id, verb]) => json(moderateReviewAction(c.write, id, verb ?? "", clock(c)())),
+  ],
+  [
+    "POST",
+    /^\/api\/reviews\/([^/]+)\/reply$/,
+    async (c, r, _u, [id]) => json(replyToReviewAction(c.write, id, await readJson(r), clock(c)())),
+  ],
 ];
 
 const clock = (ctx: AdminContext): (() => Date) => ctx.now ?? (() => new Date());
 
-/** The two routes a browser tab opens by link, where no bearer token can ride along. Their signed link stands in for it. */
-const SIGNED_FILE_PATH = /^\/api\/(tickets\/[^/]+\/file|handles\/[^/]+\/photo)$/;
-
 export async function apiResponse(ctx: AdminContext, request: Request): Promise<Response> {
   const url = new URL(request.url);
   const pathname = url.pathname.replace(/\/+$/, "") || "/";
-  const signed =
-    request.method === "GET" &&
-    SIGNED_FILE_PATH.test(pathname) &&
-    ctx.files != null &&
-    verifyAdminLink(ctx.files, pathname, url.searchParams, clock(ctx)());
-  // A valid signature is the whole credential for that one file, on any host, with or without a token.
-  const denied = signed ? null : guard(request, ctx.token);
+  const denied = guard(request, ctx.token);
   if (denied) return denied;
 
   let pathMatched = false;

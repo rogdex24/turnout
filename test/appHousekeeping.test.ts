@@ -4,9 +4,7 @@ import { housekeeping, sweepFiles, sweepRows } from "../src/app-api/housekeeping
 import { createAppContext } from "../src/app-api/index.js";
 import { addNotice } from "../src/social/notices.js";
 import { PHONES, testApp } from "./appHelpers.js";
-import { cleanPng } from "./fixtures/tickets/index.js";
-import { makePlan, memberSession } from "./helpers/appFixture.js";
-import { seedShow } from "./helpers/socialFixture.js";
+import { memberSession } from "./helpers/appFixture.js";
 
 const count = (db: import("bun:sqlite").Database, table: string): number =>
   (db.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
@@ -68,17 +66,11 @@ describe("housekeeping", () => {
     expect((await t.app.store.list("")).map((entry) => entry.key)).toEqual(["exports/p1/t.png"]);
   });
 
-  test("the file sweep removes a ticket file no row owns and keeps one a ticket row points at", async () => {
+  test("the file sweep removes the go-together ticket files left in the store", async () => {
     const t = await testApp();
-    seedShow(t.db, { id: "show-a" });
-    const a = await memberSession(t, 0);
-    const plan = await makePlan(t, a, "show-a");
-    await t.call("PUT", `/plans/${plan.id}/ticket`, { token: a.token, rawBody: cleanPng() });
-    const owned = (t.db.query("SELECT object_key FROM ticket_proof").get() as { object_key: string }).object_key;
-    await t.app.store.put("tickets/orphan.jpg", new Uint8Array([1]), "image/jpeg");
+    await t.app.store.put("tickets/plan/a.jpg", new Uint8Array([1]), "image/jpeg");
     t.clock.advance(2 * 60 * 60 * 1000);
-    expect(await sweepFiles(t.app, t.clock())).toEqual(["tickets/orphan.jpg"]);
-    expect((await t.app.store.list("tickets/")).map((entry) => entry.key)).toEqual([owned]);
+    expect(await sweepFiles(t.app, t.clock())).toEqual(["tickets/plan/a.jpg"]);
   });
 
   test("a pass that fails does not use up the day: the next tick tries again, and a good pass then marks it done", async () => {
@@ -126,12 +118,12 @@ describe("the retention sweeps for the M3 tables", () => {
     });
     t.db
       .query(
-        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('d1', ?, NULL, 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]', 'android', ?, ?)",
+        "INSERT INTO device (id, member_id, session_id, expo_token, platform, created_at, last_seen_at) VALUES ('d1', ?1, (SELECT id FROM auth_session WHERE member_id = ?1 LIMIT 1), 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]', 'android', ?2, ?2)",
       )
-      .run(a.memberId, t.clock().toISOString(), t.clock().toISOString());
+      .run(a.memberId, t.clock().toISOString());
     t.db
       .query(
-        "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, status, created_at) VALUES ('p1', ?, 'd1', 't1', 'delivered', ?)",
+        "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, state, created_at) VALUES ('p1', ?, 'd1', 't1', 'delivered', ?)",
       )
       .run(old, t.clock().toISOString());
     t.clock.advance(29 * DAY);
@@ -156,7 +148,7 @@ describe("the retention sweeps for the M3 tables", () => {
     t.db.query("INSERT INTO alert_sent (alert_key, sent_at) VALUES ('k', ?)").run(t.clock().toISOString());
     t.db
       .query(
-        "INSERT INTO operator_action (id, action, subject_type, subject_id, created_at) VALUES ('o1', 'approve_ticket', 'ticket', 'x', ?)",
+        "INSERT INTO operator_action (id, action, subject_kind, subject_id, created_at) VALUES ('o1', 'approve_ticket', 'ticket', 'x', ?)",
       )
       .run(t.clock().toISOString());
     t.clock.advance(31 * DAY);
