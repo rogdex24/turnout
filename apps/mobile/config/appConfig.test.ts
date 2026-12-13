@@ -80,14 +80,17 @@ test("release builds drop the storage and overlay permissions, and the app asks 
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
 });
 
-test("the app asks for no photo library and the location text says plainly what it is for", () => {
-  const config = configFor("production");
-  expect((config.plugins ?? []).flat()).not.toContain("expo-image-picker");
-  const location = pluginOptions(config, "expo-location");
-  expect(location?.locationWhenInUsePermission).toContain("how far you are from your group's cafe");
-  expect(location?.locationWhenInUsePermission).toContain("Your location stays on your phone.");
-  expect(location?.isAndroidBackgroundLocationEnabled).toBe(false);
-  expect(location?.isIosBackgroundLocationEnabled).toBe(false);
+test("the app asks for no location, photo library or camera", () => {
+  for (const variant of VARIANTS) {
+    const config = configFor(variant);
+    const plugins = (config.plugins ?? []).flat();
+    for (const plugin of ["expo-location", "expo-image-picker", "expo-document-picker", "expo-camera"]) {
+      expect(plugins).not.toContain(plugin);
+    }
+    const usage = Object.keys(config.ios?.infoPlist ?? {}).filter((key) => /Location|PhotoLibrary|Camera/.test(key));
+    expect(usage).toEqual([]);
+    for (const permission of config.android?.permissions ?? []) expect(permission).not.toMatch(/ACCESS_\w*LOCATION|CAMERA/);
+  }
 });
 
 test("Android also excludes everything from a device-to-device transfer, in every variant", async () => {

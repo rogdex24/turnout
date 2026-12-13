@@ -27,7 +27,7 @@ Apple's words, used below: "collected" means sent off the device and kept longer
 
 ## Not collected
 
-Location (no column holds a person's position, and no screen asks for it), Contacts, Health and Fitness, Financial Info, Sensitive Info, Browsing History, Search History, Photos or Videos, Audio, Purchases, Emails or Text Messages, Advertising Data, Device ID.
+Location (no column holds a person's position, and the app declares no location permission), Contacts, Health and Fitness, Financial Info, Sensitive Info, Browsing History, Search History, Photos or Videos, Audio, Purchases, Emails or Text Messages, Advertising Data, Device ID.
 
 Push token: the iOS build has no remote push yet (`enableRemoteNotifications: false` in `app.config.ts`; `device.platform` and `PUSH_PLATFORMS` decide where pushes go), so no `device.expo_token` leaves an iPhone today. When iOS push is turned on, the token is still not an Apple "Device ID" (it is not an advertising or vendor id), and no label changes, but re-read this file then.
 

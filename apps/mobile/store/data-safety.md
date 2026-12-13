@@ -43,7 +43,7 @@ An earlier version of the app asked for a gender, a profile photo and an Instagr
 
 | Play type | Answer | Why |
 | --- | --- | --- |
-| Location (approximate or precise) | Not collected | No column holds a person's position. The build still declares foreground location for the parked meet card (`permissions.md`); no screen asks for it, and the meet card never sent a position. A venue's point belongs to the venue, not the person |
+| Location (approximate or precise) | Not collected | No column holds a person's position, and the app declares no location permission (`permissions.md`). A venue's point belongs to the venue, not the person |
 | Email address, Address, Race and ethnicity, Political or religious beliefs, Sexual orientation | Not collected | No column holds them |
 | Financial info, Health and fitness | Not collected | Tickets are bought on the host's page (`book_tapped` opens it) |
 | Contacts, Calendar | Not collected | No permission asked |

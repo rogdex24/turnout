@@ -10,16 +10,9 @@ Checked 2026-12-13 against `apps/mobile/app.config.ts` for the guide app. Pinned
 | `POST_NOTIFICATIONS` (Android 13+), notifications (iOS) | Reminders before a saved event, new dates from a followed host, review requests and host replies | Yes, on the You tab, Notifications ("Turn on notifications"). Optional |
 | `VIBRATE` | Notification and tap feedback | Not a runtime permission |
 
-## Declared but never asked for (parked go-together)
+## No location, photo or camera
 
-The config still carries two plugins from go-together. No screen in the guide app calls them (`grep` for `launchImageLibraryAsync`, `getCurrentPositionAsync` and `watchPositionAsync` in `apps/mobile/src` finds nothing outside tests), so the system prompt never appears. They still put entries in the built app:
-
-| Entry | From | What it says today |
-| --- | --- | --- |
-| `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (Android); `NSLocationWhenInUseUsageDescription` (iOS) | `expo-location` plugin | "Turnout shows how far you are from your group's cafe while your meet card is live. Your location stays on your phone." |
-| `NSPhotoLibraryUsageDescription` (iOS) | `expo-image-picker` plugin | "Turnout uses the photo you choose as your profile picture, so your group can find you." |
-
-Recommendation for the lead, before the first App Store build: remove the `expo-location` and `expo-image-picker` plugins and packages (and `expo-document-picker`, which nothing imports either) from the app, or at least the location one. A reviewer who reads "your group's cafe" in the Info.plist and finds no group may ask what it is for (App Review Guidelines 5.1.1(ii): a purpose string must say clearly how the data is used). It is a native change, so it needs a new development build; that is why this branch does not make it. If they stay, Play shows no declaration form for foreground location, and the Data safety form still answers "Location: not collected", which is true.
+The guide app declares no location, photo library or camera permission and no purpose string for one. The go-together leftovers were removed on 2026-12-13: the `expo-location` plugin and package (it put `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` and a "group's cafe" `NSLocationWhenInUseUsageDescription` in the build) and the `expo-document-picker` package. `expo-image-picker` was already gone. `config/appConfig.test.ts` fails if a location, photo or camera plugin, purpose string or Android permission comes back. It is a native change, so the next development and store builds must be new builds.
 
 ## Removed on purpose
 
@@ -30,7 +23,7 @@ Recommendation for the lead, before the first App Store build: remove the `expo-
 | `CAMERA`, `RECORD_AUDIO` | The app takes no photo and records nothing. `expo-image-picker`, which added both, is no longer installed |
 | `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` | Libraries add them for Android 12 and older; the picker hands the app one file and needs no storage permission. This was wrong before this change: they were in the manifest |
 | `SYSTEM_ALERT_WINDOW` | The Expo template adds it for the development overlay. Release builds (preview, production) block it. This was wrong before this change |
-| Background location | `isAndroidBackgroundLocationEnabled: false`; nothing runs in the background |
+| `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, background location | `expo-location` is no longer installed |
 
 The manifest also has `allowBackup="false"`, a data extraction rule that excludes everything from device transfer, and `usesCleartextTraffic="false"` in release builds. The `queries` block lists `com.whatsapp` and `com.whatsapp.w4b` so the app can tell whether WhatsApp is installed for the one-tap code.
 
