@@ -61,8 +61,29 @@ export const reviewRollupSchema = z.object({
   count: z.number().int(),
   averageRating: z.number().nullable(),
   newcomerFriendly: z.object({ yes: z.number().int(), somewhat: z.number().int(), no: z.number().int() }),
+  /** How many said someone welcomed them. Optional so an older server still parses. */
+  welcomed: z.number().int().optional(),
 });
 export type ReviewRollup = z.infer<typeof reviewRollupSchema>;
+
+/**
+ * The newcomer score needs this many visible reviews before it shows. Below three, one member's evening decides the whole claim;
+ * three is the smallest count where a single outlier cannot carry it on its own.
+ */
+export const NEWCOMER_MIN_REVIEWS = 3;
+/** The share of reviewers, in percent, who must have felt welcome for "Welcoming to newcomers". */
+export const NEWCOMER_WELCOMED_PERCENT = 70;
+
+/**
+ * "9 of 10 felt welcome": the rollup's welcomed count when it meets the bar (enough reviews, and enough of them felt welcome),
+ * otherwise null. The badge and the Home filter both use this bar; `src/catalog/reviews.ts` writes the same rule in SQL. It is what
+ * members said, never our endorsement.
+ */
+export function newcomerScore(rollup: ReviewRollup): { welcomed: number; count: number } | null {
+  const { count, welcomed } = rollup;
+  if (welcomed === undefined || count < NEWCOMER_MIN_REVIEWS) return null;
+  return welcomed * 100 >= count * NEWCOMER_WELCOMED_PERCENT ? { welcomed, count } : null;
+}
 
 /**
  * GET /events/:eventId/reviews?after=<cursor>. Readable without signing in, as the website shows the same reviews. Newest first;

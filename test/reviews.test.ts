@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { eventReviewsResponseSchema, reviewWriteResponseSchema } from "@turnout/contract/app/reviews";
+import { eventReviewsResponseSchema, newcomerScore, reviewWriteResponseSchema } from "@turnout/contract/app/reviews";
 import { apiResponse } from "../src/admin/server.js";
 import { runTickerPass } from "../src/app-api/index.js";
 import { attachEvent, createOrganiser, createSeries } from "../src/catalog/organiser.js";
@@ -9,6 +9,7 @@ import { eraseMember } from "../src/social/deletion.js";
 import { eventEndsAt, reviewRequestAt, reviewWindow } from "../src/social/model/review.js";
 import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
 import { queueReviewRequests } from "../src/social/reviews.js";
+import { eventsApiList } from "../src/web/api.js";
 import { detailPage, organiserPage } from "../src/web/pages.js";
 import { testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
@@ -134,7 +135,7 @@ describe("reading reviews", () => {
     await mine.review("ev-past");
     await theirs.review("ev-past", { ...GOOD, rating: 4, newcomerFriendly: "somewhat", body: null });
     const body = await mine.list("ev-past");
-    expect(body.rollup).toEqual({ count: 2, averageRating: 4.5, newcomerFriendly: { yes: 1, somewhat: 1, no: 0 } });
+    expect(body.rollup).toEqual({ count: 2, averageRating: 4.5, newcomerFriendly: { yes: 1, somewhat: 1, no: 0 }, welcomed: 2 });
     expect(body.reviews.map((r) => r.firstName).sort()).toEqual(["Asha", "Ravi"]);
     expect(JSON.stringify(body.reviews)).not.toMatch(/\+1202|photos\//);
     expect(body.attended).toBe(true);
@@ -174,6 +175,7 @@ describe("reading reviews", () => {
       count: 2,
       averageRating: 4,
       newcomerFriendly: { yes: 1, somewhat: 0, no: 1 },
+      welcomed: 2,
     });
     expect(reviewRollup(t.db, "series", seriesId).count).toBe(1);
     const page = await organiserPage(t.db, new URL("http://x/o/board-club"), t.clock, "board-club").text();
@@ -181,6 +183,41 @@ describe("reading reviews", () => {
     const detail = await detailPage(t.db, "ev-past", "http://x").text();
     expect(detail).toContain("4.0 out of 5 from 2 members, 50% newcomer-friendly");
     expect(detail).toContain("5.0 out of 5 from 1 member, 100% newcomer-friendly");
+  });
+
+  test("newcomer_friendly=1 lists only events whose host meets the newcomer bar, the same bar as newcomerScore", async () => {
+    const { t, mine, theirs } = await world();
+    const at = t.clock().toISOString();
+    const organiserId = createOrganiser(t.db, "board-club", { name: "Board Club" }, at) as string;
+    for (const id of ["ev-past", "ev-later"]) {
+      expect(attachEvent(t.db, id, { organiserId, seriesId: null, newcomerNote: null }, at)).toEqual({ ok: true });
+    }
+    const welcoming = async () => {
+      const response = eventsApiList(t.db, new URL("http://x/api/events?newcomer_friendly=1"), t.clock);
+      const ids = ((await response.json()) as { events: { id: string }[] }).events.map((event) => event.id);
+      expect(ids.includes("ev-later")).toBe(newcomerScore(reviewRollup(t.db, "organiser", organiserId)) !== null);
+      return ids;
+    };
+    const reviewer = async (index: number) => {
+      const s = await memberSession(t, index, { name: `Member ${index}` });
+      return (body: unknown) =>
+        t
+          .call("PUT", "/events/ev-past/attendance", { token: s.token })
+          .then(() => t.call("PUT", "/events/ev-past/review", { token: s.token, body }));
+    };
+    await mine.attend("ev-past");
+    await mine.review("ev-past");
+    await theirs.attend("ev-past");
+    await theirs.review("ev-past");
+    // Two reviews: too few, however warm.
+    expect(await welcoming()).toEqual([]);
+    // Two of three felt welcome (67%): below the bar.
+    await (await reviewer(2))({ ...GOOD, wasWelcomed: false });
+    expect(await welcoming()).toEqual([]);
+    // Three of four (75%): meets it. The event that already happened is not listed, the upcoming one is.
+    await (await reviewer(3))(GOOD);
+    expect(await welcoming()).toEqual(["ev-later"]);
+    expect(() => eventsApiList(t.db, new URL("http://x/api/events?newcomer_friendly=yes"), t.clock)).toThrow("invalid newcomer_friendly");
   });
 
   test("hidden and removed reviews are left out of lists, rollups and the event page", async () => {
@@ -197,6 +234,7 @@ describe("reading reviews", () => {
       count: 1,
       averageRating: 5,
       newcomerFriendly: { yes: 1, somewhat: 0, no: 0 },
+      welcomed: 1,
     });
     expect(visibleReviews(t.db, "ev-past", undefined).reviews).toHaveLength(1);
     const html = await detailPage(t.db, "ev-past", "http://x").text();

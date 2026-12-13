@@ -99,6 +99,8 @@ export const eventListQuerySchema = z
     to: dateSchema,
     ...(Object.fromEntries(TAG_FACETS.map((facet) => [facet, tagSlugSchema])) as Record<TagFacet, typeof tagSlugSchema>),
     organiser: z.string().min(1).max(64),
+    /** Only events whose host meets the newcomer bar (`newcomerScore` in `./app/reviews`). */
+    newcomer_friendly: z.literal("1"),
     cursor: z
       .string()
       .max(1024)

@@ -286,7 +286,7 @@ test("/api/organisers/:id is a listed host's page as JSON, with its active serie
   expect(page).toMatchObject({ id: host, slug: "board-room-club", name: "Board Room Club", url: "http://localhost/o/board-room-club" });
   expect(page.newcomer.skill_level).toBe("beginner");
   expect(page.series).toEqual([{ id: series, repeats: "Every Saturday, 7 pm" }]);
-  expect(page.rating).toEqual({ count: 0, averageRating: null, newcomerFriendly: { yes: 0, somewhat: 0, no: 0 } });
+  expect(page.rating).toEqual({ count: 0, averageRating: null, newcomerFriendly: { yes: 0, somewhat: 0, no: 0 }, welcomed: 0 });
   db.query("UPDATE series SET state = 'ended'").run();
   expect(organiserDetailSchema.parse(await (await get(`/api/organisers/${host}`)).json()).series).toEqual([]);
   // A host with no listed event has no page, like the site's.
