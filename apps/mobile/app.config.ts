@@ -6,6 +6,26 @@ import { FONT_FAMILIES } from "./config/fonts.ts";
 import { withNoDataExtraction } from "./config/noDataExtraction.ts";
 import { assertReleaseEnv, parseVariant, resolveApiUrls, resolveMapsKey, VARIANT_CONFIG } from "./config/variants.ts";
 
+/**
+ * The iOS privacy manifest. Each reason is the one a library in the app declares in its own PrivacyInfo.xcprivacy: expo-constants,
+ * expo-notifications, expo-system-ui, expo-eas-client, React Native and Sentry (UserDefaults CA92.1); React Native, Folly, glog, boost,
+ * expo-application, react-native-maps and Sentry (FileTimestamp C617.1); expo-file-system (FileTimestamp 0A2A.1 and 3B52.1, DiskSpace
+ * E174.1 and 85F4.1); React Native, boost and Sentry (SystemBootTime 35F9.1). No tracking and no tracking domains.
+ */
+export const PRIVACY_MANIFEST = {
+  NSPrivacyTracking: false,
+  NSPrivacyTrackingDomains: [],
+  NSPrivacyAccessedAPITypes: [
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["CA92.1"] },
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+      NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"],
+    },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace", NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"] },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime", NSPrivacyAccessedAPITypeReasons: ["35F9.1"] },
+  ],
+};
+
 /** Font paths relative to the app folder, so the EAS fingerprint does not depend on where the repo is checked out. */
 const fontPath = (pkg: string, file: string) => path.relative(__dirname, require.resolve(`${pkg}/${file}`));
 
@@ -46,7 +66,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
+      // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/export-compliance.md).
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      // Apple does not read the PrivacyInfo files inside static pods, so the app's manifest repeats the required-reason APIs its libraries
+      // declare (https://docs.expo.dev/guides/apple-privacy/). The list and where each entry comes from: store/app-store/privacy-manifest.md.
+      privacyManifests: PRIVACY_MANIFEST,
       // Universal Links for the same host and variant as the Android filters. The server's apple-app-site-association names the app
       // from APP_LINKS_IOS_APP_IDS (team id and bundle id), so nothing secret is here.
       ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
