@@ -1,4 +1,4 @@
-import { Bell, ChartBar, FileText, Headset, SignOut, Trash, UserCircle } from "phosphor-react-native";
+import { Bell, ChartBar, FileText, Headset, Scroll, SignOut, Trash, UserCircle } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { you } from "@/copy/you";
@@ -7,7 +7,7 @@ import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { ToggleRow } from "@/ui/ToggleRow";
 
-export type YouTarget = "profile" | "notifications" | "privacy" | "grievance" | "deleteAccount";
+export type YouTarget = "profile" | "notifications" | "privacy" | "terms" | "grievance" | "deleteAccount";
 
 export interface YouViewProps {
   /** The first name, or null before the profile is filled in. */
@@ -51,6 +51,7 @@ export function YouView({ firstName, usageData, noticeVersion, onOpen, onUsageDa
             onPress={() => onOpen("privacy")}
             testID="you-privacy"
           />
+          <Row icon={Scroll} title={you.terms.title} sub={you.terms.sub} caret onPress={() => onOpen("terms")} testID="you-terms" />
           <Row icon={Headset} title={you.grievance} caret onPress={() => onOpen("grievance")} testID="you-grievance" />
           <ToggleRow
             icon={ChartBar}

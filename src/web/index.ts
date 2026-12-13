@@ -29,6 +29,7 @@ import {
   venuePage,
 } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
+import { termsPage } from "./terms.js";
 import type { NowFn } from "./types.js";
 
 interface RouteContext {
@@ -74,6 +75,7 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
 
   [/^\/privacy$/, ({ options }) => privacyPage(options.grievance ?? null)],
   [/^\/delete-account$/, ({ options }) => deleteAccountPage(options.grievance ?? null)],
+  [/^\/terms$/, ({ options }) => termsPage(options.grievance ?? null)],
 
   // Fetched by the phone to check that go.<host> links belong to the app. Exact paths, and a 404 (never a redirect) until set.
   [/^\/\.well-known\/assetlinks\.json$/, exactPath("/.well-known/assetlinks.json", ({ options }) => assetlinksResponse(options.appLinks))],

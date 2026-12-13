@@ -1,6 +1,7 @@
 import { NOTICE_PARAGRAPHS } from "@turnout/contract/app/notice";
+import { TERMS_SECTIONS } from "@turnout/contract/app/terms";
 
-/** The pages behind the You tab that only show things: notifications, the notice and the grievance officer. */
+/** The pages behind the You tab that only show things: notifications, the notice, the terms and the grievance officer. */
 export const settings = {
   notifications: {
     title: "Notifications",
@@ -19,6 +20,11 @@ export const settings = {
     title: "Privacy notice",
     version: (version: string) => `Version ${version}`,
     paragraphs: NOTICE_PARAGRAPHS,
+  },
+  terms: {
+    title: "Terms of use",
+    version: (version: string) => `Version ${version}`,
+    sections: TERMS_SECTIONS,
   },
   grievance: {
     title: "Grievance officer",

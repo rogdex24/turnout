@@ -8,6 +8,7 @@ const ROUTES = {
   profile: "/settings/profile",
   notifications: "/settings/notifications",
   privacy: "/settings/privacy",
+  terms: "/settings/terms",
   grievance: "/settings/grievance",
   deleteAccount: "/settings/delete-account",
 } as const satisfies Record<YouTarget, string>;

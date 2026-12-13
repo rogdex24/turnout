@@ -1,17 +1,19 @@
 /**
  * What deleting an account erases and what it keeps. One list, two places: the app's delete screen and the site's
- * `/delete-account` page (the store deletion URL). The lists follow docs/technical/data-map.md. The phone number is named once,
- * as kept only if the account was banned.
+ * `/delete-account` page (the store deletion URL). The lists follow docs/technical/data-map.md and `eraseMember` in
+ * src/social/deletion.ts. The phone number is named once, as kept only if the account was banned.
  */
 export const DELETION_ERASED = [
-  "Your name, photo and gender",
-  "Your Instagram or LinkedIn handle",
-  "Your plans, tickets and messages",
-  "Your place in any group",
-  "Your phone number",
+  "Your phone number and your first name",
+  "Your saved events and reels, and the hosts and series you follow",
+  "The events you said you were going to alone, and whether you asked us to tell the host",
+  "The events you said you went to, and your reviews",
+  "Your notifications and the phones signed in to your account",
+  "A photo, gender or handle you gave an earlier version of the app",
 ] as const;
 
 export const DELETION_KEPT = [
-  "A record that you agreed to our notice, and any reports you made or that were made about you. They stay for one year under a number that doesn't name you.",
+  "A record that you agreed to our notice. It stays for one year under a number that doesn't name you.",
+  "The booking links you opened, as counts that don't name you.",
   "A scrambled one-way form of your phone number, only if the account was banned. It cannot be turned back into the number.",
 ] as const;

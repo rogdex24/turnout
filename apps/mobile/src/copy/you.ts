@@ -4,6 +4,7 @@ export const you = {
   profile: "Your profile",
   notifications: "Notifications",
   privacy: { title: "Privacy notice", sub: (version: string) => `Version ${version}` },
+  terms: { title: "Terms of use", sub: "Includes the rules for reviews" },
   grievance: "Grievance officer",
   usage: {
     title: "Share usage data",
