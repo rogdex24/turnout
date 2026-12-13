@@ -25,7 +25,7 @@ import {
 } from "../catalog/organiser.js";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
-import { accountDetail, failedNotices, memberIdByPhone, reelList } from "../social/adminReads.js";
+import { accountDetail, comingAloneForHosts, failedNotices, memberIdByPhone, reelList } from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
 import { normalizePhone } from "../social/model/phone.js";
 import {
@@ -472,6 +472,9 @@ export function listFailedNotices(db: Database, params: URLSearchParams) {
   enumParam(params, "status", ["failed"] as const);
   return { notices: failedNotices(db) };
 }
+
+/** Members coming alone who asked for the host to know their first name, per event inside its host window. Read only. */
+export const listComingAlone = (db: Database, now: Date) => ({ events: comingAloneForHosts(db, now) });
 
 /** Every reel, published or not, with its show. */
 export const listAdminReels = (db: Database) => ({ reels: reelList(db) });

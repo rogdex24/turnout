@@ -118,6 +118,8 @@ export interface Tunables {
   };
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
+  /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
+  hostNamesLeadHours: number;
   /** A notice older than this many minutes is listed but no longer pushed. */
   noticeStaleMinutes: Readonly<Record<NoticeKind, number>>;
   /** `notice` and `push_delivery` rows are deleted after this many days. */
@@ -205,6 +207,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     healthStaleSeconds: 5 * 60,
   },
   eventReminderHours: 24,
+  hostNamesLeadHours: 24,
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
     ticket_rejected: 6 * 60,

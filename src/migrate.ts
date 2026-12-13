@@ -4,6 +4,7 @@ import { migrate as migrateTags } from "./catalog/tag.js";
 import { migrate as migrateCuration } from "./curation/schema.js";
 import { migrate as migrateIngestion } from "./ingestion/schema.js";
 import { migrate as migrateActivity } from "./social/activity.js";
+import { migrate as migrateGoingAlone } from "./social/goingAlone.js";
 import { migrate as migrateReviews } from "./social/reviews.js";
 import { migrate as migrateSocial } from "./social/schema.js";
 import { migrate as migrateWeb } from "./web/schema.js";
@@ -66,6 +67,7 @@ export function migrate(db: Database): void {
     migrateSocial(db);
     migrateActivity(db);
     migrateReviews(db);
+    migrateGoingAlone(db);
     for (const [index, step] of STEPS.entries()) if (index >= version) step(db);
     // A pragma takes no bound parameter; STEPS.length is our own integer.
     if (version < STEPS.length) db.exec(`PRAGMA user_version = ${STEPS.length}`);
