@@ -2,19 +2,28 @@ import { TAGS } from "@turnout/contract/tags";
 import { type EventFilters, istDate } from "./eventList";
 
 /**
- * What Home is filtered by. The window is "this weekend" or everything upcoming; the area is one pill; Solo-friendly and
- * Beginner-friendly are two independent chips; the activity is one chip at a time.
+ * What Home is filtered by. The window is "this weekend" or everything upcoming; the area is one pill; Solo-friendly,
+ * Beginner-friendly and Welcoming to newcomers are independent chips; the activity is one chip at a time.
  */
 export interface HomeFilters {
   window: "weekend" | "upcoming";
   area: string | null;
   solo: boolean;
   beginner: boolean;
+  /** Only events whose host meets the newcomer bar in members' reviews. */
+  welcoming: boolean;
   activity: string | null;
 }
 
 /** Upcoming first: early in the week "this weekend" is often empty, and an empty first screen says nothing about the city. */
-export const DEFAULT_HOME_FILTERS: HomeFilters = { window: "upcoming", area: null, solo: false, beginner: false, activity: null };
+export const DEFAULT_HOME_FILTERS: HomeFilters = {
+  window: "upcoming",
+  area: null,
+  solo: false,
+  beginner: false,
+  welcoming: false,
+  activity: null,
+};
 
 const DAY_MS = 86_400_000;
 const IST_OFFSET_MS = 5.5 * 3_600_000;
@@ -44,7 +53,7 @@ export function toggleActivity(filters: HomeFilters, slug: string): HomeFilters 
 
 /** Anything narrower than the window: an area or a chip. */
 export function isNarrowed(filters: HomeFilters): boolean {
-  return filters.area !== null || filters.solo || filters.beginner || filters.activity !== null;
+  return filters.area !== null || filters.solo || filters.beginner || filters.welcoming || filters.activity !== null;
 }
 
 /** "Clear filters" drops the area and the chips and keeps the window. */
@@ -59,6 +68,7 @@ export function toEventFilters(filters: HomeFilters, now: number): EventFilters 
     ...(filters.area === null ? {} : { area: filters.area }),
     ...(filters.solo ? { audience: "solo-friendly" } : {}),
     ...(filters.beginner ? { skill: "beginner" } : {}),
+    ...(filters.welcoming ? { newcomer_friendly: "1" as const } : {}),
     ...(filters.activity === null ? {} : { activity: filters.activity }),
   };
 }

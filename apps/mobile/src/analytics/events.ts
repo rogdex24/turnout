@@ -13,6 +13,9 @@ export interface EventProps {
   event_saved: { event_id: string; saved: boolean };
   host_followed: { host_id: string; followed: boolean };
   review_posted: { event_id: string; rating: number };
+  /** The share sheet was completed (Android always reports completed). */
+  event_shared: { event_id: string };
+  host_shared: { host_id: string };
 }
 
 export type EventName = keyof EventProps;
@@ -25,6 +28,8 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   event_saved: ["event_id", "saved"],
   host_followed: ["host_id", "followed"],
   review_posted: ["event_id", "rating"],
+  event_shared: ["event_id"],
+  host_shared: ["host_id"],
 };
 
 /** Words that mark a property as a place, a handle or a person. A key is split into words at `_`, `-`, `.` and capitals, then checked. */

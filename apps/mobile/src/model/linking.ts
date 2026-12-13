@@ -88,6 +88,14 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
   return match === null ? null : eventRoute(match[1] as string);
 }
 
+/**
+ * The link a member shares for an event. On a build with a link host it is `https://go.<host>/e/<id>`, which opens the app where it
+ * is installed and the public event page where it is not. Without one it is the public page the server named (`event.url`).
+ */
+export function eventShareUrl(eventId: string, linkHost: string | null, serverUrl: string): string {
+  return linkHost === null || !EVENT_ID_ONLY.test(eventId) ? serverUrl : `https://${linkHost}/e/${eventId}`;
+}
+
 /** The app route for a link the system opened, or "/" for anything not on the list. */
 export function resolveSystemPath(input: string, ctx: LinkContext): string {
   const link = input.trim();

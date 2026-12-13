@@ -1,4 +1,4 @@
-import { type LinkContext, normalizeLinkHost, resolveSystemPath } from "./linking";
+import { eventShareUrl, type LinkContext, normalizeLinkHost, resolveSystemPath } from "./linking";
 
 const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", devClient: false };
 const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSystemPath(input, { ...ctx, ...over });
@@ -146,6 +146,19 @@ describe("a path the router already holds", () => {
     expect(resolve("/settings")).toBe("/");
     expect(resolve("//evil.example.net/show/abc123")).toBe("/");
     expect(resolve("/show/abc123?next=/settings")).toBe("/event/abc123");
+  });
+});
+
+describe("eventShareUrl", () => {
+  test("is a link-host link that opens the event in the app", () => {
+    const url = eventShareUrl("abc123", "go.example.com", "https://api.example.com/e/abc123");
+    expect(url).toBe("https://go.example.com/e/abc123");
+    expect(resolveSystemPath(url, ctx)).toBe("/event/abc123");
+  });
+
+  test("falls back to the server's public page without a link host or with an id the app would not open", () => {
+    expect(eventShareUrl("abc123", null, "https://api.example.com/e/abc123")).toBe("https://api.example.com/e/abc123");
+    expect(eventShareUrl("../x", "go.example.com", "https://api.example.com/e/x")).toBe("https://api.example.com/e/x");
   });
 });
 

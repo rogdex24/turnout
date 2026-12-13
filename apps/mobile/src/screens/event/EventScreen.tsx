@@ -14,6 +14,7 @@ import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
+import { ShareEventButton } from "./ShareEventButton";
 
 export interface EventScreenProps {
   eventId: string;
@@ -76,6 +77,7 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
       }}
       reviewAction={<ReviewAction eventId={eventId} />}
       reviews={<EventReviews eventId={eventId} />}
+      shareAction={query.data ? <ShareEventButton event={query.data} /> : undefined}
     />
   );
 }

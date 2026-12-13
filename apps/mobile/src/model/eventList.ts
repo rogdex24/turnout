@@ -16,6 +16,7 @@ export interface EventFilters {
   setting?: string;
   access?: string;
   organiser?: string;
+  newcomer_friendly?: "1";
 }
 
 const IST_OFFSET_MS = 5.5 * 3_600_000;

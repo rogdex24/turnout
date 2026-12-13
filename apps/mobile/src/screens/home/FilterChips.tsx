@@ -29,7 +29,7 @@ export function WindowToggle({ filters, onChange }: FilterChipsProps) {
   );
 }
 
-/** One sideways row: Solo-friendly and Beginner-friendly toggle on their own, then one activity at a time. */
+/** One sideways row: Solo-friendly, Beginner-friendly and Welcoming to newcomers toggle on their own, then one activity at a time. */
 export function TagChips({ filters, onChange }: FilterChipsProps) {
   const change = (next: HomeFilters) => {
     moments.selection();
@@ -54,6 +54,12 @@ export function TagChips({ filters, onChange }: FilterChipsProps) {
         selected={filters.beginner}
         onPress={() => change({ ...filters, beginner: !filters.beginner })}
         testID="chip-beginner"
+      />
+      <Chip
+        label={home.chips.welcoming}
+        selected={filters.welcoming}
+        onPress={() => change({ ...filters, welcoming: !filters.welcoming })}
+        testID="chip-welcoming"
       />
       {ACTIVITY_CHIPS.map((chip) => (
         <Chip

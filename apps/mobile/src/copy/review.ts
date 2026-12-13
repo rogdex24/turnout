@@ -9,6 +9,8 @@ export const review = {
     average: (rating: string) => `${rating} out of 5`,
     from: (count: number) => (count === 1 ? "from 1 person who went" : `from ${count} people who went`),
     newcomerShare: (yes: number, count: number) => `${yes} of ${count} said it was newcomer-friendly`,
+    /** Every review comes from a member who said they went, so the score is their words, not ours. */
+    welcoming: (welcomed: number, count: number) => `Newcomer-friendly, members say: ${welcomed} of ${count} who went felt welcome`,
   },
   card: {
     anonymous: "A member",
