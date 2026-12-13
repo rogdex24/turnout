@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
+import { hostNamesVisible } from "./model/goingAlone.js";
+import type { EventTimes } from "./model/review.js";
+import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 
-/** Read-only views for the admin: accounts, failed notices and reels. */
+/** Read-only views for the admin: accounts, failed notices, reels and members coming alone. */
 
 export interface PersonHistory {
   memberId: string;
@@ -116,4 +119,42 @@ export function reelList(db: Database): AdminReel[] {
       )
       .all() as (Omit<AdminReel, "listed"> & { listed: number })[]
   ).map((row) => ({ ...row, listed: row.listed === 1 }));
+}
+
+export interface ComingAloneEvent {
+  eventId: string;
+  title: string;
+  startsAt: string;
+  /** Active members who asked for the host to know, by first name, oldest mark first. */
+  firstNames: string[];
+}
+
+/**
+ * For the admin's Coming alone page: each event inside its host window (`hostNamesVisible`) with the first names of active
+ * members who set tell_host, soonest first. The operator passes them to the host. Nothing outside the window is returned.
+ */
+export function comingAloneForHosts(
+  db: Database,
+  now: Date,
+  t: Pick<Tunables, "review" | "hostNamesLeadHours"> = DEFAULT_TUNABLES,
+): ComingAloneEvent[] {
+  const rows = db
+    .query(
+      `SELECT e.id AS eventId, e.title, e.starts_at AS startsAt, e.ends_at AS endsAt, e.time_kind AS timeKind, p.first_name AS firstName
+       FROM going_alone g
+       JOIN event e ON e.id = g.event_id
+       JOIN member m ON m.id = g.member_id AND m.state = 'active'
+       JOIN member_private p ON p.member_id = g.member_id
+       WHERE g.tell_host = 1 AND p.first_name IS NOT NULL
+       ORDER BY e.starts_at, e.id, g.created_at`,
+    )
+    .all() as (EventTimes & { eventId: string; title: string; firstName: string })[];
+  const out: ComingAloneEvent[] = [];
+  for (const row of rows) {
+    if (!hostNamesVisible(row, now, t)) continue;
+    const last = out.at(-1);
+    if (last?.eventId === row.eventId) last.firstNames.push(row.firstName);
+    else out.push({ eventId: row.eventId, title: row.title, startsAt: row.startsAt, firstNames: [row.firstName] });
+  }
+  return out;
 }

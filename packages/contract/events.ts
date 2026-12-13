@@ -69,6 +69,8 @@ export const eventDetailSchema = eventSchema.extend({
   /** The active series this date belongs to. */
   series: seriesSchema.nullable(),
   newcomer: newcomerSchema,
+  /** Members going alone through Turnout, 0 below the public minimum (`app/goingAlone.ts`). Optional so an older server still parses. */
+  going_alone_count: z.number().int().nonnegative().optional(),
 });
 
 export const eventListResponseSchema = z.object({

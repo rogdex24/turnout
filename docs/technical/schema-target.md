@@ -65,6 +65,7 @@ Hot indexes:
 | `consent_record`, `otp_challenge`, `otp_early_status`, `rate_bucket`, `ban`, `ban_pepper_check` | As today, renamed where noted | `ban` replaces `ban_list`. |
 | `event_save` | `member_id`, `event_id`, PK both | Drives reminders. |
 | `follow` | `member_id`, `organiser_id` or `series_id` (exactly one) | "New date from a host you follow." |
+| `going_alone` | `member_id`, `event_id`, PK both; `tell_host` (0 or 1), `created_at` | "N going alone through Turnout" (public from 2) and the first names the operator passes to the host. Rows go when the event ends. |
 | `reel_save` | As today | |
 | `outbound_click` | `event_id`, `member_id` (nullable), `anon_id`, `channel`, `ref_code`, `at` | Attribution: the day-90 measure and the basis of host billing. Index `(event_id, at)`. |
 | `attendance` | `event_id`, `member_id`, `method` (self_report, door_code, host_marked), `at`; UNIQUE (`event_id`, `member_id`) | "Did you go?" and the passport. A door code makes it verified. |

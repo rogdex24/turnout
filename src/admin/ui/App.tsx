@@ -1,4 +1,16 @@
-import { Ban, BellOff, CalendarDays, Clapperboard, Database, History, MessageSquareText, UserCog, UsersRound, VolumeX } from "lucide-react";
+import {
+  Ban,
+  BellOff,
+  CalendarDays,
+  Clapperboard,
+  Database,
+  Hand,
+  History,
+  MessageSquareText,
+  UserCog,
+  UsersRound,
+  VolumeX,
+} from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import {
   Sidebar,
@@ -16,6 +28,7 @@ import {
 import { ThemeToggle } from "./components/theme-toggle";
 import { AccountPage, AccountsPage } from "./pages/accounts";
 import { BansPage } from "./pages/bans";
+import { ComingAlonePage } from "./pages/coming-alone";
 import { EventsPage } from "./pages/events";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
@@ -38,6 +51,7 @@ const NAV = [
   { to: "/notices", label: "Failed notices", icon: BellOff },
   { to: "/reels", label: "Reels", icon: Clapperboard },
   { to: "/reviews", label: "Reviews", icon: MessageSquareText },
+  { to: "/coming-alone", label: "Coming alone", icon: Hand },
 ];
 
 function Page({ path }: { path: string }): ReactNode {
@@ -67,6 +81,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <ReelsPage />;
     case "/reviews":
       return <ReviewsPage />;
+    case "/coming-alone":
+      return <ComingAlonePage />;
     default:
       return <p className="text-muted-foreground text-sm">No such page. Pick one from the sidebar.</p>;
   }

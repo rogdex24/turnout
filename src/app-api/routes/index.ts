@@ -4,6 +4,7 @@ import { authRoutes } from "./auth.js";
 import { configRoutes } from "./config.js";
 import { deviceRoutes } from "./devices.js";
 import { fileRoutes } from "./files.js";
+import { goingAloneRoutes } from "./goingAlone.js";
 import { healthRoutes } from "./health.js";
 import { meRoutes } from "./me.js";
 import { noticeRoutes } from "./notices.js";
@@ -29,6 +30,7 @@ export function appRoutes(app: AppContext): Route[] {
     ...noticeRoutes,
     ...deviceRoutes,
     ...activityRoutes,
+    ...goingAloneRoutes,
   ];
   if (app.config.env !== "production" && app.config.stagingTestToken !== null) routes.push(...testOnlyRoutes);
   if (app.extraRoutes) routes.push(...app.extraRoutes);

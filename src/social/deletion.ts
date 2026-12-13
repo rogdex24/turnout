@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { eraseActivity } from "./activity.js";
 import { type BanReason, writeBan } from "./bans.js";
 import { addDays } from "./dates.js";
+import { eraseGoingAlone } from "./goingAlone.js";
 import { getMember } from "./members.js";
 
 /**
@@ -18,7 +19,7 @@ export type EraseResult = { ok: true; fileKeys: string[] } | { ok: false; error:
 
 /**
  * Erases a member in one transaction. Everything about the person goes: `member_private` (phone, name, gender, photo), devices,
- * sessions, notices and their deliveries, reel saves, event saves and follows, attendance and reviews. Booking-link clicks stay with no member. What stays is the `member` row as a tombstone (state `deleted`, which
+ * sessions, notices and their deliveries, reel saves, event saves and follows, going-alone marks, attendance and reviews. Booking-link clicks stay with no member. What stays is the `member` row as a tombstone (state `deleted`, which
  * holds nothing personal) and the consent records under the same id: they are the proof of what the person agreed to, and are kept
  * the year the data map says.
  *
@@ -46,6 +47,7 @@ export function eraseMember(db: Database, memberId: string, how: EraseKind, now:
       db.query("DELETE FROM reel_save WHERE member_id = ?").run(memberId);
       // The member row is kept as a tombstone, so cascades from member never fire: activity rows are cleared here.
       eraseActivity(db, memberId);
+      eraseGoingAlone(db, memberId);
       db.query("DELETE FROM member_private WHERE member_id = ?").run(memberId);
       // Reviews and attendance too, for the same reason.
       db.query("DELETE FROM review WHERE member_id = ?").run(memberId);

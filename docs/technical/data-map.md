@@ -251,6 +251,17 @@ A member's saved event. It drives the reminder before the event.
 | `event_save.created_at` | When it was saved | Audit; a save made inside the reminder window gets no reminder | The member | Same |
 | `event_save.reminded_at` | When the reminder notice was written, or the save time when it was made inside the window | The ticker writes one reminder per save and reads only saves still waiting | Server | Same |
 
+### `going_alone`
+
+"I'm going alone" on an event. The public sees only a count, and only from 2 members up. With `tell_host` the member's first name (from `member_private.first_name`) is shown to the operator on the admin's Coming alone page, from 24 hours before the event until it ends, to pass to the host's team for that event only.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `going_alone.member_id` | The member | Shows the member their own mark; counted on the event page | The member; the public as a count of 2 or more; the operator as a first name when `tell_host` is 1, from 24 h before the event until it ends | Until the event ends (the ticker deletes the rows), the member takes it back, or the member is deleted |
+| `going_alone.event_id` | The event | Same | Same | Same |
+| `going_alone.tell_host` | 1 when the member asked us to tell the host their first name, else 0 (default) | The host can greet someone who came alone | The member; the operator | Same |
+| `going_alone.created_at` | When it was marked | Order on the admin page | Server | Same |
+
 ### `follow`
 
 A member follows one organiser or one series. It drives the notice for a new date.

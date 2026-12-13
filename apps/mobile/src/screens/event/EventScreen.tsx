@@ -14,6 +14,7 @@ import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
+import { GoingAloneAction } from "./GoingAloneAction";
 import { SeriesFollow } from "./SeriesFollow";
 
 export interface EventScreenProps {
@@ -75,6 +76,11 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
         telemetry(prefs).track("event_saved", { event_id: eventId, saved: next });
         save.mutate({ event: savedFromEvent(query.data, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
       }}
+      goingAloneAction={
+        query.data ? (
+          <GoingAloneAction eventId={eventId} count={query.data.going_alone_count ?? 0} started={eventStarted(query.data, now)} />
+        ) : null
+      }
       reviewAction={<ReviewAction eventId={eventId} />}
       reviews={<EventReviews eventId={eventId} />}
       seriesFollow={query.data?.series ? <SeriesFollow seriesId={query.data.series.id} name={query.data.title} /> : null}

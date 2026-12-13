@@ -12,6 +12,7 @@
     "./app/deletion": "./app/deletion.ts",
     "./app/devices": "./app/devices.ts",
     "./app/errors": "./app/errors.ts",
+    "./app/goingAlone": "./app/goingAlone.ts",
     "./app/groups": "./app/groups.ts",
     "./app/me": "./app/me.ts",
     "./app/notice": "./app/notice.ts",

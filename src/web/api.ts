@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
@@ -165,7 +166,19 @@ export function eventsApiDetail(db: Database, publicId: string, origin: string):
           },
     series: details.seriesId === null ? null : { id: details.seriesId, repeats: details.repeats },
     newcomer: toNewcomer(details),
+    going_alone_count: goingAloneCount(db, row.id),
   });
+}
+
+/**
+ * Active members going alone to an event, as the public sees it (0 below the minimum). `web` may not import `social`, which owns
+ * `going_alone`, so this is SQL only, as `catalog/reviews.ts` does for reviews. Rows are deleted once the event ends.
+ */
+function goingAloneCount(db: Database, eventId: string): number {
+  const row = db
+    .query("SELECT COUNT(*) AS n FROM going_alone g JOIN member m ON m.id = g.member_id AND m.state = 'active' WHERE g.event_id = ?")
+    .get(eventId) as { n: number };
+  return publicGoingAloneCount(row.n);
 }
 
 /** GET /api/organisers/:id: a host's public page as JSON, for the app's host screen. The same hosts the site's `/o/` page shows. */

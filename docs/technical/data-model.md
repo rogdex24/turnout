@@ -677,6 +677,7 @@ column is added to a table here and not there.
 | `reel_save` | Member and reel (primary key), time | Until the member removes it or is deleted |
 | `event_save` | Member and event (primary key), time, `reminded_at` (the reminder was written) | Until the member removes it or is deleted |
 | `follow` | Member and exactly one of organiser or series (`CHECK`, a partial unique index on each), time | Until the member unfollows or is deleted |
+| `going_alone` | Member and event (primary key), `tell_host` (0 or 1), time. In `src/social/goingAlone.ts` | Until the event ends (the ticker deletes it), the member takes it back, or the member is deleted |
 | `outbound_click` | ULID id, event, member (app clicks), `anon_id` (web clicks: a random id from a cookie scoped to `/go`), `channel` (`web`, `app`), `ref_code`, time; index `(event_id, at)` | Kept; deletion sets `member_id` to null |
 | `attendance` | ULID id, event, member, `method` (`self_report`, `door_code`, `host_marked`), `at`. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 | `review` | ULID id, event, member, `attendance_id`, `rating` 1 to 5, `newcomer_friendly`, `was_welcomed`, `would_return`, `body` (500 characters), `state` (`visible`, `hidden`, `removed`), `host_reply`, `host_replied_at`, created and updated times. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
