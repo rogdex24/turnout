@@ -28,7 +28,7 @@ let built: MapAssets | null = null;
  * gzipped. What stays is the map, canvas, markers, attribution (its info button is an icon) and the control corners.
  */
 const UNUSED_MAPLIBRE_RULE =
-  /popup|scale|ctrl-logo|ctrl-group|ctrl-icon|ctrl-zoom|ctrl-compass|ctrl-geolocate|ctrl-fullscreen|ctrl-shrink|ctrl-globe|ctrl-terrain|ctrl-pitch|user-location|-ctrl button/;
+  /popup|scale|ctrl-logo|ctrl-group|ctrl-icon|ctrl-zoom|ctrl-compass|ctrl-geolocate|ctrl-fullscreen|ctrl-shrink|ctrl-globe|ctrl-terrain|ctrl-pitch|user-location|-ctrl button|cooperative-gesture|pseudo-fullscreen/;
 export const trimMaplibreCss = (css: string): string =>
   css.replace(/([^{}]+)\{([^{}]*)\}/g, (rule, selector: string) => (UNUSED_MAPLIBRE_RULE.test(selector) ? "" : rule));
 const trimMaplibre: BunPlugin = {

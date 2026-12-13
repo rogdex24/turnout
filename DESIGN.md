@@ -798,12 +798,16 @@ disabled, `aria-busy`, labelled "Locating…" until the browser answers (8 s at 
 with the dot, the circle and the slider. Denied: the toast under States and the Filters popover opens.
 
 **Filters popover.** The Filters pill opens a popover under it with Type as a shadcn Combobox
-(type to narrow; each option is the category icon and the word), Area as a native select, Apply and
-Clear all. Escape and a press outside close it, and focus returns to the pill. The pill is marked
-**primary** while a type or area is applied, and shows "Filters ·". The popover, its Combobox and the
+(type to narrow; each option is the category icon and the word), Area as a native select, Activity
+as a native select (one activity tag at a time, only the activities with events in the window), the
+two newcomer pills Solo-friendly and Beginner-friendly (the same choices as the app's Events chips;
+each is a `pill` with `aria-pressed`, **primary** while on, in a row with a `spacing.2` gap), Apply and
+Clear all. The URL carries them as `activity`, `solo=1` and `beginner=1`. Escape and a press outside
+close it, and focus returns to the pill. The pill is marked **primary** while a type, area, activity
+or newcomer pill is applied, and shows "Filters ·". The popover, its Combobox and the
 distance slider load on first use (the pill preloads them on hover or focus), so a visit that never
 opens them never downloads them. Without JavaScript the pill is a native disclosure around a GET
-form with the same fields.
+form with the same fields (the newcomer pills are checkboxes there).
 
 **Location dot** (`location-dot`): where you are, shown only after "Near me" is on and
 removed when it is turned off. A 20 px **primary** disc in a 3 px **surface** ring with e2,
@@ -1238,8 +1242,8 @@ to the first load. The limits, each with about 2% headroom over what S4 measured
 The phone chunks used to be counted as on demand, which hid that a phone fetches them at load; they now
 count against the phone line, which is the stricter one. Getting both lines under 580 KB took three
 trims, not a bigger budget: MapLibre's stylesheet loses the rules for controls we do not draw (zoom,
-compass, geolocate, fullscreen, globe, popup, scale, logo, group; 9.4 KB gzipped, the attribution
-button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
+compass, geolocate, fullscreen, globe, popup, scale, logo, group, the cooperative-gesture screen and
+pseudo-fullscreen; 9.6 KB gzipped, the attribution button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
 instead of Base UI Toggle and Toggle Group (they were links already, with the toggle state removed and
 the tab stop forced), which drops Base UI's composite and floating-ui helpers from the first paint.
 
