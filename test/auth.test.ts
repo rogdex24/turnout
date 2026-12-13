@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { createHmac, createSecretKey } from "node:crypto";
 import { tokenPairSchema } from "@turnout/contract/app/auth";
 import { errorBodySchema } from "@turnout/contract/app/errors";
+import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { SignJWT } from "jose";
 import { checkOtpSpend, OTP_SENDS_KEY } from "../src/app-api/alerts.js";
 import { clientIp } from "../src/app-api/http.js";
@@ -10,7 +11,7 @@ import { blockPhone, windowFor } from "../src/app-api/rateLimit.js";
 import { hashRefreshToken } from "../src/app-api/tokens.js";
 import { indianMobile, PHONES, REVIEWER_CODE, REVIEWER_PHONE, testApp } from "./appHelpers.js";
 
-const NOTICE = "2026-12-10";
+const NOTICE = NOTICE_VERSION;
 /** The rest of the fictional 555-01xx block (PHONES has 0100 to 0119, the reviewer 0199), for the address limits. */
 const MANY = Array.from({ length: 79 }, (_, index) => `+1202555${String(index + 120).padStart(4, "0")}`);
 

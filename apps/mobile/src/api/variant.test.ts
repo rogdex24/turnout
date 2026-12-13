@@ -1,11 +1,9 @@
 import { allowSeedNumbers, showsRealMap } from "./variant";
 
 describe("allowSeedNumbers", () => {
-  it("is on for development and e2e builds only", () => {
-    expect(allowSeedNumbers("development")).toBe(true);
-    expect(allowSeedNumbers("e2e")).toBe(true);
-    expect(allowSeedNumbers("preview")).toBe(false);
-    expect(allowSeedNumbers("production")).toBe(false);
+  // The store reviewer signs in on the production build with REVIEWER_PHONE, which the server only accepts in the 555-01xx range.
+  it("is on in every build, so the store reviewer can type the review number", () => {
+    for (const variant of ["development", "e2e", "preview", "production"]) expect(allowSeedNumbers(variant)).toBe(true);
   });
 });
 

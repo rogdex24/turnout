@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { TokenPair } from "@turnout/contract/app/auth";
 import { ERROR_CODES } from "@turnout/contract/app/errors";
+import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { type Alerts, recordingAlerts } from "../src/app-api/alerts.js";
 import type { AppContext, LogEntry, Route } from "../src/app-api/context.js";
 import { appResponse, createAppContext } from "../src/app-api/index.js";
@@ -119,7 +120,7 @@ export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
     if (requested.status !== 200) throw new Error(`otp request answered ${requested.status}`);
     const { challengeId } = (await requested.json()) as { challengeId: string };
     const code = phone === REVIEWER_PHONE ? REVIEWER_CODE : sender.lastCode(phone);
-    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: "2026-12-10" }, ip });
+    const verified = await call("POST", "/auth/otp/verify", { body: { challengeId, phone, code, noticeVersion: NOTICE_VERSION }, ip });
     if (verified.status !== 200) throw new Error(`verify answered ${verified.status}`);
     return { ...((await verified.json()) as TokenPair), challengeId };
   };
