@@ -20,11 +20,16 @@ export function Privacy({ grievance }: { grievance: GrievanceBlock | null }) {
       ))}
       <h2>Grievance officer</h2>
       <GrievanceDetails grievance={grievance} />
+      <p>
+        <a className="link" href="/terms">
+          Terms of use
+        </a>
+      </p>
     </>
   );
 }
 
-/** The grievance officer's contact, from the host's settings. Shown on /privacy and /delete-account. */
+/** The grievance officer's contact, from the host's settings. Shown on /privacy, /terms and /delete-account. */
 export function GrievanceDetails({ grievance }: { grievance: GrievanceBlock | null }) {
   if (!grievance) return <p>Details not set.</p>;
   return (

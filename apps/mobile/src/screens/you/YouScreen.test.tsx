@@ -38,6 +38,7 @@ describe("YouScreen", () => {
       ["you-profile", "profile"],
       ["you-notifications", "notifications"],
       ["you-privacy", "privacy"],
+      ["you-terms", "terms"],
       ["you-grievance", "grievance"],
       ["you-delete-account", "deleteAccount"],
     ] as const) {

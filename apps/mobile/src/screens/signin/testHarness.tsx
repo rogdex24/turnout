@@ -1,4 +1,5 @@
 import { render } from "@testing-library/react-native";
+import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { ReactElement } from "react";
 import { createStubWhatsAppOtp, type StubWhatsAppOtp } from "@/api/whatsappOtp";
 import { AppProviders } from "@/providers/AppProviders";
@@ -17,7 +18,7 @@ export async function mountSignIn(
   options: TestAppOptions & { challenge?: Challenge; draft?: string; installed?: boolean | null } = {},
 ): Promise<MountedSignIn> {
   const whatsapp = createStubWhatsAppOtp({ installed: options.installed ?? true });
-  const app = await createTestApp({ welcomeSeen: true, acceptedNotice: "2026-12-10", ...options, whatsappOtp: whatsapp });
+  const app = await createTestApp({ welcomeSeen: true, acceptedNotice: NOTICE_VERSION, ...options, whatsappOtp: whatsapp });
   await render(
     <AppProviders deps={app.deps}>
       <SignInFlowProvider initial={{ challenge: options.challenge, draft: options.draft }}>{ui}</SignInFlowProvider>

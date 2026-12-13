@@ -370,3 +370,6 @@ The database is copied continuously by Litestream to the replica the host slot g
 | --- | --- | --- |
 | Meta (WhatsApp Cloud API) | The phone number and the sign-in code | To deliver the code. The app's privacy notice says so |
 | Expo (push service) and Google FCM behind it | The device's push token and a generic title and body with the notice kind and two ids. No name, cafe, show title or reason | To wake the app. Only sent to platforms in `PUSH_PLATFORMS` |
+| Sentry (from the app only) | Crash reports with `sendDefaultPii: false`, scrubbed, no screenshots or replay | Fix crashes. Only after the member turns on "Share usage data" |
+| PostHog (from the app only) | Nine typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
+| Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |

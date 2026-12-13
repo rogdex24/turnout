@@ -22,6 +22,7 @@
     "./app/reels": "./app/reels.ts",
     "./app/reports": "./app/reports.ts",
     "./app/reviews": "./app/reviews.ts",
+    "./app/terms": "./app/terms.ts",
     "./app/thread": "./app/thread.ts",
     "./category": "./category.ts",
     "./events": "./events.ts",

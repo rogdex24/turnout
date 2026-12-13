@@ -227,6 +227,7 @@ describe("signed in", () => {
     for (const [row, page, path] of [
       ["you-notifications", "settings-notifications", "/settings/notifications"],
       ["you-privacy", "settings-privacy", "/settings/privacy"],
+      ["you-terms", "settings-terms", "/settings/terms"],
       ["you-grievance", "settings-grievance", "/settings/grievance"],
     ] as const) {
       await fireEvent.press(screen.getByTestId(row));
