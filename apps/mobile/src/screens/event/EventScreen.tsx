@@ -83,7 +83,7 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
         ) : null
       }
       reviewAction={<ReviewAction eventId={eventId} />}
-      reviews={<EventReviews eventId={eventId} />}
+      reviews={<EventReviews eventId={eventId} eventTitle={query.data?.title} />}
       seriesFollow={query.data?.series ? <SeriesFollow seriesId={query.data.series.id} name={query.data.title} /> : null}
       shareAction={query.data ? <ShareEventButton event={query.data} /> : undefined}
     />

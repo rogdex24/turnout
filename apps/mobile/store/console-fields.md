@@ -74,7 +74,7 @@ Owner step. Pick "18 and over" only, so it is not a Designed for Families app (h
 | Ads | No ads. |
 | News app, government app, financial features, health features, COVID-19 | No. |
 | Advertising ID | Not used. Answer no. |
-| User-generated content | Reviews. Terms with the review rules at `https://<domain>/terms`; moderation by the operator (hide or remove); reports go to the grievance officer. Play's UGC policy also asks for an in-app way to report (https://support.google.com/googleplay/android-developer/answer/9876937): see the release gate item on review reports. |
+| User-generated content | Reviews. Terms with the review rules at `https://<domain>/terms`; moderation by the operator (hide or remove); in the app, Report on each review card opens an email to the grievance officer with the review and the event named (Play's UGC policy, https://support.google.com/googleplay/android-developer/answer/9876937). |
 | Target API level | Play requires new apps to target Android 16 (API 36) from 31 August 2026 (https://developer.android.com/google/play/requirements/target-sdk). Expo SDK 58 targets it; the owner confirms on the merged manifest. |
 | Closed testing | A new personal developer account must run a closed test with at least 12 testers opted in for 14 days in a row before it can apply for production (https://support.google.com/googleplay/android-developer/answer/14151465). Dates in `docs/technical/plans/mobile-play-release.md`. |
 | App signing | Use Play App Signing, then copy its SHA-256 into `APP_LINKS_ANDROID_SHA256` and its SHA-1 into the Maps key restriction. |

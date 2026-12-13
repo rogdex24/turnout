@@ -36,7 +36,7 @@ We may also hide a review while we look into a report. We do not edit what you w
 
 ## How to report a review or a listing
 
-To report a review, or a listing that is wrong or should not be on Turnout, write to the grievance officer below. Say which event or host it is about and what is wrong. A host can write the same way to correct their listing or to ask us to take it down.
+To report a review in the app, tap Report under it. Your email app opens a message to the grievance officer below, with the review and the event named in the subject. Say what is wrong and send it. To report a review you saw on the website, or a listing that is wrong or should not be on Turnout, write to the grievance officer below and say which event or host it is about and what is wrong. A host can write the same way to correct their listing or to ask us to take it down.
 
 We acknowledge a report within 24 hours and act on it within 15 days, sooner where the law sets a shorter time. We tell you what we did.
 
@@ -72,7 +72,7 @@ The block comes from the `GRIEVANCE_*` settings, as on `/privacy`.
 
 Notes for whoever edits the text. They are not part of the terms.
 
-- Apple asks an app with user-generated content for a way to filter objectionable material, a way to report it with timely responses, a way to block abusive users, and published contact details (App Review Guidelines 1.2, https://developer.apple.com/app-store/review/guidelines/#user-generated-content). The guidelines above are the filter policy; the operator hides or removes reviews in the admin (`moderateReview` in `src/social/operator.ts`); reports go to the grievance officer; an account can be suspended or banned. There is no in-app report button on a review yet. See the release gate for that risk.
+- Apple asks an app with user-generated content for a way to filter objectionable material, a way to report it with timely responses, a way to block abusive users, and published contact details (App Review Guidelines 1.2, https://developer.apple.com/app-store/review/guidelines/#user-generated-content). The guidelines above are the filter policy; the operator hides or removes reviews in the admin (`moderateReview` in `src/social/operator.ts`); an account can be suspended or banned. Each review card in the app has Report, which opens an email to the grievance officer from `GET /config` with the review id and the event in the subject (`apps/mobile/src/screens/event/EventReviews.tsx`); it is left off the member's own review.
 - Google Play's User Generated Content policy asks for terms that define objectionable content, an in-app way to report it and action against users who break the terms (https://support.google.com/googleplay/android-developer/answer/9876937).
 - The IT Rules, 2021, rule 3(1), ask a platform that hosts users' posts to publish rules on what may not be posted, and rule 3(2) sets the grievance officer and the 24 hour and 15 day times (https://pib.gov.in/PressReleasePage.aspx?PRID=1700749).
 - The going-alone lines follow the shared names in `docs/technical/data-map.md`. They say plainly that we do not check people or hosts, so nothing reads as a promise about who will be there.

@@ -26,6 +26,7 @@ export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
 
-export function mailtoHref(email: string): string {
-  return `mailto:${email.trim()}`;
+/** A `mailto:` link, with the subject encoded when there is one. */
+export function mailtoHref(email: string, subject?: string): string {
+  return `mailto:${email.trim()}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
 }

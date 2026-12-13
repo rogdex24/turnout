@@ -9,9 +9,10 @@ import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
 import { review as reviewCopy } from "@/copy/review";
 import { formatEventWhen } from "@/model/eventTime";
-import { eventReviewsFixture } from "@/model/reviewFixtures";
+import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
+import { SAMPLE_CONFIG } from "../notice/fixtures";
 import { EventScreen } from "./EventScreen";
 
 const mockTrack = jest.fn();
@@ -48,6 +49,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
       [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
       "GET /saves": json(200, { saves: [] }),
       "GET /follows": json(200, { follows: [] }),
+      "GET /config": json(200, SAMPLE_CONFIG),
       [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
       [`GET /events/${eventId}/going-alone`]: json(200, { goingAlone: null }),
       [`POST /events/${eventId}/click`]: NO_CONTENT,
@@ -198,6 +200,24 @@ describe("EventScreen", () => {
     expect(await screen.findByText(reviewCopy.membersWords)).toBeOnTheScreen();
     expect(screen.getAllByTestId("review-card")).toHaveLength(3);
     expect(screen.getByTestId("review-action")).toBeOnTheScreen();
+  });
+
+  it("Report on a review opens an email to the grievance officer naming the review and the event", async () => {
+    await open();
+    expect(await screen.findAllByTestId("review-report")).toHaveLength(3);
+    await fireEvent.press(screen.getByLabelText(reviewCopy.card.reportLabel("Meera")));
+    expect(openURL).toHaveBeenCalledWith(
+      `mailto:grievance@example.com?subject=${encodeURIComponent("Report review rv-1 on event monsoon-theory: The Monsoon Theory")}`,
+    );
+  });
+
+  it("leaves Report off the member's own review", async () => {
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ mine: myReviewFixture({ id: "rv-2" }) })) });
+    await screen.findByText("Arjun");
+    expect(screen.getAllByTestId("review-card")).toHaveLength(3);
+    expect(await screen.findAllByTestId("review-report")).toHaveLength(2);
+    expect(screen.queryByLabelText(reviewCopy.card.reportLabel("Arjun"))).toBeNull();
+    expect(screen.getByLabelText(reviewCopy.card.reportLabel("Meera"))).toBeOnTheScreen();
   });
 
   it("shows the newcomer note once members' reviews meet the bar, and not before", async () => {

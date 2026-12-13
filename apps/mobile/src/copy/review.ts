@@ -22,6 +22,11 @@ export const review = {
     welcomed: "Was welcomed",
     wouldReturn: "Would go again",
     hostReply: "Host replied",
+    report: "Report",
+    reportLabel: (name: string) => `Report ${name}'s review`,
+    /** The subject of the email the Report action opens, so the grievance officer knows which review without asking. */
+    reportSubject: (reviewId: string, eventId: string, eventTitle?: string) =>
+      `Report review ${reviewId} on event ${eventId}${eventTitle ? `: ${eventTitle}` : ""}`,
   },
   action: {
     prompt: "Tell the next person going alone how it was",

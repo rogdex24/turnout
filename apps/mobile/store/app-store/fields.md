@@ -75,7 +75,7 @@ What to try:
 
 Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the browser; Turnout sells nothing and takes no payment.
 
-To report a review: write to the grievance officer shown on the You tab and at the support URL. We acknowledge within 24 hours.
+To report a review: tap Report under it on the event page. Your email app opens a message to the grievance officer with the review and the event named. We acknowledge within 24 hours.
 ```
 
 The guidelines a reviewer is likely to check, and where the app meets each:
@@ -85,7 +85,7 @@ The guidelines a reviewer is likely to check, and where the app meets each:
 | 4.2, 4.2.2 Minimum functionality | More than a repackaged website or a "content aggregator or collection of links" | Account features: saves with reminders, follows with new-date notices, going alone with the host handshake, reviews. Say so in the notes above |
 | 5.1.1(i) Privacy policy | Linked in App Store Connect and inside the app; says what is collected, uses, retention, deletion | `/privacy`; the You tab, Privacy notice |
 | 5.1.1(v) Account deletion | Apps that create accounts offer deletion in the app | You tab, Delete account; `test/deleteAccountPage.test.ts` for the public page |
-| 1.2 User-generated content | A filter, a way to report with timely responses, a way to block abusive users, published contact | Review rules and moderation (hide, remove); grievance contact; the operator can suspend or ban an account. There is no in-app "Report" on a review yet: see the release gate |
+| 1.2 User-generated content | A filter, a way to report with timely responses, a way to block abusive users, published contact | Review rules and moderation (hide, remove); grievance contact; the operator can suspend or ban an account. Report on each review card opens an email to the grievance officer naming the review and the event |
 | 2.1 App completeness | Demo account, back end live | Above |
 | 5.1.2 Data use and sharing | No tracking without App Tracking Transparency | No tracking; `NSPrivacyTracking: false` |
 

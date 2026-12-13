@@ -50,7 +50,7 @@ export const TERMS_SECTIONS: readonly TermsSection[] = [
   {
     heading: "How to report a review or a listing",
     paragraphs: [
-      "To report a review, or a listing that is wrong or should not be on Turnout, write to the grievance officer below. Say which event or host it is about and what is wrong. A host can write the same way to correct their listing or to ask us to take it down.",
+      "To report a review in the app, tap Report under it. Your email app opens a message to the grievance officer below, with the review and the event named in the subject. Say what is wrong and send it. To report a review you saw on the website, or a listing that is wrong or should not be on Turnout, write to the grievance officer below and say which event or host it is about and what is wrong. A host can write the same way to correct their listing or to ask us to take it down.",
       "We acknowledge a report within 24 hours and act on it within 15 days, sooner where the law sets a shorter time. We tell you what we did.",
     ],
   },
