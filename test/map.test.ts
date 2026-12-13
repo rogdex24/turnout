@@ -56,6 +56,15 @@ test("the map lists venues with listed events in the window and flags approximat
   db.close();
 });
 
+test("each event carries the tag ids decided at ingest, for the newcomer and activity filters", async () => {
+  const db = seed();
+  db.prepare("INSERT INTO event_tag (event_id, tag_id) VALUES ('a', 'audience:solo-friendly'), ('a', 'activity:quiz')").run();
+  const events = (await get(db)).features.flatMap((f) => f.properties.events);
+  expect(events.find((e) => e.id === "a")!.tags.sort()).toEqual(["activity:quiz", "audience:solo-friendly"]);
+  expect(events.find((e) => e.id === "b")!.tags).toEqual([]);
+  db.close();
+});
+
 test("muted, delisted and out-of-window events never appear", async () => {
   const db = seed();
   const ids = (await get(db)).features.flatMap((f) => f.properties.events.map((e) => e.id));

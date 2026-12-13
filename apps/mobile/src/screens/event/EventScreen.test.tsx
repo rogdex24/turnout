@@ -45,6 +45,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
     routes: {
       [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
       "GET /saves": json(200, { saves: [] }),
+      "GET /follows": json(200, { follows: [] }),
       [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
       [`POST /events/${eventId}/click`]: NO_CONTENT,
       [`PUT /events/${eventId}/save`]: NO_CONTENT,
@@ -201,5 +202,22 @@ describe("EventScreen", () => {
     await screen.findByTestId("event-ticket");
     expect(screen.queryByTestId("event-reviews")).toBeNull();
     expect(screen.queryByText(reviewCopy.membersWords)).toBeNull();
+  });
+  it("follows the event's series from the repeats line", async () => {
+    const followed = { kind: "series", id: "series-monsoon", name: "Monsoon Theory", followedAt: "2026-10-29T10:00:00.000Z" };
+    const app = await open({
+      "PUT /series/series-monsoon/follow": NO_CONTENT,
+      // The list is read again once the follow settles.
+      "GET /follows": [json(200, { follows: [] }), json(200, { follows: [followed] })],
+    });
+    await fireEvent.press(await screen.findByLabelText(copy.followSeriesLabel));
+    expect(await screen.findByLabelText(copy.followingSeriesLabel)).toBeOnTheScreen();
+    expect(app.transport.callsTo("PUT /series/series-monsoon/follow")).toHaveLength(1);
+  });
+
+  it("leaves out the series follow for a one-off event", async () => {
+    await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ series: null })) });
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-series-follow")).toBeNull();
   });
 });

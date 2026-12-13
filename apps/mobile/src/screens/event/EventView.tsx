@@ -47,6 +47,8 @@ export interface EventViewProps {
   reviewAction?: ReactNode;
   /** The rollup and the first few reviews. Nothing when the reviews did not load. */
   reviews?: ReactNode;
+  /** The follow toggle under the repeats line, for an event in a series. */
+  seriesFollow?: ReactNode;
 }
 
 const BULBS = Array.from({ length: 28 }, (_, index) => `bulb-${index}`);
@@ -266,11 +268,14 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
         ) : null}
         <View className="gap-3.5 px-4 pt-3.5">
           {event.series ? (
-            <View className="flex-row items-center gap-2" testID="event-repeats">
-              <Icon icon={Repeat} size="sm" tone="muted" />
-              <Text variant="meta" className="flex-1 text-muted">
-                {event.series.repeats ? copy.repeats(event.series.repeats) : copy.repeatsPlain}
-              </Text>
+            <View>
+              <View className="flex-row items-center gap-2" testID="event-repeats">
+                <Icon icon={Repeat} size="sm" tone="muted" />
+                <Text variant="meta" className="flex-1 text-muted">
+                  {event.series.repeats ? copy.repeats(event.series.repeats) : copy.repeatsPlain}
+                </Text>
+              </View>
+              {props.seriesFollow}
             </View>
           ) : null}
           <TagChips tags={event.tags} />

@@ -13,15 +13,20 @@ import { type MapState, selectedEvent, selectedVenue } from "./selection.js";
 /** A string that is null when empty, so `?category=` means no category. */
 const text = createParser<string>({ parse: (value) => value || null, serialize: (value) => value });
 
+// `1`, `true` and `on` all mean yes; only `1` is written.
+const flag = createParser<boolean>({
+  parse: (value) => ["1", "true", "on"].includes(value),
+  serialize: (value) => (value ? "1" : "0"),
+}).withDefault(false);
+
 export const filterParsers = {
   when: parseAsStringLiteral(WHEN_VALUES).withDefault("week"),
   category: text,
   area: text,
-  // `1`, `true` and `on` all mean free; only `1` is written.
-  free: createParser<boolean>({
-    parse: (value) => ["1", "true", "on"].includes(value),
-    serialize: (value) => (value ? "1" : "0"),
-  }).withDefault(false),
+  free: flag,
+  solo: flag,
+  beginner: flag,
+  activity: text,
   q: createParser<string>({ parse: (value) => value.trim() || null, serialize: (value) => value }).withDefault(""),
   venue: text,
   event: text,

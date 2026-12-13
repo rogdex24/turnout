@@ -1,5 +1,6 @@
-import { useFollows, useSaves } from "@/api/activity";
+import { useFollow, useFollows, useSaves } from "@/api/activity";
 import { pendingRead } from "@/model/apiError";
+import { moments } from "@/ui/moments";
 import { type SavedState, SavedView } from "./SavedView";
 
 export interface SavedScreenProps {
@@ -8,16 +9,18 @@ export interface SavedScreenProps {
   onFindEvents: () => void;
 }
 
-/** The Saved tab on live data: GET /saves and the organisers in GET /follows (series follows have no UI this wave). */
+/** The Saved tab on live data: GET /saves and GET /follows, split into hosts and series. */
 export function SavedScreen(props: SavedScreenProps) {
   const saves = useSaves();
   const follows = useFollows();
+  const follow = useFollow();
   let state: SavedState;
   if (saves.data && follows.data) {
     state = {
       status: "ready",
       saves: saves.data.saves,
-      hosts: follows.data.follows.filter((follow) => follow.kind === "organiser"),
+      hosts: follows.data.follows.filter((entry) => entry.kind === "organiser"),
+      series: follows.data.follows.filter((entry) => entry.kind === "series"),
     };
   } else {
     const read = saves.isError ? pendingRead(saves) : pendingRead(follows);
@@ -27,6 +30,10 @@ export function SavedScreen(props: SavedScreenProps) {
     <SavedView
       state={state}
       {...props}
+      onUnfollowSeries={(entry) => {
+        moments.selection();
+        follow.mutate({ follow: entry, followed: false }, { onError: () => moments.error() });
+      }}
       onRetry={() => {
         void saves.refetch();
         void follows.refetch();

@@ -13,7 +13,18 @@ import {
   useState,
 } from "react";
 import { LAYOUT } from "../layout.js";
-import { areasIn, type Bounds, categoriesIn, counts, filterCollection, inBounds, rank, type Windows, withinKm } from "../model/filters.js";
+import {
+  activitiesIn,
+  areasIn,
+  type Bounds,
+  categoriesIn,
+  counts,
+  filterCollection,
+  inBounds,
+  rank,
+  type Windows,
+  withinKm,
+} from "../model/filters.js";
 import { plural } from "../model/format.js";
 import { at, type MapState, normalizeSelection, selectedEvent, selectedVenue } from "../model/selection.js";
 import { initialSession, nearby, reduce } from "../model/state.js";
@@ -128,7 +139,9 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
     // Opening a venue or an event flies to it, wherever the change came from; a changed search fits the results.
     // Closing a card or only changing the grouping leaves the camera alone.
     const opened = (openEvent && openEvent !== was.event) || (openVenue && openVenue !== was.venue);
-    const searched = (["when", "category", "area", "free", "q"] as const).some((key) => filters[key] !== was.filters[key]);
+    const searched = (["when", "category", "area", "free", "solo", "beginner", "activity", "q"] as const).some(
+      (key) => filters[key] !== was.filters[key],
+    );
     if (opened && openVenue) issue({ kind: "focus", venueId: openVenue });
     else if (searched) issue({ kind: "fit" });
   }, [filters, openVenue, openEvent, issue]);
@@ -315,6 +328,7 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
             filters={filters}
             categories={categoriesIn(data)}
             areas={areasIn(data)}
+            activities={activitiesIn(data)}
             near={{ km: near?.km ?? null }}
             filtersOpen={filtersOpen}
             focusArea={focusArea}

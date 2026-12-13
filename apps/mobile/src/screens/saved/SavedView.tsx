@@ -1,11 +1,12 @@
 import type { Follow, SavedEvent } from "@turnout/contract/app/activity";
-import { Bookmark, UsersThree } from "phosphor-react-native";
+import { Bookmark, Repeat, UsersThree } from "phosphor-react-native";
 import { ScrollView, View } from "react-native";
 import { saved as copy } from "@/copy/saved";
 import { areaLabel } from "@/model/eventList";
 import { istDay, istWhen } from "@/model/planTime";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { Reveal } from "@/ui/motion";
+import { Icon } from "@/ui/primitives/Icon";
 import { Row } from "@/ui/primitives/Row";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
@@ -15,12 +16,13 @@ import { SkeletonRow } from "@/ui/SkeletonRow";
 export type SavedState =
   | { status: "loading" }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
-  | { status: "ready"; saves: SavedEvent[]; hosts: Follow[] };
+  | { status: "ready"; saves: SavedEvent[]; hosts: Follow[]; series: Follow[] };
 
 export interface SavedViewProps {
   state: SavedState;
   onOpenEvent: (eventId: string) => void;
   onOpenHost: (hostId: string) => void;
+  onUnfollowSeries: (follow: Follow) => void;
   onFindEvents: () => void;
   onRetry: () => void;
 }
@@ -43,8 +45,29 @@ function EmptyLine({ text, action, onPress }: { text: string; action: string; on
   );
 }
 
-/** The Saved tab: the events the member saved and the hosts they follow, each section with its own way back to Events when empty. */
-export function SavedView({ state, onOpenEvent, onOpenHost, onFindEvents, onRetry }: SavedViewProps) {
+/** A followed series: no page of its own to open, so the row carries Unfollow instead of a caret. */
+function SeriesRow({ follow, onUnfollow }: { follow: Follow; onUnfollow: () => void }) {
+  return (
+    <View className="flex-row items-center gap-3 pl-4 pr-1" testID={`saved-series-${follow.id}`}>
+      <Icon icon={Repeat} tone="muted" />
+      <View className="flex-1">
+        <Text variant="control" className="font-semibold">
+          {follow.name}
+        </Text>
+        <Text variant="meta" className="text-muted">
+          {copy.seriesSub}
+        </Text>
+      </View>
+      <TextButton title={copy.unfollow} accessibilityLabel={copy.unfollowLabel(follow.name)} onPress={onUnfollow} />
+    </View>
+  );
+}
+
+/**
+ * The Saved tab: the events the member saved, the hosts they follow, each section with its own way back to Events when empty, and
+ * the series they follow when there are any (a series is followed from its event page).
+ */
+export function SavedView({ state, onOpenEvent, onOpenHost, onUnfollowSeries, onFindEvents, onRetry }: SavedViewProps) {
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="saved">
       <Text variant="title-large" className="px-4 pb-2 pt-4" accessibilityRole="header">
@@ -88,6 +111,18 @@ export function SavedView({ state, onOpenEvent, onOpenHost, onFindEvents, onRetr
               </Reveal>
             ))}
           </View>
+          {state.series.length > 0 ? (
+            <View className="gap-1">
+              <Text variant="title" className="px-4" accessibilityRole="header">
+                {copy.series}
+              </Text>
+              {state.series.map((follow, index) => (
+                <Reveal key={follow.id} index={index}>
+                  <SeriesRow follow={follow} onUnfollow={() => onUnfollowSeries(follow)} />
+                </Reveal>
+              ))}
+            </View>
+          ) : null}
         </ScrollView>
       ) : null}
     </SafeAreaView>
