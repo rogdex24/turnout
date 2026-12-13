@@ -12,7 +12,7 @@ const noop = () => undefined;
 const story = (state: SavedState): Story => ({
   render: () => (
     <Matrix framed>
-      <SavedView state={state} onOpenEvent={noop} onOpenHost={noop} onFindEvents={noop} onRetry={noop} />
+      <SavedView state={state} onOpenEvent={noop} onOpenHost={noop} onUnfollowSeries={noop} onFindEvents={noop} onRetry={noop} />
     </Matrix>
   ),
 });
@@ -39,7 +39,8 @@ export const Loaded = story({
     },
   ],
   hosts: [{ kind: "organiser", id: "org-1", name: "Boardroom Club", followedAt: "2026-12-01T00:00:00.000Z" }],
+  series: [{ kind: "series", id: "ser-1", name: "Saturday board games", followedAt: "2026-12-02T00:00:00.000Z" }],
 });
-export const Empty = story({ status: "ready", saves: [], hosts: [] });
+export const Empty = story({ status: "ready", saves: [], hosts: [], series: [] });
 export const Loading = story({ status: "loading" });
 export const Failed = story({ status: "error", kind: "offline" });

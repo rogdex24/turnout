@@ -17,6 +17,10 @@ export const event = {
   hostLabel: (name: string) => `Hosted by ${name}. Opens the host's page`,
   repeats: (rule: string) => `Repeats ${rule.charAt(0).toLowerCase()}${rule.slice(1)}`,
   repeatsPlain: "This one repeats",
+  followSeries: "Follow this series",
+  followingSeries: "Following this series",
+  followSeriesLabel: "Follow this series. New dates come to you",
+  followingSeriesLabel: "Following this series. Tap to stop following",
   tagsLabel: "Tags",
   goingAlone: {
     title: "Going alone",
