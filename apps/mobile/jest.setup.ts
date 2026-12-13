@@ -22,15 +22,6 @@ jest.mock("@/api/pushNative", () => ({
   },
 }));
 
-// Nor does the phone's location service; the meet card tests pass their own fake.
-jest.mock("@/api/locationNative", () => ({
-  nativeLocation: {
-    permission: async () => ({ status: "undetermined", canAskAgain: true }),
-    requestPermission: async () => ({ status: "denied", canAskAgain: false }),
-    watch: async () => () => undefined,
-  },
-}));
-
 // The map is a native view with no Jest build. This stand-in draws the map as a view and each pin as a view named by its title.
 jest.mock("react-native-maps", () => {
   const React = require("react");

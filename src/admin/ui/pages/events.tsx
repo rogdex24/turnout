@@ -243,31 +243,27 @@ function EventSheet({ id, onClose, onOpen }: { id: string | null; onClose: () =>
               )}
             </section>
             <section>
-              <h3 className="mb-1 font-semibold">Dedupe group</h3>
-              {data.dedupeGroup.length === 0 ? (
-                <p className="text-muted-foreground">No other event in this group.</p>
-              ) : (
-                <ul className="space-y-1">
-                  {data.dedupeGroup.map((member) => (
-                    <li key={member.id}>
-                      <button type="button" className="text-left underline underline-offset-4" onClick={() => onOpen(member.id)}>
-                        {member.title}
-                      </button>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        {member.source}
-                        {member.isCanonical === 1 ? ", canonical" : ""}
-                        {member.status !== "active" ? `, ${member.status}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <h3 className="mb-1 font-semibold">Listings</h3>
+              <ul className="space-y-1">
+                {data.listings.map((listing) => (
+                  <li key={listing.id}>
+                    <a className="underline underline-offset-4" href={listing.url} target="_blank" rel="noreferrer">
+                      {listing.title}
+                    </a>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      {listing.source}
+                      {listing.isPrimary === 1 ? ", primary" : ""}
+                      {listing.status !== "active" ? `, ${listing.status}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </section>
             <section>
               <h3 className="mb-1 font-semibold">Source</h3>
-              <a className="break-all underline underline-offset-4" href={String(event.source_url)} target="_blank" rel="noreferrer">
-                {String(event.source_url)}
+              <a className="break-all underline underline-offset-4" href={String(event.booking_url)} target="_blank" rel="noreferrer">
+                {String(event.booking_url)}
               </a>
               <p className="text-muted-foreground">
                 {String(event.source)} / {String(event.source_event_id)}

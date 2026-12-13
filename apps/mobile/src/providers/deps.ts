@@ -4,16 +4,12 @@ import { createSession, revokeOnServer, type Session } from "../api/auth";
 import { type ApiClient, createApiClient, fetchTransport, type Transport } from "../api/client";
 import { fetchConfig } from "../api/config";
 import { type Connectivity, createConnectivity } from "../api/connectivity";
-import { registerFeedback } from "../api/feedback";
-import { registerCheckin } from "../api/groups";
 import { removeDeviceOnSignOut } from "../api/notifications";
 import { cacheBuster, createCachePersister } from "../api/persister";
 import type { KeyValueStore } from "../api/prefs";
 import { createAppQueryClient, followConnectivity, type NetworkSource } from "../api/queryClient";
-import { registerReport } from "../api/reports";
 import type { SecretStore } from "../api/secureStorage";
 import { createLocalWipe, type LocalWipe } from "../api/signOut";
-import { registerThreadSend } from "../api/thread";
 import { createStubWhatsAppOtp, type WhatsAppOtp } from "../api/whatsappOtp";
 import { createLocalFlags, type LocalFlags } from "./localFlags";
 
@@ -106,10 +102,6 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   });
   // A session refused at refresh ends with no token to call the server; the wipe empties the stored device with the other prefs.
   session.onSignedOut(() => wipe.run());
-  registerCheckin(queryClient, api);
-  registerThreadSend(queryClient, api);
-  registerReport(queryClient, api);
-  registerFeedback(queryClient, api);
   await session.load();
   followConnectivity(connectivity, queryClient, parts.network, () => fetchConfig(api));
   void session.retryPendingRevoke();

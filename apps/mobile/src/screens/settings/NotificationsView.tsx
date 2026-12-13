@@ -1,6 +1,5 @@
 import { View } from "react-native";
 import type { PushPermission } from "@/api/notifications";
-import { notifications } from "@/copy/notifications";
 import { settings } from "@/copy/settings";
 import { Button } from "@/ui/primitives/Button";
 import { Text } from "@/ui/primitives/Text";
@@ -19,7 +18,7 @@ export interface NotificationsViewProps {
   onAsk?: () => void;
 }
 
-/** Settings, notifications: whether this phone lets Turnout notify, what the three kinds are, and the way to the phone's own settings. */
+/** Settings, notifications: whether this phone lets Turnout notify, and the way to the phone's own settings. */
 export function NotificationsView({ permission, registrationFailed = false, onBack, onOpenSettings, onAsk }: NotificationsViewProps) {
   const status = permission === "granted" && registrationFailed ? "failed" : permission;
   return (
@@ -42,22 +41,6 @@ export function NotificationsView({ permission, registrationFailed = false, onBa
           </Text>
         </View>
       ) : null}
-
-      <View className="gap-3">
-        <Text variant="title" accessibilityRole="header">
-          {copy.channelsTitle}
-        </Text>
-        {Object.values(notifications.channels).map((channel) => (
-          <View key={channel.name} accessible accessibilityLabel={`${channel.name}, ${channel.description}`}>
-            <Text variant="control" className="font-semibold">
-              {channel.name}
-            </Text>
-            <Text variant="meta" className="text-muted">
-              {channel.description}
-            </Text>
-          </View>
-        ))}
-      </View>
 
       {onAsk ? <Button title={copy.ask} onPress={onAsk} testID="notifications-ask" /> : null}
       <Button variant="secondary" title={copy.openSettings} onPress={onOpenSettings} testID="notifications-open-settings" />

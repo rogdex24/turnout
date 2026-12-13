@@ -31,7 +31,7 @@ describe("reels", () => {
     const { feed } = await reelWorld();
     const body = await feed();
     expect(body.reels.map((r) => r.shortcode)).toEqual(["AAAAA3", "AAAAA2", "AAAAA1"]);
-    expect(body.reels[0]).toMatchObject({ source: "instagram", showId: "ev-soon", showTitle: "Soon show", saved: false });
+    expect(body.reels[0]).toMatchObject({ source: "instagram", eventId: "ev-soon", eventTitle: "Soon show", saved: false });
     expect(body.next).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe("reels", () => {
     seedShow(t.db, { id: "ev-day", title: "Day show", startsAt: "2026-10-26T18:30:00.000Z", timeKind: "date-only" });
     addReel(t.db, "ev-day", "DAYDAY", t.clock());
     const today = (await feed()).reels.find((r) => r.shortcode === "DAYDAY");
-    expect(today).toMatchObject({ showId: "ev-day", isAllDay: true });
+    expect(today).toMatchObject({ eventId: "ev-day", isAllDay: true });
     expect((await feed()).reels.find((r) => r.shortcode === "AAAAA1")?.isAllDay).toBe(false);
     t.clock.advance(13 * HOUR); // 00:30 IST on the 28th
     expect(listReels(t.db, me.memberId, undefined, t.clock()).reels.find((r) => r.shortcode === "DAYDAY")).toBeUndefined();

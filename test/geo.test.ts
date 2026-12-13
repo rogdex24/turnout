@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { AREA_CENTRES, AREAS, nearestArea } from "../src/catalog/area.js";
-import { backfillVenueLocations, inHyderabad, isUsablePoint, resolveVenueId, writeVenueLocation } from "../src/catalog/venue.js";
+import { inHyderabad, isUsablePoint, resolveVenueId, writeVenueLocation } from "../src/catalog/venue.js";
 import { memoryDb } from "./helpers.js";
 
 const venue = (db: ReturnType<typeof memoryDb>, id: string) =>
@@ -69,29 +69,6 @@ test("a venue with a real point and area other takes the nearest area", () => {
   db.close();
 });
 
-test("backfill sends stored bad points back to pending, snaps other venues, and events follow", () => {
-  const db = memoryDb();
-  const now = new Date().toISOString();
-  const insert = db.prepare(
-    `INSERT INTO venue (id, name, name_key, area, lat, lng, geocode_state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'resolved', ?, ?)`,
-  );
-  insert.run("far", "Far", "far", "other", 12.97, 77.59, now, now);
-  insert.run("mid", "Mid", "mid", "other", 17.385, 78.4867, now, now);
-  insert.run("snap", "Snap", "snap", "other", 17.4487, 78.3909, now, now);
-  insert.run("area", "Area", "area", "uppal", 17.385, 78.4867, now, now);
-  db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, source_url, content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-     VALUES ('e1', 's', 's', 't', ?, 'snap', 'u', 'h', ?, ?, 'r', ?)`,
-  ).run(now, now, now, now);
-  backfillVenueLocations(db);
-  expect(venue(db, "far")).toMatchObject({ lat: null, geocode_state: "pending" });
-  expect(venue(db, "mid")).toMatchObject({ lat: null, geocode_state: "pending" });
-  expect(venue(db, "snap")).toMatchObject({ area: "madhapur", geocode_state: "resolved", geocode_source: "source" });
-  expect(venue(db, "area")).toMatchObject({ geocode_state: "approximate", geocode_source: "area" });
-  expect((db.prepare("SELECT area FROM event WHERE id = 'e1'").get() as { area: string }).area).toBe("madhapur");
-  db.close();
-});
-
 test("automation never overwrites a manual venue", () => {
   const db = memoryDb();
   const id = resolveVenueId(db, { name: "Pinned Place", area: "other", latitude: 17.4165, longitude: 78.4392 })!;
@@ -99,19 +76,20 @@ test("automation never overwrites a manual venue", () => {
 
   resolveVenueId(db, { name: "Pinned Place", area: "other", latitude: 17.5, longitude: 78.5 });
   expect(writeVenueLocation(db, id, { lat: 17.6, lng: 78.6, state: "resolved", source: "nominatim" })).toBe(false);
-  backfillVenueLocations(db);
   expect(venue(db, id)).toMatchObject({ lat: 17.42, lng: 78.44, geocode_state: "manual" });
   db.close();
 });
 
-test("geocode_state is enforced by the writer and by the trigger", () => {
+test("geocode_state is enforced by the writer and by the CHECKs", () => {
   const db = memoryDb();
   const id = resolveVenueId(db, { name: "Strict Hall", area: "other" })!;
   expect(writeVenueLocation(db, id, { lat: 17.4, lng: 78.4, state: "bogus" as never, source: "nominatim" })).toBe(false);
   expect(writeVenueLocation(db, id, { lat: 12.97, lng: 77.59, state: "resolved", source: "nominatim" })).toBe(false);
   expect(writeVenueLocation(db, id, { lat: 17.4, lng: 78.4, state: "resolved", source: "nominatim" })).toBe(true);
-  // Any other writer is stopped by the trigger.
+  // Any other writer is stopped by the CHECKs, including a point without a state that vouches for it.
   expect(() => db.prepare("UPDATE venue SET geocode_state = 'done' WHERE id = ?").run(id)).toThrow();
   expect(() => db.prepare("UPDATE venue SET geocode_source = 'guess' WHERE id = ?").run(id)).toThrow();
+  expect(() => db.prepare("UPDATE venue SET geocode_state = 'pending' WHERE id = ?").run(id)).toThrow();
+  expect(() => db.prepare("UPDATE venue SET lng = NULL WHERE id = ?").run(id)).toThrow();
   db.close();
 });

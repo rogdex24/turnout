@@ -1,12 +1,17 @@
 import { expect, test } from "bun:test";
+import { tagId } from "@turnout/contract/tags";
 import { createElement } from "react";
 import {
+  activitiesIn,
+  BEGINNER_TAG,
   counts,
   DEFAULT_FILTERS,
   filterCollection,
+  filtersApplied,
   inBounds,
   type MapFilters,
   rank,
+  SOLO_TAG,
   selected,
   selectionKey,
   type Windows,
@@ -31,6 +36,7 @@ const event = (id: string, over: Partial<MapEvent> = {}): MapEvent => ({
   sourceUrl: "https://example.test/e",
   imageUrl: null,
   organiser: null,
+  tags: [],
   ...over,
 });
 const feature = (
@@ -50,8 +56,18 @@ const data: MapCollection = {
   excludedNoLocation: 0,
   organisers: {},
   features: [
-    feature("v1", "Near Hall", 78.39, 17.45, [event("a"), event("b", { category: "music", isFree: true })]),
-    feature("v2", "Far Hall", 78.55, 17.35, [event("c", { startsAt: "2026-10-15T14:00:00.000Z" })], { area: "uppal" }),
+    feature("v1", "Near Hall", 78.39, 17.45, [
+      event("a", { tags: ["audience:solo-friendly", "activity:board-games"] }),
+      event("b", { category: "music", isFree: true }),
+    ]),
+    feature(
+      "v2",
+      "Far Hall",
+      78.55,
+      17.35,
+      [event("c", { startsAt: "2026-10-15T14:00:00.000Z", tags: ["skill:beginner", "activity:quiz"] })],
+      { area: "uppal" },
+    ),
     feature("v3", "Rough Cafe", 78.35, 17.44, [event("d")], { area: "gachibowli", precision: "approximate" }),
   ],
 };
@@ -116,6 +132,31 @@ test("category, free, area and search narrow events and drop emptied venues", ()
   expect(counts(filterCollection(data, f({ area: "uppal" }), windows))).toEqual({ events: 1, venues: 1 });
   expect(counts(filterCollection(data, f({ q: "far hall" }), windows))).toEqual({ events: 1, venues: 1 });
   expect(counts(filterCollection(data, f({ q: "show d rough" }), windows))).toEqual({ events: 1, venues: 1 });
+});
+
+test("the newcomer pills and the activity narrow by the tags decided at ingest", () => {
+  const ids = (filters: MapFilters) => filterCollection(data, filters, windows).flatMap((x) => x.properties.events.map((e) => e.id));
+  expect(ids(f({ solo: true }))).toEqual(["a"]);
+  expect(ids(f({ beginner: true }))).toEqual(["c"]);
+  expect(ids(f({ solo: true, beginner: true }))).toEqual([]);
+  expect(ids(f({ activity: "quiz" }))).toEqual(["c"]);
+  expect(ids(f({ activity: "nonsense" }))).toEqual([]);
+  // Only activities with events are offered.
+  expect(activitiesIn(data)).toEqual(["board-games", "quiz"]);
+  // The ids the model spells out are the contract's.
+  expect(SOLO_TAG).toBe(tagId("audience", "solo-friendly"));
+  expect(BEGINNER_TAG).toBe(tagId("skill", "beginner"));
+  expect(filtersApplied(DEFAULT_FILTERS)).toBe(false);
+  expect(filtersApplied(f({ beginner: true }))).toBe(true);
+  expect(filtersApplied(f({ activity: "quiz" }))).toBe(true);
+});
+
+test("the newcomer pills and the activity round-trip through the URL", () => {
+  const state = f({ solo: true, beginner: true, activity: "board-games" });
+  expect(query(state)).toBe("?solo=1&beginner=1&activity=board-games");
+  expect(parse(query(state))).toEqual({ ...state, venue: null, event: null });
+  expect(parse("solo=on&activity=").activity).toBeNull();
+  expect(parse("solo=on").solo).toBe(true);
 });
 
 test("tonight and weekend use the server-provided windows", () => {

@@ -12,6 +12,7 @@ export interface NoticeRow {
   kind: NoticeKind;
   plan_id: string | null;
   group_id: string | null;
+  event_id: string | null;
   dedupe_key: string;
   created_at: string;
   read_at: string | null;
@@ -26,6 +27,8 @@ export interface NewNotice {
   kind: NoticeKind;
   planId: string | null;
   groupId: string | null;
+  /** The event a guide notice is about. */
+  eventId?: string | null;
   /** One per milestone: asking twice for the same key adds nothing. Built from ids and the milestone, never from a name. */
   dedupeKey: string;
   now: Date;
@@ -43,8 +46,8 @@ export function addNotice(db: Database, notice: NewNotice, t: Tunables = DEFAULT
   const id = ulidAfter(newest.id ?? "", notice.now);
   const result = db
     .query(
-      `INSERT OR IGNORE INTO notice (id, member_id, kind, plan_id, group_id, dedupe_key, created_at, stale_after)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notice (id, member_id, kind, plan_id, group_id, event_id, dedupe_key, created_at, stale_after)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -52,6 +55,7 @@ export function addNotice(db: Database, notice: NewNotice, t: Tunables = DEFAULT
       notice.kind,
       notice.planId,
       notice.groupId,
+      notice.eventId ?? null,
       notice.dedupeKey,
       notice.now.toISOString(),
       addMinutes(notice.now, t.noticeStaleMinutes[notice.kind]).toISOString(),

@@ -15,7 +15,7 @@ export function useLinkGate(step: OnboardingStep | null, userId: string | null):
   }, [step]);
 }
 
-/** `(app)` opens a show link that arrived during onboarding, over Home so back returns there. */
+/** `(app)` opens an event link that arrived during onboarding, over Home so back returns there. */
 export function useOpenHeldLink(): void {
   useEffect(() => {
     const link = takeLinkAfterOnboarding();

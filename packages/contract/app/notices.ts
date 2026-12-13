@@ -14,6 +14,10 @@ export const NOTICE_KINDS = [
   "head_over",
   "thread_message",
   "morning_after",
+  "event_reminder",
+  "new_date_from_followed",
+  "review_request",
+  "host_reply",
 ] as const;
 export const noticeKindSchema = z.enum(NOTICE_KINDS);
 export type NoticeKind = z.infer<typeof noticeKindSchema>;
@@ -35,6 +39,10 @@ export const NOTICE_PUSH_TEXT: Readonly<Record<NoticeKind, { title: string; body
   head_over: { title: "Turnout", body: "Time to head over." },
   thread_message: { title: "Turnout", body: "New message in your group." },
   morning_after: { title: "Turnout", body: "How did it go?" },
+  event_reminder: { title: "Turnout", body: "Something you saved is coming up." },
+  new_date_from_followed: { title: "Turnout", body: "A host you follow added a new date." },
+  review_request: { title: "Turnout", body: "Did you go? Tell the next person how it was." },
+  host_reply: { title: "Turnout", body: "A host replied to your review." },
 };
 
 /** The Android notification channels the app makes. `plans` is the default for a push that names no channel. */
@@ -55,6 +63,10 @@ export const NOTICE_CHANNEL: Readonly<Record<NoticeKind, PushChannel>> = {
   head_over: "show-day",
   thread_message: "thread",
   morning_after: "plans",
+  event_reminder: "plans",
+  new_date_from_followed: "plans",
+  review_request: "plans",
+  host_reply: "plans",
 };
 
 /** Thread pushes of one plan share a key, so the phone shows them as one entry. Every other push stands alone. */
@@ -62,8 +74,13 @@ export function pushGroupKey(kind: NoticeKind, planId: string | null): string | 
   return kind === "thread_message" && planId !== null ? `thread:${planId}` : null;
 }
 
-/** The push payload: ids and the kind, nothing else. The app fetches the notice and routes from it. */
-export const pushPayloadSchema = z.object({ kind: noticeKindSchema, noticeId: z.string(), planId: z.string().nullable() }).strict();
+/**
+ * The push payload: ids and the kind, nothing else. `eventId` lets the app route a guide push (reminder, new date, review request,
+ * host reply) straight to the event; it is optional so an older server's payload still parses.
+ */
+export const pushPayloadSchema = z
+  .object({ kind: noticeKindSchema, noticeId: z.string(), planId: z.string().nullable(), eventId: z.string().nullable().optional() })
+  .strict();
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
 
 export const noticeSchema = z.object({
@@ -71,6 +88,8 @@ export const noticeSchema = z.object({
   kind: noticeKindSchema,
   planId: z.string().nullable(),
   groupId: z.string().nullable(),
+  /** The event a guide notice is about (a reminder, a new date, a review request, a host reply). Optional so an older server still parses. */
+  eventId: z.string().nullable().optional(),
   createdAt: z.string(),
   readAt: z.string().nullable(),
 });

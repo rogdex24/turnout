@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { appLinksFromEnv, goWithGroupLink, rejectedAppLinkVars } from "../src/web/appLinks.js";
+import { appLinksFromEnv, rejectedAppLinkVars } from "../src/web/appLinks.js";
 import { siteResponse } from "../src/web/index.js";
 import { memoryDb } from "./helpers.js";
 
@@ -63,12 +63,6 @@ describe("the go host and the Play link", () => {
     ]) {
       expect(appLinksFromEnv({ PLAY_STORE_URL: bad }).playStoreUrl).toBeNull();
     }
-  });
-
-  test("the group link is on the go host with src=web, and null without a host", () => {
-    expect(goWithGroupLink(appLinksFromEnv({ APP_LINKS_HOST: "go.example.com" }), "e1")).toBe("https://go.example.com/e/e1/go?src=web");
-    expect(goWithGroupLink(appLinksFromEnv({}), "e1")).toBeNull();
-    expect(goWithGroupLink(undefined, "e1")).toBeNull();
   });
 });
 

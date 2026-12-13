@@ -7,7 +7,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 export APP_VARIANT=development
 export EXPO_PUBLIC_STORYBOOK=1
-export EXPO_PUBLIC_GROUPS_ENABLED=1
 
 bunx expo prebuild --platform ios --no-install --clean
 (cd ios && pod install)

@@ -1,14 +1,5 @@
 import type { MeResponse } from "@turnout/contract/app/me";
-import {
-  type Gate,
-  type GateFlags,
-  type GateInput,
-  handleNeedsAttention,
-  onboardingStep,
-  profileComplete,
-  resolveGate,
-  type SessionPhase,
-} from "./gates";
+import { type Gate, type GateFlags, type GateInput, onboardingStep, profileComplete, resolveGate, type SessionPhase } from "./gates";
 
 const flagSets: GateFlags[] = [];
 for (const signedIn of [false, true])
@@ -56,37 +47,28 @@ const me = (over: Partial<MeResponse["profile"]> = {}, handle: Partial<MeRespons
 });
 
 describe("profileComplete", () => {
-  test("a name, a gender, a photo and a submitted handle", () => {
+  test("a first name is enough: the guide asks for no gender or photo", () => {
     expect(profileComplete(me())).toBe(true);
-    expect(profileComplete(me({}, { state: "approved" }))).toBe(true);
+    expect(profileComplete(me({ gender: null, photo: null }))).toBe(true);
   });
 
   test.each([
     ["no name", me({ firstName: null })],
     ["a blank name", me({ firstName: "  " })],
-    ["no gender", me({ gender: null })],
-    ["no photo", me({ photo: null })],
-    ["no handle", me({}, { state: "missing", kind: null, handle: null })],
   ])("is false with %s", (_name, value) => {
     expect(profileComplete(value)).toBe(false);
   });
 
-  test("a rejected handle does not hold the member in onboarding", () => {
+  // The handle step left with go-together, so an account without one, or with one turned down, is not held in onboarding.
+  test("the handle does not hold the member in onboarding", () => {
+    expect(profileComplete(me({}, { state: "missing", kind: null, handle: null }))).toBe(true);
     expect(profileComplete(me({}, { state: "rejected", rejectReason: "not_found" }))).toBe(true);
-  });
-});
-
-describe("handleNeedsAttention", () => {
-  test("is true for a rejected handle only", () => {
-    expect(handleNeedsAttention(me({}, { state: "rejected", rejectReason: "not_found" }))).toBe(true);
-    expect(handleNeedsAttention(me())).toBe(false);
-    expect(handleNeedsAttention(me({}, { state: "approved" }))).toBe(false);
   });
 });
 
 const NOTICE = "2026-10-26";
 const meOf = (over: { consent?: boolean; complete?: boolean } = {}) => {
-  const value = me(over.complete === false ? { photo: null } : {});
+  const value = me(over.complete === false ? { firstName: null } : {});
   return { ...value, consent: { noticeVersion: NOTICE, current: over.consent ?? true } };
 };
 

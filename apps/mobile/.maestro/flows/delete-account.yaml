@@ -1,12 +1,13 @@
 # Deleting an account: the explain page (what goes, what stays), the question, the code on WhatsApp, and then Welcome. After a
 # relaunch the phone is back at Welcome, and the same number starts fresh at the profile form, with nothing of the old account.
-# Hari (+12025550109, the member whose show is over) has no other flow. Written for CI; it has not run on a device yet.
+# The member is the new seeded number (+12025550101), which onboarding gave a first name earlier in the run (config.yaml runs it
+# first). No flow after this one signs it in. Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: delete-account
 tags:
   - settings
 env:
-  MEMBER: "+12025550109"
+  MEMBER: "+12025550101"
 ---
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
@@ -113,7 +114,7 @@ env:
       id: welcome
     timeout: 30000
 
-# The same number starts fresh: a new member goes to the profile form, not to the shows.
+# The same number starts fresh: a new member goes to the profile form, not to Events.
 - tapOn:
     id: welcome-skip
 - extendedWaitUntil:

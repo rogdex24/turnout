@@ -17,6 +17,11 @@ export interface MapFilters {
   category: string | null;
   area: string | null;
   free: boolean;
+  /** The two newcomer pills, as on the app's Events tab: Solo-friendly and Beginner-friendly. */
+  solo: boolean;
+  beginner: boolean;
+  /** One activity tag slug at a time (`board-games`), or null. */
+  activity: string | null;
   q: string;
   /** How the list is grouped; type by default. */
   group: GroupBy;
@@ -29,7 +34,28 @@ export interface Windows {
   weekend: { fromIso: string; toIso: string };
 }
 
-export const DEFAULT_FILTERS: MapFilters = { when: "week", category: null, area: null, free: false, q: "", group: "type" };
+export const DEFAULT_FILTERS: MapFilters = {
+  when: "week",
+  category: null,
+  area: null,
+  free: false,
+  solo: false,
+  beginner: false,
+  activity: null,
+  q: "",
+  group: "type",
+};
+
+// Tag ids as `@turnout/contract/tags` writes them (`tagId`). Spelled out so the eager bundle does not carry the whole vocabulary;
+// test/mapFilters.test.ts checks them against the contract.
+export const SOLO_TAG = "audience:solo-friendly";
+export const BEGINNER_TAG = "skill:beginner";
+const ACTIVITY = "activity:";
+
+/** Whether a type, area, newcomer pill or activity is applied: the Filters pill is marked while one is. */
+export function filtersApplied(filters: MapFilters): boolean {
+  return !!(filters.category || filters.area || filters.solo || filters.beginner || filters.activity);
+}
 
 /** The key a feature is selected by: its venue id, approximate or not. */
 export function selectionKey(feature: MapFeature): string {
@@ -39,6 +65,9 @@ export function selectionKey(feature: MapFeature): string {
 function eventMatches(event: MapEvent, filters: MapFilters, windows: Windows, haystack: string): boolean {
   if (filters.category && event.category !== filters.category) return false;
   if (filters.free && !event.isFree) return false;
+  if (filters.solo && !event.tags.includes(SOLO_TAG)) return false;
+  if (filters.beginner && !event.tags.includes(BEGINNER_TAG)) return false;
+  if (filters.activity && !event.tags.includes(ACTIVITY + filters.activity)) return false;
   if (filters.when !== "week") {
     const { fromIso, toIso } = windows[filters.when];
     // A date-only event has no time to compare, so it counts if its day overlaps the window.
@@ -135,4 +164,10 @@ export function categoriesIn(data: MapCollection): string[] {
 
 export function areasIn(data: MapCollection): string[] {
   return [...new Set(data.features.map((f) => f.properties.area))].sort();
+}
+
+/** The activity slugs the data has events for, so the Activity select never offers an empty choice. */
+export function activitiesIn(data: MapCollection): string[] {
+  const tags = data.features.flatMap((f) => f.properties.events.flatMap((e) => e.tags));
+  return [...new Set(tags.filter((tag) => tag.startsWith(ACTIVITY)).map((tag) => tag.slice(ACTIVITY.length)))].sort();
 }

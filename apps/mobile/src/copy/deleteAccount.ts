@@ -12,7 +12,6 @@ export const deleteAccount = {
   erased: DELETION_ERASED,
   keptTitle: "What we keep",
   kept: DELETION_KEPT,
-  groupTold: "You have a plan with a group coming up. The group will be told someone left, never who.",
   continue: "Continue",
   confirm: {
     title: "Delete your account?",

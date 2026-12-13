@@ -16,6 +16,7 @@ import { whatsappOtpSender } from "./vendors/whatsappOtp.js";
 
 export type { AppContext } from "./context.js";
 export { ConfigError } from "./env.js";
+export { OUTBOUND_PREFIX, outboundRedirect } from "./outbound.js";
 export { afterRestore, RESTORE_MARKER_SUFFIX } from "./restore.js";
 export { runTickerPass, startTicker } from "./ticker.js";
 

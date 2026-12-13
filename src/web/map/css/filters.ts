@@ -25,6 +25,8 @@ details.pill.filters { padding: 0; }
 .filters-popover label, .pill.filters label { display: grid; gap: var(--spacing-1); padding-block: var(--spacing-1); font: var(--weight-meta) var(--font-meta); }
 .pill.filters select, .filters-popover select { height: var(--control-height); font: var(--weight-body) var(--font-body); padding: 0 var(--spacing-2); border-radius: var(--rounded-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .filters-popover .link { min-height: var(--hit); }
+.filters-popover .newcomer { display: flex; flex-wrap: wrap; gap: var(--spacing-2); padding-block: var(--spacing-1); }
+.pill.filters label.check { display: flex; align-items: center; gap: var(--spacing-2); }
 .filters-popover select:focus-visible, .filters-popover [data-slot="combobox-input"]:focus-visible, .filters-popover [data-slot="combobox-trigger"]:focus-visible, .detents button:focus-visible, .sheet-handle:focus-visible {
   outline: var(--ring-focus) solid var(--primary); outline-offset: var(--ring-offset); }
 .count { padding: 0 var(--spacing-4) var(--spacing-2); font: var(--weight-control) var(--font-control); font-variant-numeric: tabular-nums; }

@@ -45,9 +45,9 @@ Decisions for the owner:
 
 Needs the Apple account from item 2.
 
-The server sends push to Android (FCM) only. The flow runs on timed nudges: the T-24h reminder, the
-reveal at T-3h, the meeting point, the after-show check. Without push, an iPhone member has to open the
-app at the right moment.
+The server sends push to Android (FCM) only. Go-together ran on timed nudges (the T-24h reminder, the
+reveal at T-3h, the meeting point, the after-show check); it is parked (`AGENTS.md`, "Parked: go-together"),
+so today no notice kind has a screen of its own and a tap opens Home.
 
 - [ ] Owner: create an APNs key in the Apple account and give it to EAS credentials and the host.
 - Engineering: server sender for APNs (or FCM for both platforms), the iOS entitlement, and a device test.
@@ -56,8 +56,9 @@ app at the right moment.
 
 About a day. Needs the owner for about an hour, to answer what is a bug and what is intended.
 
-Every flow with the seeded test numbers: onboarding, ticket upload and check, joining a show, the reveal,
-meeting, after the show, reports, and suspended, stopped and banned accounts. Light and dark, the largest
+Every flow with the seeded test numbers: onboarding, the shows list, a show, reels, the You tab and its
+settings pages, delete account, and suspended and banned accounts. The ticket, plan, group, meet card,
+thread, report and after-show screens are parked with go-together. Light and dark, the largest
 text size, VoiceOver and TalkBack. Each break becomes an issue.
 
 Already known from the Codex review, all fixed by 2026-12-10:
@@ -70,7 +71,6 @@ Already known from the Codex review, all fixed by 2026-12-10:
 
 - Around 2026-12-16: move to the Expo 58.1 patch set once it passes the 14-day `minimumReleaseAge`.
   Then drop `continue-on-error` from the expo-doctor and `expo install --check` steps in `ci.yml`.
-- Watch the Maestro plan bar flow on iOS 26: the bottom accessory draws the bar twice, once per placement.
 
 ## Then: a real show
 

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { checkInOpen, meetPhase, nextMeetBoundary, watchesLocation } from "./meetWindow";
 
 const startsAt = "2026-11-07T13:30:00.000Z";

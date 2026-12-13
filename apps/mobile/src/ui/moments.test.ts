@@ -6,7 +6,7 @@ jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn().mockResolvedValue(undefined),
   impactAsync: jest.fn().mockResolvedValue(undefined),
   NotificationFeedbackType: { Success: "success", Warning: "warning" },
-  ImpactFeedbackStyle: { Medium: "medium" },
+  ImpactFeedbackStyle: { Light: "light", Medium: "medium" },
 }));
 
 // The haptics module is mocked by name and read through requireMock: only moments.ts may import expo-haptics.
@@ -25,9 +25,13 @@ beforeEach(() => {
 
 it("plays the haptic when Reduce Motion is off", async () => {
   reduceMotionIs(false);
-  moments.groupConfirmed();
+  moments.reviewPosted();
+  moments.saved();
+  moments.booked();
   await flush();
   expect(Haptics.notificationAsync).toHaveBeenCalledWith("success");
+  expect(Haptics.impactAsync).toHaveBeenCalledWith("light");
+  expect(Haptics.impactAsync).toHaveBeenCalledWith("medium");
   moments.selection();
   await flush();
   expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
@@ -36,8 +40,9 @@ it("plays the haptic when Reduce Motion is off", async () => {
 it("plays nothing once Reduce Motion is known to be on", async () => {
   reduceMotionIs(true);
   moments.selection();
-  moments.imHere();
-  moments.meetCardLive();
+  moments.reviewPosted();
+  moments.saved();
+  moments.booked();
   moments.error();
   await flush();
   expect(Haptics.selectionAsync).not.toHaveBeenCalled();

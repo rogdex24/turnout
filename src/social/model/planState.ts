@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { PLAN_STATES, type PlanReason, type PlanState, TERMINAL_PLAN_STATES, type WITHDRAWN_REASONS } from "@turnout/contract/app/plans";
 
 /** Everything that can happen to a plan. The caller decides which one it is; this file only says where it leads. */

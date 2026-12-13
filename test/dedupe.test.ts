@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { groupDuplicates, titleSimilarity } from "../src/catalog/dedupe.js";
-import type { EventRow } from "../src/catalog/types.js";
+import type { ListingRow } from "../src/catalog/types.js";
 
 test("groups a near-miss title at the same venue and night, across two sources", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -31,7 +31,7 @@ test("groups a near-miss title at the same venue and night, across two sources",
 });
 
 test("does not group two different shows at the same venue and night", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -58,7 +58,7 @@ test("does not group two different shows at the same venue and night", () => {
 });
 
 test("does not group the same title at different venues", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -90,7 +90,7 @@ test("titleSimilarity is 1 for identical titles and well below the match thresho
 });
 
 test("groups the same real event listed under two different sources, within the 90-minute window", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "communitie-a",
       source: "communitie",
@@ -118,7 +118,7 @@ test("groups the same real event listed under two different sources, within the 
 });
 
 test("does not group the same venue and title outside the 90-minute window", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -151,7 +151,7 @@ test("never merges two occurrences that came from one source's own single multi-
   // (same source_event_id, two source_slot_id occurrences upstream), so
   // fuzzy dedupe must never second-guess that and collapse one out of
   // existence.
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -178,7 +178,7 @@ test("never merges two occurrences that came from one source's own single multi-
 });
 
 test("still merges the same event resubmitted under a second id on the same source", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "communitie",
@@ -204,7 +204,7 @@ test("still merges the same event resubmitted under a second id on the same sour
   expect(groups.size).toBe(1);
 });
 
-const at = (iso: string, id: string, source: string): EventRow => ({
+const at = (iso: string, id: string, source: string): ListingRow => ({
   id,
   source,
   sourceEventId: id,
@@ -255,7 +255,7 @@ test("finds a match separated by many out-of-window rows", () => {
 });
 
 test("merges across sources when one of them omits the venue", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "townscript",
@@ -281,7 +281,7 @@ test("merges across sources when one of them omits the venue", () => {
 });
 
 test("merges when two sources name the same venue at different granularity", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "district",
@@ -307,7 +307,7 @@ test("merges when two sources name the same venue at different granularity", () 
 });
 
 test("a missing venue abstains, it does not excuse an unrelated title", () => {
-  const rows: EventRow[] = [
+  const rows: ListingRow[] = [
     {
       id: "a",
       source: "townscript",

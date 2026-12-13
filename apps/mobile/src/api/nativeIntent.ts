@@ -1,15 +1,18 @@
 import Constants from "expo-constants";
 import { type LinkContext, normalizeLinkHost, resolveSystemPath } from "@/model/linking";
-import { groupsEnabled } from "./features";
 import { holdIfGated } from "./pendingLink";
 import { appVariant } from "./variant";
 
-function context(): LinkContext {
+/** The build's `go.<host>` for app links, or null when the build has none. */
+export function appLinkHost(): string | null {
   const extra = Constants.expoConfig?.extra;
+  return normalizeLinkHost(typeof extra?.linkHost === "string" ? extra.linkHost : undefined);
+}
+
+function context(): LinkContext {
   return {
-    linkHost: normalizeLinkHost(typeof extra?.linkHost === "string" ? extra.linkHost : undefined),
+    linkHost: appLinkHost(),
     scheme: String(Constants.expoConfig?.scheme ?? ""),
-    goEnabled: groupsEnabled(),
     devClient: __DEV__,
     pushHook: appVariant() === "e2e",
   };
@@ -17,7 +20,7 @@ function context(): LinkContext {
 
 /**
  * Every link the system opens (an https link on the link host, or the app's own scheme) comes through here before the router sees it.
- * Only a show and its go flow are allowed; anything else opens Home. A show opened before onboarding is done waits in `pendingLink`. https://docs.expo.dev/router/advanced/native-intent/
+ * Only an event is allowed; anything else opens Home. An event opened before onboarding is done waits in `pendingLink`. https://docs.expo.dev/router/advanced/native-intent/
  */
 export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
   return holdIfGated(resolveSystemPath(path, context()));

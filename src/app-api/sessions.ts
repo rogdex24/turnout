@@ -1,14 +1,6 @@
 import type { TokenPair } from "@turnout/contract/app/auth";
 import { getMember } from "../social/members.js";
-import {
-  chainStart,
-  getSession,
-  getSessionByRefreshHash,
-  insertSession,
-  revokeAllSessions,
-  revokeSession,
-  rotateSession,
-} from "../social/sessions.js";
+import { getSession, getSessionByRefreshHash, insertSession, revokeAllSessions, revokeSession, rotateSession } from "../social/sessions.js";
 import { ulid } from "../utils/ulid.js";
 import type { AppContext } from "./context.js";
 import { unauthorized } from "./errors.js";
@@ -67,7 +59,7 @@ export async function refreshSession(app: AppContext, refreshToken: string, now:
   }
   if (row.revoked_at !== null || new Date(row.expires_at).getTime() <= now.getTime()) throw unauthorized();
   const member = getMember(app.db, row.member_id);
-  if (member === null || member.deleted_at !== null || member.status === "banned" || member.status === "deleted") {
+  if (member === null || member.deleted_at !== null || member.state === "banned" || member.state === "deleted") {
     revokeSession(app.db, row.id, now);
     throw unauthorized();
   }
@@ -80,7 +72,7 @@ export async function refreshSession(app: AppContext, refreshToken: string, now:
     refreshHash: next.hash,
     now,
     refreshDays: app.config.tunables.session.refreshDays,
-    chain: { startedAt: chainStart(row), maxDays: app.config.tunables.session.chainMaxDays },
+    chain: { startedAt: row.chain_started_at, maxDays: app.config.tunables.session.chainMaxDays },
   });
   if (!rotated) {
     // Two requests used the same token at once: only one can win, and the other looks like a replay.

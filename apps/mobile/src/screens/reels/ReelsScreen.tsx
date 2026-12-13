@@ -5,12 +5,12 @@ import { queryKeys } from "@/api/keys";
 import { reelsQuery, saveReel } from "@/api/reels";
 import { pendingRead } from "@/model/apiError";
 import { useApi } from "@/providers/hooks";
-import type { ShowPageProps } from "./ReelPage";
+import type { EventPageProps } from "./ReelPage";
 import { type ReelsList, ReelsView } from "./ReelsView";
 
 export interface ReelsScreenProps {
   /** The show's page for the swipe to the left, with a way back to the reel. */
-  ShowPage: ComponentType<ShowPageProps>;
+  EventPage: ComponentType<EventPageProps>;
   /** False while another tab or screen is in front: no reel plays. */
   playing?: boolean;
 }
@@ -28,7 +28,7 @@ const withSaved = (feed: Feed | undefined, reelId: string, saved: boolean): Feed
  * it through refetches. Each reel has at most one request out: a change made meanwhile is sent when it settles, so a late PUT
  * never lands after the DELETE that followed it. When a request fails the wish is dropped and the feed is read again.
  */
-export function ReelsScreen({ ShowPage, playing = true }: ReelsScreenProps) {
+export function ReelsScreen({ EventPage, playing = true }: ReelsScreenProps) {
   const api = useApi();
   const queryClient = useQueryClient();
   const feed = useInfiniteQuery(reelsQuery(api));
@@ -88,7 +88,7 @@ export function ReelsScreen({ ShowPage, playing = true }: ReelsScreenProps) {
       onRetry={() => void feed.refetch()}
       onRetryMore={() => void feed.fetchNextPage()}
       onToggleSave={toggleSave}
-      ShowPage={ShowPage}
+      EventPage={EventPage}
       playing={playing}
     />
   );

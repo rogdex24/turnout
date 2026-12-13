@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 /** Every user-facing string lives under src/copy. After the show (B13.1). */
 export const after = {
   title: "After the show",

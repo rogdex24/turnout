@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { SHOWS, showFixture } from "@/api/showFixtures";
-import { dayGroups, listItems } from "@/model/showList";
+import { EVENTS, eventFixture } from "@/api/eventFixtures";
+import { dayGroups, listItems } from "@/model/eventList";
+import { DEFAULT_HOME_FILTERS } from "@/model/homeFilters";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { type HomeList, HomeView, type HomeViewProps } from "./HomeView";
 
@@ -12,7 +13,7 @@ type Story = StoryObj;
 const noop = () => undefined;
 /** The list is built against a fixed clock, so the story reads the same every day. */
 const NOW = Date.parse("2026-10-30T09:00:00+05:30");
-const ready = (shows = SHOWS): HomeList => ({ status: "ready", items: listItems(dayGroups(shows, NOW)) });
+const ready = (events = EVENTS): HomeList => ({ status: "ready", items: listItems(dayGroups(events, NOW)) });
 
 const AREAS = [
   { slug: "hitec-city", label: "Hitec City" },
@@ -23,10 +24,8 @@ const AREAS = [
 const base: HomeViewProps = {
   list: ready(),
   areas: AREAS,
-  selectedArea: null,
-  onSelectArea: noop,
-  strip: null,
-  plan: null,
+  filters: DEFAULT_HOME_FILTERS,
+  onChangeFilters: noop,
   offline: false,
   refreshing: false,
   onRefresh: noop,
@@ -34,7 +33,7 @@ const base: HomeViewProps = {
   more: "idle",
   onRetryMore: noop,
   onRetry: noop,
-  onOpenShow: noop,
+  onOpenEvent: noop,
 };
 
 const framed = (props: Partial<HomeViewProps>) => () => (
@@ -51,28 +50,19 @@ export const Refreshing: Story = { render: framed({ refreshing: true }) };
 export const Empty: Story = { render: framed({ list: ready([]), areas: [] }) };
 export const AreaFiltered: Story = {
   render: framed({
-    selectedArea: "banjara-hills",
-    list: ready(SHOWS.filter((show) => show.venue.area === "banjara-hills")),
+    filters: { ...DEFAULT_HOME_FILTERS, area: "banjara-hills" },
+    list: ready(EVENTS.filter((event) => event.venue.area === "banjara-hills")),
   }),
 };
-export const EmptyArea: Story = { render: framed({ selectedArea: "jubilee-hills", list: ready([]) }) };
-export const OneShow: Story = { render: framed({ list: ready([showFixture()]) }) };
+export const EmptyArea: Story = { render: framed({ filters: { ...DEFAULT_HOME_FILTERS, area: "jubilee-hills" }, list: ready([]) }) };
+export const SoloWeekend: Story = {
+  render: framed({
+    filters: { ...DEFAULT_HOME_FILTERS, window: "weekend", solo: true },
+    list: ready(EVENTS.filter((event) => event.tags.includes("audience:solo-friendly"))),
+  }),
+};
+export const EmptyWeekend: Story = { render: framed({ filters: { ...DEFAULT_HOME_FILTERS, window: "weekend" }, list: ready([]) }) };
+export const OneEvent: Story = { render: framed({ list: ready([eventFixture()]) }) };
 export const ErrorServer: Story = { render: framed({ list: { status: "error", kind: "server" } }) };
 export const ErrorOffline: Story = { render: framed({ list: { status: "error", kind: "offline" }, offline: true }) };
 export const Offline: Story = { render: framed({ offline: true }) };
-export const HandlePending: Story = { render: framed({ strip: { state: "pending" } }) };
-export const HandleRejected: Story = {
-  render: framed({ strip: { state: "rejected", reason: "private_or_empty", onChange: noop } }),
-};
-export const WithPlan: Story = {
-  render: framed({
-    plan: {
-      title: "The Monsoon Theory",
-      category: "music",
-      when: "Fri 8:00 PM",
-      status: "Finding your group",
-      live: true,
-      onPress: noop,
-    },
-  }),
-};

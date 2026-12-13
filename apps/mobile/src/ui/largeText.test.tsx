@@ -3,8 +3,7 @@ import { displayFaces, fontScaling, spacing } from "@turnout/design-tokens";
 import { Dimensions, PixelRatio, StyleSheet } from "react-native";
 import { Loaded } from "@/screens/home/HomeView.stories";
 import { Early } from "@/screens/meet/MeetView.stories";
-import { GroupConfirmed } from "@/screens/plan/PlanView.stories";
-import { NobodyPicked } from "@/screens/report/ReportView.stories";
+import { PlanSteps } from "@/screens/plan/PlanSteps";
 import { SendAgainWait } from "@/screens/signin/CodeView.stories";
 import { Empty as PhoneEmpty } from "@/screens/signin/PhoneView.stories";
 import { Conversation } from "@/screens/thread/ThreadView.stories";
@@ -127,26 +126,6 @@ describe("rows grow with the largest text size", () => {
     }
   });
 
-  it("the report people become rows, so a name sits beside its avatar instead of breaking inside the word", async () => {
-    const Story = NobodyPicked.render as () => React.ReactElement;
-    await render(
-      <TextScaleContext value={LARGEST_TEXT_SCALE}>
-        <Story />
-      </TextScaleContext>,
-    );
-    const groups = screen.getAllByTestId("report-people");
-    expect(groups.length).toBeGreaterThan(0);
-    for (const group of groups) {
-      expect(group.props.className).not.toContain("flex-row");
-      const people = within(group).getAllByRole("radio");
-      expect(people.length).toBeGreaterThan(0);
-      for (const person of people) {
-        expect(person.props.className).toContain("flex-row");
-        expect(person.props.className).not.toMatch(/(^|\s)w-/);
-      }
-    }
-  });
-
   it("a centred bar title keeps clear of the wider side and ends in an ellipsis", async () => {
     await render(
       <TextScaleContext value={1}>
@@ -250,12 +229,19 @@ describe("rows grow with the largest text size", () => {
   });
 
   it("the plan steps stack in a column, so no step label breaks inside a word", async () => {
-    jest.spyOn(PixelRatio, "getFontScale").mockReturnValue(1);
-    const Story = GroupConfirmed.render as () => React.ReactElement;
-    await render(<Story />);
-    const row = within(screen.getByTestId("matrix-light-1")).getByTestId("plan-steps");
-    expect(row.props.className).toMatch(/(^|\s)flex-row(\s|$)/);
-    const column = within(screen.getByTestId(`matrix-light-${LARGEST_TEXT_SCALE}`)).getByTestId("plan-steps");
+    const steps = ["done", "now", "pending"] as const;
+    await render(
+      <TextScaleContext value={1}>
+        <PlanSteps steps={steps} />
+      </TextScaleContext>,
+    );
+    expect(screen.getByTestId("plan-steps").props.className).toMatch(/(^|\s)flex-row(\s|$)/);
+    await render(
+      <TextScaleContext value={LARGEST_TEXT_SCALE}>
+        <PlanSteps steps={steps} />
+      </TextScaleContext>,
+    );
+    const column = screen.getByTestId("plan-steps");
     expect(column.props.className).not.toMatch(/(^|\s)flex-row(\s|$)/);
     // Each step is a bar beside its label, and the label has the rest of the width.
     for (const step of within(column).getAllByTestId("plan-step")) expect(step.props.className).toMatch(/(^|\s)flex-row(\s|$)/);

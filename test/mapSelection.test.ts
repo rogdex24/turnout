@@ -16,6 +16,7 @@ const event = (id: string): MapEvent => ({
   sourceUrl: null,
   imageUrl: null,
   organiser: null,
+  tags: [],
 });
 const venue = (venueId: string, ...ids: string[]): MapFeature => ({
   type: "Feature",

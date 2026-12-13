@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { DAY_MS, IST_OFFSET_MS } from "../../utils/time.js";
 import { joinUntil } from "./eligibility.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./tunables.js";

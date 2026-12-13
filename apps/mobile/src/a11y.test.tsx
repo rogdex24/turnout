@@ -3,7 +3,6 @@ import { createElement, type ReactElement } from "react";
 import { Pressable, Switch, TextInput } from "react-native";
 import type { TestInstance } from "test-renderer";
 import { loadStories, STORY_FILES } from "../jest/stories";
-import { Ready } from "./screens/after/AfterView.stories";
 import { SafetySheet } from "./screens/meet/SafetySheet";
 import { Conversation } from "./screens/thread/ThreadView.stories";
 
@@ -56,7 +55,7 @@ describe("every story", () => {
   it("finds the stories, at least one per file, under unique titles so the Storybook ids are unique", () => {
     const titleByFile = new Map(loadStories().map((story) => [story.file, story.title]));
     const titles = [...titleByFile.values()];
-    expect(STORY_FILES.length).toBeGreaterThanOrEqual(50);
+    expect(STORY_FILES.length).toBeGreaterThanOrEqual(35);
     expect(titleByFile.size).toBe(STORY_FILES.length);
     for (const title of titles) expect(title).toMatch(/^[A-Za-z]+\/[A-Za-z]+$/);
     expect(new Set(titles).size).toBe(titles.length);
@@ -83,13 +82,6 @@ describe("sheets opened from a view", () => {
     await render(createElement(Conversation.render as () => ReactElement));
     await fireEvent(screen.getAllByTestId(/^thread-item-/)[0] as never, "longPress");
     expect(screen.getByTestId("thread-report")).toBeOnTheScreen();
-    expect(accessibilityMisses(screen.container)).toEqual([]);
-  });
-
-  it("the after-the-show confirmation", async () => {
-    await render(createElement(Ready.render as () => ReactElement));
-    await fireEvent.press(screen.getAllByTestId(/^after-mark-m-/)[0] as never);
-    expect(screen.getByTestId("after-confirm")).toBeOnTheScreen();
     expect(accessibilityMisses(screen.container)).toEqual([]);
   });
 });

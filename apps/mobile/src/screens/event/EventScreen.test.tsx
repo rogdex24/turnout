@@ -1,0 +1,286 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking, Share } from "react-native";
+import { savedFromEvent } from "@/api/activity";
+import { eventDetailFixture } from "@/api/eventFixtures";
+import { queryKeys } from "@/api/keys";
+import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { common } from "@/copy/common";
+import { event as copy } from "@/copy/event";
+import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
+import { review as reviewCopy } from "@/copy/review";
+import { formatEventWhen } from "@/model/eventTime";
+import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
+import { AppProviders } from "@/providers/AppProviders";
+import { createTestApp, meFixture } from "@/providers/testing";
+import { SAMPLE_CONFIG } from "../notice/fixtures";
+import { EventScreen } from "./EventScreen";
+
+const mockTrack = jest.fn();
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
+
+let openURL: jest.SpyInstance;
+let now: jest.SpyInstance;
+/** The fixture starts at 8 PM IST on 30 Oct; the page is opened the day before unless a test moves the clock. */
+const BEFORE_START = Date.parse("2026-10-29T10:00:00.000Z");
+beforeEach(() => {
+  openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  now = jest.spyOn(Date, "now").mockReturnValue(BEFORE_START);
+});
+
+afterEach(() => {
+  clearTestClients();
+  openURL.mockRestore();
+  now.mockRestore();
+  mockTrack.mockClear();
+});
+
+const NO_CONTENT = { status: 204, text: "", retryAfter: null };
+
+async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, eventId = "monsoon-theory") {
+  const onBack = jest.fn();
+  const onSeeEvents = jest.fn();
+  const onOpenHost = jest.fn();
+  const app = await createTestApp({
+    me: meFixture({ handle: { state: "approved" } }),
+    welcomeSeen: true,
+    routes: {
+      [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
+      "GET /saves": json(200, { saves: [] }),
+      "GET /follows": json(200, { follows: [] }),
+      "GET /config": json(200, SAMPLE_CONFIG),
+      [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
+      [`GET /events/${eventId}/going-alone`]: json(200, { goingAlone: null }),
+      [`POST /events/${eventId}/click`]: NO_CONTENT,
+      [`PUT /events/${eventId}/save`]: NO_CONTENT,
+      ...routes,
+    },
+  });
+  await render(
+    <AppProviders deps={app.deps}>
+      <EventScreen eventId={eventId} onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
+    </AppProviders>,
+  );
+  return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
+}
+
+describe("EventScreen", () => {
+  it("loads the show by its public id with no token, and shows it", async () => {
+    const app = await open();
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+    expect(screen.getByText("Phoenix Arena")).toBeOnTheScreen();
+    const [call] = app.transport.callsTo("GET /api/events/monsoon-theory") as unknown as { headers: Record<string, string> }[];
+    expect(call?.headers.authorization).toBeUndefined();
+  });
+
+  it("shows a placeholder first", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await open({
+      "GET /api/events/monsoon-theory": async () => {
+        await held;
+        return json(200, eventDetailFixture());
+      },
+    });
+    expect(screen.getByTestId("event-loading")).toBeOnTheScreen();
+    await act(async () => release());
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+  });
+
+  it("hands the ticket and the listing to the browser", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    await fireEvent.press(screen.getByTestId("event-source"));
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/source/monsoon-theory");
+  });
+
+  it("does not hand anything but a web address to the browser", async () => {
+    await open({
+      "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ source: { name: "BookMyShow", url: "tel:+910000000100" } })),
+    });
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-source")).toBeNull();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("does not crash when the browser cannot open the link", async () => {
+    openURL.mockRejectedValue(new Error("no browser"));
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(screen.getByTestId("event")).toBeOnTheScreen();
+  });
+
+  it("counts the funnel: the show once it is on screen, and Book", async () => {
+    await open();
+    await screen.findByTestId("event-ticket");
+    expect(mockTrack).toHaveBeenCalledWith("event_viewed", { event_id: "monsoon-theory" });
+    await fireEvent.press(screen.getByTestId("event-book"));
+    expect(mockTrack).toHaveBeenCalledWith("book_tapped", { event_id: "monsoon-theory" });
+    expect(mockTrack.mock.calls.filter(([name]) => name === "event_viewed")).toHaveLength(1);
+  });
+
+  it("does not count a view for a show that did not load", async () => {
+    await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
+    expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
+    expect(mockTrack).not.toHaveBeenCalledWith("event_viewed", expect.anything());
+  });
+
+  it("says so when the show is gone (404) and sends the person to the shows", async () => {
+    const { onSeeEvents } = await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
+    expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(copy.notFound.action));
+    expect(onSeeEvents).toHaveBeenCalled();
+  });
+
+  it("shows a plain error with Try again for another failure, and the retry loads the show", async () => {
+    const app = await open({ "GET /api/events/monsoon-theory": json(400, { error: "bad" }) });
+    app.queryClient.setQueryDefaults(queryKeys.eventDetail(app.eventId), { retry: false });
+    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail(app.eventId) }));
+    expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
+    app.transport.set("GET /api/events/monsoon-theory", json(200, eventDetailFixture()));
+    await fireEvent.press(screen.getByText(common.retry));
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+  });
+
+  it("goes back from the back button", async () => {
+    const { onBack } = await open();
+    // The loading view has its own back button, which the loaded show replaces; press the one that stays.
+    await screen.findByTestId("event-ticket");
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(onBack).toHaveBeenCalled();
+  });
+
+  it("records the booking click without waiting for it, and opens the page", async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const app = await open({
+      "POST /events/monsoon-theory/click": async () => {
+        await held;
+        return NO_CONTENT;
+      },
+    });
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(app.transport.callsTo("POST /events/monsoon-theory/click")).toHaveLength(1);
+    await act(async () => release());
+  });
+
+  it("saves the event, shows it saved at once, and counts it", async () => {
+    const after = { saves: [savedFromEvent(eventDetailFixture(), "2026-10-29T10:00:00.000Z")] };
+    const app = await open({ "GET /saves": [json(200, { saves: [] }), json(200, after)] });
+    await fireEvent.press(await screen.findByTestId("event-save"));
+    expect(await screen.findByText(copy.saved)).toBeOnTheScreen();
+    expect(app.transport.callsTo("PUT /events/monsoon-theory/save")).toHaveLength(1);
+    expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "monsoon-theory", saved: true });
+  });
+
+  it("drops Book and Save once the event has started, and keeps the review action", async () => {
+    now.mockReturnValue(Date.parse("2026-10-30T15:00:00.000Z"));
+    await open();
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-book")).toBeNull();
+    expect(screen.queryByTestId("event-save")).toBeNull();
+    expect(await screen.findByTestId("review-action")).toBeOnTheScreen();
+  });
+
+  it("opens the host page", async () => {
+    const { onOpenHost } = await open();
+    await fireEvent.press(await screen.findByTestId("event-host"));
+    expect(onOpenHost).toHaveBeenCalledWith("org-monsoon");
+  });
+
+  it("shows the rollup and three reviews labelled as members' words, and the review action", async () => {
+    await open();
+    expect(await screen.findByText(reviewCopy.membersWords)).toBeOnTheScreen();
+    expect(screen.getAllByTestId("review-card")).toHaveLength(3);
+    expect(screen.getByTestId("review-action")).toBeOnTheScreen();
+  });
+
+  it("Report on a review opens an email to the grievance officer naming the review and the event", async () => {
+    await open();
+    expect(await screen.findAllByTestId("review-report")).toHaveLength(3);
+    await fireEvent.press(screen.getByLabelText(reviewCopy.card.reportLabel("Meera")));
+    expect(openURL).toHaveBeenCalledWith(
+      `mailto:grievance@example.com?subject=${encodeURIComponent("Report review rv-1 on event monsoon-theory: The Monsoon Theory")}`,
+    );
+  });
+
+  it("leaves Report off the member's own review", async () => {
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ mine: myReviewFixture({ id: "rv-2" }) })) });
+    await screen.findByText("Arjun");
+    expect(screen.getAllByTestId("review-card")).toHaveLength(3);
+    expect(await screen.findAllByTestId("review-report")).toHaveLength(2);
+    expect(screen.queryByLabelText(reviewCopy.card.reportLabel("Arjun"))).toBeNull();
+    expect(screen.getByLabelText(reviewCopy.card.reportLabel("Meera"))).toBeOnTheScreen();
+  });
+
+  it("shows the newcomer note once members' reviews meet the bar, and not before", async () => {
+    const rollup = { count: 10, averageRating: 4.6, newcomerFriendly: { yes: 8, somewhat: 2, no: 0 }, welcomed: 9 };
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ rollup })) });
+    expect(await screen.findByText(reviewCopy.rollup.welcoming(9, 10))).toBeOnTheScreen();
+    clearTestClients();
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ rollup: { ...rollup, welcomed: 6 } })) });
+    await screen.findByTestId("rating-rollup");
+    expect(screen.queryByTestId("newcomer-badge")).toBeNull();
+  });
+
+  it("shares the title, the IST date and the event link, and counts a completed share", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    expect(share).toHaveBeenCalledWith({
+      message: copy.shareMessage(
+        "The Monsoon Theory",
+        formatEventWhen("2026-10-30T20:00:00+05:30"),
+        "https://go.example.com/e/monsoon-theory",
+      ),
+    });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory" });
+    share.mockRestore();
+  });
+
+  it("does not count a share the person dismissed", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    expect(share).toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalledWith("event_shared", expect.anything());
+    share.mockRestore();
+  });
+
+  it("hides the reviews section when the reviews do not load", async () => {
+    await open({ "GET /events/monsoon-theory/reviews": json(500, { error: "internal" }) });
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-reviews")).toBeNull();
+    expect(screen.queryByText(reviewCopy.membersWords)).toBeNull();
+  });
+  it("follows the event's series from the repeats line", async () => {
+    const followed = { kind: "series", id: "series-monsoon", name: "Monsoon Theory", followedAt: "2026-10-29T10:00:00.000Z" };
+    const app = await open({
+      "PUT /series/series-monsoon/follow": NO_CONTENT,
+      // The list is read again once the follow settles.
+      "GET /follows": [json(200, { follows: [] }), json(200, { follows: [followed] })],
+    });
+    await fireEvent.press(await screen.findByLabelText(copy.followSeriesLabel));
+    expect(await screen.findByLabelText(copy.followingSeriesLabel)).toBeOnTheScreen();
+    expect(app.transport.callsTo("PUT /series/series-monsoon/follow")).toHaveLength(1);
+  });
+
+  it("leaves out the series follow for a one-off event", async () => {
+    await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ series: null })) });
+    await screen.findByTestId("event-ticket");
+    expect(screen.queryByTestId("event-series-follow")).toBeNull();
+  });
+
+  it("shows the going-alone count from the detail and offers the member's own mark", async () => {
+    await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ going_alone_count: 4 })) });
+    expect(await screen.findByText(goingAloneCopy.count(4))).toBeOnTheScreen();
+    expect(await screen.findByLabelText(goingAloneCopy.action)).toBeOnTheScreen();
+  });
+});

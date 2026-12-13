@@ -35,24 +35,39 @@ describe("/privacy and the notice", () => {
     expect(siteResponse(openDb(":memory:"), new Request("http://localhost/privacy/extra")).status).toBe(404);
   });
 
-  test("the version is a date and the text names what is kept, who sees it, WhatsApp and the ban hash", () => {
+  test("the version is a date and the text names what is kept, who sees it, the helpers, going alone and the rights", () => {
     expect(NOTICE_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     for (const phrase of [
       "phone number",
       "first name",
       "gender",
-      "one photo",
+      "a photo",
       "handle",
+      "the events you save",
+      "the booking links you open",
+      "the reviews you write",
       "WhatsApp, a service of Meta",
       "one-way scrambled form of your phone number",
       "delete your account",
       "do not sell your data",
       "grievance officer",
-      "30 days after the show",
       "for one year",
+      "going alone through Turnout",
+      "only once at least two people are",
+      "from 24 hours before it starts",
+      "Share usage data",
+      "Sentry",
+      "PostHog",
+      "Firebase Cloud Messaging",
+      "a random number, used only on those links",
+      "Digital Personal Data Protection Act, 2023",
+      "Data Protection Board of India",
+      "18 and over",
     ]) {
       expect(NOTICE_TEXT).toContain(phrase);
     }
+    // Member reports left with go-together, so the notice does not say we keep them.
+    expect(NOTICE_TEXT).not.toMatch(/report you make/i);
   });
 
   test("the text uses none of the banned words and no em dash", () => {

@@ -41,7 +41,7 @@ async function seed(): Promise<Database> {
   await runSync({
     db,
     fetchedBySource: {
-      bookmyshow: [
+      luma: [
         item("bms-1", { title: "Standup Night", categories: ["Comedy Shows"] }),
         item("bms-2", { title: "Rock Gig", categories: ["Music Shows"] }),
       ],
@@ -100,7 +100,7 @@ test("a mute applies to the listing, calendar feed, sitemap and detail page alik
 
 test("every field can be muted", async () => {
   for (const [field, value, expected] of [
-    ["source", "bookmyshow", ["Pottery Workshop"]],
+    ["source", "luma", ["Pottery Workshop"]],
     ["area", "other", []],
     ["title", "standup", ["Pottery Workshop", "Rock Gig"]],
     ["venue", "Clay", ["Rock Gig", "Standup Night"]],
@@ -130,7 +130,7 @@ test("removing a rule that is not there reports it rather than throwing", async 
 test("countMuted reports what a rule would hide before it is added", async () => {
   const db = await seed();
   expect(countMuted(db, "category", "comedy")).toBe(1);
-  expect(countMuted(db, "source", "bookmyshow")).toBe(2);
+  expect(countMuted(db, "source", "luma")).toBe(2);
   db.close();
 });
 
@@ -160,7 +160,7 @@ test("a muted event does not count toward its venue in /tools/list_venues", asyn
 
 test("countMuted agrees with NOT_MUTED for every field, so the two cannot drift", async () => {
   for (const [field, value] of [
-    ["source", "bookmyshow"],
+    ["source", "luma"],
     ["area", "other"],
     ["category", "comedy"],
     ["title", "STANDUP"],
@@ -169,7 +169,9 @@ test("countMuted agrees with NOT_MUTED for every field, so the two cannot drift"
     const db = await seed();
     const predicted = countMuted(db, field, value);
     addMuteRule(db, field, value);
-    const hidden = (db.prepare(`SELECT COUNT(*) c FROM event WHERE status = 'active' AND NOT ${NOT_MUTED}`).get() as { c: number }).c;
+    const hidden = (
+      db.prepare(`SELECT COUNT(*) c FROM event_summary AS event WHERE state = 'active' AND NOT ${NOT_MUTED}`).get() as { c: number }
+    ).c;
     expect(predicted).toBeGreaterThan(0);
     expect(predicted).toBe(hidden);
     db.close();

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { AT_CAFE_METRES, haversineMetres, toPoint, walkTo } from "./walk";
 
 const cafe = { lat: 17.385, lng: 78.4867 };

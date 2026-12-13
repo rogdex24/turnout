@@ -108,7 +108,9 @@ test("syncs end to end into the database", async () => {
     fetchedBySource: { growezy: [{ id: raw.id, raw, occurrences: toOccurrences(raw, NOW) }] },
   });
 
-  const row = db.prepare("SELECT title, venue_name, source_url, starts_at FROM event WHERE source = 'growezy'").get() as {
+  const row = db
+    .prepare("SELECT title, venue_name, booking_url AS source_url, starts_at FROM event_summary WHERE source = 'growezy'")
+    .get() as {
     title: string;
     venue_name: string;
     source_url: string;

@@ -2,7 +2,7 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import { type FormEvent, lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { categoryLabel } from "../../../catalog/category.js";
 import { LAYOUT } from "../layout.js";
-import { DEFAULT_FILTERS, type MapFilters, type When } from "../model/filters.js";
+import { DEFAULT_FILTERS, filtersApplied, type MapFilters, type When } from "../model/filters.js";
 import { humanize, radiusLabel } from "../model/format.js";
 import { at } from "../model/selection.js";
 import { filtersFromForm } from "../model/url.js";
@@ -19,6 +19,8 @@ export interface FilterBarProps {
   filters: MapFilters;
   categories: string[];
   areas: string[];
+  /** Activity slugs with events in the data. */
+  activities: string[];
   /** The Near me radius while it is on (the button itself is in the control column). */
   near: { km: number | null };
   filtersOpen: boolean;
@@ -84,6 +86,9 @@ export function SearchBox({ filters }: { filters: MapFilters }) {
       <Keep filters={filters} />
       {hidden("category", filters.category)}
       {hidden("area", filters.area)}
+      {hidden("solo", filters.solo)}
+      {hidden("beginner", filters.beginner)}
+      {hidden("activity", filters.activity)}
     </form>
   );
 }
@@ -96,6 +101,7 @@ export function FilterBar({
   filters,
   categories,
   areas,
+  activities,
   near,
   filtersOpen,
   focusArea,
@@ -109,7 +115,7 @@ export function FilterBar({
   const [wantPopover, setWantPopover] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
 
-  const filtersOn = !!(filters.category || filters.area);
+  const filtersOn = filtersApplied(filters);
   const keep = <Keep filters={filters} />;
   const to = (next: Partial<MapFilters>) => at({ ...filters, ...next });
 
@@ -183,6 +189,7 @@ export function FilterBar({
                 filters={filters}
                 categories={categories}
                 areas={areas}
+                activities={activities}
                 open={filtersOpen}
                 focusArea={focusArea}
                 onOpenChange={onFiltersOpen}
@@ -221,6 +228,25 @@ export function FilterBar({
                   </option>
                 ))}
               </select>
+            </label>
+            <label>
+              Activity
+              <select name="activity" defaultValue={filters.activity ?? ""}>
+                <option value="">Any activity</option>
+                {activities.map((a) => (
+                  <option key={a} value={a}>
+                    {humanize(a)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="check">
+              <input type="checkbox" name="solo" value="1" defaultChecked={filters.solo} />
+              Solo-friendly
+            </label>
+            <label className="check">
+              <input type="checkbox" name="beginner" value="1" defaultChecked={filters.beginner} />
+              Beginner-friendly
             </label>
             {keep}
             {hidden("q", filters.q)}

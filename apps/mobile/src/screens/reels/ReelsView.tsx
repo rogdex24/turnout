@@ -11,7 +11,7 @@ import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { useColors } from "@/ui/theme";
-import { ReelPage, type ShowPageProps } from "./ReelPage";
+import { type EventPageProps, ReelPage } from "./ReelPage";
 
 export type ReelsList =
   | { status: "loading" }
@@ -26,7 +26,7 @@ export interface ReelsViewProps {
   onRetry: () => void;
   onRetryMore: () => void;
   onToggleSave: (reel: Reel) => void;
-  ShowPage: ComponentType<ShowPageProps>;
+  EventPage: ComponentType<EventPageProps>;
   /** False while another tab or screen is in front. */
   playing: boolean;
 }
@@ -45,7 +45,7 @@ interface Active {
  * loaded, and buffered once the one on screen has played a while, so a swipe starts at once. Nothing is loaded while the tab is
  * behind another or the app is in the background. The page is dark in both themes, a stage for the video.
  */
-export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onToggleSave, ShowPage, playing }: ReelsViewProps) {
+export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onToggleSave, EventPage, playing }: ReelsViewProps) {
   const colors = useColors();
   const listRef = useRef<FlashListRef<Reel>>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -143,7 +143,7 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
               near={live && (index === activeIndex || index === activeIndex + 1)}
               prime={index === activeIndex + 1 && primedAfter === activeId}
               onToggleSave={onToggleSave}
-              ShowPage={ShowPage}
+              EventPage={EventPage}
             />
           )}
           // One more page at the end while the next reels load, or with Try again when they would not.

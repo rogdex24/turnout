@@ -4,7 +4,6 @@ import { PREF_KEYS } from "@/api/prefs";
 import { SECRET_KEYS } from "@/api/secureStorage";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { deleteAccount as copy } from "@/copy/deleteAccount";
-import { planFixture } from "@/model/planFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { DeleteAccountScreen } from "./DeleteAccountScreen";
@@ -20,7 +19,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}) {
     me: meFixture(),
     welcomeSeen: true,
     acceptedNotice: "2026-10-26",
-    routes: { "GET /plans": json(200, { plans: [] }), "POST /me/delete-code": json(200, CHALLENGE), ...routes },
+    routes: { "POST /me/delete-code": json(200, CHALLENGE), ...routes },
     clearImages,
   });
   app.queryClient.setQueryData(["me"], meFixture());
@@ -45,7 +44,6 @@ describe("DeleteAccountScreen", () => {
     for (const line of copy.erased) expect(screen.getByText(`•  ${line}`)).toBeOnTheScreen();
     for (const line of copy.kept) expect(screen.getByText(`•  ${line}`)).toBeOnTheScreen();
     expect(copy.kept.filter((line) => /phone number/i.test(line))).toHaveLength(1);
-    expect(screen.queryByText(copy.groupTold)).toBeNull();
   });
 
   it("changes nothing until the code is sent, and the code goes to the number ending in the last four digits", async () => {
@@ -133,19 +131,6 @@ describe("DeleteAccountScreen", () => {
     await fireEvent.press(screen.getByTestId("delete-send"));
     expect(await screen.findByText(copy.errors.server)).toBeOnTheScreen();
     expect(screen.getByTestId("delete-confirm")).toBeOnTheScreen();
-  });
-
-  it("tells a person with a group close to the show that the group will be told someone left", async () => {
-    const now = Date.now();
-    const soon = planFixture({
-      id: "plan-soon",
-      state: "group_confirmed",
-      show: { title: "Comedy Night", startsAt: new Date(now + 2 * 3_600_000).toISOString(), venueName: "Phoenix Arena" },
-      ticket: { state: "approved", rejectReason: null },
-      group: { id: "group-1", state: "confirmed", size: 5, revealAt: new Date(now - 3_600_000).toISOString() },
-    });
-    await open({ "GET /plans": json(200, { plans: [soon] }) });
-    expect(await screen.findByText(copy.groupTold)).toBeOnTheScreen();
   });
 
   describe("the code step", () => {

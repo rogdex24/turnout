@@ -28,8 +28,8 @@ import { useColors } from "@/ui/theme";
 import { HeartBurst } from "./HeartBurst";
 import { InstagramEmbed } from "./InstagramEmbed";
 
-export interface ShowPageProps {
-  publicId: string;
+export interface EventPageProps {
+  eventId: string;
   onBack: () => void;
 }
 
@@ -45,7 +45,7 @@ export interface ReelPageProps {
   prime: boolean;
   onToggleSave: (reel: Reel) => void;
   /** The show's page, drawn beside the reel: swiping left brings it in. It gets a way back to the reel. */
-  ShowPage: ComponentType<ShowPageProps>;
+  EventPage: ComponentType<EventPageProps>;
 }
 
 /** The clear top of the foot's gradient, where it fades into the video (DESIGN.md, Reels). */
@@ -79,7 +79,7 @@ const openOnInstagram = (shortcode: string) => void Linking.openURL(reelInstagra
  * One reel, one screen tall, the video filling it with the show's line on a scrim at the foot, with the show it is about one swipe to the left. The reel and the show's page are two pages of a
  * sideways pager, so the swipe follows the finger and a swipe right (or the show's back button) returns to the reel.
  */
-export function ReelPage({ reel, width, height, active, near, prime, onToggleSave, ShowPage }: ReelPageProps) {
+export function ReelPage({ reel, width, height, active, near, prime, onToggleSave, EventPage }: ReelPageProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
@@ -238,14 +238,14 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
                   <Pressable
                     className="min-w-0 flex-1"
                     accessibilityRole="button"
-                    accessibilityLabel={reels.about(reel.showTitle, when)}
+                    accessibilityLabel={reels.about(reel.eventTitle, when)}
                     accessibilityHint={reels.openShow}
                     onPress={openShow}
                     style={dimOnPress}
                     testID="reel-show-line"
                   >
                     <Text variant="title" className="text-on-photo" numberOfLines={2}>
-                      {reel.showTitle}
+                      {reel.eventTitle}
                     </Text>
                     <Text variant="meta" tabular className="text-on-photo">
                       {when}
@@ -293,11 +293,11 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
           ref={showHeading}
           accessible
           accessibilityRole="header"
-          accessibilityLabel={reel.showTitle}
+          accessibilityLabel={reel.eventTitle}
           className="absolute left-0 top-0"
           style={{ width: 1, height: 1 }}
         />
-        {showFor === reel.id || showOpen ? <ShowPage publicId={reel.showId} onBack={back} /> : null}
+        {showFor === reel.id || showOpen ? <EventPage eventId={reel.eventId} onBack={back} /> : null}
       </View>
     </ScrollView>
   );

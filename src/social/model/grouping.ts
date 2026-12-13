@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import type { GroupType } from "@turnout/contract/app/plans";
 import { canChooseWomenOnly, GENDERS, type Gender } from "@turnout/contract/profile";
 import { DEFAULT_TUNABLES, type Tunables } from "./tunables.js";

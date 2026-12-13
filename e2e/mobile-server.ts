@@ -139,28 +139,7 @@ export async function startMobileServer(
       if ((await fetch(`${serveUrl}/api/events?limit=1`)).ok) {
         gate = await startGate(port, servePort);
         const opened = gate;
-        operator = startOperator({
-          dbPath,
-          filesDir: path.join(dir, "files"),
-          token: testToken,
-          port: port + 1,
-          setOnline: (online) => opened.setOnline(online),
-          serverNow: async () => {
-            const response = await fetch(`${serveUrl}/api/app/v1/__test/clock`, {
-              method: "POST",
-              headers: { "content-type": "application/json", "x-staging-test-token": testToken },
-              body: "{}",
-            });
-            return new Date(((await response.json()) as { now: string }).now);
-          },
-          setClock: async (to) => {
-            await fetch(`${serveUrl}/api/app/v1/__test/clock`, {
-              method: "POST",
-              headers: { "content-type": "application/json", "x-staging-test-token": testToken },
-              body: JSON.stringify({ set: to.toISOString(), tick: true }),
-            });
-          },
-        });
+        operator = startOperator({ token: testToken, port: port + 1, setOnline: (online) => opened.setOnline(online) });
         return { url, port, operatorUrl: operator.url, dbPath, testToken, stop };
       }
     } catch {

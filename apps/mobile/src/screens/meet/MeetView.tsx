@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Cafe, GroupMember } from "@turnout/contract/app/groups";
 import {
   ArrowSquareOut,
@@ -72,7 +74,7 @@ export interface MeetViewProps {
   onBack: () => void;
   onRetry: () => void;
   /** Opens the show page. Null while the show is not known. */
-  onOpenShow: (() => void) | null;
+  onOpenEvent: (() => void) | null;
   onOpenMaps: () => void;
   onAskLocation: () => void;
   onOpenSettings: () => void;
@@ -264,11 +266,11 @@ function Ready({ card, ...props }: MeetViewProps & { card: MeetCardData }) {
   return (
     <>
       <ScrollView contentContainerClassName="px-4 pb-6 pt-1" testID="meet-scroll">
-        {props.onOpenShow ? (
+        {props.onOpenEvent ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={showRow}
-            onPress={props.onOpenShow}
+            onPress={props.onOpenEvent}
             className="min-h-11 justify-center"
             style={dimOnPress}
             testID="meet-show"

@@ -11,17 +11,17 @@ export function instagramShortcode(link: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** One reel in the feed: a video already on Instagram, and the show it is about. */
+/** One reel in the feed: a video already on Instagram, and the event it is about. */
 export const reelSchema = z.object({
   id: z.string(),
   source: z.literal("instagram"),
   shortcode: instagramShortcodeSchema,
-  /** The show's public id: the app opens its detail from the catalogue. */
-  showId: z.string(),
-  showTitle: z.string(),
-  /** The show's start, as an ISO time. For an all-day show it is IST midnight of the day and is not a start time. */
+  /** The event's public id: the app opens its detail from the catalogue. */
+  eventId: z.string(),
+  eventTitle: z.string(),
+  /** The event's start, as an ISO time. For an all-day event it is IST midnight of the day and is not a start time. */
   startsAt: z.string(),
-  /** The show has a date but no advertised time (the catalogue's `is_all_day`). Optional so an older server still parses. */
+  /** The event has a date but no advertised time (the catalogue's `is_all_day`). Optional so an older server still parses. */
   isAllDay: z.boolean().optional(),
   /** The caller saved it. */
   saved: z.boolean(),

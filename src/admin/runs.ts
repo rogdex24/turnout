@@ -57,7 +57,7 @@ export function createRunStarter(options: RunStarterOptions): StartRun {
 
     const cutoff = new Date(now().getTime() - ABANDONED_RUN_HOURS * 60 * 60 * 1000).toISOString();
     // Same window runSync uses to abandon a stuck row, so a crashed child cannot block the panel.
-    const running = db.prepare("SELECT 1 FROM sync_run WHERE status = 'running' AND started_at >= ?").get(cutoff);
+    const running = db.prepare("SELECT 1 FROM sync_run WHERE state = 'running' AND started_at >= ?").get(cutoff);
     if (inFlight || running) throw new HttpError(409, "a sync is already running");
 
     fs.mkdirSync(logDir, { recursive: true });

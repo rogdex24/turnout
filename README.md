@@ -78,7 +78,8 @@ curl 'http://localhost:3000/llms.txt'
 
 `GET /api/events` returns listing-eligible rows only (canonical, non-empty
 venue) in the `docs/technical/data-model.md` §10.1 shape. Filters match the HTML site
-(`area`, `category`, `free`, `from`, `to`) plus `max_price`, `limit`
+(`area`, `category`, `free`, `from`, `to`, and one tag per facet such as
+`skill=beginner` or `language=telugu`) plus `max_price`, `limit`
 (default 50, max 200), and optional `lat`/`lng`/`radius_km` distance sort.
 Detail pages emit `schema.org/Event` JSON-LD (omits `endDate` when end≤start; omits empty `streetAddress`). `robots.txt` and a real
 `sitemap.xml` (programmatic + event URLs) are served. `/free`,

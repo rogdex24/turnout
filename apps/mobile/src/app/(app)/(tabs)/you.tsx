@@ -6,12 +6,9 @@ import type { YouTarget } from "@/screens/you/YouView";
 
 const ROUTES = {
   profile: "/settings/profile",
-  social: "/settings/social",
   notifications: "/settings/notifications",
-  blocked: "/settings/blocked",
-  safety: "/settings/safety",
-  howMatching: "/settings/how-matching-works",
   privacy: "/settings/privacy",
+  terms: "/settings/terms",
   grievance: "/settings/grievance",
   deleteAccount: "/settings/delete-account",
 } as const satisfies Record<YouTarget, string>;

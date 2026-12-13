@@ -18,7 +18,7 @@ export function openDb(path: string, { readonly = false, create = true }: OpenDb
   // busy_timeout first: switching the journal mode takes a lock too.
   db.exec("PRAGMA busy_timeout = 5000");
   if (!readonly) db.exec("PRAGMA journal_mode = WAL");
-  // NORMAL syncs the WAL at checkpoints, not every commit: about 4x the write throughput (bench/hot-show.ts). A power loss can drop
+  // NORMAL syncs the WAL at checkpoints, not every commit: about 4x the write throughput (the hot-show bench, on the archive/go-together tag). A power loss can drop
   // the last commits but never corrupts the file, the same window Litestream's one-second replication already accepts.
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec("PRAGMA foreign_keys = ON");

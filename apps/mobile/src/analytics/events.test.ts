@@ -31,20 +31,21 @@ describe("forbiddenKey", () => {
     expect(forbiddenKey({ [key]: "x" })).toBe(key);
   });
 
-  it.each(["show_id", "plan_id", "groups_enabled", "source", "count", "platform"])("allows %s", (key) => {
+  it.each(["event_id", "plan_id", "groups_enabled", "source", "count", "platform"])("allows %s", (key) => {
     expect(forbiddenKey({ [key]: "x" })).toBeNull();
   });
 
   it("finds the key inside a nested object", () => {
-    expect(forbiddenKey({ show_id: "a", extra: { lat: 12.9 } })).toBe("extra.lat");
+    expect(forbiddenKey({ event_id: "a", extra: { lat: 12.9 } })).toBe("extra.lat");
   });
 });
 
 describe("the event registry", () => {
   const names = Object.keys(EVENT_KEYS) as EventName[];
 
-  it("has at least the loop funnel", () => {
-    expect(names).toEqual(expect.arrayContaining(["show_viewed", "go_tapped", "im_here_tapped"]));
+  // go_tapped and im_here_tapped left with go-together.
+  it("has the guide funnel", () => {
+    expect(names).toEqual(expect.arrayContaining(["event_viewed", "book_tapped", "event_saved", "host_followed", "review_posted"]));
   });
 
   it.each(names)("%s declares no location, handle or person property", (name) => {
@@ -55,20 +56,20 @@ describe("the event registry", () => {
 
 describe("safeProps", () => {
   it("passes the declared properties through", () => {
-    expect(safeProps("show_viewed", { show_id: "abc123" })).toEqual({ show_id: "abc123" });
+    expect(safeProps("event_viewed", { event_id: "abc123" })).toEqual({ event_id: "abc123" });
   });
 
   it("drops a property the event does not declare", () => {
-    expect(safeProps("show_viewed", { show_id: "abc123", surprise: "x" } as never)).toEqual({ show_id: "abc123" });
+    expect(safeProps("event_viewed", { event_id: "abc123", surprise: "x" } as never)).toEqual({ event_id: "abc123" });
   });
 
   it("refuses the whole event when a location-like key is present", () => {
-    expect(safeProps("show_viewed", { show_id: "abc123", lat: 12.9 } as never)).toBeNull();
-    expect(safeProps("show_viewed", { show_id: "abc123", handle: "x" } as never)).toBeNull();
-    expect(safeProps("show_viewed", { show_id: "abc123", user_id: "x" } as never)).toBeNull();
+    expect(safeProps("event_viewed", { event_id: "abc123", lat: 12.9 } as never)).toBeNull();
+    expect(safeProps("event_viewed", { event_id: "abc123", handle: "x" } as never)).toBeNull();
+    expect(safeProps("event_viewed", { event_id: "abc123", user_id: "x" } as never)).toBeNull();
   });
 
   it("scrubs a phone number that ends up in a string value", () => {
-    expect(safeProps("buy_tapped", { show_id: "call +1 555-0142 now" })).toEqual({ show_id: "call [phone] now" });
+    expect(safeProps("book_tapped", { event_id: "call +1 555-0142 now" })).toEqual({ event_id: "call [phone] now" });
   });
 });

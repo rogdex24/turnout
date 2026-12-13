@@ -1,3 +1,4 @@
+import { findTag } from "@turnout/contract/tags";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@web/ui/components/combobox";
 import { Popover, PopoverContent } from "@web/ui/components/popover";
 import { type FormEvent, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -12,7 +13,8 @@ interface CategoryOption {
 }
 
 /**
- * The Filters popover: Type as a Combobox with icon labels, Area as a native select. It is its own chunk: the filter row
+ * The Filters popover: Type as a Combobox with icon labels, Area and Activity as native selects, and the two newcomer pills
+ * (Solo-friendly, Beginner-friendly) as on the app's Events tab. It is its own chunk: the filter row
  * loads it on the first open, so most visits never download Popover or Combobox. The pill that opens it lives in the main
  * bundle and is the popover's anchor. Escape and a click outside close it and focus returns to the pill.
  */
@@ -20,6 +22,7 @@ export default function FiltersPopover({
   filters,
   categories,
   areas,
+  activities,
   open,
   focusArea,
   onOpenChange,
@@ -29,6 +32,7 @@ export default function FiltersPopover({
   filters: MapFilters;
   categories: string[];
   areas: string[];
+  activities: string[];
   open: boolean;
   focusArea?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -38,20 +42,26 @@ export default function FiltersPopover({
   const options: CategoryOption[] = categories.map((value) => ({ value }));
   const [category, setCategory] = useState<CategoryOption | null>(options.find((o) => o.value === filters.category) ?? null);
   const [area, setArea] = useState(filters.area ?? "");
+  const [activity, setActivity] = useState(filters.activity ?? "");
+  const [solo, setSolo] = useState(filters.solo);
+  const [beginner, setBeginner] = useState(filters.beginner);
   const areaRef = useRef<HTMLSelectElement>(null);
   // The fields are a draft of the committed filters. When the committed ones move (Back, Forward, Clear all, a link), the draft
   // starts over from them; while they do not move (a pan, closing the popover), an unsubmitted edit stays.
   const resetDraft = useEffectEvent(() => {
     setCategory(categories.includes(filters.category ?? "") ? { value: filters.category! } : null);
     setArea(filters.area ?? "");
+    setActivity(filters.activity ?? "");
+    setSolo(filters.solo);
+    setBeginner(filters.beginner);
   });
   useEffect(() => {
     resetDraft();
-  }, [filters.category, filters.area]);
+  }, [filters.category, filters.area, filters.activity, filters.solo, filters.beginner]);
 
   const apply = (event: FormEvent) => {
     event.preventDefault();
-    onApply({ ...filters, category: category?.value ?? null, area: area || null });
+    onApply({ ...filters, category: category?.value ?? null, area: area || null, activity: activity || null, solo, beginner });
     onOpenChange(false);
   };
 
@@ -130,6 +140,26 @@ export default function FiltersPopover({
               ))}
             </select>
           </label>
+          <label className="grid gap-1 text-[length:var(--size-meta)]">
+            Activity
+            <select name="activity" value={activity} onChange={(e) => setActivity(e.target.value)}>
+              <option value="">Any activity</option>
+              {activities.map((a) => (
+                <option key={a} value={a}>
+                  {findTag("activity", a)?.label ?? a}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings a UA border, padding and min-inline-size; role=group is the same semantics */}
+          <div className="newcomer" role="group" aria-label="Good for newcomers">
+            <button type="button" className={solo ? "pill on" : "pill"} aria-pressed={solo} onClick={() => setSolo(!solo)}>
+              Solo-friendly
+            </button>
+            <button type="button" className={beginner ? "pill on" : "pill"} aria-pressed={beginner} onClick={() => setBeginner(!beginner)}>
+              Beginner-friendly
+            </button>
+          </div>
           <button type="submit" className="button">
             Apply
           </button>

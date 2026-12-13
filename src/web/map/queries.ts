@@ -20,6 +20,7 @@ interface Row {
   sourceUrl: string;
   imageUrl: string | null;
   organiser: string | null;
+  tagIds: string | null;
   venueId: string | null;
   venueName: string | null;
   area: string | null;
@@ -48,7 +49,8 @@ export function loadMap(db: Database, fromIso: string, toIso: string): MapCollec
       `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
               e.id AS publicId,
               e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree,
-              e.source_url AS sourceUrl, e.image_url AS imageUrl, e.organiser_name AS organiser,
+              e.booking_url AS sourceUrl, e.image_url AS imageUrl, e.organiser_name AS organiser,
+              (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = e.id) AS tagIds,
               v.id AS venueId, v.name AS venueName, v.area, v.lat, v.lng, v.geocode_state AS state
        FROM listable_event e LEFT JOIN venue v ON v.id = e.venue_id
        WHERE (e.starts_at >= ? OR (e.time_kind = 'date-only' AND e.starts_at >= ?)) AND e.starts_at < ?
@@ -96,6 +98,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string): MapCollec
       sourceUrl: publicSourceUrl(row.sourceUrl),
       imageUrl: row.imageUrl,
       organiser: row.organiser,
+      tags: row.tagIds ? row.tagIds.split(",") : [],
     });
   }
   return { type: "FeatureCollection", features: [...venues.values()], excludedNoLocation, organisers: trust.organisers(venues) };

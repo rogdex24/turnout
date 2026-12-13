@@ -11,11 +11,15 @@
  *   --api-url <url>             the server address the app uses, for a server behind a tunnel or somewhere else. It wins over --host.
  *   --port <n>                  the server port (3000).
  *   --metro-port <n>            the Metro port (8081).
+ *   --no-metro                  start only the server, for a release build that has the JS bundled in. Build it with
+ *                               EXPO_PUBLIC_API_URL set to the printed server address.
+ *
+ * If Metro exits (for example ENOSPC when the system runs out of file watchers), the server keeps running and a line says so.
  */
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { SEED_MEET_MEMBERS, SEED_MEMBERS, type SeedMember, seedPhone } from "./seed-staging.js";
+import { SEED_MEMBERS, type SeedMember, seedPhone } from "./seed-staging.js";
 
 /** Interface names that are never the network a phone is on: containers, VMs and VPN tunnels. */
 const VIRTUAL_INTERFACE = /^(docker|br-|veth|virbr|vmnet|vboxnet|utun|tun|tap|lo|bridge|awdl|llw|zt|tailscale)/;
@@ -49,16 +53,9 @@ export function devTarget(options: { host: string; apiUrl?: string; port: number
   return { apiUrl: apiUrl ?? (address === null ? null : `http://${address}:${port}`), packagerHost: address };
 }
 
-const DESCRIBE: Record<string, string> = {
+const DESCRIBE: Record<SeedMember["state"], string> = {
   new: "new member, starts at onboarding",
-  handle_pending: "Instagram check pending",
-  handle_rejected: "Instagram handle rejected",
-  matchable: "ready to join shows (women-only groups)",
-  waiting: "has a plan, waiting for a group",
-  grouped_before_reveal: "in a group, before the reveal",
-  meet_card_live: "group meets today",
-  group_of_3: "in a group of three",
-  done: "after a show",
+  ready: "signed up, profile filled in",
   suspended: "suspended",
   stopped: "stopped",
   banned: "banned",
@@ -66,10 +63,8 @@ const DESCRIBE: Record<string, string> = {
 };
 
 /** One line per test number: the number to type, the name and what state the member is in. */
-export function seedTable(members: readonly SeedMember[] = [...SEED_MEMBERS, ...SEED_MEET_MEMBERS]): string {
-  return members
-    .map((member) => `  ${seedPhone(member)}  ${(member.firstName ?? "-").padEnd(6)} ${DESCRIBE[member.state] ?? member.state}`)
-    .join("\n");
+export function seedTable(members: readonly SeedMember[] = SEED_MEMBERS): string {
+  return members.map((member) => `  ${seedPhone(member)}  ${(member.firstName ?? "-").padEnd(6)} ${DESCRIBE[member.state]}`).join("\n");
 }
 
 /**
@@ -89,9 +84,15 @@ export function readLogLine(line: string): { hide: boolean; signIn: boolean } {
   return { hide: route.startsWith("/__test/"), signIn: method === "POST" && route === "/auth/otp" && status === 200 };
 }
 
+/** The line printed when Metro exits on its own. The server is still up, so the person knows what is left running. */
+export function metroExitLine(code: number | null, serverUrl: string): string {
+  const why = code === 0 || code === null ? "Metro stopped" : `Metro exited with code ${code}`;
+  return `\n>>> ${why}. The server is still running at ${serverUrl}. Fix Metro and run it again, or press Ctrl+C to stop the server.\n`;
+}
+
 /** Asks the server for the last sign-in code of each test number and prints the ones that changed. Never throws. */
 async function printNewCodes(serverUrl: string, token: string, printed: Map<string, string>): Promise<void> {
-  const phones = [...SEED_MEMBERS, ...SEED_MEET_MEMBERS].map(seedPhone);
+  const phones = SEED_MEMBERS.map(seedPhone);
   await Promise.all(
     phones.map(async (phone) => {
       try {
@@ -119,7 +120,9 @@ async function main(): Promise<void> {
       "api-url": { type: "string" },
       port: { type: "string", default: "3000" },
       "metro-port": { type: "string", default: "8081" },
+      metro: { type: "boolean", default: true },
     },
+    allowNegative: true,
   });
   const port = Number(values.port);
   const target = devTarget({ host: values.host, apiUrl: values["api-url"], port, lanAddress: pickLanAddress(os.networkInterfaces()) });
@@ -145,10 +148,26 @@ async function main(): Promise<void> {
   console.log(seedTable());
   console.log("Each sign-in code shows here when the app asks for one.\n");
 
+  let stopping = false;
+  const stopWith = (stopMetro: () => void) => async (code: number) => {
+    if (stopping) return;
+    stopping = true;
+    stopMetro();
+    await server.stop();
+    process.exit(code);
+  };
+
+  if (!values.metro) {
+    console.log("Metro is off (--no-metro). The app must be a build with its JS bundled in. Ctrl+C stops the server.\n");
+    const stop = stopWith(() => {});
+    process.on("SIGINT", () => void stop(0));
+    process.on("SIGTERM", () => void stop(0));
+    return;
+  }
+
   const env: Record<string, string> = {
     ...(process.env as Record<string, string>),
     APP_VARIANT: "development",
-    EXPO_PUBLIC_GROUPS_ENABLED: "1",
     DEV_API_PORT: String(port),
   };
   if (target.apiUrl) env.EXPO_PUBLIC_API_URL = target.apiUrl;
@@ -159,17 +178,13 @@ async function main(): Promise<void> {
     stdio: ["inherit", "inherit", "inherit"],
   });
 
-  let stopping = false;
-  const stop = async (code: number) => {
-    if (stopping) return;
-    stopping = true;
-    metro.kill();
-    await server.stop();
-    process.exit(code);
-  };
+  const stop = stopWith(() => metro.kill());
   process.on("SIGINT", () => void stop(0));
   process.on("SIGTERM", () => void stop(0));
-  void metro.exited.then((code) => stop(code ?? 0));
+  // A Metro crash leaves the server up, so a build that already has its JS can keep using it.
+  void metro.exited.then((code) => {
+    if (!stopping) console.log(metroExitLine(code, target.apiUrl ?? serverUrl));
+  });
 }
 
 if (import.meta.main) await main();

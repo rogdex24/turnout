@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 /** Every user-facing string lives under src/copy. The group chat (B12). */
 export const thread = {
   fallbackTitle: "Group chat",

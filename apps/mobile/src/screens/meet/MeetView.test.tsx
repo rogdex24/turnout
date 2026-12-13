@@ -1,6 +1,8 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { groupFixture, MEET_AT, MEMBERS, SHOW_STARTS_AT } from "@/api/groupFixtures";
 import { meet as copy } from "@/copy/meet";
+import { groupFixture, MEET_AT, MEMBERS, SHOW_STARTS_AT } from "./fixtures";
 import { type MeetCardData, MeetView, type MeetViewProps } from "./MeetView";
 
 const noop = () => undefined;
@@ -27,7 +29,7 @@ function view(over: Partial<MeetViewProps> = {}, cardOver: Partial<MeetCardData>
       realMap={false}
       onBack={noop}
       onRetry={noop}
-      onOpenShow={noop}
+      onOpenEvent={noop}
       onOpenMaps={noop}
       onAskLocation={noop}
       onOpenSettings={noop}

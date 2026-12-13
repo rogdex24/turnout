@@ -1,4 +1,4 @@
-# A fresh install signed in as a seeded member, ending on the Shows tab. Run with runFlow and PHONE, SERVER_URL and TEST_TOKEN.
+# A fresh install signed in as a seeded member, ending on the Events tab. Run with runFlow and PHONE, SERVER_URL and TEST_TOKEN.
 appId: com.turnout.app.e2e
 name: sign in seed
 ---
@@ -36,5 +36,5 @@ name: sign in seed
           visible:
             id: home
           timeout: 20000
-      # Once on iOS a show link opened while Home was still sliding in was dropped, and the app stayed on Home.
+      # Once on iOS an event link opened while Home was still sliding in was dropped, and the app stayed on Home.
       - waitForAnimationToEnd

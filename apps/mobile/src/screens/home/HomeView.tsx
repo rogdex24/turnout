@@ -1,23 +1,22 @@
 import { FlashList } from "@shopify/flash-list";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { CalendarBlank, MapPin } from "phosphor-react-native";
-import { ActivityIndicator, Platform, View } from "react-native";
-import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
+import { ActivityIndicator, View } from "react-native";
 import { home } from "@/copy/home";
-import type { ListItem } from "@/model/showList";
-import { formatShowDay } from "@/model/showTime";
+import type { ListItem } from "@/model/eventList";
+import { formatEventDay } from "@/model/eventTime";
+import { clearFilters, type HomeFilters, isNarrowed } from "@/model/homeFilters";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { OfflineBar } from "@/ui/OfflineBar";
-import { ProfileCheckStrip, type ProfileCheckStripProps } from "@/ui/ProfileCheckStrip";
 import { Icon } from "@/ui/primitives/Icon";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { AreaPills, type AreaPillsProps } from "./AreaPills";
-import { PlanBar, type PlanBarProps } from "./PlanBar";
-import { FeaturedCard, ShowTile } from "./ShowCard";
+import { EventTile, FeaturedCard } from "./EventCard";
+import { TagChips, WindowToggle } from "./FilterChips";
 
 export type HomeList =
   | { status: "loading" }
@@ -27,12 +26,8 @@ export type HomeList =
 export interface HomeViewProps {
   list: HomeList;
   areas: AreaPillsProps["areas"];
-  selectedArea: string | null;
-  onSelectArea: (slug: string | null) => void;
-  /** The handle check strip, or null when the handle is approved or not yet added. */
-  strip: ProfileCheckStripProps | null;
-  /** The active plan, or null for none. */
-  plan: PlanBarProps | null;
+  filters: HomeFilters;
+  onChangeFilters: (filters: HomeFilters) => void;
   /** The phone has no connection: the list shown is the one saved on the phone. */
   offline: boolean;
   refreshing: boolean;
@@ -42,21 +37,46 @@ export interface HomeViewProps {
   more: "idle" | "loading" | "failed";
   onRetryMore: () => void;
   onRetry: () => void;
-  onOpenShow: (publicId: string) => void;
+  onOpenEvent: (eventId: string) => void;
 }
 
 function dayTitle(item: Extract<ListItem, { kind: "day" }>): string {
-  return item.relative === "today" ? home.days.today : item.relative === "tomorrow" ? home.days.tomorrow : formatShowDay(item.date);
+  return item.relative === "today" ? home.days.today : item.relative === "tomorrow" ? home.days.tomorrow : formatEventDay(item.date);
 }
 
 function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
-  const count = home.days.shows(item.count);
-  return item.relative === null ? count : `${formatShowDay(item.date)}, ${count}`;
+  const count = home.days.events(item.count);
+  return item.relative === null ? count : `${formatEventDay(item.date)}, ${count}`;
 }
 
-/** The Shows tab: wordmark, area pills, the handle strip, the list by day, and the active plan docked under it. */
+/** Nothing to show: a way out of the filters first, then from the weekend to everything upcoming. */
+function Empty({ filters, onChangeFilters }: Pick<HomeViewProps, "filters" | "onChangeFilters">) {
+  if (isNarrowed(filters)) {
+    return (
+      <EmptyState
+        icon={CalendarBlank}
+        title={home.empty.title}
+        body={home.empty.narrowedBody}
+        action={{ title: home.empty.clear, onPress: () => onChangeFilters(clearFilters(filters)) }}
+      />
+    );
+  }
+  if (filters.window === "weekend") {
+    return (
+      <EmptyState
+        icon={CalendarBlank}
+        title={home.empty.title}
+        body={home.empty.weekendBody}
+        action={{ title: home.empty.upcoming, onPress: () => onChangeFilters({ ...filters, window: "upcoming" }) }}
+      />
+    );
+  }
+  return <EmptyState icon={CalendarBlank} title={home.empty.title} body={home.empty.body} />;
+}
+
+/** The Events tab: wordmark, the weekend or upcoming toggle, area pills, tag chips and the list by day. */
 export function HomeView(props: HomeViewProps) {
-  const { list, areas, selectedArea, strip, plan } = props;
+  const { list, areas, filters, onChangeFilters } = props;
 
   const header = (
     <View>
@@ -72,14 +92,11 @@ export function HomeView(props: HomeViewProps) {
       <Text variant="display" className="px-4 pt-2" accessibilityRole="header">
         {home.title}
       </Text>
-      <View className="pt-3">
-        <AreaPills areas={areas} selected={selectedArea} onSelect={props.onSelectArea} />
+      <View className="gap-2 pt-3">
+        <WindowToggle filters={filters} onChange={onChangeFilters} />
+        <AreaPills areas={areas} selected={filters.area} onSelect={(area) => onChangeFilters({ ...filters, area })} />
+        <TagChips filters={filters} onChange={onChangeFilters} />
       </View>
-      {strip ? (
-        <View className="px-4 pt-3">
-          <ProfileCheckStrip {...strip} />
-        </View>
-      ) : null}
     </View>
   );
 
@@ -114,23 +131,16 @@ export function HomeView(props: HomeViewProps) {
                 </View>
               );
             }
-            if (item.kind === "featured") return <FeaturedCard show={item.show} onPress={props.onOpenShow} />;
-            const [first, second] = item.shows;
+            if (item.kind === "featured") return <FeaturedCard event={item.event} onPress={props.onOpenEvent} />;
+            const [first, second] = item.events;
             return (
               <View className="flex-row gap-3 px-4 pb-4">
-                <ShowTile show={first} onPress={props.onOpenShow} />
-                {second ? <ShowTile show={second} onPress={props.onOpenShow} /> : <View className="flex-1" />}
+                <EventTile event={first} onPress={props.onOpenEvent} />
+                {second ? <EventTile event={second} onPress={props.onOpenEvent} /> : <View className="flex-1" />}
               </View>
             );
           }}
-          ListEmptyComponent={
-            <EmptyState
-              icon={CalendarBlank}
-              title={home.empty.title}
-              body={selectedArea === null ? home.empty.body : home.empty.areaBody}
-              action={selectedArea === null ? undefined : { title: home.empty.allAreas, onPress: () => props.onSelectArea(null) }}
-            />
-          }
+          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} />}
           ListFooterComponent={
             props.more === "loading" ? (
               <View className="items-center py-4" accessible accessibilityLabel={home.more.loading}>
@@ -160,13 +170,6 @@ export function HomeView(props: HomeViewProps) {
           )}
         </View>
       )}
-      {plan ? (
-        // On iOS native tabs inset only the first scroll view for the tab bar, so the docked bar takes the tab bar's inset itself to sit
-        // on top of it. Android already lifts the whole screen above its bar.
-        <TabSafeArea edges={{ bottom: Platform.OS === "ios" }}>
-          <PlanBar {...plan} />
-        </TabSafeArea>
-      ) : null}
     </SafeAreaView>
   );
 }

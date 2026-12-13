@@ -18,9 +18,11 @@ Turnout launches as **a guide to community events in Hyderabad**: things you can
 - [`SPEC.md`](SPEC.md): the original aggregator spec (thesis, journeys, constraints). [`guide.md`](guide.md) supersedes it where they differ.
 - [`phases.md`](phases.md): the phased rollout with gates and kill criteria.
 - [`go-to-market.md`](go-to-market.md): channels, messaging rules, what is forbidden.
+- [`launch-kit.md`](launch-kit.md): reel scripts, store graphics brief, press blurb, Instagram copy and host outreach for the launch.
 - [`open-questions.md`](open-questions.md): decisions still waiting on a human.
 - [`v1-tagalong.md`](v1-tagalong.md): the go-together product record (decision P3).
 - [`privacy-policy.md`](privacy-policy.md): the privacy notice the app and site show.
+- [`terms.md`](terms.md): the terms of use and review guidelines the app and `/terms` show.
 - [`design/`](design/): the mobile design boards and the final mobile design spec.
 
 The technical side (how it is built, the target schema, the UI motion plan) is in [`../technical/`](../technical/README.md).

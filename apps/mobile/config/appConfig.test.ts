@@ -80,17 +80,17 @@ test("release builds drop the storage and overlay permissions, and the app asks 
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
 });
 
-test("the permission texts say plainly what the app does with the photo and the location", () => {
-  const config = configFor("production");
-  const picker = pluginOptions(config, "expo-image-picker");
-  expect(picker?.photosPermission).toBe("Turnout uses the photo you choose as your profile picture, so your group can find you.");
-  expect(picker?.cameraPermission).toBe(false);
-  expect(picker?.microphonePermission).toBe(false);
-  const location = pluginOptions(config, "expo-location");
-  expect(location?.locationWhenInUsePermission).toContain("how far you are from your group's cafe");
-  expect(location?.locationWhenInUsePermission).toContain("Your location stays on your phone.");
-  expect(location?.isAndroidBackgroundLocationEnabled).toBe(false);
-  expect(location?.isIosBackgroundLocationEnabled).toBe(false);
+test("the app asks for no location, photo library or camera", () => {
+  for (const variant of VARIANTS) {
+    const config = configFor(variant);
+    const plugins = (config.plugins ?? []).flat();
+    for (const plugin of ["expo-location", "expo-image-picker", "expo-document-picker", "expo-camera"]) {
+      expect(plugins).not.toContain(plugin);
+    }
+    const usage = Object.keys(config.ios?.infoPlist ?? {}).filter((key) => /Location|PhotoLibrary|Camera/.test(key));
+    expect(usage).toEqual([]);
+    for (const permission of config.android?.permissions ?? []) expect(permission).not.toMatch(/ACCESS_\w*LOCATION|CAMERA/);
+  }
 });
 
 test("Android also excludes everything from a device-to-device transfer, in every variant", async () => {
@@ -118,4 +118,41 @@ test("Android also excludes everything from a device-to-device transfer, in ever
 
 test("predictive back stays off while react-native-screens 4 sends the gesture past the stack (expo/expo#39092)", () => {
   for (const variant of VARIANTS) expect(configFor(variant).android?.predictiveBackGestureEnabled).toBe(false);
+});
+
+test("iOS answers the export question once: the app uses no encryption beyond what Apple exempts", () => {
+  for (const variant of VARIANTS) expect(configFor(variant).ios?.infoPlist?.ITSAppUsesNonExemptEncryption).toBe(false);
+});
+
+/** The required-reason entries one PrivacyInfo.xcprivacy declares, as "category reason" pairs. */
+function declaredReasons(file: string): string[] {
+  const xml = fs.readFileSync(file, "utf8").replace(/\s+/g, "");
+  const entries = xml.matchAll(
+    /<string>(NSPrivacyAccessedAPICategory\w+)<\/string><key>NSPrivacyAccessedAPITypeReasons<\/key><array>(.*?)<\/array>/g,
+  );
+  return [...entries].flatMap((entry) =>
+    [...(entry[2] ?? "").matchAll(/<string>([A-Z0-9.]+)<\/string>/g)].map((r) => `${entry[1]} ${r[1]}`),
+  );
+}
+
+test("the iOS privacy manifest covers every required-reason API the installed libraries declare", () => {
+  const manifest = configFor("production").ios?.privacyManifests;
+  expect(manifest?.NSPrivacyTracking).toBe(false);
+  const covered = new Set(
+    (manifest?.NSPrivacyAccessedAPITypes ?? []).flatMap((t) =>
+      t.NSPrivacyAccessedAPITypeReasons.map((reason) => `${t.NSPrivacyAccessedAPIType} ${reason}`),
+    ),
+  );
+  const root = path.resolve(__dirname, "../../../node_modules");
+  // The Google Maps bundle is linked only when react-native-maps draws Google maps on iOS; this app uses Apple Maps there.
+  const files = fs
+    .globSync(["expo-*/ios/**/PrivacyInfo.xcprivacy", "react-native*/**/PrivacyInfo.xcprivacy"], { cwd: root })
+    .filter((file) => !file.includes("GoogleMapsPrivacy") && !file.includes("/example/") && !file.includes("/node_modules/"));
+  expect(files.length).toBeGreaterThan(5);
+  const missing = files.flatMap((file) =>
+    declaredReasons(path.join(root, file))
+      .filter((pair) => !covered.has(pair))
+      .map((pair) => `${file}: ${pair}`),
+  );
+  expect(missing).toEqual([]);
 });

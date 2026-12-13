@@ -798,12 +798,16 @@ disabled, `aria-busy`, labelled "Locating…" until the browser answers (8 s at 
 with the dot, the circle and the slider. Denied: the toast under States and the Filters popover opens.
 
 **Filters popover.** The Filters pill opens a popover under it with Type as a shadcn Combobox
-(type to narrow; each option is the category icon and the word), Area as a native select, Apply and
-Clear all. Escape and a press outside close it, and focus returns to the pill. The pill is marked
-**primary** while a type or area is applied, and shows "Filters ·". The popover, its Combobox and the
+(type to narrow; each option is the category icon and the word), Area as a native select, Activity
+as a native select (one activity tag at a time, only the activities with events in the window), the
+two newcomer pills Solo-friendly and Beginner-friendly (the same choices as the app's Events chips;
+each is a `pill` with `aria-pressed`, **primary** while on, in a row with a `spacing.2` gap), Apply and
+Clear all. The URL carries them as `activity`, `solo=1` and `beginner=1`. Escape and a press outside
+close it, and focus returns to the pill. The pill is marked **primary** while a type, area, activity
+or newcomer pill is applied, and shows "Filters ·". The popover, its Combobox and the
 distance slider load on first use (the pill preloads them on hover or focus), so a visit that never
 opens them never downloads them. Without JavaScript the pill is a native disclosure around a GET
-form with the same fields.
+form with the same fields (the newcomer pills are checkboxes there).
 
 **Location dot** (`location-dot`): where you are, shown only after "Near me" is on and
 removed when it is turned off. A 20 px **primary** disc in a 3 px **surface** ring with e2,
@@ -1132,6 +1136,22 @@ Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every ro
 | `app-outline` on bg | 3.13 | 3.29 | 3 (SC 1.4.11) |
 | `app-signal` on bg (dot, ring) | 5.75 | 6.01 | 3 |
 
+Motion. The app moves in four named ways and no others. `src/ui/motion.ts` holds them; a screen never picks its own spring,
+offset or duration. The numbers are `motion` and `springs` in `packages/design-tokens/native.ts`.
+
+| Name | Use | Shape | With Reduce Motion |
+|---|---|---|---|
+| `enter` | A section or sheet arriving | Rises 12 dp on the `gentle` spring while it fades in over `base` | Fades in over `base`, no rise |
+| `press` | Any tappable surface | The pressed feedback: buttons, chips and icon buttons shrink to 0.97, rows, cards and links dim to 0.85, within 100 ms | The same: it is a state, not travel |
+| `reveal` | Items appearing in a list | Each rises 8 dp on the `reveal` spring and fades in over `base`, 40 ms after the one before; only the first 6 are staggered | Fades in over `base`, no rise, no stagger |
+| `celebrate` | A milestone: a review posted | Scales to 1.12 and back on the `snappy` spring, with the matching haptic moment | No scale and no haptic |
+
+- Springs for anything that travels, durations only for fades. Fades use `base` (250 ms) and the ease-out curve.
+- Only transform and opacity animate, on the native driver. Motion never blocks input: a tap during it goes through.
+- Haptics follow moments, not taps: `saved` (light), `booked` (medium), `reviewPosted` (success), the selection tick and the
+  error warning, all in `src/ui/moments.ts`.
+- `morph` (a poster opening into the event page) waits until the event screens are final.
+
 Type. The app takes its scale from the Typography table, with these additions and overrides:
 
 | Token | Face | Size / line / weight | Scales with text size |
@@ -1222,8 +1242,8 @@ to the first load. The limits, each with about 2% headroom over what S4 measured
 The phone chunks used to be counted as on demand, which hid that a phone fetches them at load; they now
 count against the phone line, which is the stricter one. Getting both lines under 580 KB took three
 trims, not a bigger budget: MapLibre's stylesheet loses the rules for controls we do not draw (zoom,
-compass, geolocate, fullscreen, globe, popup, scale, logo, group; 9.4 KB gzipped, the attribution
-button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
+compass, geolocate, fullscreen, globe, popup, scale, logo, group, the cooperative-gesture screen and
+pseudo-fullscreen; 9.6 KB gzipped, the attribution button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
 instead of Base UI Toggle and Toggle Group (they were links already, with the toggle state removed and
 the tab stop forced), which drops Base UI's composite and floating-ui helpers from the first paint.
 
@@ -1238,6 +1258,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).
 - 2026-10-27 mobile app: `app-*` palette with dark twins, the display and title-large type styles and the display-face styles, and a Mobile app section (Colors, Typography, Mobile app).
 - 2026-10-11 category icons: Phosphor duotone from a static SVG sprite replace the system emoji; glyph colour is the tint mixed toward ink (light) or lifted with white (dark); the dark-mode light face for music and film is gone; native select options show the word only (Icons, Marker tile, Placeholder, Colors).
 - 2026-10-11 bundle: phone first load is its own 580 KB line; MapLibre CSS trimmed; presets and Group by are plain links (Bundle budget).

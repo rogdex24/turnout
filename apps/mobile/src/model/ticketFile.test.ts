@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { ApiError } from "./apiError";
 import { canSend, checkPicked, issueFromError, normaliseMime, problemFromError, ticketPhase } from "./ticketFile";
 

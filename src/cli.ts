@@ -8,6 +8,8 @@ import {
   appResponse,
   ConfigError,
   createAppContext,
+  OUTBOUND_PREFIX,
+  outboundRedirect,
   RESTORE_MARKER_SUFFIX,
   startTicker,
 } from "./app-api/index.js";
@@ -192,10 +194,13 @@ async function main(): Promise<void> {
       // iOS reuses an idle connection and does not retry a POST or PATCH when the server closed it first (error -1005).
       // Bun closes after 10 s by default; 255 s is its maximum (CI run 41083720068 lost a settings PATCH this way).
       idleTimeout: 255,
-      fetch: (request, bunServer) =>
-        new URL(request.url).pathname.startsWith(APP_PREFIX)
-          ? appResponse(app, request, bunServer.requestIP(request)?.address ?? null)
-          : siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks, supportEmail: app.config.support.email }),
+      fetch: (request, bunServer) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, bunServer.requestIP(request)?.address ?? null);
+        // Booking links record a click, so they take the writable handle the site does not have.
+        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request);
+        return siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks });
+      },
     });
     process.once("SIGTERM", () => {
       stopTicker?.();
@@ -233,11 +238,11 @@ async function main(): Promise<void> {
     if (Object.keys(result.sourceErrors).length) {
       console.error("Source errors:", result.sourceErrors);
     }
-    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE status = 'active'").get() as {
+    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active'").get() as {
       count: number;
     };
     const bySource = db
-      .prepare("SELECT source, COUNT(*) AS count FROM event WHERE status = 'active' GROUP BY source ORDER BY source")
+      .prepare("SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' GROUP BY source ORDER BY source")
       .all() as { source: string; count: number }[];
     console.log(`Active events in ${dbPath}: ${row.count}`);
     for (const entry of bySource) console.log(`  ${entry.source}: ${entry.count}`);

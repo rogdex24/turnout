@@ -3,7 +3,7 @@ import { z } from "zod";
 
 /**
  * What a notification tap is allowed to open. The payload names a kind, never a path, and each kind maps to a fixed route here, so
- * nothing a sender writes can open a screen that is not in this list. An id is used only as one path segment, after it is encoded.
+ * nothing a sender writes can open a screen that is not in this list.
  */
 const HOME = "/";
 
@@ -16,54 +16,23 @@ export function parsePushData(data: unknown): PushPayload | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** The kinds that open a group screen, so the group id (which the push does not carry) is read from the notice. */
-export function needsGroupId(kind: NoticeKind): boolean {
-  return kind === "meet_card_live" || kind === "head_over" || kind === "thread_message" || kind === "morning_after";
-}
+// The same id rule as an event link (`linking.ts`): letters, digits, `_` and `-`, so nothing in the payload can add a path segment.
+const EVENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
-const segment = (id: string) => encodeURIComponent(id);
+/** The guide kinds, each with the event screen it opens. Every other kind belongs to the parked go-together screens and opens Home. */
+const EVENT_ROUTES: Partial<Record<NoticeKind, (eventId: string) => string>> = {
+  event_reminder: (id) => `/event/${id}`,
+  new_date_from_followed: (id) => `/event/${id}`,
+  host_reply: (id) => `/event/${id}`,
+  review_request: (id) => `/event/${id}/review`,
+};
 
-export interface RouteIds {
-  planId: string | null;
-  groupId: string | null;
-}
-
-/**
- * The screen for a kind. Ticket and group kinds and `no_group` open the plan; a rejected ticket opens the ticket sheet; a rejected
- * handle opens the social settings; the meet card kinds open the meet card; a thread message opens the group thread; the
- * morning-after notice opens the after-the-show screen. Where the group id could not be read, the plan opens instead, and Home
- * when there is no plan to open. Unknown kinds open Home.
- */
-export function routeForNotice(kind: NoticeKind, { planId, groupId }: RouteIds): string {
-  const plan = planId === null ? HOME : `/plans/${segment(planId)}`;
-  switch (kind) {
-    case "ticket_approved":
-    case "group_confirmed":
-    case "group_changed":
-    case "group_smaller":
-    case "group_called_off":
-    case "no_group":
-      return plan;
-    case "ticket_rejected":
-      return planId === null ? HOME : `/plans/${segment(planId)}/ticket`;
-    case "handle_rejected":
-      return "/settings/social";
-    case "meet_card_live":
-    case "head_over":
-      return groupId === null ? plan : `/groups/${segment(groupId)}/meet`;
-    case "thread_message":
-      return groupId === null ? plan : `/groups/${segment(groupId)}/thread`;
-    case "morning_after":
-      return groupId === null ? plan : `/groups/${segment(groupId)}/after`;
-    default:
-      return HOME;
-  }
+/** The screen a tapped push opens. A guide kind without a usable event id opens Home. */
+export function routeForNotice({ kind, eventId }: Pick<PushPayload, "kind" | "eventId">): string {
+  const route = EVENT_ROUTES[kind];
+  if (route === undefined || eventId == null || !EVENT_ID.test(eventId)) return HOME;
+  return route(eventId);
 }
 
 /** The route for push data that failed to parse (a kind this build does not know, or a payload that is not ours). */
 export const UNKNOWN_PUSH_ROUTE = HOME;
-
-/** A thread push is held back while that same thread is on screen, because the message is already in front of the person. */
-export function holdsThreadPush(kind: NoticeKind, pushGroupId: string | null, openThreadGroupId: string | null): boolean {
-  return kind === "thread_message" && openThreadGroupId !== null && pushGroupId === openThreadGroupId;
-}

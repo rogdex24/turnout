@@ -7,7 +7,7 @@ import { item, seedAdmin } from "./adminHelpers.js";
 import { memoryDb } from "./helpers.js";
 
 const idOf = (db: Database, sourceEventId: string) =>
-  (db.prepare("SELECT id FROM event WHERE source_event_id = ?").get(sourceEventId) as { id: string }).id;
+  (db.prepare("SELECT event_id AS id FROM listing WHERE src_event_id = ?").get(sourceEventId) as { id: string }).id;
 const inView = (db: Database, id: string) => db.prepare("SELECT 1 FROM listable_event WHERE id = ?").get(id) !== null;
 
 /** The invariant the brief asks for: listable_event and the reasons never disagree. */
@@ -27,17 +27,23 @@ test("each reason is reported for the condition that hides the event, and the vi
   expect(hiddenReasons(db, idOf(db, "tbd"))).toEqual(["placeholder venue"]);
   expect(hiddenReasons(db, idOf(db, "announce"))).toEqual(["placeholder venue"]);
 
-  const reasons = ["dup", "dup-d"].map((id) => hiddenReasons(db, idOf(db, id)));
-  const duplicate = reasons.find((r) => r.length > 0)!;
-  const canonical = (db.prepare("SELECT id FROM event WHERE is_canonical = 1 AND title = 'Twin Concert'").get() as { id: string }).id;
-  expect(duplicate).toEqual([`duplicate of ${canonical}`]);
+  // Two sources listing one occurrence are one event, listed once.
+  expect(idOf(db, "dup")).toBe(idOf(db, "dup-d"));
+  expect(hiddenReasons(db, idOf(db, "dup"))).toEqual([]);
 
-  db.prepare("UPDATE event SET status = 'delisted' WHERE id = ?").run(idOf(db, "listed"));
+  // A source that is turned off hides what only it lists, until a sync delists the event.
+  db.prepare("UPDATE source SET is_enabled = 0 WHERE key = 'luma'").run();
+  expect(hiddenReasons(db, idOf(db, "listed"))).toEqual(["no live listing from an enabled source"]);
+  expect(hiddenReasons(db, idOf(db, "dup"))).toEqual([]);
+  expectAgreement(db);
+  db.prepare("UPDATE source SET is_enabled = 1 WHERE key = 'luma'").run();
+
+  db.prepare("UPDATE event SET state = 'delisted' WHERE id = ?").run(idOf(db, "listed"));
   expect(hiddenReasons(db, idOf(db, "listed"))).toEqual(["delisted"]);
-  db.prepare("UPDATE event SET status = 'active' WHERE id = ?").run(idOf(db, "listed"));
+  db.prepare("UPDATE event SET state = 'active' WHERE id = ?").run(idOf(db, "listed"));
 
   for (const [field, value] of [
-    ["source", "bookmyshow"],
+    ["source", "luma"],
     ["area", "other"],
     ["category", "comedy"],
     ["title", "standup"],
@@ -57,10 +63,16 @@ test("each reason is reported for the condition that hides the event, and the vi
 
 test("reasons stack when several conditions apply", async () => {
   const db = memoryDb();
-  await runSync({ db, fetchedBySource: { bookmyshow: [item("x", { venueName: "tba" })] } });
-  addMuteRule(db, "source", "bookmyshow");
-  db.prepare("UPDATE event SET status = 'delisted'").run();
-  expect(hiddenReasons(db, idOf(db, "x"))).toEqual(["delisted", "placeholder venue", "muted by source=bookmyshow"]);
+  await runSync({ db, fetchedBySource: { luma: [item("x", { venueName: "tba" })] } });
+  addMuteRule(db, "source", "luma");
+  db.prepare("UPDATE event SET state = 'delisted'").run();
+  db.prepare("UPDATE source SET is_enabled = 0 WHERE key = 'luma'").run();
+  expect(hiddenReasons(db, idOf(db, "x"))).toEqual([
+    "delisted",
+    "placeholder venue",
+    "no live listing from an enabled source",
+    "muted by source=luma",
+  ]);
   expectAgreement(db);
   db.close();
 });
@@ -71,7 +83,7 @@ test("an unknown event has no reasons", () => {
 
 test("the agreement check fails when the view changes without the reasons", async () => {
   const db = await seedAdmin();
-  db.exec("DROP VIEW listable_event; CREATE VIEW listable_event AS SELECT * FROM event WHERE status = 'active' AND is_canonical = 1");
+  db.exec("DROP VIEW listable_event; CREATE VIEW listable_event AS SELECT * FROM event_summary WHERE state = 'active'");
   expect(() => expectAgreement(db)).toThrow();
   db.close();
 });

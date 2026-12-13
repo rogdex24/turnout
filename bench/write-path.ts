@@ -13,9 +13,8 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { groupDuplicates } from "../src/catalog/dedupe.js";
-import type { EventRow } from "../src/catalog/types.js";
+import type { ListingRow } from "../src/catalog/types.js";
 import { migrate } from "../src/migrate.js";
-import { hasColumn } from "../src/utils/db.js";
 
 const EVENTS = 800;
 
@@ -37,43 +36,42 @@ function writePath({ label, wal, batched }: WriteCase): number {
 
   const runId = randomUUID();
   const now = new Date().toISOString();
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES (?, ?, 'running')").run(runId, now);
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES (?, ?, 'running')").run(runId, now);
 
   const insertRaw = db.prepare(
     "INSERT INTO raw_payload (id, sync_run_id, source, source_event_id, fetched_at, body, content_hash) VALUES (?, ?, 'district', ?, ?, ?, ?)",
   );
+  const { id: sourceId } = db.query("SELECT id FROM source WHERE key = 'district'").get() as { id: string };
   const upsert = db.prepare(`
-    INSERT INTO event (
-      id, source, source_event_id, source_slot_id, slug, title, description, starts_at, ends_at,
-      venue_id, venue_name, address, latitude, longitude, area, categories, tags, price_min, is_free,
-      source_url, content_hash, status, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'active',0,?,?,?,?)
-    ON CONFLICT(source, source_event_id, source_slot_id) DO UPDATE SET title = excluded.title`);
+    INSERT INTO listing (
+      id, source_id, src_event_id, src_slot_id, src_slug, src_title, src_description, src_starts_at, src_ends_at, src_time_kind,
+      src_venue_name, src_address, src_lat, src_lng, src_categories, src_tags, src_price_min, src_is_free, src_url,
+      venue_id, category, area, content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at
+    ) VALUES (?,?,?,?,?,?,?,?,NULL,'timed',?,?,?,?,?,?,?,?,?,NULL,'music',?,?,?,?,?,?)
+    ON CONFLICT(source_id, src_event_id, src_slot_id) DO UPDATE SET src_title = excluded.src_title`);
 
   const work = () => {
     for (let i = 0; i < EVENTS; i += 1) {
       insertRaw.run(randomUUID(), runId, `e${i}`, now, JSON.stringify({ id: `e${i}`, blob: "x".repeat(400) }), "hash");
       upsert.run(
         randomUUID(),
-        "district",
+        sourceId,
         `e${i}`,
         "s1",
         `e${i}`,
         `Event ${i}`,
         "d",
         now,
-        null,
-        null,
         `Venue ${i}`,
         "addr",
         17.4,
         78.3,
-        "gachibowli",
         '["music"]',
         "[]",
         500,
         0,
         "https://example.test",
+        "gachibowli",
         "hash",
         now,
         now,
@@ -99,7 +97,7 @@ const cases: WriteCase[] = [
 ];
 const [plain, tx, wal, walTx] = cases.map(writePath) as [number, number, number, number];
 
-console.log(`SQLite write path, ${EVENTS} events (1 raw_payload insert + 1 event upsert each)\n`);
+console.log(`SQLite write path, ${EVENTS} events (1 raw_payload insert + 1 listing upsert each)\n`);
 console.log(`  DELETE, no transaction : ${plain.toFixed(0).padStart(5)} ms   baseline`);
 console.log(`  DELETE, transaction    : ${tx.toFixed(0).padStart(5)} ms   ${(plain / tx).toFixed(0)}x`);
 console.log(`  WAL,    no transaction : ${wal.toFixed(0).padStart(5)} ms   ${(plain / wal).toFixed(1)}x`);
@@ -108,14 +106,15 @@ console.log(`  WAL,    transaction    : ${walTx.toFixed(0).padStart(5)} ms   ${(
 const dbPath = process.argv[2];
 if (dbPath) {
   const db = new Database(dbPath, { readonly: true, strict: true });
-  const select = `SELECT id, source, source_event_id AS sourceEventId, title, venue_name AS venueName,
-                         starts_at AS startsAt, ${hasColumn(db, "event", "time_kind") ? "time_kind" : "'timed'"} AS timeKind, first_seen_at AS firstSeenAt FROM event`;
+  const select = `SELECT l.id, s.key AS source, l.src_event_id AS sourceEventId, l.src_title AS title, l.src_venue_name AS venueName,
+                         l.src_starts_at AS startsAt, l.src_time_kind AS timeKind, l.first_seen_at AS firstSeenAt
+                  FROM listing l JOIN source s ON s.id = l.source_id`;
   console.log(`\nDedupe scaling against ${dbPath}\n`);
   for (const [label, sql] of [
-    ["active only", `${select} WHERE status='active'`],
+    ["active only", `${select} WHERE l.state='active'`],
     ["all rows", select],
   ] as const) {
-    const rows = db.prepare(sql).all() as EventRow[];
+    const rows = db.prepare(sql).all() as ListingRow[];
     const started = performance.now();
     const groups = groupDuplicates(rows);
     const elapsed = performance.now() - started;

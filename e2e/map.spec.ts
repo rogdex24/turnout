@@ -269,6 +269,34 @@ test("the Filters popover loads on first use, closes on Escape and outside click
   await expect(page.getByRole("button", { name: /^Filters/ })).toContainText("·");
 });
 
+test("the Filters popover narrows by activity and the newcomer pills, writes them to the URL and marks the pill", async ({ page }) => {
+  await openMap(page);
+  const pill = page.getByRole("button", { name: /^Filters/ });
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await pill.click();
+  // Only activities with events are offered: the fixture's "Open mic" is tagged at ingest from its title.
+  await dialog.getByRole("combobox", { name: "Activity" }).selectOption("open-mic");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/activity=open-mic/);
+  await expect(page.locator("#panel .vh").first()).toHaveText(/^1 event/);
+  await expect(pill).toContainText("·");
+
+  // No fixture event is tagged Solo-friendly, so turning it on leaves nothing; the pill reads pressed until Apply.
+  await pill.click();
+  const solo = dialog.getByRole("button", { name: "Solo-friendly" });
+  await solo.click();
+  await expect(solo).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(page).toHaveURL(/solo=1/);
+  await expect(page).toHaveURL(/activity=open-mic/);
+  await expect(page.locator("#panel .vh").first()).toHaveText(/^No events/);
+
+  // Back restores the activity-only view.
+  await page.goBack();
+  await expect(page).not.toHaveURL(/solo=1/);
+  await expect(page.locator("#panel .vh").first()).toHaveText(/^1 event/);
+});
+
 test("panned to an empty area, the panel says so, counts what matches elsewhere and Show all fits the map", async ({ page }) => {
   await openMap(page);
   await expect(page.locator("#panel .vh").first()).toHaveText(/ in view$/);

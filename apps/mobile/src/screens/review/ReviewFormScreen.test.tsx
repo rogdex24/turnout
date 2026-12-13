@@ -1,0 +1,103 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { review } from "@/copy/review";
+import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
+import { AppProviders } from "@/providers/AppProviders";
+import { createTestApp, meFixture } from "@/providers/testing";
+import { ReviewFormScreen } from "./ReviewFormScreen";
+
+const copy = review.form;
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
+
+afterEach(() => {
+  clearTestClients();
+  mockTrack.mockClear();
+});
+
+const READ = "GET /events/ev-1/reviews";
+const WRITE = "PUT /events/ev-1/review";
+
+async function open(routes: Record<string, RouteReply | RouteReply[]>) {
+  const app = await createTestApp({ me: meFixture(), welcomeSeen: true, routes });
+  const onSeeEvents = jest.fn();
+  await render(
+    <AppProviders deps={app.deps}>
+      <ReviewFormScreen eventId="ev-1" onBack={jest.fn()} onSeeEvents={onSeeEvents} />
+    </AppProviders>,
+  );
+  return { ...app, onSeeEvents };
+}
+
+async function fill() {
+  await fireEvent.press(screen.getByTestId("review-star-4"));
+  // Three "Yes" chips, in order: newcomer-friendly, welcomed, would go again.
+  for (const chip of screen.getAllByLabelText(copy.yes)) await fireEvent.press(chip);
+  await fireEvent.changeText(screen.getByTestId("review-body"), "  Came alone, left with three new friends.  ");
+}
+
+it("posts a first review and thanks them", async () => {
+  const app = await open({
+    [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })),
+    [WRITE]: json(200, { review: myReviewFixture({ rating: 4 }) }),
+  });
+  await screen.findByText(copy.rating);
+  await fill();
+  await fireEvent.press(screen.getByLabelText(copy.save));
+  expect(await screen.findByText(copy.posted)).toBeOnTheScreen();
+  expect(JSON.parse(String(app.transport.callsTo(WRITE)[0]?.body))).toEqual({
+    rating: 4,
+    newcomerFriendly: "yes",
+    wasWelcomed: true,
+    wouldReturn: true,
+    body: "Came alone, left with three new friends.",
+  });
+  expect(mockTrack).toHaveBeenCalledWith("review_posted", { event_id: "ev-1", rating: 4 });
+});
+
+it("asks for the missing answers instead of posting", async () => {
+  const app = await open({ [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })) });
+  await fireEvent.press(await screen.findByLabelText(copy.save));
+  expect(await screen.findByText(copy.missing)).toBeOnTheScreen();
+  expect(app.transport.callsTo(WRITE)).toHaveLength(0);
+});
+
+it("starts an edit from their own review", async () => {
+  await open({ [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open", mine: myReviewFixture() })) });
+  expect(await screen.findByLabelText(copy.saveEdit)).toBeOnTheScreen();
+  expect(screen.getByTestId("review-body").props.value).toBe(myReviewFixture().body);
+});
+
+it("says reviews are closed when the server refuses with 409", async () => {
+  await open({
+    [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })),
+    [WRITE]: json(409, { error: { code: "outside_window", message: "closed" } }),
+  });
+  await screen.findByText(copy.rating);
+  await fill();
+  await fireEvent.press(screen.getByLabelText(copy.save));
+  expect(await screen.findByText(copy.closed)).toBeOnTheScreen();
+});
+
+it("asks them to say they went first when the server refuses with 403", async () => {
+  await open({
+    [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })),
+    [WRITE]: json(403, { error: { code: "forbidden", message: "say you went" } }),
+  });
+  await screen.findByText(copy.rating);
+  await fill();
+  await fireEvent.press(screen.getByLabelText(copy.save));
+  expect(await screen.findByText(copy.notAttended)).toBeOnTheScreen();
+});
+
+it("does not offer the form before they said they went, or while the event is on", async () => {
+  await open({ [READ]: json(200, eventReviewsFixture({ attended: false, reviewWindow: "open" })) });
+  expect(await screen.findByText(copy.notAttended)).toBeOnTheScreen();
+  expect(screen.queryByLabelText(copy.save)).toBeNull();
+});
+
+it("says the event is gone when it was delisted", async () => {
+  const app = await open({ [READ]: json(404, { error: { code: "not_found", message: "gone" } }) });
+  await fireEvent.press(await screen.findByLabelText(copy.seeEvents));
+  expect(app.onSeeEvents).toHaveBeenCalled();
+});

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 

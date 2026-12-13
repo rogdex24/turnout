@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { HandleRejectReason } from "@turnout/contract/profile";
 
 /** The handle check strip on Home and Settings. Plain and neutral: a rejection is information, never a mark against the person. */

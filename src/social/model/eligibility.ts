@@ -1,3 +1,4 @@
+// Parked: go-together. Nothing live imports this file; read "Parked: go-together" in AGENTS.md before you wire it back.
 import { DEFAULT_TUNABLES, type Tunables } from "./tunables.js";
 
 /** What the rule needs to know about a show. The caller reads it from the catalog. */

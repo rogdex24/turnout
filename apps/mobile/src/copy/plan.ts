@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { NO_GROUP_REASONS, WITHDRAWN_REASONS } from "@turnout/contract/app/plans";
 
 type NoGroupReason = (typeof NO_GROUP_REASONS)[number];

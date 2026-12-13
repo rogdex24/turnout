@@ -19,6 +19,8 @@ export interface MapEvent {
   /** Absolute https cover URL, or null when the source sends none. */
   imageUrl: string | null;
   organiser: string | null;
+  /** Tag ids (`audience:solo-friendly`) decided at ingest, for the newcomer and activity filters. */
+  tags: string[];
 }
 
 /** Our own counts for a trust line: listed events this month and how many sources they came from. */

@@ -13,9 +13,13 @@ export function configuredVariant(): string | undefined {
   return typeof variant === "string" ? variant : undefined;
 }
 
-/** Dev and e2e builds take a full seed phone number, because the staging server's allowlist holds the seed members. */
-export function allowSeedNumbers(variant: string = appVariant()): boolean {
-  return variant === "development" || variant === "e2e";
+/**
+ * Every build takes a full +1 555-01xx seed number: staging's allowlist holds the seed members, and the store reviewer signs in to the
+ * production build with REVIEWER_PHONE, which the server requires in that range. The range is fiction, so no real person types one, and
+ * the server still refuses any number it does not allow.
+ */
+export function allowSeedNumbers(_variant: string = appVariant()): boolean {
+  return true;
 }
 
 /**

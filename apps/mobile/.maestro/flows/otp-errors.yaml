@@ -44,15 +44,22 @@ env:
     id: send-again
 - assertVisible: "We sent a new code."
 
-# A number a ban covers gets the same sentence as any other refusal, with nothing about why.
+# A banned number looks like any other from the outside: the server answers with a silent challenge (src/app-api/otp.ts), so the
+# code step opens, nothing is sent, and no code is ever right. Nothing tells the person, or anyone holding the number, about the ban.
 - runFlow: ../subflows/open-sign-in.yaml
 - runFlow:
     file: ../subflows/send-code.yaml
     env:
       PHONE: ${BANNED_MEMBER}
-- assertVisible: "We can't sign you in with this number."
-- assertNotVisible:
-    id: code
+- extendedWaitUntil:
+    visible:
+      id: code
+    timeout: 10000
+- runFlow:
+    file: ../subflows/enter-code.yaml
+    env:
+      CODE: "000000"
+- assertVisible: "That code isn't right. 4 tries left."
 
 # A number that is not on WhatsApp says so within the first poll, and only Change number is left.
 - runFlow: ../subflows/open-sign-in.yaml
