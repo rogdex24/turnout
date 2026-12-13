@@ -43,6 +43,8 @@ export interface EventViewProps {
   onToggleSave: () => void;
   /** The event has begun: Book and Save are left out, the review action stays. */
   started: boolean;
+  /** "I'm going alone" and the public count. Owned by the screen, like the review action. */
+  goingAloneAction?: ReactNode;
   /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
   reviewAction?: ReactNode;
   /** The rollup and the first few reviews. Nothing when the reviews did not load. */
@@ -276,6 +278,7 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
           <TagChips tags={event.tags} />
           <TicketStub event={event} saved={props.saved} started={props.started} onBook={props.onBook} onToggleSave={props.onToggleSave} />
           <GoingAlone newcomer={event.newcomer} />
+          {props.goingAloneAction}
           {props.reviewAction}
           {props.reviews}
           <Credit event={event} onOpenLink={props.onOpenLink} />

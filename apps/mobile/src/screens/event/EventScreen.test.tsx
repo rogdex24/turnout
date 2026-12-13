@@ -6,6 +6,7 @@ import { queryKeys } from "@/api/keys";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
+import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
 import { review as reviewCopy } from "@/copy/review";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
@@ -46,6 +47,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
       [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
       "GET /saves": json(200, { saves: [] }),
       [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
+      [`GET /events/${eventId}/going-alone`]: json(200, { goingAlone: null }),
       [`POST /events/${eventId}/click`]: NO_CONTENT,
       [`PUT /events/${eventId}/save`]: NO_CONTENT,
       ...routes,
@@ -201,5 +203,11 @@ describe("EventScreen", () => {
     await screen.findByTestId("event-ticket");
     expect(screen.queryByTestId("event-reviews")).toBeNull();
     expect(screen.queryByText(reviewCopy.membersWords)).toBeNull();
+  });
+
+  it("shows the going-alone count from the detail and offers the member's own mark", async () => {
+    await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ going_alone_count: 4 })) });
+    expect(await screen.findByText(goingAloneCopy.count(4))).toBeOnTheScreen();
+    expect(await screen.findByLabelText(goingAloneCopy.action)).toBeOnTheScreen();
   });
 });
