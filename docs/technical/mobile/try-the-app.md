@@ -32,7 +32,7 @@ bun run mobile:dev
 This starts the seeded staging server on port 3000 and Metro on port 8081, and points the app at the server. It prints:
 
 - the server address the app uses,
-- the test numbers and the state each member is in (new member, in a group, after a show and so on),
+- the test numbers and the state each member is in (new member, signed up, suspended and so on),
 - the Metro QR code,
 - each sign-in code, as soon as the app asks for one. Nothing is sent to WhatsApp: the server uses the fake sender.
 
@@ -48,6 +48,16 @@ Where the phone finds your machine:
 | Server somewhere else, or behind a tunnel | `bun run mobile:dev --api-url https://...` |
 
 Other flags: `--port` (server, 3000) and `--metro-port` (8081). The phone must reach both ports, so allow them through your firewall.
+
+If Metro exits on its own (for example `ENOSPC` when the machine runs out of file watchers), the server keeps running and a line
+says so. Fix Metro and start it again, or press Ctrl+C to stop the server.
+
+### Server only, for a release build
+
+A preview or production build has its JS bundled in and needs no Metro. `bun run mobile:dev --no-metro` starts only the seeded
+server. It still prints the server address, the test numbers and each sign-in code. Make the build with `EXPO_PUBLIC_API_URL` set
+to the printed server address, because the build reads it when it is made, not when it runs. `--host` and `--api-url` work the same
+way. This is also the way around a Metro that will not start.
 
 ## 3. Open the app
 

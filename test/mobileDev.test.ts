@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type os from "node:os";
-import { devTarget, pickLanAddress, readLogLine, seedTable } from "../scripts/mobile-dev.js";
+import { devTarget, metroExitLine, pickLanAddress, readLogLine, seedTable } from "../scripts/mobile-dev.js";
 import { SEED_MEMBERS } from "../scripts/seed-staging.js";
 
 const ipv4 = (address: string, internal = false): os.NetworkInterfaceInfo => ({
@@ -110,5 +110,17 @@ describe("the development builds", () => {
     expect(workflow).toContain("apps/mobile/ci/build-dev-ios.sh");
     expect(workflow).toContain("name: turnout-dev-android");
     expect(workflow).toContain("name: turnout-dev-ios-simulator");
+  });
+});
+
+describe("metroExitLine", () => {
+  test("names the exit code and says the server is still up", () => {
+    const line = metroExitLine(1, "http://192.168.1.23:3000");
+    expect(line).toContain("Metro exited with code 1");
+    expect(line).toContain("still running at http://192.168.1.23:3000");
+  });
+
+  test("a clean exit reads as stopped", () => {
+    expect(metroExitLine(0, "http://localhost:3000")).toContain("Metro stopped.");
   });
 });
