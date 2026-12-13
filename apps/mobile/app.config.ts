@@ -66,7 +66,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
-      // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/export-compliance.md).
+      // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/fields.md, export compliance).
       infoPlist: { ITSAppUsesNonExemptEncryption: false },
       // Apple does not read the PrivacyInfo files inside static pods, so the app's manifest repeats the required-reason APIs its libraries
       // declare (https://docs.expo.dev/guides/apple-privacy/). The list and where each entry comes from: store/app-store/privacy-manifest.md.

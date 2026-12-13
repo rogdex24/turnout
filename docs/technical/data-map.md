@@ -309,6 +309,17 @@ A member's review of an event they went to. The public sees visible reviews with
 | `review.created_at` | When it was written | Order | Anyone, while visible | Same |
 | `review.updated_at` | When the member last edited it | Audit | The member; the operator | Same |
 
+### `going_alone`
+
+A member says they are going to an event alone. The public sees a count only ("N going alone through Turnout"), never names, and only when N is 2 or more. With `tell_host = 1` the member's first name goes to the host's team for that event only, through the operator's admin page, from 24 hours before the event; it is not kept for the host after the event ends. Hosts have no app account. Deleted with the member on erase.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `going_alone.member_id` | The member | The member's own state on the event; the first name is read through it for the handshake | The member; the operator; the host's team sees the first name only, with `tell_host = 1`, from 24 hours before the event until it ends | Until the member removes it or is deleted |
+| `going_alone.event_id` | The event | The public count per event | Anyone, as a count of 2 or more | Same |
+| `going_alone.tell_host` | 1 when the member asked us to pass their first name to the host | The host handshake | The member; the operator | Same |
+| `going_alone.created_at` | When they said it | Order and audit | The member; the operator | Same |
+
 ### Other rows in `rate_bucket`
 
 The table holds more than request counters. The rows below are not counters per person, and none of them names a person.
@@ -359,3 +370,6 @@ The database is copied continuously by Litestream to the replica the host slot g
 | --- | --- | --- |
 | Meta (WhatsApp Cloud API) | The phone number and the sign-in code | To deliver the code. The app's privacy notice says so |
 | Expo (push service) and Google FCM behind it | The device's push token and a generic title and body with the notice kind and two ids. No name, cafe, show title or reason | To wake the app. Only sent to platforms in `PUSH_PLATFORMS` |
+| Sentry (from the app only) | Crash reports with `sendDefaultPii: false`, scrubbed, no screenshots or replay | Fix crashes. Only after the member turns on "Share usage data" |
+| PostHog (from the app only) | Six typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
+| Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |

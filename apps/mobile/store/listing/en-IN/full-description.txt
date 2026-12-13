@@ -1,29 +1,27 @@
-Turnout puts you in a small group of people who have tickets to the same show.
+Turnout is a guide to community events in Hyderabad that you can go to on your own: board games, run clubs, casual sport, workshops, quiz nights and meetups.
 
-Pick a show you already have a ticket for. Turnout finds a few others going to it and puts you in a group. Women and non-binary people can choose a women-only group. Three hours before the show, your group sees each other's first names and photos, a cafe to meet at, and a chat. You meet at the cafe, then go in together.
+Each listing says what happens when you arrive alone, as the host describes it: who greets you, whether you are paired up, the skill level, what to bring, the language and the usual group size.
 
-How it works
-- Browse the shows coming up near you.
-- Say you are going and send a screenshot of your ticket.
-- Turnout puts you in a group of four to six people with tickets to the same show.
-- From three hours before, see your group, the meeting spot and the walking time.
-- Tap "I'm here" when you arrive. Chat with the group, then enjoy the show.
-- Afterwards, tell us if anyone made you uncomfortable. Only we see it.
+What you can do
+- Browse events by day, category and area, or on the map.
+- Save an event and get a reminder before it starts.
+- Follow a host or a weekly series and hear when a new date is posted.
+- Watch the host's Instagram reels to see what the room is like.
+- Say you are going alone. The event shows how many people are going alone through Turnout, as a number, never names. If you choose, we pass your first name to the host so someone can greet you.
+- Book on the host's own page. Turnout does not sell tickets or take payment.
+- After you go, rate the event and leave one line for the next person going alone. Reviews are members' words, shown with a first name only.
 
 What we ask for
-- Your phone number. We send you a sign-in code on WhatsApp, so you need WhatsApp on that number.
-- Your first name, your gender, which decides the groups you can join, and one photo of yourself.
-- An Instagram or LinkedIn handle. A person on our team looks at it before you are put in a group. Your group never sees it.
-- A screenshot of your ticket. A person on our team looks at it once, and we delete the file soon after the show.
+- Your phone number. We send a sign-in code on WhatsApp, so you need WhatsApp on that number.
+- Your first name. That is the whole profile.
 
 Your privacy
-- Nobody in your group sees your phone number or your handle.
-- Your location stays on your phone. Turnout uses it only to show how far you are from the cafe.
+- Nobody else sees your phone number, your saves or your follows.
+- Hosts see how many people Turnout sent them, never who.
+- Usage data and crash reports are off until you turn them on.
 - We do not sell your data and there is no advertising.
-- Messages are deleted 30 days after the show.
-- Usage data is off until you turn it on in Settings.
-- You can delete your account in the app at any time, in Settings.
+- You can delete your account in the app at any time, on the You tab.
 
-Turnout is not a dating app. It is a way to meet a few people who like the same show before you go in.
+Turnout is for people aged 18 and over. It is not a ticketing site or a dating app: it lists events that hosts run, so check the details with the host before you go.
 
-Questions or a complaint: the grievance officer's details are in Settings and in our privacy notice.
+Questions or a complaint: the grievance officer's details are in the app and in our privacy notice.
