@@ -7,8 +7,9 @@
     "sound": "default"
   },
   "body": {
-    "kind": "handle_rejected",
+    "kind": "event_reminder",
     "noticeId": "n-ios-push",
-    "planId": null
+    "planId": null,
+    "eventId": "seed-event-games-1"
   }
 }

@@ -5,12 +5,12 @@ name: browse
 tags:
   - browse
 env:
-  MATCHABLE_MEMBER: "+12025550104"
+  MEMBER: "+12025550104"
 ---
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
     env:
-      PHONE: ${MATCHABLE_MEMBER}
+      PHONE: ${MEMBER}
       SERVER_URL: ${SERVER_URL}
       TEST_TOKEN: ${TEST_TOKEN}
 
@@ -53,8 +53,7 @@ env:
       id: "event-card-.*"
     timeout: 10000
 
-# A card opens its event: the host row, the ticket stub with Book and Save, and no Go with a group button while go-together is
-# parked. The event's own back button goes back to the list.
+# A card opens its event: the host row and the ticket stub with Book and Save. The event's own back button goes back to the list.
 - tapOn:
     id: "event-card-seed-event-games-1"
 - extendedWaitUntil:
@@ -65,8 +64,6 @@ env:
     id: event-host
 - assertVisible:
     id: event-ticket
-- assertNotVisible:
-    id: event-go
 - runFlow:
     file: ../subflows/back-to.yaml
     env:

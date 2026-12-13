@@ -15,5 +15,6 @@ executionOrder:
     - deeplink-event
     - save
     - push-routing
+    - review
     - settings
     - delete-account

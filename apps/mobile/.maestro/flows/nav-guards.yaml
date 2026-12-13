@@ -1,11 +1,11 @@
 # The route guards: a signed-out phone stays in onboarding even when an event link opens the app, a signed-in member lands on Home
-# with the three tabs, a pushed screen goes back to the tab it came from, and a cold start skips onboarding. Written for CI.
+# with the four tabs, a pushed screen goes back to the tab it came from, and a cold start skips onboarding. Written for CI.
 appId: com.turnout.app.e2e
 name: nav-guards
 tags:
   - navigation
 env:
-  MATCHABLE_MEMBER: "+12025550104"
+  MEMBER: "+12025550104"
   EVENT_ID: seed-event-games-1
 ---
 # Signed out, an event link does not open the event. The app stays at Welcome.
@@ -32,11 +32,11 @@ env:
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
     env:
-      PHONE: ${MATCHABLE_MEMBER}
+      PHONE: ${MEMBER}
       SERVER_URL: ${SERVER_URL}
       TEST_TOKEN: ${TEST_TOKEN}
 
-# The three tabs, each on its own screen.
+# The four tabs, each on its own screen.
 - tapOn: "Reels"
 - extendedWaitUntil:
     visible:

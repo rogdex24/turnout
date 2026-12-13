@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
+import { SEED_PHONES } from "../scripts/seed-staging.js";
 
 // Maestro applies a flow's own env block after the `-e` values, so a default there replaces what CI passes. A default of "" for
 // TEST_TOKEN made every sign-in code lookup answer 404 on the devices.
@@ -210,6 +211,23 @@ describe("Maestro flows", () => {
       const header = text.split("\n---\n")[0] ?? "";
       const tags = [...(header.split("tags:")[1] ?? "").matchAll(/^\s+- (\S+)/gm)].map((m) => m[1]);
       expect({ name, excludedTags: tags.filter((tag) => excluded.includes(tag)) }).toEqual({ name, excludedTags: [] });
+    }
+  });
+
+  // A flow left out of flowsOrder runs after the sequence in any order, so review once ran after delete-account.
+  test("flowsOrder lists every flow in flows/", async () => {
+    const config = await Bun.file(`${root}/config.yaml`).text();
+    const order = [...(config.split("flowsOrder:")[1] ?? "").matchAll(/^\s+- (\S+)/gm)].map((m) => m[1]);
+    const flows = [...new Glob("flows/*.yaml").scanSync(root)].map((file) => file.slice("flows/".length, -".yaml".length));
+    expect([...order].sort()).toEqual(flows.sort());
+  });
+
+  // Only seeded numbers can sign in, so a flow that names a number the seed dropped fails on the device and nowhere else.
+  test("every test number in a flow is a seeded member", async () => {
+    for (const file of files) {
+      const text = await Bun.file(`${root}/${file}`).text();
+      for (const [phone] of text.matchAll(/\+1202555\d{4}/g))
+        expect({ file, phone, seeded: SEED_PHONES.includes(phone) }).toEqual({ file, phone, seeded: true });
     }
   });
 });

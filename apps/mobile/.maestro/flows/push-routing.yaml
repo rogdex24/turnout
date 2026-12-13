@@ -8,14 +8,14 @@ name: push-routing
 tags:
   - push
 env:
-  MATCHABLE_MEMBER: "+12025550104"
+  MEMBER: "+12025550104"
   EVENT_ID: seed-event-games-1
   PAST_EVENT_ID: seed-event-games-past
 ---
 - runFlow:
     file: ../subflows/sign-in-seed.yaml
     env:
-      PHONE: ${MATCHABLE_MEMBER}
+      PHONE: ${MEMBER}
       SERVER_URL: ${SERVER_URL}
       TEST_TOKEN: ${TEST_TOKEN}
 

@@ -8,16 +8,16 @@ import { resolveTapRoute } from "./notifications";
 // of it, and that the app's tap routing sends that data where tap.yaml expects to land.
 const maestro = join(__dirname, "../../.maestro");
 const read = (file: string) => readFileSync(join(maestro, file), "utf8");
-const sample = JSON.parse(read("push/handle-rejected.json")) as {
+const sample = JSON.parse(read("push/event-reminder.json")) as {
   aps: { alert: { title: string } };
   body: unknown;
   [key: string]: unknown;
 };
 
 describe("the iOS push sample", () => {
-  it("opens Home through the app's tap routing, where every notice goes while go-together is parked", () => {
+  it("opens the reminder's event through the app's tap routing", () => {
     // expo-notifications gives a remote push's handler the `body` entry of the payload as its data (NotificationRecords.swift).
-    expect(resolveTapRoute(sample.body)).toBe("/");
+    expect(resolveTapRoute(sample.body)).toBe("/event/seed-event-games-1");
   });
 
   it("is a visible alert, so the simulator shows a banner to tap", () => {
@@ -34,6 +34,6 @@ describe("the iOS push sample", () => {
   it("is tapped by the title the payload carries, and the flow ends on the screen the route names", () => {
     const tap = read("push/tap.yaml");
     expect(tap).toContain(`tapOn: "${sample.aps.alert.title}"`);
-    expect(tap).toContain("id: home");
+    expect(tap).toContain("id: event");
   });
 });

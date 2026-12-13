@@ -66,7 +66,7 @@ env:
     centerElement: true
 - tapOn:
     id: review-body
-- inputText: "Came alone and was paired up in five minutes."
+- inputText: "Came alone and someone said hello in five minutes."
 - hideKeyboard
 - scrollUntilVisible:
     element:
