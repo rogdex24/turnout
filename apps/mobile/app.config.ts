@@ -92,15 +92,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // allowBackup above stops cloud backup only; this also stops the device-to-device transfer from Android 12.
       withNoDataExtraction,
       "expo-image",
-      // The profile photo comes from the system picker, which needs no permission on Android. No camera and no microphone: both are blocked.
-      [
-        "expo-image-picker",
-        {
-          photosPermission: "Turnout uses the photo you choose as your profile picture, so your group can find you.",
-          cameraPermission: false,
-          microphonePermission: false,
-        },
-      ],
       // Android pushes arrive on `plans` unless the sender names another channel (the app makes `plans`, `show-day` and `thread`). iOS has no
       // remote push until an Apple account exists (GET /config push.ios is false), so the aps-environment entitlement is left out.
       ["expo-notifications", { color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false }],

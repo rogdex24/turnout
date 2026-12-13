@@ -80,12 +80,9 @@ test("release builds drop the storage and overlay permissions, and the app asks 
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
 });
 
-test("the permission texts say plainly what the app does with the photo and the location", () => {
+test("the app asks for no photo library and the location text says plainly what it is for", () => {
   const config = configFor("production");
-  const picker = pluginOptions(config, "expo-image-picker");
-  expect(picker?.photosPermission).toBe("Turnout uses the photo you choose as your profile picture, so your group can find you.");
-  expect(picker?.cameraPermission).toBe(false);
-  expect(picker?.microphonePermission).toBe(false);
+  expect((config.plugins ?? []).flat()).not.toContain("expo-image-picker");
   const location = pluginOptions(config, "expo-location");
   expect(location?.locationWhenInUsePermission).toContain("how far you are from your group's cafe");
   expect(location?.locationWhenInUsePermission).toContain("Your location stays on your phone.");

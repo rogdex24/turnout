@@ -1,12 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  type ConsentResponse,
-  consentResponseSchema,
-  type MeResponse,
-  meResponseSchema,
-  type PhotoResponse,
-  photoResponseSchema,
-} from "@turnout/contract/app/me";
+import { type ConsentResponse, consentResponseSchema, type MeResponse, meResponseSchema } from "@turnout/contract/app/me";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
 import type { ApiClient } from "./client";
 import { queryKeys } from "./keys";
@@ -25,11 +18,6 @@ export interface ProfileBody {
 /** PATCH /me/profile answers with the whole `me`. */
 export function patchProfile(api: ApiClient, body: ProfileBody): Promise<MeResponse> {
   return api.request({ method: "PATCH", path: "/me/profile", body, schema: meResponseSchema });
-}
-
-/** The picture goes up as the raw file body. `onProgress` runs as bytes leave the phone. */
-export function putPhoto(api: ApiClient, photo: Blob, onProgress?: (sent: number, total: number) => void): Promise<PhotoResponse> {
-  return api.request({ method: "PUT", path: "/me/photo", body: photo, schema: photoResponseSchema, onProgress });
 }
 
 /** Writes what the server just accepted into the cached `me`, so the gates and the screens see it without another round trip. */
