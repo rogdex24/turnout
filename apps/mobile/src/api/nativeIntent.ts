@@ -3,10 +3,15 @@ import { type LinkContext, normalizeLinkHost, resolveSystemPath } from "@/model/
 import { holdIfGated } from "./pendingLink";
 import { appVariant } from "./variant";
 
-function context(): LinkContext {
+/** The build's `go.<host>` for app links, or null when the build has none. */
+export function appLinkHost(): string | null {
   const extra = Constants.expoConfig?.extra;
+  return normalizeLinkHost(typeof extra?.linkHost === "string" ? extra.linkHost : undefined);
+}
+
+function context(): LinkContext {
   return {
-    linkHost: normalizeLinkHost(typeof extra?.linkHost === "string" ? extra.linkHost : undefined),
+    linkHost: appLinkHost(),
     scheme: String(Constants.expoConfig?.scheme ?? ""),
     devClient: __DEV__,
     pushHook: appVariant() === "e2e",

@@ -51,6 +51,8 @@ export interface EventViewProps {
   reviews?: ReactNode;
   /** The follow toggle under the repeats line, for an event in a series. */
   seriesFollow?: ReactNode;
+  /** Share, on the poster opposite Back. */
+  shareAction?: ReactNode;
 }
 
 const BULBS = Array.from({ length: 28 }, (_, index) => `bulb-${index}`);
@@ -256,6 +258,11 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
           <View className="absolute left-2" style={{ top: insets.top + 4 }}>
             <IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />
           </View>
+          {props.shareAction ? (
+            <View className="absolute right-2" style={{ top: insets.top + 4 }}>
+              {props.shareAction}
+            </View>
+          ) : null}
         </View>
         <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} />
         {host ? (

@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
+import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
 import { findTag, TAG_FACETS, TAGS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
@@ -74,6 +75,9 @@ export function readFilters(url: URL): ListingFilters {
     if (!findTag(facet, slug)) throw new PublicInputError(`invalid ${facet}`);
     filters.tags[facet] = slug;
   }
+  const newcomer = value("newcomer_friendly");
+  if (newcomer !== null && !["1", "0"].includes(newcomer)) throw new PublicInputError("invalid newcomer_friendly");
+  filters.newcomerFriendly = newcomer === "1";
   const free = value("free");
   if (free !== null && !["true", "1", "on", "false", "0", "off"].includes(free)) throw new PublicInputError("invalid free");
   filters.free = free === "true" || free === "1" || free === "on";
@@ -168,6 +172,9 @@ function queryEvents(
   if (filters.organiserId) {
     clauses.push("organiser_id = ?");
     params.push(filters.organiserId);
+  }
+  if (filters.newcomerFriendly) {
+    clauses.push(`organiser_id IN (${WELCOMING_HOSTS_SQL})`);
   }
 
   const wantDistance = filters.lat != null && filters.lng != null;

@@ -15,6 +15,9 @@ export interface EventProps {
   review_posted: { event_id: string; rating: number };
   /** "I'm going alone" marked (`going` true) or taken back, with whether the host may know the first name. */
   going_alone_set: { event_id: string; going: boolean; tell_host: boolean };
+  /** The share sheet was completed (Android always reports completed). */
+  event_shared: { event_id: string };
+  host_shared: { host_id: string };
 }
 
 export type EventName = keyof EventProps;
@@ -28,6 +31,8 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   host_followed: ["host_id", "followed"],
   review_posted: ["event_id", "rating"],
   going_alone_set: ["event_id", "going", "tell_host"],
+  event_shared: ["event_id"],
+  host_shared: ["host_id"],
 };
 
 /** Words that mark a property as a place, a handle or a person. A key is split into words at `_`, `-`, `.` and capitals, then checked. */

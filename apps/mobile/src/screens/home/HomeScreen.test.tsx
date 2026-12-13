@@ -158,6 +158,8 @@ describe("HomeScreen", () => {
     await waitFor(() =>
       expect(eventCalls(app).some((p) => p.get("skill") === "beginner" && p.get("audience") === "solo-friendly")).toBe(true),
     );
+    await fireEvent.press(screen.getByTestId("chip-welcoming"));
+    await waitFor(() => expect(eventCalls(app).at(-1)?.get("newcomer_friendly")).toBe("1"));
     await fireEvent.press(screen.getByTestId("chip-running"));
     await fireEvent.press(screen.getByTestId("chip-quiz"));
     await waitFor(() => expect(eventCalls(app).at(-1)?.get("activity")).toBe("quiz"));

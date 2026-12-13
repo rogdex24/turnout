@@ -38,12 +38,15 @@ describe("toEventFilters", () => {
   });
 
   it("sends the weekend dates, the area and each chip as its facet", () => {
-    expect(toEventFilters({ window: "weekend", area: "hitec-city", solo: true, beginner: true, activity: "running" }, now)).toEqual({
+    expect(
+      toEventFilters({ window: "weekend", area: "hitec-city", solo: true, beginner: true, welcoming: true, activity: "running" }, now),
+    ).toEqual({
       from: "2026-10-30",
       to: "2026-11-01",
       area: "hitec-city",
       audience: "solo-friendly",
       skill: "beginner",
+      newcomer_friendly: "1",
       activity: "running",
     });
   });
@@ -58,7 +61,7 @@ describe("chip rules", () => {
   });
 
   it("clears the area and chips but keeps the window", () => {
-    const narrowed = { window: "weekend" as const, area: "x", solo: true, beginner: false, activity: "quiz" };
+    const narrowed = { window: "weekend" as const, area: null, solo: false, beginner: false, welcoming: true, activity: null };
     expect(isNarrowed(narrowed)).toBe(true);
     expect(clearFilters(narrowed)).toEqual({ ...DEFAULT_HOME_FILTERS, window: "weekend" });
     expect(isNarrowed(clearFilters(narrowed))).toBe(false);

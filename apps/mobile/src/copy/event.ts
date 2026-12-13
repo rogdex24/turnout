@@ -11,6 +11,8 @@ export const event = {
   saved: "Saved",
   saveLabel: "Save this event",
   savedLabel: "Saved. Tap to remove it from Saved",
+  share: "Share this event",
+  shareMessage: (title: string, when: string, url: string) => `${title}, ${when}. ${url}`,
   from: "From",
   ticketLabel: "Ticket",
   host: (name: string) => `Hosted by ${name}`,

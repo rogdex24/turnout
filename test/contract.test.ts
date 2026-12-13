@@ -52,6 +52,7 @@ import {
   WITHDRAWN_REASONS,
 } from "@turnout/contract/app/plans";
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
+import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, newcomerScore } from "@turnout/contract/app/reviews";
 import { eventDetailSchema, eventSchema, organiserDetailSchema } from "@turnout/contract/events";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
 
@@ -175,6 +176,30 @@ describe("events query", () => {
     expect(eventListQuerySchema.safeParse({ from: "12/12/2026" }).success).toBe(false);
     expect(eventListQuerySchema.safeParse({ skill: "Beginner Friendly" }).success).toBe(false);
     expect(eventListQuerySchema.safeParse({ mood: "chill" }).success).toBe(false);
+    expect(eventListQuerySchema.safeParse({ newcomer_friendly: "1" }).success).toBe(true);
+    expect(eventListQuerySchema.safeParse({ newcomer_friendly: "yes" }).success).toBe(false);
+  });
+});
+
+describe("newcomer score", () => {
+  const rollup = (count: number, welcomed?: number) => ({
+    count,
+    averageRating: count === 0 ? null : 4,
+    newcomerFriendly: { yes: 0, somewhat: 0, no: 0 },
+    welcomed,
+  });
+
+  test("needs NEWCOMER_MIN_REVIEWS reviews and NEWCOMER_WELCOMED_PERCENT of them welcomed", () => {
+    expect(newcomerScore(rollup(NEWCOMER_MIN_REVIEWS - 1, NEWCOMER_MIN_REVIEWS - 1))).toBeNull();
+    expect(newcomerScore(rollup(3, 3))).toEqual({ welcomed: 3, count: 3 });
+    expect(newcomerScore(rollup(3, 2))).toBeNull();
+    expect(newcomerScore(rollup(10, 7))).toEqual({ welcomed: 7, count: 10 });
+    expect(newcomerScore(rollup(10, 6))).toBeNull();
+    expect(NEWCOMER_WELCOMED_PERCENT).toBe(70);
+  });
+
+  test("an older server without the welcomed count shows no score", () => {
+    expect(newcomerScore(rollup(10))).toBeNull();
   });
 });
 

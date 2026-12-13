@@ -49,6 +49,8 @@ export interface ListingFilters {
   /** At most one tag slug per facet (`?skill=beginner&language=telugu`); an event must carry every one. */
   tags: Partial<Record<TagFacet, string>>;
   organiserId: string | null;
+  /** Only events whose host meets the newcomer bar (`newcomer_friendly=1`). */
+  newcomerFriendly?: boolean;
 }
 
 /**

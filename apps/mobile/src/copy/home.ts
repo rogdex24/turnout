@@ -5,7 +5,7 @@ export const home = {
   title: "What's on",
   window: { label: "When", weekend: "This weekend", upcoming: "Upcoming" },
   areas: { label: "Area", all: "All areas" },
-  chips: { label: "Filters", solo: "Solo-friendly", beginner: "Beginner-friendly" },
+  chips: { label: "Filters", solo: "Solo-friendly", beginner: "Beginner-friendly", welcoming: "Welcoming to newcomers" },
   days: {
     today: "Today",
     tomorrow: "Tomorrow",

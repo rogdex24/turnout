@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Linking } from "react-native";
+import { Linking, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
@@ -8,6 +8,7 @@ import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
 import { review as reviewCopy } from "@/copy/review";
+import { formatEventWhen } from "@/model/eventTime";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
@@ -197,6 +198,40 @@ describe("EventScreen", () => {
     expect(await screen.findByText(reviewCopy.membersWords)).toBeOnTheScreen();
     expect(screen.getAllByTestId("review-card")).toHaveLength(3);
     expect(screen.getByTestId("review-action")).toBeOnTheScreen();
+  });
+
+  it("shows the newcomer note once members' reviews meet the bar, and not before", async () => {
+    const rollup = { count: 10, averageRating: 4.6, newcomerFriendly: { yes: 8, somewhat: 2, no: 0 }, welcomed: 9 };
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ rollup })) });
+    expect(await screen.findByText(reviewCopy.rollup.welcoming(9, 10))).toBeOnTheScreen();
+    clearTestClients();
+    await open({ "GET /events/monsoon-theory/reviews": json(200, eventReviewsFixture({ rollup: { ...rollup, welcomed: 6 } })) });
+    await screen.findByTestId("rating-rollup");
+    expect(screen.queryByTestId("newcomer-badge")).toBeNull();
+  });
+
+  it("shares the title, the IST date and the event link, and counts a completed share", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    expect(share).toHaveBeenCalledWith({
+      message: copy.shareMessage(
+        "The Monsoon Theory",
+        formatEventWhen("2026-10-30T20:00:00+05:30"),
+        "https://go.example.com/e/monsoon-theory",
+      ),
+    });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory" });
+    share.mockRestore();
+  });
+
+  it("does not count a share the person dismissed", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    expect(share).toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalledWith("event_shared", expect.anything());
+    share.mockRestore();
   });
 
   it("hides the reviews section when the reviews do not load", async () => {

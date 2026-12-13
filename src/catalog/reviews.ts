@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { PublicReview, ReviewRollup } from "@turnout/contract/app/reviews";
+import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, type PublicReview, type ReviewRollup } from "@turnout/contract/app/reviews";
 
 /**
  * The public read of member reviews, shared by the site and the app. It lives here because `web` may not import `social`, which
@@ -72,14 +72,25 @@ export function reviewRollup(db: Database, scope: RollupScope, id: string): Revi
       `SELECT COUNT(*) AS count, AVG(r.rating) AS average,
               COALESCE(SUM(r.newcomer_friendly = 'yes'), 0) AS yes,
               COALESCE(SUM(r.newcomer_friendly = 'somewhat'), 0) AS somewhat,
-              COALESCE(SUM(r.newcomer_friendly = 'no'), 0) AS no
+              COALESCE(SUM(r.newcomer_friendly = 'no'), 0) AS no,
+              COALESCE(SUM(r.was_welcomed), 0) AS welcomed
        FROM review r JOIN event e ON e.id = r.event_id
        WHERE ${SCOPE_COLUMN[scope]} = ? AND r.state = 'visible'`,
     )
-    .get(id) as { count: number; average: number | null; yes: number; somewhat: number; no: number };
+    .get(id) as { count: number; average: number | null; yes: number; somewhat: number; no: number; welcomed: number };
   return {
     count: row.count,
     averageRating: row.average === null ? null : Math.round(row.average * 10) / 10,
     newcomerFriendly: { yes: row.yes, somewhat: row.somewhat, no: row.no },
+    welcomed: row.welcomed,
   };
 }
+
+/**
+ * The ids of hosts whose visible reviews meet the newcomer bar, as a subquery for `organiser_id IN (...)`. The same rule as
+ * `newcomerScore` in the contract, in integer arithmetic so the two agree at the boundary.
+ */
+export const WELCOMING_HOSTS_SQL = `SELECT e.organiser_id FROM review r JOIN event e ON e.id = r.event_id
+  WHERE r.state = 'visible' AND e.organiser_id IS NOT NULL
+  GROUP BY e.organiser_id
+  HAVING COUNT(*) >= ${NEWCOMER_MIN_REVIEWS} AND SUM(r.was_welcomed) * 100 >= COUNT(*) * ${NEWCOMER_WELCOMED_PERCENT}`;

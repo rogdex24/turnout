@@ -1,9 +1,10 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Linking } from "react-native";
+import { Linking, Share } from "react-native";
 import { telemetry } from "@/analytics";
 import { isFollowing, useFollow, useFollows } from "@/api/activity";
 import { eventsListQuery } from "@/api/events";
 import { organiserQuery } from "@/api/hosts";
+import { host as copy } from "@/copy/host";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
@@ -59,6 +60,16 @@ export function HostScreen({ hostId, onBack, onOpenEvent, onSeeEvents }: HostScr
       }}
       onOpenEvent={onOpenEvent}
       onOpenLink={openInBrowser}
+      onShare={() => {
+        if (!query.data) return;
+        // shortcut: the host link is the public /o/ page, which app links do not cover yet (only /e/*); add an /o/ route to
+        // linking.ts, the AASA file and the intent filters when hosts should open in the app.
+        void Share.share({ message: copy.shareMessage(query.data.name, query.data.url) })
+          .then((result) => {
+            if (result.action === Share.sharedAction) telemetry(prefs).track("host_shared", { host_id: hostId });
+          })
+          .catch(() => undefined);
+      }}
       onBack={onBack}
       onRetry={() => {
         void query.refetch();

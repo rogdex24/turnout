@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Share } from "react-native";
 import { eventFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { host as copy } from "@/copy/host";
+import { review as reviewCopy } from "@/copy/review";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { HostScreen } from "./HostScreen";
@@ -60,6 +62,17 @@ it("follows the host", async () => {
   expect(await screen.findByLabelText(copy.followingLabel("Boardroom Club"))).toBeOnTheScreen();
   expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1);
   expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: true });
+});
+
+it("shows the newcomer note from members' reviews, and shares the host's page", async () => {
+  const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+  const rating = { count: 38, averageRating: 4.6, newcomerFriendly: { yes: 30, somewhat: 6, no: 2 }, welcomed: 34 };
+  await open({ "GET /api/organisers/org-1": json(200, hostFixture({ rating })) });
+  expect(await screen.findByText(reviewCopy.rollup.welcoming(34, 38))).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText(copy.shareLabel("Boardroom Club")));
+  expect(share).toHaveBeenCalledWith({ message: copy.shareMessage("Boardroom Club", "https://example.test/hosts/boardroom-club") });
+  expect(mockTrack).toHaveBeenCalledWith("host_shared", { host_id: "org-1" });
+  share.mockRestore();
 });
 
 it("says no dates are posted yet and invites a follow", async () => {

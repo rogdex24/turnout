@@ -21,6 +21,7 @@ const story = (state: HostState, dates: HostDates, following = false): Story => 
         onToggleFollow={noop}
         onOpenEvent={noop}
         onOpenLink={noop}
+        onShare={noop}
         onBack={noop}
         onRetry={noop}
         onSeeEvents={noop}

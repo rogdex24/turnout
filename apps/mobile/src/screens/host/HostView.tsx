@@ -1,5 +1,5 @@
 import type { ApiEvent, EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
-import { ArrowSquareOut, CalendarBlank, Check, Compass, InstagramLogo, Plus, Repeat } from "phosphor-react-native";
+import { ArrowSquareOut, CalendarBlank, Check, Compass, InstagramLogo, Plus, Repeat, ShareNetwork } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { host as copy } from "@/copy/host";
@@ -32,6 +32,8 @@ export interface HostViewProps {
   onToggleFollow: () => void;
   onOpenEvent: (eventId: string) => void;
   onOpenLink: (url: string) => void;
+  /** Opens the share sheet with the host's public page. */
+  onShare: () => void;
   onBack: () => void;
   onRetry: () => void;
   onSeeEvents: () => void;
@@ -100,7 +102,7 @@ function Dates({ dates, onOpenEvent }: Pick<HostViewProps, "dates" | "onOpenEven
 }
 
 function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "onBack" | "onSeeEvents"> & { host: OrganiserDetail }) {
-  const { following, onToggleFollow, onOpenLink, dates, onOpenEvent } = props;
+  const { following, onToggleFollow, onOpenLink, onShare, dates, onOpenEvent } = props;
   return (
     <ScrollView contentContainerClassName="gap-6 pb-8">
       <Enter className="gap-3 px-4">
@@ -123,9 +125,17 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
               title={copy.website}
               accessibilityLabel={copy.linkLabel(copy.website)}
               onPress={() => onOpenLink(host.website ?? "")}
-              className="px-0"
+              className="px-0 pr-3"
             />
           ) : null}
+          <TextButton
+            icon={ShareNetwork}
+            title={copy.share}
+            accessibilityLabel={copy.shareLabel(host.name)}
+            onPress={onShare}
+            className="px-0"
+            testID="host-share"
+          />
         </View>
         <Button
           variant={following ? "secondary" : "primary"}
