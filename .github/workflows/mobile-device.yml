@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BUN_VERSION: "1.4.3"
+  BUN_VERSION: "1.5.0"
   MAESTRO_VERSION: "2.11.0"
   # sha256 of the maestro.zip of the cli-2.11.0 release, taken from a download on 2026-10-27. The release page has no checksums file.
   MAESTRO_SHA256: "5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a"

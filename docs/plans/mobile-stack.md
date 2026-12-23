@@ -31,7 +31,7 @@ Versions that did not qualify, kept so nobody bumps to them by hand before the a
 | Framework | `react-native` | 0.88.0 (the line Expo SDK 58 pins) | 2026-10-15 | https://www.npmjs.com/package/react-native | installed (`apps/mobile`) |
 | Framework | `react` | 19.3.0 | 2026-09-09 | https://www.npmjs.com/package/react | installed (root, web) |
 | Package age | `minimumReleaseAge` in `bunfig.toml` | 1209600 | n/a | https://bun.com/docs/runtime/bunfig | planned (workspaces stream) |
-| Workspaces | `bun` | 1.4.3 | 2026-10-10 | https://docs.expo.dev/guides/monorepos/ | installed |
+| Workspaces | `bun` | 1.5.0 | 2026-12-18 | https://docs.expo.dev/guides/monorepos/ | installed |
 | Navigation | `expo-router` | 58.0.28 (planned 58.0.19) | 2026-10-14 | https://docs.expo.dev/router/introduction/ | installed (`apps/mobile`) |
 | Components | `@react-native-reusables/cli`, components vendored into `src/ui/primitives` | 0.7.1 (candidate) | 2026-03-14 | https://reactnativereusables.com | planned |
 | Styling | `uniwind` | 1.12.2 (candidate, F8 decides) | 2026-10-05 | https://docs.uniwind.dev | installed (`apps/mobile`); F8 below |
@@ -60,7 +60,7 @@ Versions that did not qualify, kept so nobody bumps to them by hand before the a
 | Lists, motion | `expo-haptics` | 58.0.7 (planned 58.0.6) | 2026-10-13 | https://docs.expo.dev/versions/v58.0.0/sdk/haptics/ | installed (`apps/mobile`) |
 | Errors | `@sentry/react-native` | 8.28.0 (planned 8.31.0) | 2026-10-15 | https://docs.sentry.io/platforms/react-native/ | installed (`apps/mobile`) |
 | Analytics | `posthog-react-native` | 4.81.2 (candidate) | 2026-10-14 | https://posthog.com/docs/libraries/react-native | installed (`apps/mobile`) |
-| Server runtime | `bun` with `bun:sqlite` in WAL | 1.4.3 | 2026-10-10 | https://bun.com/docs/runtime/sqlite | installed |
+| Server runtime | `bun` with `bun:sqlite` in WAL | 1.5.0 | 2026-12-18 | https://bun.com/docs/runtime/sqlite | installed |
 | Server packages | `expo-server-sdk` | 7.2.0 | 2026-08-24 | https://github.com/expo/expo-server-sdk-node | planned |
 | Server packages | `libphonenumber-js` | 1.13.14 | 2026-09-24 | https://gitlab.com/catamphetamine/libphonenumber-js | planned |
 | Files | Local disk store (`OBJECT_STORE=disk`), Bun `S3Client` later | n/a | n/a | https://bun.com/docs/runtime/s3 | planned |
@@ -68,7 +68,7 @@ Versions that did not qualify, kept so nobody bumps to them by hand before the a
 | Contract | `@turnout/contract` (Zod only) | workspace | n/a | `docs/plans/mobile-app-brief.md` | installed (`apps/mobile`) |
 | Lint, format | `@biomejs/biome` | 2.5.15 | 2026-09-30 | https://biomejs.dev | installed |
 | Lint, format | ESLint, React Compiler rules and `expo/no-dynamic-env-var` only | 10.13.0 with `eslint-plugin-react-hooks` 7.1.1 and `eslint-plugin-expo` 1.2.1 | n/a | https://docs.expo.dev/guides/using-eslint/ | installed (`apps/mobile`) |
-| Tests | `bun test` | 1.4.3 | 2026-10-10 | https://bun.com/docs/cli/test | installed |
+| Tests | `bun test` | 1.5.0 | 2026-12-18 | https://bun.com/docs/cli/test | installed |
 | Tests | `jest-expo` | 58.0.11 (the 58.x line) | 2026-10-15 | https://docs.expo.dev/develop/unit-testing/ | installed (`apps/mobile`) |
 | Tests | `@testing-library/react-native` | 14.1.0 (candidate) | 2026-10-08 | https://callstack.github.io/react-native-testing-library/ | installed (`apps/mobile`) |
 | Tests | Maestro CLI | 2.11.0 | 2026-09-29 | https://github.com/mobile-dev-inc/Maestro/releases/tag/cli-2.11.0 | pinned in `ci.yml` with its sha256; `check-syntax` passes on the flows |
