@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  BUN_VERSION: "1.4.3"
+  BUN_VERSION: "1.5.0"
   EAS_CLI_VERSION: "26.0.0"
 
 jobs:
