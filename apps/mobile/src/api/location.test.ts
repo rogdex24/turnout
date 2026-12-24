@@ -56,6 +56,19 @@ describe("findPlace", () => {
     expect(native.lastKnown).toHaveBeenCalledTimes(3);
   });
 
+  it("drops a lookup the person signed out during, so the next one gets a reading of their own", async () => {
+    let answer: (fix: Fix) => void = () => undefined;
+    const native = phone({ lastKnown: jest.fn(() => new Promise<Fix | null>((resolve) => (answer = resolve))) });
+    const looking = findPlace(native, () => NOW);
+    forgetPlace();
+    answer(FIX);
+    expect(await looking).toBeNull();
+    const theirs = findPlace(native, () => NOW);
+    expect(native.lastKnown).toHaveBeenCalledTimes(2);
+    answer(FIX);
+    expect(await theirs).toEqual(ROUNDED);
+  });
+
   it("gives up on a reading that never comes, and on one that fails", async () => {
     jest.useFakeTimers();
     try {
@@ -76,7 +89,7 @@ describe("findPlace", () => {
 describe("syncLocation", () => {
   function setup(native = phone(), stored: Record<string, string> = {}) {
     const prefs = memoryKv();
-    for (const [key, value] of Object.entries({ [PREF_KEYS.userId]: "member-1", [PREF_KEYS.locationAsked]: "1", ...stored })) {
+    for (const [key, value] of Object.entries({ [PREF_KEYS.userId]: "member-1", [PREF_KEYS.locationAnswer]: "1", ...stored })) {
       prefs.set(key, value);
     }
     const request = jest.fn(
@@ -117,10 +130,12 @@ describe("syncLocation", () => {
   it.each([
     ["the permission is gone", phone({ status: "denied" }), true],
     ["the phone's location is off", phone({ enabled: jest.fn(async () => false) }), true],
-    ["this person was not asked yet, though the phone still allows it from the one before", phone(), false],
-  ])("has the server forget the place, once, when %s", async (_name, native, asked) => {
+    ["this person was not asked yet, though the phone still allows it from the one before", phone(), null],
+    ["this person said no, though the phone still allows it from the one before", phone(), false],
+  ])("has the server forget the place, once, when %s", async (_name, native, answer) => {
     const { sync, sent, prefs } = setup(native, { [PREF_KEYS.locationSent]: String(NOW - 1) });
-    if (!asked) prefs.remove(PREF_KEYS.locationAsked);
+    if (answer === null) prefs.remove(PREF_KEYS.locationAnswer);
+    if (answer === false) prefs.set(PREF_KEYS.locationAnswer, "0");
     expect(await sync()).toBeNull();
     expect(await sync()).toBeNull();
     expect(sent()).toEqual([["DELETE", "/me/location", undefined]]);
@@ -140,11 +155,52 @@ describe("syncLocation", () => {
     expect(sent()).toHaveLength(1);
   });
 
+  it("has the server forget the place after a yes whose send got no answer, since the server may hold it", async () => {
+    const native = phone();
+    const { sync, sent, request, prefs } = setup(native, { [PREF_KEYS.locationSent]: NOTHING_SENT });
+    request.mockRejectedValueOnce(new Error("no answer"));
+    await expect(sync()).rejects.toThrow("no answer");
+    jest.mocked(native.permission).mockResolvedValue({ status: "denied", canAskAgain: false });
+    request.mockRejectedValueOnce(new Error("no answer"));
+    await expect(sync()).rejects.toThrow("no answer");
+    // The no was not answered either, so it is not known yet that the server holds nothing.
+    expect(prefs.getString(PREF_KEYS.locationSent)).toBeUndefined();
+    await sync();
+    await sync();
+    expect(sent().map(([method]) => method)).toEqual(["PUT", "DELETE", "DELETE"]);
+    expect(prefs.getString(PREF_KEYS.locationSent)).toBe(NOTHING_SENT);
+  });
+
   it("does nothing with nobody signed in", async () => {
     const { sync, sent, prefs } = setup();
     prefs.remove(PREF_KEYS.userId);
     expect(await sync()).toBeNull();
     expect(sent()).toEqual([]);
+  });
+
+  it.each([
+    ["the permission is read and allowed", "enabled", true],
+    ["the permission is read and refused", "enabled", false],
+    ["the phone looks for the place", "lastKnown", true],
+  ] as const)("sends nothing under the next person when the member signs out while %s", async (_name, during, allowed) => {
+    const native = phone();
+    const { sync, sent, prefs } = setup(native, { [PREF_KEYS.locationSent]: String(NOW - SEND_EVERY_MS) });
+    const next = () => {
+      prefs.clearAll();
+      prefs.set(PREF_KEYS.userId, "member-2");
+    };
+    jest.mocked(native.enabled).mockImplementation(async () => {
+      if (during === "enabled") next();
+      return allowed;
+    });
+    jest.mocked(native.lastKnown).mockImplementation(async () => {
+      if (during === "lastKnown") next();
+      return FIX;
+    });
+    expect(await sync()).toBeNull();
+    expect(sent()).toEqual([]);
+    expect(native.lastKnown).toHaveBeenCalledTimes(during === "lastKnown" ? 1 : 0);
+    expect(prefs.getString(PREF_KEYS.locationSent)).toBeUndefined();
   });
 
   it("writes and answers nothing for the next person when the member signs out while a send is on its way", async () => {

@@ -8,7 +8,7 @@ Flows run against the e2e variant (`com.turnout.app.e2e`, scheme `turnout-e2e`),
 | `config.yaml` | The workspace: runs `flows/*.yaml` in the order of `flowsOrder`, which lists every flow |
 | `flows/launch.yaml` | A fresh install opens and shows the Welcome screen |
 | `flows/smoke.yaml` | Checks the seeded server answers, then does the launch check |
-| `flows/onboarding.yaml` | The Welcome cards, the notice, the usage question (Not now), sign-in with a code, the profile form (a first name) and the location screen (Continue, then no to the phone), ending on Events |
+| `flows/onboarding.yaml` | The Welcome cards, the notice, the usage question (Not now), sign-in with a code, the profile form (a first name) and the location screen (Continue), ending on Events |
 | `flows/nav-guards.yaml` | A signed-out phone stays in onboarding even when an event link opens the app, the four tabs (Events, Saved, Reels, You), Back from an event, and a cold start that skips onboarding |
 | `flows/otp-errors.yaml` | The code step when it goes wrong: a wrong code, too many tries, a refusal, a number not on WhatsApp |
 | `flows/browse.yaml` | Events tab: the list, the window toggle, area pills and tag chips, Clear filters, and a card opening its event with the host row and the ticket stub |

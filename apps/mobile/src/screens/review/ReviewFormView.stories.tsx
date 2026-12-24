@@ -22,6 +22,7 @@ const story = (state: ReviewFormState): Story => ({
 export const Empty = story({ kind: "form", form: initialReviewForm(null), editing: false, saving: false, problem: null });
 export const Editing = story({ kind: "form", form: initialReviewForm(myReviewFixture()), editing: true, saving: false, problem: null });
 export const Missing = story({ kind: "form", form: initialReviewForm(null), editing: false, saving: false, problem: "missing" });
+export const NotAttended = story({ kind: "iWent", saving: false, failed: false, onIWent: noop });
 export const Closed = story({ kind: "blocked", reason: "closed" });
 export const Gone = story({ kind: "gone" });
 export const Loading = story({ kind: "loading" });

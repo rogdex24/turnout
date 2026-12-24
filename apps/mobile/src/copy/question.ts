@@ -1,6 +1,7 @@
 /**
- * The two questions onboarding asks. Each one is optional, and the last line says what a no changes. The location screen comes before
- * the phone's own question, so Apple allows one button on it, worded "Continue" and never "Allow" (Human Interface Guidelines, Privacy).
+ * The two questions onboarding asks. Each one is optional, and the last line says what a no changes. Where the location screen comes
+ * before the phone's own question, Apple allows one button on it, worded "Continue" and never "Allow" (Human Interface Guidelines,
+ * Privacy). `no` and `noteNotAsked` are for a phone that will not ask.
  */
 export const question = {
   usage: {
@@ -14,6 +15,8 @@ export const question = {
     title: "See what's near you",
     body: "Your location shows you events close by, and tells us which areas people use Turnout in. We read it only while the app is open, keep only the last place, rounded to about 100 metres, and hosts never see it.",
     note: "Your phone asks you next. If you say no, you can still pick an area by hand.",
+    noteNotAsked: "If you say no, you can still pick an area by hand.",
     yes: "Continue",
+    no: "Not now",
   },
 } as const;

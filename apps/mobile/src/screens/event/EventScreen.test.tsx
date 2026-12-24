@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Linking, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture } from "@/api/eventFixtures";
@@ -133,6 +133,38 @@ describe("EventScreen", () => {
     expect(sent).toEqual([{ id: expect.any(String), views: [{ kind: "event", id: "01JD9", source: "home" }], searches: [] }]);
   });
 
+  it("uses the server's own id for all a member does and sees, when a link named the event by its slug", async () => {
+    const byId = eventDetailFixture({ id: "01JD9", going_alone_count: 3 });
+    const app = await open({
+      "GET /api/events/monsoon-theory": [json(200, byId), json(200, { ...byId, going_alone_count: 4 })],
+      "GET /saves": json(200, { saves: [savedFromEvent(byId, "2026-10-28T10:00:00.000Z")] }),
+      "GET /events/01JD9/reviews": json(200, eventReviewsFixture({ attended: false, reviewWindow: "open" })),
+      "GET /events/01JD9/going-alone": [json(200, { goingAlone: null }), json(200, { goingAlone: { mine: true, tellHost: false } })],
+      "PUT /events/01JD9/going-alone": NO_CONTENT,
+      "PUT /events/01JD9/attendance": NO_CONTENT,
+      "DELETE /events/01JD9/save": NO_CONTENT,
+    });
+    expect(await screen.findByText(copy.saved)).toBeOnTheScreen();
+
+    // The count on the page is read again, though the page was opened under the slug.
+    expect(screen.getByText(goingAloneCopy.count(3))).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByLabelText(goingAloneCopy.action));
+    expect(await screen.findByText(goingAloneCopy.count(4), {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(mockTrack).toHaveBeenCalledWith("going_alone_set", { event_id: "01JD9", going: true, tell_host: false });
+
+    await fireEvent.press(await screen.findByLabelText(reviewCopy.action.iWent));
+    await fireEvent.press(await screen.findByLabelText(reviewCopy.action.write));
+    expect(mockPush).toHaveBeenCalledWith("/event/01JD9/review");
+
+    await fireEvent.press(screen.getByTestId("event-save"));
+    expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "01JD9", saved: false });
+    await waitFor(() => expect(app.transport.callsTo("DELETE /events/01JD9/save")).toHaveLength(1));
+    // What the slug would have asked for.
+    expect(app.transport.calls.map(({ url }) => new URL(url).pathname).filter((path) => /\/events\/monsoon-theory\//.test(path))).toEqual(
+      [],
+    );
+  });
+
   it("does not count a view for a show that did not load", async () => {
     await open({ "GET /api/events/monsoon-theory": json(404, { error: "not_found" }) });
     expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
@@ -186,7 +218,7 @@ describe("EventScreen", () => {
     const app = await open({ "GET /saves": [json(200, { saves: [] }), json(200, after)] });
     await fireEvent.press(await screen.findByTestId("event-save"));
     expect(await screen.findByText(copy.saved)).toBeOnTheScreen();
-    expect(app.transport.callsTo("PUT /events/monsoon-theory/save")).toHaveLength(1);
+    await waitFor(() => expect(app.transport.callsTo("PUT /events/monsoon-theory/save")).toHaveLength(1));
     expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "monsoon-theory", saved: true });
   });
 
@@ -279,7 +311,8 @@ describe("EventScreen", () => {
     });
     await fireEvent.press(await screen.findByLabelText(copy.followSeriesLabel));
     expect(await screen.findByLabelText(copy.followingSeriesLabel)).toBeOnTheScreen();
-    expect(app.transport.callsTo("PUT /series/series-monsoon/follow")).toHaveLength(1);
+    // The button changes before the request goes out.
+    await waitFor(() => expect(app.transport.callsTo("PUT /series/series-monsoon/follow")).toHaveLength(1));
   });
 
   it("leaves out the series follow for a one-off event", async () => {

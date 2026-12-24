@@ -25,6 +25,19 @@ export const Location: Story = {
     </Matrix>
   ),
 };
+export const LocationAnsweredOnPhone: Story = {
+  render: () => (
+    <Matrix framed>
+      <QuestionView
+        icon={MapPin}
+        copy={{ ...question.location, note: question.location.noteNotAsked }}
+        onYes={noop}
+        onNo={noop}
+        testID="location"
+      />
+    </Matrix>
+  ),
+};
 export const LocationAsking: Story = {
   render: () => (
     <Matrix framed>

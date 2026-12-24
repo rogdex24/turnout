@@ -1,14 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { Reel } from "@turnout/contract/app/reels";
 import { AppState, type AppStateStatus, BackHandler, Linking, Text } from "react-native";
-import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { clearTestClients, json, type RouteReply, tokenPairBody } from "@/api/testing";
 import { reels as copy } from "@/copy/reels";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { EMBED_DEADLINE_MS } from "./InstagramEmbed";
 import type { EventPageProps } from "./ReelPage";
 import { ReelsScreen } from "./ReelsScreen";
-import { PRIME_AFTER_MS } from "./ReelsView";
+import { PRIME_AFTER_MS, RESTED_MS } from "./ReelsView";
 
 const mockTrack = jest.fn();
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, screen: () => undefined, track: mockTrack }) }));
@@ -77,6 +77,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]>, playing =
   return { ...app, view };
 }
 
+const NO_CONTENT = { status: 204, text: "", retryAfter: null };
 const hidden = { includeHiddenElements: true };
 const embedUrl = (n: number) => `https://www.instagram.com/reel/CODE${n}x/embed/`;
 const firstEmbed = async () => {
@@ -365,6 +366,33 @@ describe("ReelsScreen", () => {
     expect(screen.getByLabelText(copy.save)).toBeOnTheScreen();
   });
 
+  test.each([
+    ["answered", NO_CONTENT],
+    ["lost", new TypeError("Network request failed")],
+  ])("a wish waiting behind a request that is %s is not sent as the next person on this phone", async (_name, reply) => {
+    let answer: () => void = () => undefined;
+    const app = await open({
+      "GET /reels": json(200, { reels: [reel(1)], next: null }),
+      "PUT /reels/reel-1/save": () =>
+        new Promise<typeof reply>((resolve) => {
+          answer = () => resolve(reply);
+        }),
+      "DELETE /reels/reel-1/save": NO_CONTENT,
+      "POST /auth/sign-out": NO_CONTENT,
+    });
+    await fireEvent.press(await screen.findByLabelText(copy.save));
+    await settle();
+    await fireEvent.press(await screen.findByLabelText(copy.saved));
+    await act(async () => {
+      await app.deps.session.signOut();
+      await app.deps.session.signIn(tokenPairBody("member-2", "next", 15 * 60_000, Date.now()));
+      answer();
+    });
+    await settle();
+    expect(app.transport.callsTo("PUT /reels/reel-1/save")).toHaveLength(1);
+    expect(app.transport.callsTo("DELETE /reels/reel-1/save")).toHaveLength(0);
+  });
+
   test("a failed next page ends on a page with Try again, which loads it and keeps the reel", async () => {
     const app = await open({
       "GET /reels": [
@@ -395,9 +423,14 @@ describe("ReelsScreen", () => {
 
   describe("counting", () => {
     const feed = { "GET /reels": json(200, { reels: [reel(1), reel(2), reel(3)], next: null }) };
-    const scrollTo = (y: number) =>
-      act(async () => fireEvent.scroll(screen.getByTestId("reels-list"), { nativeEvent: { contentOffset: { x: 0, y } } }));
+    const scroll = (y: number, event = "scroll") =>
+      act(async () => fireEvent(screen.getByTestId("reels-list"), event, { nativeEvent: { contentOffset: { x: 0, y } } }));
     const pass = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+    /** A swipe that ends with the page at rest there. */
+    const scrollTo = async (y: number) => {
+      await scroll(y);
+      await pass(RESTED_MS);
+    };
     /** The embed of reel `n` posts a word, as the page's script does. */
     const says = async (n: number, word: string) => {
       const embed = screen.getAllByTestId("reel-embed", hidden).find((e) => e.props.accessibilityHint === embedUrl(n));
@@ -468,6 +501,25 @@ describe("ReelsScreen", () => {
         await scrollTo(844);
         expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 2, exit: "next" })]);
         expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_seen reel-2 reel"]);
+      }));
+
+    test("a page passed on the way is no visit, however close to its place a scroll event comes", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        await says(1, "playing");
+        await pass(1000);
+        for (const y of [500, 844, 850, 1300]) {
+          await scroll(y);
+          await pass(RESTED_MS - 50);
+        }
+        expect(visits()).toEqual([]);
+        await scroll(1688);
+        await scroll(1688, "momentumScrollEnd");
+        await pass(RESTED_MS - 1);
+        expect(visits()).toEqual([]);
+        await pass(1);
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", exit: "next" })]);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_seen reel-3 reel"]);
       }));
 
     test("a pause stops the clock, and the show beside the reel ends the visit once it has settled", () =>

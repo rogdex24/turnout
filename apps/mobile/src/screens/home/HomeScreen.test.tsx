@@ -50,6 +50,13 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: 
 const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string }[] } }) =>
   app.transport.callsTo("GET /api/events").map((call) => new URL(call.url).searchParams);
 
+/** Whether the pull to refresh shows as going on. */
+const spinning = () => {
+  let element = screen.getByTestId("event-card-monsoon-theory").parent;
+  while (element !== null && element.props.refreshControl === undefined) element = element.parent;
+  return element?.props.refreshControl.props.refreshing;
+};
+
 describe("HomeScreen", () => {
   it("shows the skeleton while the list loads, then the events by day", async () => {
     let release: () => void = () => undefined;
@@ -100,6 +107,26 @@ describe("HomeScreen", () => {
     await waitFor(() => expect(eventCalls(app).some((p) => p.get("area") === "banjara-hills")).toBe(true));
     await fireEvent.press(screen.getByTestId("area-all"));
     await waitFor(() => expect(eventCalls(app).filter((p) => !p.has("area")).length).toBeGreaterThan(0));
+  });
+
+  it("shows a pull as going on until the list is read, and not while it waits for a network", async () => {
+    const app = await open();
+    await screen.findByTestId("event-card-monsoon-theory");
+    let fail: () => void = () => undefined;
+    app.transport.set("GET /api/events", [
+      () =>
+        new Promise((resolve) => {
+          fail = () => resolve(new TypeError("Network request failed"));
+        }),
+      new TypeError("Network request failed"),
+    ]);
+    await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+    await settle();
+    expect(spinning()).toBe(true);
+    await act(async () => fail());
+    await waitFor(() => expect(app.queryClient.getQueryCache().findAll({ fetchStatus: "paused" })).toHaveLength(1), { timeout: 5_000 });
+    await settle();
+    expect(spinning()).toBe(false);
   });
 
   describe("Near me", () => {
@@ -213,8 +240,86 @@ describe("HomeScreen", () => {
         };
         expect(await pull()).toEqual([null, "78.39", "78.39"]);
         move();
-        // The list on screen is read at once, and the one for the new place as soon as the phone has said where that is.
-        expect(await pull()).toEqual([null, "78.39", "78.39", "78.39", "78.498"]);
+        // Nothing is asked about the last place: we do not know yet whether we may still read where the person is.
+        expect(await pull()).toEqual([null, "78.39", "78.39", "78.498"]);
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        expect((await pull()).slice(4)).toEqual([null]);
+      });
+
+      it("shows the pull as going on while the phone looks for itself", async () => {
+        await openNear();
+        forgetPlace();
+        let found: () => void = () => undefined;
+        phone.lastKnown.mockReturnValue(
+          new Promise((resolve) => {
+            found = () => resolve({ lat: 17.450_12, lng: 78.390_04, accuracyM: 20 });
+          }),
+        );
+        await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+        await settle();
+        expect(spinning()).toBe(true);
+        await act(async () => found());
+        await settle();
+        expect(spinning()).toBe(false);
+      });
+
+      describe("when the list is old", () => {
+        const openOld = async () => {
+          const app = await openNear();
+          for (const query of app.queryClient.getQueryCache().findAll({ queryKey: ["events", "near"] })) {
+            query.setState({ dataUpdatedAt: Date.now() - 6 * 60_000 });
+          }
+          const before = eventCalls(app).length;
+          return {
+            app,
+            asked: () =>
+              eventCalls(app)
+                .slice(before)
+                .map((params) => params.get("lng")),
+          };
+        };
+
+        it("reads it again on a return, once it knows the place may be read", async () => {
+          const { asked } = await openOld();
+          await back();
+          expect(asked()).toEqual(["78.39"]);
+        });
+
+        it("reads it again around the last place when the phone cannot say where it is", async () => {
+          const { asked } = await openOld();
+          forgetPlace();
+          phone.lastKnown.mockResolvedValue(null);
+          await back();
+          expect(asked()).toEqual(["78.39"]);
+        });
+
+        it("asks nothing about the last place when the person has moved", async () => {
+          const { asked } = await openOld();
+          move();
+          await back();
+          expect(asked()).toEqual(["78.498"]);
+        });
+
+        it.each([
+          ["we may not read it any more", () => phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false })],
+          ["the phone cannot say whether we may", () => phone.permission.mockRejectedValue(new Error("no service"))],
+        ])("asks nothing about the last place when %s", async (_name, change) => {
+          const { asked } = await openOld();
+          change();
+          await back();
+          expect(asked()).not.toContain("78.39");
+          expect(selected("area-near")).toBe(false);
+        });
+
+        it("asks nothing for a person who signs out while the phone answers", async () => {
+          const { app, asked } = await openOld();
+          phone.enabled.mockImplementationOnce(async () => {
+            app.prefs.clearAll();
+            return true;
+          });
+          await back();
+          expect(asked()).toEqual([]);
+        });
       });
 
       it("goes back to all areas when we may not read the place any more", async () => {
@@ -351,6 +456,28 @@ describe("HomeScreen", () => {
       expect(pill().props.accessibilityState).toMatchObject({ busy: false });
       await act(async () => found());
       expect(selected("area-banjara-hills")).toBe(true);
+      expect(eventCalls(app).some((params) => params.has("lat"))).toBe(false);
+    });
+
+    it("stays off when the filters are cleared while the phone looks for itself", async () => {
+      let found: () => void = () => undefined;
+      phone.lastKnown.mockReturnValue(
+        new Promise((resolve) => {
+          found = () => resolve({ lat: 17.45, lng: 78.39, accuracyM: 20 });
+        }),
+      );
+      const app = await open({ ...place, "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
+      await fireEvent.press(await screen.findByTestId("chip-solo"));
+      await screen.findByText(home.empty.narrowedBody);
+      await fireEvent.press(pill());
+      expect(pill().props.accessibilityState).toMatchObject({ busy: true });
+      await fireEvent.press(screen.getByText(home.empty.clear));
+      expect(pill().props.accessibilityState).toMatchObject({ busy: false });
+      await act(async () => found());
+      await settle();
+      expect(selected("area-near")).toBe(false);
+      expect(selected("area-all")).toBe(true);
+      expect(screen.getByTestId("chip-solo").props.accessibilityState).toMatchObject({ selected: false });
       expect(eventCalls(app).some((params) => params.has("lat"))).toBe(false);
     });
   });

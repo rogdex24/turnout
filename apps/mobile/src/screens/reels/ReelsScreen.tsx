@@ -4,7 +4,7 @@ import { type ComponentType, useRef, useState } from "react";
 import { telemetry } from "@/analytics";
 import { queryKeys } from "@/api/keys";
 import { reelsQuery, saveReel } from "@/api/reels";
-import { pendingRead } from "@/model/apiError";
+import { isApiError, pendingRead } from "@/model/apiError";
 import { useDeps } from "@/providers/AppProviders";
 import type { EventPageProps } from "./ReelPage";
 import { type ReelsList, ReelsView } from "./ReelsView";
@@ -49,13 +49,18 @@ export function ReelsScreen({ EventPage, playing = true }: ReelsScreenProps) {
     sending.current.set(reelId, saved);
     let sent = saved;
     let ok = false;
+    let signedOut = false;
     for (;;) {
       ok = await saveReel(api)({ reelId, saved: sent }).then(
         () => true,
-        () => false,
+        (error: unknown) => {
+          signedOut = isApiError(error) && error.kind === "unauthorised";
+          return false;
+        },
       );
       const latest = sending.current.get(reelId) ?? sent;
-      if (latest === sent) break;
+      // A new request belongs to whoever is signed in when it is made, and this wish was the last person's.
+      if (signedOut || latest === sent) break;
       sent = latest;
     }
     sending.current.delete(reelId);

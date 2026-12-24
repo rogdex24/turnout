@@ -11,10 +11,16 @@ export const PREF_KEYS = {
   welcomeSeen: "welcomeSeen",
   acceptedNotice: "acceptedNotice",
   userId: "userId",
-  /** The answer to sharing usage data: "1" yes, "0" no. No value means the person was not asked yet. */
-  analyticsConsent: "analyticsConsent",
-  /** This person was asked for their location. The phone holds the answer, but per app: it says nothing about the next person who signs in. */
-  locationAsked: "locationAsked",
+  /**
+   * The answer to sharing usage data: "1" yes, "0" no. No value means the person was not asked yet. An answer under the earlier key,
+   * "analyticsConsent", was given to a wording that did not name recordings, so it is not read.
+   */
+  usageConsent: "usageConsent",
+  /**
+   * The answer to using their location: "1" yes, "0" no. No value means the person was not asked yet. The phone's own permission is
+   * apart from it, and per app: it says nothing about the next person who signs in.
+   */
+  locationAnswer: "locationAnswer",
   /** When the server was last given this phone's place, in ms, or "none" when it holds nothing. No value means we do not know. */
   locationSent: "locationSent",
   goExplained: "goExplained",
@@ -43,12 +49,14 @@ export function acceptedNotice(prefs: KeyValueStore): string | null {
 
 /** What the person said about sharing usage data, or null while they have not been asked. */
 export function usageAnswer(prefs: KeyValueStore): boolean | null {
-  const value = prefs.getString(PREF_KEYS.analyticsConsent);
+  const value = prefs.getString(PREF_KEYS.usageConsent);
   return value === undefined ? null : value === "1";
 }
 
-export function locationAsked(prefs: KeyValueStore): boolean {
-  return prefs.getString(PREF_KEYS.locationAsked) === "1";
+/** What the person said about using their location, or null while they have not been asked. */
+export function locationAnswer(prefs: KeyValueStore): boolean | null {
+  const value = prefs.getString(PREF_KEYS.locationAnswer);
+  return value === undefined ? null : value === "1";
 }
 
 /** "Share usage data" is off until the person turns it on: no value means no. */
@@ -57,7 +65,7 @@ export function analyticsConsent(prefs: KeyValueStore): boolean {
 }
 
 export function setAnalyticsConsent(prefs: KeyValueStore, on: boolean): void {
-  prefs.set(PREF_KEYS.analyticsConsent, on ? "1" : "0");
+  prefs.set(PREF_KEYS.usageConsent, on ? "1" : "0");
 }
 
 /** The one sentence about how groups work is shown the first time a person goes with a group, then left out. */

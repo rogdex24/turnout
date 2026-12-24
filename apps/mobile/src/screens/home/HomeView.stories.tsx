@@ -26,6 +26,7 @@ const base: HomeViewProps = {
   areas: AREAS,
   filters: DEFAULT_HOME_FILTERS,
   onChangeFilters: noop,
+  onClear: noop,
   onArea: noop,
   near: "idle",
   onNear: noop,

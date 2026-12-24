@@ -15,7 +15,12 @@ afterEach(() => jest.useRealTimers());
 /** The queue on the real client. `replies` are taken in turn, and the last one repeats. */
 function harness(...replies: (RawResponse | Error)[]) {
   const batches: StatsRequest[] = [];
-  const session = { accessToken: async () => "token", refreshAfterUnauthorised: async () => null, signOut: async () => undefined };
+  const session = {
+    accessToken: async () => "token",
+    refreshAfterUnauthorised: async () => null,
+    signOut: async () => undefined,
+    endings: () => 0,
+  };
   const api = createApiClient({
     origin: "http://test.local",
     session,

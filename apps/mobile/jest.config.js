@@ -15,7 +15,7 @@ module.exports = {
   },
   // jest-expo's pattern, plus uniwind (TypeScript source) and FlashList (ES modules), which Jest has to compile.
   transformIgnorePatterns: [
-    "/node_modules/(?!(.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@shopify/flash-list|uniwind|standard-navigation|@turnout/.*))",
+    "/node_modules/(?!(.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/.*|native-base|react-native-svg|@shopify/flash-list|uniwind|standard-navigation|@turnout/.*))",
     "/node_modules/react-native-reanimated/plugin/",
   ],
 };

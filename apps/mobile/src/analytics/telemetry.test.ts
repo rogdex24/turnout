@@ -1,4 +1,4 @@
-import { analyticsConsent, memoryKv } from "../api/prefs";
+import { analyticsConsent, memoryKv, setAnalyticsConsent, usageAnswer } from "../api/prefs";
 import { type AnalyticsClient, createTelemetry, type SentryHandle, telemetryConfig } from "./telemetry";
 
 function harness(config: { posthogKey?: string; sentryDsn?: string } = { posthogKey: "phc_test", sentryDsn: "https://k@o.example.com/1" }) {
@@ -33,6 +33,15 @@ describe("before consent", () => {
     expect(h.makeSentry).not.toHaveBeenCalled();
     expect(h.client.capture).not.toHaveBeenCalled();
   });
+
+  it("does not take a yes given to the earlier wording, and leaves the question open", () => {
+    const h = harness();
+    h.prefs.set("analyticsConsent", "1");
+    h.telemetry.start();
+    expect(h.makeClient).not.toHaveBeenCalled();
+    expect(h.makeSentry).not.toHaveBeenCalled();
+    expect(usageAnswer(h.prefs)).toBeNull();
+  });
 });
 
 describe("with consent", () => {
@@ -62,7 +71,7 @@ describe("with consent", () => {
 
   it("holds what happens before the start, such as the tap that opened the app, and sends it once started", () => {
     const h = harness();
-    h.prefs.set("analyticsConsent", "1");
+    setAnalyticsConsent(h.prefs, true);
     h.telemetry.identify("member-1");
     h.telemetry.track("notification_opened", { kind: "event_reminder" });
     expect(h.client.capture).not.toHaveBeenCalled();
@@ -73,7 +82,7 @@ describe("with consent", () => {
 
   it("drops what was held when the person turns sharing off or signs out before the start", () => {
     const h = harness();
-    h.prefs.set("analyticsConsent", "1");
+    setAnalyticsConsent(h.prefs, true);
     h.telemetry.track("notification_opened", { kind: "event_reminder" });
     h.telemetry.setConsent(false);
     h.telemetry.setConsent(true);
@@ -162,6 +171,60 @@ describe("with consent", () => {
   });
 });
 
+describe("a yes while the last Sentry is still closing", () => {
+  function closing() {
+    const h = harness();
+    let closed: () => void = () => undefined;
+    jest.mocked(h.sentry.stop).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          closed = resolve;
+        }),
+    );
+    h.telemetry.setConsent(true);
+    h.telemetry.setConsent(false);
+    return { ...h, close: () => closed() };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("starts the next one only once that is done, since closing would take the new one with it", async () => {
+    const h = closing();
+    h.telemetry.setConsent(true);
+    await settle();
+    expect(h.makeSentry).toHaveBeenCalledTimes(1);
+    h.close();
+    await settle();
+    expect(h.makeSentry).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts none when the person said no again meanwhile, and one for two yeses", async () => {
+    const h = closing();
+    h.telemetry.setConsent(true);
+    h.telemetry.setConsent(false);
+    h.close();
+    await settle();
+    expect(h.makeSentry).toHaveBeenCalledTimes(1);
+    h.telemetry.setConsent(true);
+    h.telemetry.setConsent(false);
+    h.telemetry.setConsent(true);
+    h.telemetry.setConsent(false);
+    h.telemetry.setConsent(true);
+    h.close();
+    await settle();
+    expect(h.makeSentry).toHaveBeenCalledTimes(3);
+  });
+
+  it("starts the next one when closing failed", async () => {
+    const h = harness();
+    h.telemetry.setConsent(true);
+    jest.mocked(h.sentry.stop).mockRejectedValueOnce(new Error("bridge"));
+    h.telemetry.setConsent(false);
+    h.telemetry.setConsent(true);
+    await settle();
+    expect(h.makeSentry).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("signing out", () => {
   it("stops everything, forgets the person and leaves the question open for the next one", () => {
     const h = harness();
@@ -172,7 +235,7 @@ describe("signing out", () => {
     expect(h.calls.slice(-2)).toEqual(["off", "reset"]);
     expect(h.sentry.stop).toHaveBeenCalled();
     // No answer at all, not a no: the next person has not been asked.
-    expect(h.prefs.getString("analyticsConsent")).toBeUndefined();
+    expect(usageAnswer(h.prefs)).toBeNull();
     expect(h.forgetClient).not.toHaveBeenCalled();
     h.telemetry.setConsent(true);
     expect(h.calls.slice(3)).toEqual(["off", "reset", "on"]);

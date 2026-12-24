@@ -55,7 +55,7 @@ export const review = {
     saveEdit: "Save changes",
     posted: "Thanks. That helps the next person going alone.",
     missing: "Pick a rating and answer the three questions.",
-    notAttended: "Say you went first, on the event page.",
+    notAttended: "Say you went first.",
     closed: "Reviews are closed for this one.",
     notEnded: "You can review it once it ends.",
     removed: "This review was taken down, so it can't be changed.",

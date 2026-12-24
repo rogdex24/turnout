@@ -1,4 +1,4 @@
-import { InfiniteQueryObserver } from "@tanstack/react-query";
+import { focusManager, InfiniteQueryObserver, onlineManager } from "@tanstack/react-query";
 import { ApiError } from "../model/apiError";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
@@ -20,6 +20,7 @@ function setup(routes: Parameters<typeof routedTransport>[0]) {
       },
       refreshAfterUnauthorised: async () => null,
       signOut: async () => undefined,
+      endings: () => 0,
     },
     connectivity: createConnectivity(),
     transport: net.transport,
@@ -110,6 +111,38 @@ describe("searchQuery", () => {
   it("says when these are only near misses", async () => {
     const { api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 1)), match: "closest" }) });
     expect(await queryClient.fetchQuery(searchQuery(api, "badmintn"))).toMatchObject({ closest: true });
+  });
+});
+
+describe("a list that has gone old", () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    focusManager.setFocused(undefined);
+  });
+
+  it.each([
+    ["an area", { area: "gachibowli" }, 1],
+    // The phone may no longer allow the place, and only Home finds that out first.
+    ["a place", { lat: 17.44, lng: 78.35 }, 0],
+  ])("around %s", async (_name, filters, reads) => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    const query = eventsListQuery(api, filters);
+    queryClient.mount();
+    const old = () => queryClient.setQueryData(query.queryKey, { pages: [eventPage(EVENTS)], pageParams: [null] }, { updatedAt: 1 });
+    old();
+    const stop = new InfiniteQueryObserver(queryClient, { ...query, staleTime: 1000, refetchOnMount: false }).subscribe(() => undefined);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await settle();
+    expect(net.calls).toHaveLength(reads);
+    old();
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await settle();
+    expect(net.calls).toHaveLength(reads * 2);
+    stop();
+    queryClient.unmount();
   });
 });
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
 import { queryKeys } from "@/api/keys";
-import { locationAllowed } from "@/api/location";
+import { locationAllowed, sameMember } from "@/api/location";
 import { nativeLocation } from "@/api/locationNative";
 import { analyticsConsent } from "@/api/prefs";
 import { useDeps } from "@/providers/AppProviders";
@@ -32,7 +32,10 @@ export function YouScreen({ onOpen, onSignOut }: { onOpen: (target: YouTarget) =
   /** On, the row opens the phone's settings, the one place to turn it off. Off, it asks first: iOS has no switch there for an app that never asked. */
   const onLocation = async () => {
     setTapped(true);
+    const same = sameMember(prefs);
     const before = (await refetch()).data;
+    // This tap is no yes from the next person on the phone.
+    if (!same()) return;
     // The phone's own switch is not on this app's settings page, so the screen says where it is.
     if (before?.phoneOn === false) return;
     if (before?.allowed !== true) {

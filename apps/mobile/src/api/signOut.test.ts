@@ -1,11 +1,15 @@
 import { waitFor } from "@testing-library/react-native";
+import { isApiError } from "../model/apiError";
+import { myReviewFixture } from "../model/reviewFixtures";
 import { createTestApp, meFixture } from "../providers/testing";
+import type { RawResponse } from "./client";
 import { fetchMe } from "./me";
 import { CACHE_STORE_KEY } from "./persister";
 import { memoryKv, PREF_KEYS } from "./prefs";
+import { writeReview } from "./reviews";
 import { SECRET_KEYS } from "./secureStorage";
 import { createLocalWipe, endAfterDeletion } from "./signOut";
-import { clearTestClients, json } from "./testing";
+import { clearTestClients, json, tokenPairBody } from "./testing";
 
 afterEach(clearTestClients);
 
@@ -16,7 +20,7 @@ function parts() {
   const prefs = memoryKv();
   prefs.set(PREF_KEYS.welcomeSeen, "1");
   prefs.set(PREF_KEYS.acceptedNotice, "2026-12-09");
-  prefs.set(PREF_KEYS.analyticsConsent, "1");
+  prefs.set(PREF_KEYS.usageConsent, "1");
   prefs.set("confirmedPlayed:plan-1", "1");
   const order: string[] = [];
   const queryClient = { clear: () => order.push("query cache") };
@@ -47,7 +51,7 @@ describe("the local wipe", () => {
     await wipe.run();
     expect(order).toEqual(["telemetry", "unsent counts", "query cache", "disk cache", "images", "picked files", "notifications"]);
     expect(prefs.getString(PREF_KEYS.acceptedNotice)).toBeUndefined();
-    expect(prefs.getString(PREF_KEYS.analyticsConsent)).toBeUndefined();
+    expect(prefs.getString(PREF_KEYS.usageConsent)).toBeUndefined();
     expect(prefs.getString("confirmedPlayed:plan-1")).toBeUndefined();
     expect(prefs.getString(PREF_KEYS.welcomeSeen)).toBe("1");
     expect(flags.refresh).toHaveBeenCalledTimes(1);
@@ -266,5 +270,65 @@ describe("through the app wiring", () => {
       usageAnswer: null,
       locationAsked: false,
     });
+  });
+});
+
+describe("the next person on this phone", () => {
+  const REVIEW = json(200, { review: myReviewFixture() });
+
+  /** The first one is signed in, asks for something, signs out while `route` waits, and the next one signs in. Then `route` answers. */
+  async function signOutDuring(route: string, answer: RawResponse) {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reached = jest.fn();
+    const app = await createTestApp({
+      me: meFixture(),
+      routes: {
+        "PUT /events/ev-1/review": REVIEW,
+        "POST /auth/sign-out": { status: 204, text: "", retryAfter: null },
+        [route]: [
+          async () => {
+            reached();
+            await held;
+            return answer;
+          },
+          answer,
+        ],
+      },
+    });
+    if (route !== "POST /auth/refresh") await fetchMe(app.deps.api);
+    const asked = writeReview(app.deps.api, "ev-1", { rating: 4, newcomerFriendly: "yes", wasWelcomed: true, wouldReturn: true }).then(
+      () => "answered",
+      (error: unknown) => (isApiError(error) ? error.kind : error),
+    );
+    await waitFor(() => expect(reached).toHaveBeenCalled());
+    await app.deps.session.signOut();
+    await app.deps.session.signIn(tokenPairBody("member-2", "next", 15 * 60_000, Date.now()));
+    release();
+    return { app, outcome: await asked, reviews: app.transport.callsTo("PUT /events/ev-1/review") };
+  }
+
+  it("is not sent the first one's request again after a 401, nor signed out by it", async () => {
+    const { app, outcome, reviews } = await signOutDuring("PUT /events/ev-1/review", json(401, {}));
+    expect(outcome).toBe("unauthorised");
+    expect(reviews).toHaveLength(1);
+    expect(app.deps.session.getState()).toEqual({ status: "signed_in", userId: "member-2" });
+  });
+
+  it("does not get the first one's answer, which a screen would write into their cache", async () => {
+    const { outcome } = await signOutDuring("PUT /events/ev-1/review", REVIEW);
+    expect(outcome).toBe("unauthorised");
+  });
+
+  it("does not send the first one's request that was waiting for a token", async () => {
+    const { app, outcome, reviews } = await signOutDuring(
+      "POST /auth/refresh",
+      json(200, tokenPairBody("member-1", "late", 15 * 60_000, Date.now())),
+    );
+    expect(outcome).toBe("unauthorised");
+    expect(reviews).toHaveLength(0);
+    expect(app.deps.session.getState()).toEqual({ status: "signed_in", userId: "member-2" });
   });
 });

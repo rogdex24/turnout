@@ -14,6 +14,7 @@ function session(overrides: Partial<SessionPort> = {}): SessionPort & { state: {
     signOut: async () => {
       state.signedOut += 1;
     },
+    endings: () => state.signedOut,
     ...overrides,
     state,
   };
@@ -115,6 +116,63 @@ test("a 401 when the refresh was refused stops without a second request", async 
   const error = await client.request({ path: "/me", schema }).catch((e: unknown) => e);
   expect(isApiError(error) && error.kind).toBe("unauthorised");
   expect(calls).toHaveLength(1);
+});
+
+test.each([
+  ["while the token is awaited", "token", 0],
+  ["while the answer is awaited", "answer", 1],
+  ["while a 401 is refreshed", "refresh", 1],
+  ["while the second try is awaited", "retry", 2],
+])("a session that ended %s stops the request there, and signs nobody out", async (_name, during, sent) => {
+  const port = session();
+  // The next person is signed in by the time each wait is over, so the fake session has a token to give.
+  const end = (at: string) => {
+    if (at === during) port.state.signedOut += 1;
+  };
+  port.accessToken = async () => {
+    end("token");
+    return "tok-1";
+  };
+  port.refreshAfterUnauthorised = async () => {
+    end("refresh");
+    return "tok-2";
+  };
+  const reply = (at: string, status: number) => () => {
+    end(at);
+    return json(status, { ok: true });
+  };
+  const { client, calls } = setup([reply("answer", during === "answer" ? 200 : 401), reply("retry", 401)], port);
+  await expect(client.request({ method: "PUT", path: "/x", body: { a: 1 }, schema })).rejects.toMatchObject({ kind: "unauthorised" });
+  expect(calls).toHaveLength(sent);
+  expect(port.state.signedOut).toBe(1);
+});
+
+test("a request that gets no answer after its session ended is not offline but over, so nobody tries it again", async () => {
+  const port = session();
+  const { client } = setup(
+    [
+      () => {
+        port.state.signedOut += 1;
+        return new TypeError("Network request failed");
+      },
+    ],
+    port,
+  );
+  await expect(client.request({ method: "PUT", path: "/x", schema })).rejects.toMatchObject({ kind: "unauthorised" });
+});
+
+test("a public call goes on when a session ends", async () => {
+  const port = session();
+  const { client } = setup(
+    [
+      () => {
+        port.state.signedOut += 1;
+        return json(200, { ok: true });
+      },
+    ],
+    port,
+  );
+  await expect(client.request({ path: "/config", auth: false, schema })).resolves.toEqual({ ok: true });
 });
 
 test("signed out means unauthorised before any request", async () => {

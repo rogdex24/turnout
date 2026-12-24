@@ -4,7 +4,7 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { AppState, type AppStateStatus, Linking } from "react-native";
 import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
-import { clearTestClients, json } from "@/api/testing";
+import { clearTestClients, json, tokenPairBody } from "@/api/testing";
 import { home } from "@/copy/home";
 import { you } from "@/copy/you";
 import { AppProviders } from "@/providers/AppProviders";
@@ -92,6 +92,41 @@ describe("YouScreen", () => {
       expect(phone.requestPermission).not.toHaveBeenCalled();
     });
 
+    it("says Off to a person who said no on a phone that allows it, and a tap turns it on without the phone's question", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await fireEvent.press(await row(off));
+      expect(await row(on)).toBeOnTheScreen();
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("does not take a tap for the yes of the next person on this phone", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.transport.set("POST /auth/sign-out", { status: 204, text: "", retryAfter: null });
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await row(off);
+      let answer: () => void = () => undefined;
+      phone.enabled.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve(true);
+        }),
+      );
+      await fireEvent.press(await row(off));
+      await act(async () => {
+        await app.deps.session.signOut();
+        await app.deps.session.signIn(tokenPairBody("member-2", "next", 15 * 60_000, Date.now()));
+        answer();
+      });
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+      expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
     it("asks the phone's question when it was never asked, then says On", async () => {
       phone.requestPermission.mockImplementation(async () => {
         phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
@@ -151,7 +186,7 @@ describe("YouScreen", () => {
 
   it("turns usage data off for PostHog, and on again", async () => {
     const app = await open(meFixture());
-    app.prefs.set(PREF_KEYS.analyticsConsent, "1");
+    app.prefs.set(PREF_KEYS.usageConsent, "1");
     await fireEvent(screen.getByTestId("you-usage"), "valueChange", false);
     expect(mockSetConsent).toHaveBeenLastCalledWith(false);
     await fireEvent(screen.getByTestId("you-usage"), "valueChange", true);

@@ -6,8 +6,8 @@ describe("local flags", () => {
     const prefs = memoryKv();
     prefs.set(PREF_KEYS.welcomeSeen, "1");
     prefs.set(PREF_KEYS.acceptedNotice, "2026-10-26");
-    prefs.set(PREF_KEYS.analyticsConsent, "0");
-    prefs.set(PREF_KEYS.locationAsked, "1");
+    prefs.set(PREF_KEYS.usageConsent, "0");
+    prefs.set(PREF_KEYS.locationAnswer, "0");
     expect(createLocalFlags(prefs).getSnapshot()).toEqual({
       welcomeSeen: true,
       acceptedNotice: "2026-10-26",
@@ -37,7 +37,9 @@ describe("local flags", () => {
     flags.acceptNotice("2026-10-26");
     expect(flags.getSnapshot().acceptedNotice).toBe("2026-10-26");
 
-    flags.markLocationAsked();
+    // A no is an answer too.
+    flags.answerLocation(false);
+    expect(prefs.getString(PREF_KEYS.locationAnswer)).toBe("0");
     expect(flags.getSnapshot().locationAsked).toBe(true);
     expect(listener).toHaveBeenCalledTimes(3);
   });
@@ -50,7 +52,7 @@ describe("local flags", () => {
     const listener = jest.fn();
     flags.subscribe(listener);
     prefs.remove(PREF_KEYS.acceptedNotice);
-    prefs.set(PREF_KEYS.analyticsConsent, "1");
+    prefs.set(PREF_KEYS.usageConsent, "1");
     flags.refresh();
     expect(flags.getSnapshot()).toEqual({ welcomeSeen: true, acceptedNotice: null, usageAnswer: true, locationAsked: false });
     expect(listener).toHaveBeenCalledTimes(1);

@@ -8,7 +8,7 @@ import { search } from "@/copy/search";
 import { kmTo } from "@/model/distance";
 import type { ListItem } from "@/model/eventList";
 import { formatEventDay } from "@/model/eventTime";
-import { clearFilters, type HomeFilters, isNarrowed, NEAR_RADIUS_KM } from "@/model/homeFilters";
+import { type HomeFilters, isNarrowed, NEAR_RADIUS_KM } from "@/model/homeFilters";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { OfflineBar } from "@/ui/OfflineBar";
@@ -33,6 +33,8 @@ export interface HomeViewProps {
   areas: AreaPillsProps["areas"];
   filters: HomeFilters;
   onChangeFilters: (filters: HomeFilters) => void;
+  /** "Clear filters". It ends Near me, one the phone is still looking for too. */
+  onClear: () => void;
   /** An area, or null for all of them. It ends Near me. */
   onArea: (slug: string | null) => void;
   /** What came of the last tap on Near me: the phone is still looking, or why it could not say where it is. */
@@ -61,14 +63,14 @@ function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
 }
 
 /** Nothing to show: a way out of the filters first, then from the weekend to everything upcoming. */
-function Empty({ filters, onChangeFilters }: Pick<HomeViewProps, "filters" | "onChangeFilters">) {
+function Empty({ filters, onChangeFilters, onClear }: Pick<HomeViewProps, "filters" | "onChangeFilters" | "onClear">) {
   if (isNarrowed(filters)) {
     return (
       <EmptyState
         icon={CalendarBlank}
         title={home.empty.title}
         body={filters.near === null ? home.empty.narrowedBody : home.empty.nearBody(NEAR_RADIUS_KM)}
-        action={{ title: home.empty.clear, onPress: () => onChangeFilters(clearFilters(filters)) }}
+        action={{ title: home.empty.clear, onPress: onClear }}
       />
     );
   }
@@ -179,7 +181,7 @@ export function HomeView(props: HomeViewProps) {
               return <FeaturedCard event={item.event} distance={distance(item.event)} onPress={props.onOpenEvent} />;
             return <EventTileRow events={item.events} distance={distance} onPress={props.onOpenEvent} />;
           }}
-          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} />}
+          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} onClear={props.onClear} />}
           ListFooterComponent={
             props.more === "loading" ? (
               <View className="items-center py-4" accessible accessibilityLabel={home.more.loading}>

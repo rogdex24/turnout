@@ -1,7 +1,7 @@
 /** Removes what must never leave the phone from a Sentry event: phone numbers, emails, tokens, queries and bodies. */
-import { scrubText, scrubUrl } from "@turnout/contract/scrub";
+import { scrubText, scrubTyped, scrubUrl } from "@turnout/contract/scrub";
 
-export { scrubText, scrubUrl };
+export { scrubText, scrubTyped, scrubUrl };
 
 /** An SDK's own session or device id. Two of its groups can be all digits, which reads as a phone number, so a whole UUID is left alone. */
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

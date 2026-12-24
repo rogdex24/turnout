@@ -1,7 +1,8 @@
+import type { ReactNativeOptions } from "@sentry/react-native";
 import { sentryOptions, startSentry } from "./sentry";
 
 describe("sentryOptions", () => {
-  const options = sentryOptions({ dsn: "https://k@o.example.com/1", environment: "preview", release: "0.1.0" });
+  const options = sentryOptions({ dsn: "https://k@o.example.com/1", environment: "preview", release: "0.1.0" }, () => true);
 
   it("times one screen load in ten, and sends no default PII and no replay", () => {
     expect(options.dsn).toBe("https://k@o.example.com/1");
@@ -65,14 +66,61 @@ describe("sentryOptions", () => {
 });
 
 describe("startSentry", () => {
-  it("inits once with the options and closes on stop", async () => {
-    const sdk = { init: jest.fn(), close: jest.fn(async () => true), captureException: jest.fn(() => "event-id") };
+  function setup() {
+    const order: string[] = [];
+    const scope = (name: string) => () => ({
+      clearBreadcrumbs: () => order.push(`${name} breadcrumbs`),
+      clear: () => order.push(name),
+    });
+    const sdk = {
+      init: jest.fn((_options: ReactNativeOptions) => undefined),
+      close: jest.fn(async () => order.push("close")),
+      captureException: jest.fn(() => "event-id"),
+      getCurrentScope: scope("current"),
+      getIsolationScope: scope("isolation"),
+      getGlobalScope: scope("global"),
+    };
     const handle = startSentry({ dsn: "https://k@o.example.com/1", environment: "e2e" }, sdk);
+    const options = sdk.init.mock.calls[0]?.[0];
+    if (options === undefined) throw new Error("init was not called");
+    return { sdk, handle, options, order };
+  }
+
+  it("inits once with the options and closes on stop", async () => {
+    const { sdk, handle } = setup();
     expect(sdk.init).toHaveBeenCalledWith(expect.objectContaining({ dsn: "https://k@o.example.com/1", sendDefaultPii: false }));
     const error = new Error("render failed");
     handle.captureException(error);
     expect(sdk.captureException).toHaveBeenCalledWith(error);
     await handle.stop();
     expect(sdk.close).toHaveBeenCalled();
+  });
+
+  it("takes and sends nothing from the moment it is stopped, while it is still closing", async () => {
+    const { handle, options } = setup();
+    const hooks = () => [
+      options.beforeBreadcrumb?.({ message: "tap" }, {}),
+      options.beforeSend?.({ type: undefined, message: "failed" }, {}),
+      options.beforeSendTransaction?.({ type: "transaction" }, {}),
+    ];
+    expect(hooks()).toEqual([{ message: "tap" }, { message: "failed" }, { type: "transaction" }]);
+    const closed = handle.stop();
+    expect(hooks()).toEqual([null, null, null]);
+    await closed;
+    expect(hooks()).toEqual([null, null, null]);
+  });
+
+  it("empties the scopes before it closes, breadcrumbs first by the call that also empties the native ones", async () => {
+    const { handle, order } = setup();
+    await handle.stop();
+    expect(order).toEqual([
+      "current breadcrumbs",
+      "current",
+      "isolation breadcrumbs",
+      "isolation",
+      "global breadcrumbs",
+      "global",
+      "close",
+    ]);
   });
 });

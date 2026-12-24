@@ -54,7 +54,7 @@ Gradle merges more entries from libraries at build time. Before the first upload
 
 ## iOS notes
 
-- The location screen has one button, "Continue", and no way past the phone's own question. Apple asks for exactly that on a screen shown before a system question, and that the button is never worded "Allow" (https://developer.apple.com/design/human-interface-guidelines/privacy). Developers report rejections under Guideline 5.1.1(iv) for a "Not now" there, so do not add one. `src/screens/question/QuestionScreens.test.tsx` fails if a second button appears.
+- The location screen has one button, "Continue", and no way past the phone's own question. Apple asks for exactly that on a screen shown before a system question, and that the button is never worded "Allow" (https://developer.apple.com/design/human-interface-guidelines/privacy). Developers report rejections under Guideline 5.1.1(iv) for a "Not now" there, so do not add one there. `src/screens/question/QuestionScreens.test.tsx` fails if a second button appears. When the phone answered already, for the person who used it before, no system question follows, and only then the screen has "Not now" too.
 - `ITSAppUsesNonExemptEncryption` is `false` (`app-store/fields.md`, export compliance).
 - The privacy manifest is `ios.privacyManifests` (`app-store/privacy-manifest.md`).
 - Remote push on iOS is off in this build (`enableRemoteNotifications: false`, no `aps-environment`). See the release gate for turning it on.

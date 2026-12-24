@@ -46,4 +46,5 @@ export const NoDates = story(
   { status: "ready", events: [] },
 );
 export const Loading = story({ status: "loading" }, { status: "loading" });
-export const NotFound = story({ status: "not_found" }, { status: "loading" });
+export const NotFound = story({ status: "not_found", followed: null }, { status: "loading" });
+export const NotFoundFollowed = story({ status: "not_found", followed: "Boardroom Club" }, { status: "loading" });

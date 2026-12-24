@@ -1,9 +1,10 @@
 import { act, render, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 import { type Fix, forgetPlace, type LocationPermission } from "@/api/location";
-import { clearTestClients, json } from "@/api/testing";
+import { PREF_KEYS } from "@/api/prefs";
+import { clearTestClients, json, tokenPairBody } from "@/api/testing";
 import { AppProviders } from "./AppProviders";
-import { askForLocation, findNearMe, useLocationSharing } from "./location";
+import { askForLocation, findNearMe, findNearMeAgain, shareLocation, useLocationSharing } from "./location";
 import { createTestApp, meFixture } from "./testing";
 
 const mockTrack = jest.fn();
@@ -29,7 +30,11 @@ function phone(before: LocationPermission, after = before) {
 }
 
 const app = (unanswered = true) =>
-  createTestApp({ me: meFixture(), unanswered, routes: { "PUT /me/location": json(200, { area: "abids" }) } });
+  createTestApp({
+    me: meFixture(),
+    unanswered,
+    routes: { "PUT /me/location": json(200, { area: "abids" }), "POST /auth/sign-out": { status: 204, text: "", retryAfter: null } },
+  });
 
 beforeEach(() => {
   forgetPlace();
@@ -85,6 +90,15 @@ describe("findNearMe", () => {
     expect(transport.callsTo("PUT /me/location")).toHaveLength(1);
   });
 
+  it("is a yes from a person who said no to our own question", async () => {
+    const { deps, prefs } = await app();
+    deps.localFlags.answerLocation(false);
+    expect(await findNearMeAgain(deps, phone(granted))).toEqual({ kind: "blocked" });
+    expect(await findNearMe(deps, phone(granted))).toMatchObject({ kind: "found" });
+    expect(prefs.getString(PREF_KEYS.locationAnswer)).toBe("1");
+    expect(await findNearMeAgain(deps, phone(granted))).toMatchObject({ kind: "found" });
+  });
+
   it("says why there is no place", async () => {
     const { deps } = await app();
     const off = phone(granted);
@@ -97,6 +111,62 @@ describe("findNearMe", () => {
     broken.permission.mockRejectedValue(new Error("no service"));
     expect(await findNearMe(deps, broken)).toEqual({ kind: "not_found" });
     expect(await findNearMe(deps, phone({ status: "denied", canAskAgain: false }))).toEqual({ kind: "blocked" });
+  });
+});
+
+describe("two people on one phone", () => {
+  const next = async ({ deps }: Awaited<ReturnType<typeof app>>) => {
+    await deps.session.signOut();
+    await deps.session.signIn(tokenPairBody("member-2", "next", 15 * 60_000, Date.now()));
+  };
+
+  it("sends and keeps no place that was being looked up when the first one signed out", async () => {
+    const made = await app(false);
+    const native = phone(granted);
+    native.lastKnown.mockImplementationOnce(async () => {
+      await next(made);
+      return FIX;
+    });
+    await shareLocation(made.deps, native);
+    expect(made.transport.callsTo("PUT /me/location")).toHaveLength(0);
+    expect(mockSetArea).not.toHaveBeenCalled();
+    made.deps.localFlags.answerLocation(true);
+    await findNearMeAgain(made.deps, native);
+    expect(native.lastKnown).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not take the first one's answer to the phone's question for the next one, nor look up a place for them", async () => {
+    const made = await app();
+    const native = phone(unasked, granted);
+    native.requestPermission.mockImplementationOnce(async () => {
+      await next(made);
+      return granted;
+    });
+    expect(await findNearMe(made.deps, native)).toEqual({ kind: "not_found" });
+    expect(native.lastKnown).not.toHaveBeenCalled();
+    expect(made.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+  });
+
+  it("does not take the first one's tap on Near me for the next one's yes", async () => {
+    const made = await app();
+    const native = phone(granted);
+    native.enabled.mockImplementationOnce(async () => {
+      await next(made);
+      return true;
+    });
+    expect(await findNearMe(made.deps, native)).toEqual({ kind: "not_found" });
+    expect(made.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+  });
+
+  it("looks up no place for the next one when the first one's permission was being read", async () => {
+    const made = await app(false);
+    const native = phone(granted);
+    native.enabled.mockImplementationOnce(async () => {
+      await next(made);
+      return true;
+    });
+    expect(await findNearMeAgain(made.deps, native)).toEqual({ kind: "blocked" });
+    expect(native.lastKnown).not.toHaveBeenCalled();
   });
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Linking, Share } from "react-native";
 import { eventFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
@@ -60,7 +60,8 @@ it("follows the host", async () => {
   });
   await fireEvent.press(await screen.findByLabelText(copy.followLabel("Boardroom Club")));
   expect(await screen.findByLabelText(copy.followingLabel("Boardroom Club"))).toBeOnTheScreen();
-  expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1);
+  // The button changes before the request goes out.
+  await waitFor(() => expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1));
   expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: true });
 });
 
@@ -120,7 +121,23 @@ it("says no dates are posted yet and invites a follow", async () => {
 it("shows not found for a host with nothing listed", async () => {
   const app = await open({ "GET /api/organisers/org-1": json(404, { error: { code: "not_found", message: "x" } }) });
   await fireEvent.press(await screen.findByLabelText(copy.notFound.action));
+  // They do not follow this one, and it cannot be followed.
+  expect(screen.queryByTestId("host-follow")).toBeNull();
   expect(app.onSeeEvents).toHaveBeenCalled();
+});
+
+it("lets a member stop following a host whose page is gone, and offers no follow after that", async () => {
+  const followed = { kind: "organiser", id: "org-1", name: "Boardroom Club", followedAt: "2026-12-10T10:00:00.000Z" };
+  const app = await open({
+    "GET /api/organisers/org-1": json(404, { error: { code: "not_found", message: "x" } }),
+    "GET /follows": [json(200, { follows: [followed] }), json(200, { follows: [] })],
+    "DELETE /organisers/org-1/follow": NO_CONTENT,
+  });
+  await fireEvent.press(await screen.findByLabelText(copy.followingLabel("Boardroom Club")));
+  await waitFor(() => expect(app.transport.callsTo("DELETE /organisers/org-1/follow")).toHaveLength(1));
+  expect(screen.queryByTestId("host-follow")).toBeNull();
+  expect(screen.getByText(copy.notFound.title)).toBeOnTheScreen();
+  expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: false });
 });
 
 it("turns a stored handle into the Instagram address", () => {

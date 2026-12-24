@@ -42,7 +42,7 @@ export interface TestAppOptions {
   welcomeSeen?: boolean;
   /** The notice version stored on this phone before sign-in. */
   acceptedNotice?: string;
-  /** Leaves the usage and location questions unanswered. Otherwise the person said no to both, and the server knows of no place. */
+  /** Leaves the usage and location questions unanswered. Otherwise the person said no to the first and yes to the second, and the server knows of no place. */
   unanswered?: boolean;
   routes?: Record<string, RouteReply | RouteReply[]>;
   /** The disk cache as the last run left it, for a warm start. Empty when left out. */
@@ -74,8 +74,8 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   if (options.welcomeSeen) prefs.set(PREF_KEYS.welcomeSeen, "1");
   if (options.acceptedNotice) prefs.set(PREF_KEYS.acceptedNotice, options.acceptedNotice);
   if (!options.unanswered) {
-    prefs.set(PREF_KEYS.analyticsConsent, "0");
-    prefs.set(PREF_KEYS.locationAsked, "1");
+    prefs.set(PREF_KEYS.usageConsent, "0");
+    prefs.set(PREF_KEYS.locationAnswer, "1");
     prefs.set(PREF_KEYS.locationSent, NOTHING_SENT);
   }
   const routes: Record<string, RouteReply | RouteReply[]> = {};

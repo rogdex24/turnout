@@ -32,6 +32,8 @@ export function HostScreen({ hostId, from, onBack, onOpenEvent, onSeeEvents }: H
   const follows = useFollows();
   const follow = useFollow();
   const following = isFollowing(follows.data, "organiser", hostId);
+  // The name comes from the member's own list when the host's page is gone.
+  const name = query.data?.name ?? follows.data?.follows.find((entry) => entry.kind === "organiser" && entry.id === hostId)?.name;
 
   // Counted once per host page, when the host is on screen.
   const viewed = query.data?.id ?? null;
@@ -42,7 +44,8 @@ export function HostScreen({ hostId, from, onBack, onOpenEvent, onSeeEvents }: H
 
   let state: HostState;
   if (query.data) state = { status: "ready", host: query.data };
-  else if (isApiError(query.error) && query.error.kind === "not_found") state = { status: "not_found" };
+  else if (isApiError(query.error) && query.error.kind === "not_found")
+    state = { status: "not_found", followed: following ? (name ?? null) : null };
   else state = pendingRead(query);
 
   let dates: HostDates;
@@ -55,10 +58,10 @@ export function HostScreen({ hostId, from, onBack, onOpenEvent, onSeeEvents }: H
       dates={dates}
       following={following}
       onToggleFollow={() => {
-        if (!query.data) return;
+        if (name === undefined) return;
         moments.selection();
         follow.mutate({
-          follow: { kind: "organiser", id: hostId, name: query.data.name, followedAt: new Date().toISOString() },
+          follow: { kind: "organiser", id: hostId, name, followedAt: new Date().toISOString() },
           followed: !following,
         });
         telemetry(prefs).track("host_followed", { host_id: hostId, followed: !following });

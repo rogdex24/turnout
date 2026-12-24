@@ -19,7 +19,9 @@ export const queryKeys = {
   eventsList: (filters: EventFilters) => ["events", filters.lat === undefined ? "list" : "near", filters] as const,
   /** A search (`/api/events?q=`). It has a prefix of its own that is not written to disk, because what was typed is in the key. */
   eventsSearch: (text: string) => ["events", "search", text] as const,
+  /** By the id or the slug the page was opened with. */
   eventDetail: (eventId: string) => ["events", "detail", eventId] as const,
+  eventDetails: () => ["events", "detail"] as const,
   /** The signed-in member's saved events (GET /saves) and follows (GET /follows). */
   saves: () => ["saves"] as const,
   follows: () => ["follows"] as const,

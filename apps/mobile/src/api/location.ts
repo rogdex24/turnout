@@ -2,7 +2,7 @@ import { type LocationRequest, type LocationResponse, locationResponseSchema, ro
 import { z } from "zod";
 import type { Point } from "../model/distance";
 import type { ApiClient } from "./client";
-import { type KeyValueStore, locationAsked, PREF_KEYS } from "./prefs";
+import { type KeyValueStore, locationAnswer, PREF_KEYS } from "./prefs";
 
 export interface LocationPermission {
   status: "granted" | "denied" | "undetermined";
@@ -50,9 +50,18 @@ export const NOTHING_SENT = "none";
 
 /** The place, rounded, in memory only: it is never written to the phone's storage. */
 let place: { at: number; fix: Fix } | null = null;
+let forgotten = 0;
 
+/** Drops the place and any lookup under way, whose answer would be the last person's. */
 export function forgetPlace(): void {
   place = null;
+  forgotten += 1;
+}
+
+/** Answers whether the member of this moment is still the one signed in. What was begun for one person must not go on for the next. */
+export function sameMember(prefs: KeyValueStore): () => boolean {
+  const member = prefs.getString(PREF_KEYS.userId);
+  return () => prefs.getString(PREF_KEYS.userId) === member;
 }
 
 function rounded({ lat, lng, accuracyM }: Fix): Fix {
@@ -60,26 +69,27 @@ function rounded({ lat, lng, accuracyM }: Fix): Fix {
   return { lat: roundCoordinate(lat), lng: roundCoordinate(lng), accuracyM: accuracyM !== null && accuracyM >= 0 ? accuracyM : null };
 }
 
-/** Where the phone is, rounded to about 100 metres, or null when it cannot say in time. The caller has checked the permission. */
+/** Where the phone is, rounded to about 100 metres, or null when it cannot say in time or the person signed out. The caller has checked the permission. */
 export async function findPlace(native: LocationNative, now: () => number = Date.now): Promise<Fix | null> {
   if (place !== null && now() - place.at < PLACE_MAX_AGE_MS) return place.fix;
+  const before = forgotten;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), PLACE_DEADLINE_MS);
   });
   const read = async () => (await native.lastKnown(PLACE_MAX_AGE_MS).catch(() => null)) ?? (await native.current().catch(() => null));
   const fix = await Promise.race([read(), deadline]).finally(() => clearTimeout(timer));
-  if (fix === null) return null;
+  if (fix === null || forgotten !== before) return null;
   place = { at: now(), fix: rounded(fix) };
   return place.fix;
 }
 
 /**
- * Whether we may read the place: this person was asked, the phone allows it, and its location switch is on. The phone's
+ * Whether we may read the place: this person said yes, the phone allows it, and its location switch is on. The phone's
  * permission alone is not enough, because it stays when one person signs out and the next one signs in.
  */
 export async function locationAllowed(prefs: KeyValueStore, native: LocationNative): Promise<boolean> {
-  if (!locationAsked(prefs)) return false;
+  if (locationAnswer(prefs) !== true) return false;
   return (await native.permission()).status === "granted" && (await native.enabled());
 }
 
@@ -96,23 +106,25 @@ export interface SyncParts {
  * sign-out), a no is sent too, since the server may still hold the place from before. Never asks the person anything.
  */
 export async function syncLocation({ api, prefs, native, now = Date.now }: SyncParts): Promise<string | null> {
-  const member = prefs.getString(PREF_KEYS.userId);
-  if (member === undefined) return null;
-  // The person can sign out, and the next one in, while a call is on its way. What it did says nothing about the next person.
-  const remember = (sent: string) => {
-    if (prefs.getString(PREF_KEYS.userId) === member) prefs.set(PREF_KEYS.locationSent, sent);
-  };
+  if (prefs.getString(PREF_KEYS.userId) === undefined) return null;
+  // The person can sign out, and the next one in, during every wait below.
+  const same = sameMember(prefs);
+  const allowed = await locationAllowed(prefs, native);
+  if (!same()) return null;
   const sent = prefs.getString(PREF_KEYS.locationSent);
-  if (!(await locationAllowed(prefs, native))) {
+  if (!allowed) {
     if (sent === NOTHING_SENT) return null;
     await deleteLocation(api);
-    remember(NOTHING_SENT);
+    if (same()) prefs.set(PREF_KEYS.locationSent, NOTHING_SENT);
     return null;
   }
   if (sent !== undefined && Math.abs(now() - Number(sent)) < SEND_EVERY_MS) return null;
   const fix = await findPlace(native, now);
-  if (fix === null) return null;
+  if (fix === null || !same()) return null;
+  // The server can take the place and its answer be lost: until it answers we do not know, so a no after this is sent.
+  prefs.remove(PREF_KEYS.locationSent);
   const { area } = await putLocation(api, fix);
-  remember(String(now()));
-  return prefs.getString(PREF_KEYS.userId) === member ? area : null;
+  if (!same()) return null;
+  prefs.set(PREF_KEYS.locationSent, String(now()));
+  return area;
 }

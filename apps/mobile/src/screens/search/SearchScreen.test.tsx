@@ -39,13 +39,14 @@ const finds =
 async function open(reply: RouteReply = finds({})) {
   const onOpenEvent = jest.fn();
   const app = await createTestApp({ me: meFixture(), welcomeSeen: true, routes: { "GET /api/events": reply } });
-  const { unmount } = await render(
+  const at = (front: boolean) => (
     <AppProviders deps={app.deps}>
-      <SearchScreen onBack={jest.fn()} onOpenEvent={onOpenEvent} />
-    </AppProviders>,
+      <SearchScreen onBack={jest.fn()} onOpenEvent={onOpenEvent} front={front} />
+    </AppProviders>
   );
+  const { unmount, rerender } = await render(at(true));
   await pass(20);
-  return { ...app, onOpenEvent, leave: () => act(async () => unmount()) };
+  return { ...app, onOpenEvent, inFront: (front: boolean) => rerender(at(front)), leave: () => act(async () => unmount()) };
 }
 
 const field = () => screen.getByTestId("search-input");
@@ -216,6 +217,66 @@ describe("counting", () => {
     await app.release();
   });
 
+  it.each(["stays away", "comes back"])(
+    "counts no other search for an answer that arrives after an event was opened, when the person %s",
+    async (then) => {
+      const app = await openHeld();
+      await lookFor("comedy");
+      // Not typed on: as another search it would have a row of its own.
+      await lookFor("jazz");
+      await fireEvent.press(screen.getByTestId("event-card-telugu-standup"));
+      await app.inFront(false);
+      await app.release();
+      await pass(SEARCH_SETTLE_MS);
+      if (then === "comes back") {
+        await app.inFront(true);
+        expect(screen.getByTestId("event-card-jazz-night")).toBeOnTheScreen();
+        await pass(SEARCH_SETTLE_MS);
+      }
+      await app.leave();
+      expect(await counted(app)).toMatchObject([{ text: "comedy", results: 2, openedEventId: "telugu-standup" }]);
+      expect(searches()).toEqual([{ text: "comedy", results: 2, opened: true }]);
+    },
+  );
+
+  it("begins another search when the person types on after they opened an event, and keeps one for a second event of the same list", async () => {
+    const app = await open(finds(CATALOGUE));
+    await lookFor("comedy");
+    await fireEvent.press(screen.getByTestId("event-card-telugu-standup"));
+    await fireEvent.press(screen.getByTestId("event-card-open-mic"));
+    await lookFor("comedy open");
+    await pass(SEARCH_SETTLE_MS);
+    const rows = await counted(app);
+    expect(rows).toMatchObject([
+      { text: "comedy", openedEventId: "telugu-standup" },
+      { text: "comedy", openedEventId: "open-mic" },
+      { text: "comedy open", openedEventId: null },
+    ]);
+    expect(rows[1]?.id).toBe(rows[0]?.id);
+    expect(rows[2]?.id).not.toBe(rows[0]?.id);
+    expect(searches()).toEqual([{ text: "comedy", results: 2, opened: true }]);
+  });
+
+  it("counts nothing that the person did not have in front of them", async () => {
+    const app = await openHeld();
+    await lookFor("jazz");
+    // A notification opened something else over the search.
+    await app.inFront(false);
+    await app.release();
+    await pass(SEARCH_SETTLE_MS);
+    expect(await counted(app)).toEqual([]);
+    await app.inFront(true);
+    await pass(SEARCH_SETTLE_MS);
+    expect(await counted(app)).toMatchObject([{ text: "jazz", results: 1 }]);
+
+    const gone = await openHeld();
+    await lookFor("yoga");
+    await gone.inFront(false);
+    await gone.release();
+    await gone.leave();
+    expect(await counted(gone)).toEqual([]);
+  });
+
   it("starts another search after the field is cleared, even for the same words", async () => {
     const app = await open(finds(CATALOGUE));
     await lookFor("jazz");
@@ -241,6 +302,8 @@ describe("counting", () => {
 
     const left = await open(finds(CATALOGUE));
     await lookFor("jazz");
+    // A screen on its way out is not in front any more.
+    await left.inFront(false);
     await left.leave();
     expect(await counted(left)).toMatchObject([{ text: "jazz", results: 1, openedEventId: null }]);
 

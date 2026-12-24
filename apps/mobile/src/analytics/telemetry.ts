@@ -89,6 +89,8 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry, forgetC
   let client: AnalyticsClient | null = null;
   let live = false;
   let sentry: SentryHandle | null = null;
+  /** The last Sentry while it closes. */
+  let closing: Promise<void> | null = null;
   let member: string | null = null;
   let area: string | null = null;
   let screen: string | null = null;
@@ -104,6 +106,24 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry, forgetC
   /** The client while its events may go. The stored choice is read each time, so a wiped phone sends nothing. */
   const sending = () => (live && analyticsConsent(prefs) ? client : null);
 
+  /** Starts Sentry, after the one before has closed: closing ends the native part, which the two share. */
+  function startSentry() {
+    if (!config.sentryDsn || sentry !== null || !analyticsConsent(prefs)) return;
+    if (closing === null) sentry = makeSentry(config.sentryDsn);
+    else void closing.then(startSentry);
+  }
+
+  function stopSentry() {
+    if (sentry === null) return;
+    closing = sentry
+      .stop()
+      .catch(() => undefined)
+      .then(() => {
+        closing = null;
+      });
+    sentry = null;
+  }
+
   function activate() {
     if (config.posthogKey && !live) {
       client ??= makeClient(config.posthogKey, config.posthogHost);
@@ -113,7 +133,7 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry, forgetC
       if (screen !== null) client.screen(screen);
       setLive(true);
     }
-    if (config.sentryDsn && sentry === null) sentry = makeSentry(config.sentryDsn);
+    startSentry();
     for (const { name, props } of early ?? []) sending()?.capture(name, props);
     early = null;
   }
@@ -122,8 +142,7 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry, forgetC
     early = null;
     if (live) client?.off();
     setLive(false);
-    void sentry?.stop();
-    sentry = null;
+    stopSentry();
   }
 
   return {
@@ -136,7 +155,7 @@ export function createTelemetry({ config, prefs, makeClient, makeSentry, forgetC
       else deactivate();
     },
     signOut() {
-      prefs.remove(PREF_KEYS.analyticsConsent);
+      prefs.remove(PREF_KEYS.usageConsent);
       deactivate();
       member = null;
       area = null;

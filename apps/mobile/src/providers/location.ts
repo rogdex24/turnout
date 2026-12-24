@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { telemetry } from "@/analytics";
-import { findPlace, type LocationNative, locationAllowed, syncLocation, USEFUL_ACCURACY_M } from "../api/location";
+import { findPlace, type LocationNative, locationAllowed, sameMember, syncLocation, USEFUL_ACCURACY_M } from "../api/location";
 import type { NearPlace } from "../model/homeFilters";
 import { useDeps } from "./AppProviders";
 import type { AppDeps } from "./deps";
@@ -11,8 +11,9 @@ type Parts = Pick<AppDeps, "api" | "prefs" | "localFlags">;
 /** `refused` is a no the person gave just now. `blocked` is one from before that only the phone's settings can change. */
 export type LocationAsk = "granted" | "refused" | "blocked";
 
-/** The person asked us to use their location: shows the system's question when the phone still has to be asked. */
+/** The person asked us to use their location, which is their yes: shows the system's question when the phone still has to be asked. */
 export async function askForLocation({ prefs, localFlags }: Omit<Parts, "api">, native: LocationNative): Promise<LocationAsk> {
+  const same = sameMember(prefs);
   try {
     const before = await native.permission();
     if (before.status === "granted") return "granted";
@@ -22,7 +23,7 @@ export async function askForLocation({ prefs, localFlags }: Omit<Parts, "api">, 
     return allowed ? "granted" : "refused";
   } finally {
     // Last, because this moves the onboarding screen on, and it must wait for the system's question to close.
-    localFlags.markLocationAsked();
+    if (same()) localFlags.answerLocation(true);
   }
 }
 
@@ -51,11 +52,14 @@ async function nearPlace(native: LocationNative): Promise<NearMe> {
 
 /** Where the person is, for a tap on Near me: asks for their location when it has to. Never throws. */
 export async function findNearMe(parts: Parts, native: LocationNative): Promise<NearMe> {
+  const same = sameMember(parts.prefs);
   try {
     // Before the question: iOS reads as blocked while the switch is off, and this app's settings page could not turn it on.
     if (!(await native.enabled())) return { kind: "off" };
+    if (!same()) return { kind: "not_found" };
     const asked = await askForLocation(parts, native);
     if (asked !== "granted") return { kind: asked };
+    if (!same()) return { kind: "not_found" };
     const found = await nearPlace(native);
     if (found.kind === "found") void shareLocation(parts, native);
     return found;
@@ -64,13 +68,16 @@ export async function findNearMe(parts: Parts, native: LocationNative): Promise<
   }
 }
 
-/** Where the person is now, for a Near me that is on already. Never asks: `blocked` when we may not read the place any more. Never throws. */
+/**
+ * Where the person is now, for a Near me that is on already. Never asks. `blocked` when we may not read the place any more: the phone
+ * does not allow it, cannot say whether it does, or the person signed out. Never throws.
+ */
 export async function findNearMeAgain({ prefs }: Pick<Parts, "prefs">, native: LocationNative): Promise<NearMe> {
-  try {
-    return (await locationAllowed(prefs, native)) ? await nearPlace(native) : { kind: "blocked" };
-  } catch {
-    return { kind: "not_found" };
-  }
+  const same = sameMember(prefs);
+  const allowed = await locationAllowed(prefs, native).catch(() => false);
+  if (!allowed || !same()) return { kind: "blocked" };
+  const found = await nearPlace(native);
+  return same() ? found : { kind: "blocked" };
 }
 
 /** Shares the place when the app opens and each time the person comes back to it. Never asks. */

@@ -906,6 +906,10 @@ lands on the fallback page below. The block renders only on an event that group 
 only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. "View source" stays
 the one primary button.
 
+**Past event** (event page `/e/<id>`): the page stays, for its reviews. A `lede` line under the title says "This event is over."
+The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
+stays as the credit to the source, and a tap on it is not counted as a booking.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1130,6 +1134,9 @@ their location (after the profile). Each is asked once per phone and per person,
 - The location screen has one primary button, "Continue", and no other way on. It comes before the phone's own question, and Apple
   allows one button there, never worded "Allow" ([Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)).
   The person says no in the phone's question.
+- When the phone will not ask, because it answered already for the person who used it before, the location screen has two equal
+  buttons like the usage question, "Continue" and "Not now", and leaves out "Your phone asks you next." Only the background shows until
+  the phone has said which form it is. A no holds whatever the phone allows, until the person taps Near me or the Location row.
 
 Near me. The first pill in Home's area row, before "All areas". It is one choice with the areas: picking it clears the area, and
 picking an area or "All areas" clears it.
@@ -1137,16 +1144,18 @@ picking an area or "All areas" clears it.
 - It lists what is within 5 km, still by day and soonest first. Each card adds one line under the place, the distance to the
   venue as "2.1 km" in `meta` and `app-muted`, with tabular figures. A venue with no exact point shows no distance. No card shows
   one while the phone's own reading may be more than 500 m off, as it is when a person allows an approximate place only.
-- It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old. When
-  we may not read it any more, "All areas" is on again.
+- It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old, and only
+  then read the list again, so nothing is asked about a place we may not read any more. When we may not, "All areas" is on again.
 - While the phone looks for itself the pill dims to 40%, like a disabled button, and is marked busy. The list stays as it was.
+  Picking an area or "Clear filters" ends the looking.
 - When location is off for the whole phone, or the phone cannot find itself, a neutral note under the pills says so in one
   sentence and the list stays. A person who has just said no to the phone's question sees nothing more.
 - A pill or a chip whose list cannot load without a network shows the offline state under the pills, never the last list. When Near
   me is on already and the person has only moved, its last list stays.
 - On the You tab a Location row under Notifications says On or Off. It opens the phone's settings, or asks the phone's question
-  when it was never asked, because iOS has no switch for an app before that. When location is off for the whole phone, a tap shows
-  the same neutral note under the row, and it goes once location is on.
+  when it was never asked, because iOS has no switch for an app before that. For a person who said "Not now" on a phone that allows
+  it, a tap turns it on. When location is off for the whole phone, a tap shows the same neutral note under the row, and it goes once
+  location is on.
 
 Search. A button under Home's title opens a screen of its own.
 
@@ -1162,6 +1171,14 @@ Search. A button under Home's title opens a screen of its own.
 - The last results stay up while the next ones load. The skeleton shows only when there were none before. New results start from the top.
 - Nothing at all is the empty state, and it says we have noted the search. It and the error state sit in the middle of the space the
   keyboard leaves. A drag on the results puts the keyboard away, and one tap on a tile opens it with the keyboard still up.
+
+Reviews and hosts.
+
+- The review form can be reached from a notice by someone who has not said they went. It then shows the event page's own card, "Did you
+  go?" with the "I went" button, and no other way on. Once that is saved the form takes its place, with any answers given before.
+- A followed host can have nothing listed any more. Their page then says so, with "See events", and a member who follows them also gets
+  the host page's "Following" button at the foot, which stops following. After that tap the button is gone, because a host without a page
+  cannot be followed.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 

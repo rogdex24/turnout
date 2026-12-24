@@ -67,13 +67,14 @@ export function createLocalWipe({
       };
       await step(stopTelemetry);
       await step(() => stats.clear());
-      await step(forgetPlace);
       await step(() => queryClient.clear());
       await step(() => persister.removeClient());
       await step(() => {
         prefs.clearAll();
         if (keepWelcome) prefs.set(PREF_KEYS.welcomeSeen, "1");
       });
+      // After the member id is gone, so no lookup for them can start any more.
+      await step(forgetPlace);
       await step(() => flags.refresh());
       await step(clearImages);
       await step(clearPickedFiles);

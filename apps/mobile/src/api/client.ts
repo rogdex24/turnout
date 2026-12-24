@@ -38,6 +38,8 @@ export interface SessionPort {
   /** The request with `failedToken` got a 401. Refreshes once (joining a refresh already running) and returns the new token, or null after signing out. */
   refreshAfterUnauthorised(failedToken: string): Promise<string | null>;
   signOut(): Promise<void>;
+  /** How many sessions have ended on this phone. A request that finds another number after a wait was made by someone who has signed out. */
+  endings(): number;
 }
 
 export interface RequestOptions<T> {
@@ -77,7 +79,9 @@ export function buildUrl(origin: string, root: "app" | "origin", path: string, q
 
 /**
  * The one way the app talks to the server. Every success is parsed with a Zod schema, every failure becomes an `ApiError`. A 401 on a
- * signed-in call refreshes the session once and retries once; a second 401 signs the person out.
+ * signed-in call refreshes the session once and retries once; a second 401 signs the person out. A signed-in call belongs to the
+ * session it began in: once that has ended it fails as unauthorised, so it never goes out with the next person's token and its
+ * answer never reaches a screen that would keep it for them.
  */
 export function createApiClient({ origin, session, connectivity, transport = fetchTransport }: ClientDeps): ApiClient {
   async function send(options: RequestOptions<unknown>, token: string | null): Promise<RawResponse> {
@@ -110,16 +114,30 @@ export function createApiClient({ origin, session, connectivity, transport = fet
   return {
     async request<T>(options: RequestOptions<T>): Promise<T> {
       const authed = options.auth !== false;
+      const began = session.endings();
+      const checkSession = () => {
+        if (authed && session.endings() !== began) throw new ApiError("unauthorised", 401, null);
+      };
+      const sendInSession = async (withToken: string | null) => {
+        try {
+          return await send(options, withToken);
+        } finally {
+          // Also over a failure: "offline" would have the caller try again, as the next person.
+          checkSession();
+        }
+      };
       let token: string | null = null;
       if (authed) {
         token = await session.accessToken();
+        checkSession();
         if (token === null) throw new ApiError("unauthorised", 401, null);
       }
-      let response = await send(options, token);
+      let response = await sendInSession(token);
       if (authed && response.status === 401 && token !== null) {
         const next = await session.refreshAfterUnauthorised(token);
+        checkSession();
         if (next === null) throw new ApiError("unauthorised", 401, null);
-        response = await send(options, next);
+        response = await sendInSession(next);
         if (response.status === 401) {
           await session.signOut();
           throw new ApiError("unauthorised", 401, null);

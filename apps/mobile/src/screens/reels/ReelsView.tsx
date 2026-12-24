@@ -36,6 +36,11 @@ export const PRIME_AFTER_MS = 3000;
 
 /** How far from its place a page may still be, as a part of its height, to count as at rest. Offsets come rounded to the screen's pixels. */
 const SETTLED_WITHIN = 0.02;
+/**
+ * How long a page stays in its place, with no scroll event, before it has settled. A fast swipe has events near the place of every page
+ * it passes, and the two platforms end a swipe with different events, so only standing still tells.
+ */
+export const RESTED_MS = 150;
 
 /** The reel on screen, by id, so reels added or expired ahead of it do not swap it; the index is where it was last seen. */
 interface Active {
@@ -55,6 +60,8 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
   const [active, setActive] = useState<Active>({ id: null, index: 0 });
   // The reel that came to rest on screen. Views are counted for this one: a drag past half and back makes the next one active for a moment.
   const [settled, setSettled] = useState<Active>({ id: null, index: 0 });
+  const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(resting.current), []);
   // The page under the scroll offset, to tell a data change that moved the active reel from a swipe.
   const shownIndex = useRef(0);
   // A reel stops when the app leaves the screen, as in other reel apps; iOS would otherwise keep it in the Dynamic Island.
@@ -125,7 +132,8 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
     const id = reels[index]?.id ?? null;
     const at = (was: Active) => (was.id === id && was.index === index ? was : { id, index });
     setActive(at);
-    if (Math.abs(pages - index) < SETTLED_WITHIN) setSettled(at);
+    clearTimeout(resting.current);
+    if (Math.abs(pages - index) < SETTLED_WITHIN) resting.current = setTimeout(() => setSettled(at), RESTED_MS);
   };
 
   return (

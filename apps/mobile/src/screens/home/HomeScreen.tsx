@@ -2,11 +2,11 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Linking } from "react-native";
 import { telemetry } from "@/analytics";
-import { areasQuery, eventsListQuery, refreshEventsList } from "@/api/events";
+import { areasQuery, type EventFilters, eventsListQuery, refreshEventsList } from "@/api/events";
 import { nativeLocation } from "@/api/locationNative";
 import { pendingRead, stalledOffline } from "@/model/apiError";
 import { dayGroups, istDate, listItems, mergePages } from "@/model/eventList";
-import { DEFAULT_HOME_FILTERS, filterNames, type HomeFilters, toEventFilters } from "@/model/homeFilters";
+import { clearFilters, DEFAULT_HOME_FILTERS, filterNames, type HomeFilters, toEventFilters } from "@/model/homeFilters";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { findNearMe, findNearMeAgain } from "@/providers/location";
@@ -31,12 +31,15 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   const now = useNow(CLOCK_EVERY_MS);
   const [homeFilters, setHomeFilters] = useState<HomeFilters>(DEFAULT_HOME_FILTERS);
   const [near, setNear] = useState<HomeViewProps["near"]>("idle");
+  /** A pull that has not begun to read yet: the phone is still looking for itself. */
+  const [pulled, setPulled] = useState(false);
   const search = useRef(0);
   const areas = useQuery(areasQuery(api));
   // The last area's list stays up while a new one loads, so the list and the pill row are not swapped for the loading view and reset.
   // Keyed on the IST day, not the minute, so the weekend dates (and the query key) change only when the day does.
   const today = istDate(now);
-  const filters = toEventFilters(homeFilters, Date.parse(`${today}T12:00:00+05:30`));
+  const eventFilters = (chosen: HomeFilters) => toEventFilters(chosen, Date.parse(`${today}T12:00:00+05:30`));
+  const filters = eventFilters(homeFilters);
   const shows = useInfiniteQuery({ ...eventsListQuery(api, filters), placeholderData: keepPreviousData });
 
   const names = filterNames(homeFilters).join(",");
@@ -78,27 +81,44 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
     if (found.kind === "blocked") void Linking.openSettings();
   };
 
-  /** Keeps a Near me that is on with the person, and ends it when we may not read their place any more. The list follows when they have moved. */
-  const followNear = async () => {
-    if (homeFilters.near === null) return;
+  /**
+   * Keeps a Near me that is on with the person, or ends it when we may not read their place any more, and answers with the filters of
+   * the list to read again after that. Null when a pill was tapped meanwhile: that choice wins and reads its own list.
+   */
+  const followNear = async (): Promise<EventFilters | null> => {
+    if (homeFilters.near === null) return filters;
+    const mine = search.current;
     const found = await findNearMeAgain(deps, nativeLocation);
-    if (found.kind === "not_found") return;
-    // What the last tap on the pill could not find is found now. A tap that is still looking goes on.
-    setNear((shown) => (shown === "finding" ? shown : "idle"));
-    const near = found.kind === "found" ? found.near : null;
-    // An area picked meanwhile wins.
-    setHomeFilters((current) => (current.near === null ? current : { ...current, near }));
+    let near: HomeFilters["near"] = homeFilters.near;
+    if (found.kind !== "not_found") {
+      // What the last tap on the pill could not find is found now. A tap that is still looking goes on.
+      setNear((shown) => (shown === "finding" ? shown : "idle"));
+      near = found.kind === "found" ? found.near : null;
+      setHomeFilters((current) => (current.near === null ? current : { ...current, near }));
+    }
+    return mine === search.current ? eventFilters({ ...homeFilters, near }) : null;
   };
-  const onFront = useEffectEvent(() => void followNear());
+  /** Ends once the read has begun: without a network it would not end before the network is back, and the pull would spin until then. */
+  const refresh = async () => {
+    const follow = await followNear();
+    if (follow !== null) void refreshEventsList(queryClient, follow);
+  };
+  const onFront = useEffectEvent(async () => {
+    // Every other list reads itself again on a return, once it is old (`eventsListQuery`). This does the same, later.
+    if (homeFilters.near === null) return;
+    const follow = await followNear();
+    if (follow !== null) await queryClient.prefetchInfiniteQuery(eventsListQuery(api, follow));
+  });
   useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => state === "active" && onFront());
+    const subscription = AppState.addEventListener("change", (state) => state === "active" && void onFront());
     return () => subscription.remove();
   }, []);
 
-  const onArea = (area: string | null) => {
+  /** A choice that ends Near me, one the phone is still looking for too. */
+  const leaveNear = (change: (current: HomeFilters) => HomeFilters) => {
     search.current += 1;
     setNear("idle");
-    setHomeFilters((current) => ({ ...current, area, near: null }));
+    setHomeFilters(change);
   };
 
   return (
@@ -107,21 +127,22 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
       areas={(areas.data?.areas ?? []).filter((entry) => entry.event_count > 0)}
       filters={homeFilters}
       onChangeFilters={setHomeFilters}
-      onArea={onArea}
+      onClear={() => leaveNear(clearFilters)}
+      onArea={(area) => leaveNear((current) => ({ ...current, area, near: null }))}
       near={near}
       onNear={() => void onNear()}
       offline={offline}
-      refreshing={shows.isRefetching && !shows.isFetchingNextPage}
+      refreshing={pulled || (shows.isRefetching && !shows.isFetchingNextPage)}
       onRefresh={() => {
-        void followNear();
-        void refreshEventsList(queryClient, filters);
+        setPulled(true);
+        void refresh().finally(() => setPulled(false));
       }}
       onEndReached={() => {
         if (shows.hasNextPage && !shows.isFetchingNextPage && !shows.isFetchNextPageError) void shows.fetchNextPage();
       }}
       more={shows.isFetchingNextPage ? "loading" : shows.isFetchNextPageError ? "failed" : "idle"}
       onRetryMore={() => void shows.fetchNextPage()}
-      onRetry={() => void refreshEventsList(queryClient, filters)}
+      onRetry={() => void refresh()}
       onOpenEvent={onOpenEvent}
       onSearch={onSearch}
     />

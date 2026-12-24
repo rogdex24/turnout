@@ -213,7 +213,7 @@ test("says which onboarding step was finished, and nothing for a sign-out", asyn
   });
   await on("usage");
   // The sender is a stand-in, so the answer is stored here the way it stores it.
-  mockSender.setConsent.mockImplementationOnce(() => mockApp.prefs.set(PREF_KEYS.analyticsConsent, "0"));
+  mockSender.setConsent.mockImplementationOnce(() => mockApp.prefs.set(PREF_KEYS.usageConsent, "0"));
   await fireEvent.press(screen.getByTestId("usage-no"));
   await on("location");
   await fireEvent.press(screen.getByTestId("location-yes"));

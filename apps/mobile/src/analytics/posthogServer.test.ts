@@ -6,7 +6,7 @@ import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
 import { Linking } from "react-native";
-import { type KeyValueStore, memoryKv } from "../api/prefs";
+import { type KeyValueStore, memoryKv, usageAnswer } from "../api/prefs";
 import { createPostHogClient } from "./posthog";
 import { type AnalyticsClient, createTelemetry, type Telemetry } from "./telemetry";
 
@@ -80,7 +80,9 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-});
+  // Loaded here because Jest compiles it on a first run, which can take longer than the 5 seconds a test has.
+  require("posthog-react-native");
+}, 60_000);
 afterAll(() => {
   globalThis.fetch = realFetch;
   return new Promise((resolve) => server.close(resolve));
@@ -113,10 +115,13 @@ function launch(prefs: KeyValueStore, store: KeyValueStore): Telemetry {
   });
 }
 
-/** Lets the SDK's own promises run, then sends what it has queued. */
-async function flush(telemetry: Telemetry) {
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  await telemetry.sdk()?.flush();
+/** Lets the SDK's own promises run and sends what it has queued, again while an event the test waits for has not arrived. */
+async function flush(telemetry: Telemetry, ...expected: string[]) {
+  const deadline = Date.now() + 4000;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await telemetry.sdk()?.flush();
+  } while (Date.now() < deadline && expected.some((name) => !events.some((e) => e.event === name)));
 }
 
 const names = () => events.map((e) => e.event);
@@ -153,7 +158,7 @@ test("a yes counts the install once, then the open, the person, the area, the sc
   telemetry.touch(tapOn("event-card-01jd0000000000000000000009"));
   telemetry.screen("event/[id]");
   telemetry.track("searched", { text: "trek, call +1 555-0142", results: 3, opened: true });
-  await flush(telemetry);
+  await flush(telemetry, "Application Installed", "Application Opened", "$identify", "$set", "$autocapture", "searched");
 
   expect(names().sort()).toEqual(
     ["$autocapture", "$identify", "$screen", "$screen", "$set", "Application Installed", "Application Opened", "searched"].sort(),
@@ -201,7 +206,7 @@ test("a yes counts the install once, then the open, the person, the area, the sc
   const again = launch(prefs, store);
   again.start();
   again.identify(MEMBER);
-  await flush(again);
+  await flush(again, "Application Opened");
   expect(names()).toEqual(["Application Opened"]);
   expect(only("Application Opened").distinct_id).toBe(MEMBER);
 });
@@ -210,7 +215,7 @@ test("turning it off stops everything at once, and on again goes on as the same 
   const telemetry = launch(memoryKv(), memoryKv());
   telemetry.identify(MEMBER);
   telemetry.setConsent(true);
-  await flush(telemetry);
+  await flush(telemetry, "Application Opened", "$identify");
   const sdk = telemetry.sdk();
   requests = [];
   events = [];
@@ -228,7 +233,7 @@ test("turning it off stops everything at once, and on again goes on as the same 
   expect(mockNative.setOptOut).toHaveBeenLastCalledWith(true);
 
   telemetry.setConsent(true);
-  await flush(telemetry);
+  await flush(telemetry, "$screen");
   expect(names()).toEqual(["$screen"]);
   expect(only("$screen")).toMatchObject({ distinct_id: MEMBER, properties: { $screen_name: "you" } });
   expect(mockNative.startRecording).toHaveBeenCalled();
@@ -244,7 +249,7 @@ test.each([
   let telemetry = launch(prefs, store);
   telemetry.identify(MEMBER);
   telemetry.setConsent(true);
-  await flush(telemetry);
+  await flush(telemetry, "Application Installed", "Application Opened", "$identify");
   const first = only("Application Installed").distinct_id;
 
   if (restarted) {
@@ -257,12 +262,12 @@ test.each([
   telemetry.signOut();
   await new Promise((resolve) => setTimeout(resolve, 150));
   expect(requests).toEqual([]);
-  expect(prefs.getString("analyticsConsent")).toBeUndefined();
+  expect(usageAnswer(prefs)).toBeNull();
   expect(store.getString(".posthog-rn.json") ?? "").not.toContain(MEMBER);
 
   telemetry.identify(OTHER);
   telemetry.setConsent(true);
-  await flush(telemetry);
+  await flush(telemetry, "$identify");
   expect(only("$identify").distinct_id).toBe(OTHER);
   const anonymous = only("$identify").properties.$anon_distinct_id;
   expect(anonymous).not.toBe(first);

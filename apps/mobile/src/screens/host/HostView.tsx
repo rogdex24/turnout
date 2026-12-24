@@ -19,7 +19,8 @@ import { SkeletonRow } from "@/ui/SkeletonRow";
 
 export type HostState =
   | { status: "loading" }
-  | { status: "not_found" }
+  /** `followed` is the host's name when the member follows them, so they can stop: null when there is nothing to stop. */
+  | { status: "not_found"; followed: string | null }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
   | { status: "ready"; host: OrganiserDetail };
 
@@ -101,6 +102,20 @@ function Dates({ dates, onOpenEvent }: Pick<HostViewProps, "dates" | "onOpenEven
   );
 }
 
+function FollowButton({ name, following, onToggleFollow }: { name: string } & Pick<HostViewProps, "following" | "onToggleFollow">) {
+  return (
+    <Button
+      variant={following ? "secondary" : "primary"}
+      icon={following ? Check : Plus}
+      title={following ? copy.following : copy.follow}
+      accessibilityLabel={following ? copy.followingLabel(name) : copy.followLabel(name)}
+      accessibilityState={{ selected: following }}
+      onPress={onToggleFollow}
+      testID="host-follow"
+    />
+  );
+}
+
 function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "onBack" | "onSeeEvents"> & { host: OrganiserDetail }) {
   const { following, onToggleFollow, onOpenLink, onShare, dates, onOpenEvent } = props;
   return (
@@ -137,15 +152,7 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
             testID="host-share"
           />
         </View>
-        <Button
-          variant={following ? "secondary" : "primary"}
-          icon={following ? Check : Plus}
-          title={following ? copy.following : copy.follow}
-          accessibilityLabel={following ? copy.followingLabel(host.name) : copy.followLabel(host.name)}
-          accessibilityState={{ selected: following }}
-          onPress={onToggleFollow}
-          testID="host-follow"
-        />
+        <FollowButton name={host.name} following={following} onToggleFollow={onToggleFollow} />
       </Enter>
       <Section title={copy.upcoming}>
         <Dates dates={dates} onOpenEvent={onOpenEvent} />
@@ -188,6 +195,11 @@ export function HostView({ state, onBack, onRetry, onSeeEvents, ...props }: Host
           body={copy.notFound.body}
           action={{ title: copy.notFound.action, onPress: onSeeEvents }}
         />
+      ) : null}
+      {state.status === "not_found" && state.followed !== null ? (
+        <View className="px-4 pb-4">
+          <FollowButton name={state.followed} following onToggleFollow={props.onToggleFollow} />
+        </View>
       ) : null}
       {state.status === "ready" ? <Ready host={state.host} {...props} /> : null}
     </SafeAreaView>

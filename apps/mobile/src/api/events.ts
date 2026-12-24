@@ -43,6 +43,9 @@ export const eventsListQuery = (api: ApiClient, filters: EventFilters) =>
     queryFn: ({ pageParam }) => fetchEventsPage(api, filters, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
+    // A list around a place is never read again by itself: Home first finds out whether it may still read the person's place.
+    refetchOnWindowFocus: filters.lat === undefined,
+    refetchOnReconnect: filters.lat === undefined,
   });
 
 /**

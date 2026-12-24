@@ -44,6 +44,7 @@ export function posthogOptions({ host, store }: { host?: string; store: KeyValue
     sessionReplayConfig: {
       maskAllTextInputs: true,
       maskAllImages: true,
+      // Read on iPhone only. On Android either of the two above hides a web view too (`maskRule` in posthog-android 3.74.2).
       maskAllSandboxedViews: true,
       captureLog: false,
       captureNetworkTelemetry: false,

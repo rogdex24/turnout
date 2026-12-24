@@ -1,10 +1,11 @@
-import { acceptedNotice, type KeyValueStore, locationAsked, PREF_KEYS, usageAnswer, welcomeSeen } from "../api/prefs";
+import { acceptedNotice, type KeyValueStore, locationAnswer, PREF_KEYS, usageAnswer, welcomeSeen } from "../api/prefs";
 
 export interface LocalFlagsSnapshot {
   welcomeSeen: boolean;
   acceptedNotice: string | null;
   /** Share usage data: the person's answer, or null while they have not been asked. */
   usageAnswer: boolean | null;
+  /** The person said yes or no to using their location. */
   locationAsked: boolean;
 }
 
@@ -18,7 +19,7 @@ export interface LocalFlags {
   subscribe(listener: () => void): () => void;
   markWelcomeSeen(): void;
   acceptNotice(version: string): void;
-  markLocationAsked(): void;
+  answerLocation(use: boolean): void;
   /** The store was changed from outside (the wipe at sign-out, telemetry saving the usage answer): read it again and tell the router. */
   refresh(): void;
 }
@@ -29,7 +30,7 @@ export function createLocalFlags(prefs: KeyValueStore): LocalFlags {
     welcomeSeen: welcomeSeen(prefs),
     acceptedNotice: acceptedNotice(prefs),
     usageAnswer: usageAnswer(prefs),
-    locationAsked: locationAsked(prefs),
+    locationAsked: locationAnswer(prefs) !== null,
   });
   let snapshot = read();
 
@@ -52,8 +53,8 @@ export function createLocalFlags(prefs: KeyValueStore): LocalFlags {
       prefs.set(PREF_KEYS.acceptedNotice, version);
       changed();
     },
-    markLocationAsked() {
-      prefs.set(PREF_KEYS.locationAsked, "1");
+    answerLocation(use) {
+      prefs.set(PREF_KEYS.locationAnswer, use ? "1" : "0");
       changed();
     },
     refresh: changed,

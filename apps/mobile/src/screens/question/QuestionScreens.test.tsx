@@ -18,10 +18,12 @@ jest.mock("@/analytics", () => {
 });
 
 const ask = nativeLocation.requestPermission as jest.Mock;
+const permission = nativeLocation.permission as jest.Mock;
 
 afterEach(() => {
   clearTestClients();
   ask.mockClear();
+  permission.mockReset().mockResolvedValue({ status: "undetermined", canAskAgain: true });
 });
 
 async function open(Screen: () => React.JSX.Element) {
@@ -42,7 +44,7 @@ describe("the usage question", () => {
     const app = await open(UsageScreen);
     expect(app.deps.localFlags.getSnapshot().usageAnswer).toBeNull();
     await fireEvent.press(screen.getByTestId(button));
-    expect(app.prefs.getString(PREF_KEYS.analyticsConsent)).toBe(stored);
+    expect(app.prefs.getString(PREF_KEYS.usageConsent)).toBe(stored);
     expect(app.deps.localFlags.getSnapshot().usageAnswer).toBe(answer);
   });
 
@@ -57,6 +59,51 @@ describe("the location question", () => {
     await open(LocationScreen);
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.queryByTestId("location-no")).toBeNull();
+    expect(screen.getByText(question.location.note)).toBeOnTheScreen();
+  });
+
+  describe.each([
+    ["allows it already, from the person before", { status: "granted", canAskAgain: true }],
+    ["will not ask again", { status: "denied", canAskAgain: false }],
+  ])("on a phone that %s", (_name, answer) => {
+    beforeEach(() => permission.mockResolvedValue(answer));
+
+    it("has two equal buttons and does not say the phone asks next", async () => {
+      await open(LocationScreen);
+      expect(await screen.findAllByRole("button")).toHaveLength(2);
+      expect(screen.getByTestId("location-yes").props.className).toBe(screen.getByTestId("location-no").props.className);
+      expect(screen.queryByText(/asks you next/)).toBeNull();
+    });
+
+    it.each([
+      ["location-yes", "1"],
+      ["location-no", "0"],
+    ])("%s is stored and moves the gate, and the phone asks nothing", async (button, stored) => {
+      const app = await open(LocationScreen);
+      await fireEvent.press(await screen.findByTestId(button));
+      await waitFor(() => expect(app.deps.localFlags.getSnapshot().locationAsked).toBe(true));
+      expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBe(stored);
+      expect(ask).not.toHaveBeenCalled();
+    });
+  });
+
+  it("shows neither form until the phone has said which one it is", async () => {
+    let say: (answer: { status: string; canAskAgain: boolean }) => void = () => undefined;
+    permission.mockReturnValue(
+      new Promise((resolve) => {
+        say = resolve;
+      }),
+    );
+    await open(LocationScreen);
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    await act(async () => say({ status: "granted", canAskAgain: true }));
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("asks the phone's question when the phone could not say what it allows", async () => {
+    permission.mockRejectedValue(new Error("no service"));
+    await open(LocationScreen);
+    expect(await screen.findAllByRole("button")).toHaveLength(1);
   });
 
   it("Continue asks the phone's question, waits for it, and moves on whatever the answer", async () => {

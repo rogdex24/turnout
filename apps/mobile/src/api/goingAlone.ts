@@ -1,8 +1,10 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type GoingAloneResponse, goingAloneResponseSchema } from "@turnout/contract/app/goingAlone";
+import type { ApiEventDetail } from "@turnout/contract/events";
 import { z } from "zod";
 import type { ApiClient } from "./client";
 import { queryKeys } from "./keys";
+import { changeCached } from "./queryClient";
 
 const path = (eventId: string) => `/events/${encodeURIComponent(eventId)}/going-alone`;
 
@@ -29,18 +31,17 @@ export function goingAloneMutation(api: ApiClient, queryClient: QueryClient, eve
   const key = queryKeys.goingAlone(eventId);
   return {
     mutationFn: (change: GoingAloneChange) => putGoingAlone(api, eventId, change),
-    onMutate: async ({ going, tellHost }: GoingAloneChange) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<GoingAloneResponse>(key);
-      queryClient.setQueryData<GoingAloneResponse>(key, { goingAlone: going ? { mine: true, tellHost } : null });
-      return { before };
-    },
-    onError: (_error: unknown, _change: GoingAloneChange, context: { before: GoingAloneResponse | undefined } | undefined) => {
-      queryClient.setQueryData(key, context?.before);
-    },
+    onMutate: async ({ going, tellHost }: GoingAloneChange) => ({
+      undo: await changeCached<GoingAloneResponse>(queryClient, key, () => ({ goingAlone: going ? { mine: true, tellHost } : null })),
+    }),
+    onError: (_error: unknown, _change: GoingAloneChange, context: { undo: () => void } | undefined) => context?.undo(),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail(eventId) });
+      // By the id in the answer: a link opens the page under the event's slug.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.eventDetails(),
+        predicate: ({ state }) => (state.data as ApiEventDetail | undefined)?.id === eventId,
+      });
     },
   };
 }

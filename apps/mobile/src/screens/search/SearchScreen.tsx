@@ -24,10 +24,12 @@ const ask =
 export interface SearchScreenProps {
   onBack: () => void;
   onOpenEvent: (eventId: string) => void;
+  /** False while another screen is over this one: no search is counted. */
+  front?: boolean;
 }
 
 /** Search on live data: what is typed is asked for as the person goes, and each search is counted (`useSearchLog`). */
-export function SearchScreen({ onBack, onOpenEvent }: SearchScreenProps) {
+export function SearchScreen({ onBack, onOpenEvent, front = true }: SearchScreenProps) {
   const api = useApi();
   const [value, setValue] = useState("");
   const [asked, setAsked] = useState<Asked>({ text: "", fresh: true });
@@ -56,7 +58,7 @@ export function SearchScreen({ onBack, onOpenEvent }: SearchScreenProps) {
 
   const found = state.status === "ready" ? { text: state.text, results: state.closest ? 0 : state.total } : null;
   const nothing = state.status === "ready" && state.events.length === 0;
-  const log = useSearchLog({ typed, found, atOnce: nothing || submitted === typed });
+  const log = useSearchLog({ typed, found, atOnce: nothing || submitted === typed, front });
 
   return (
     <SearchView
