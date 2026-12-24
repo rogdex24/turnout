@@ -13,6 +13,8 @@
 /* Scan only the public components. Without this Tailwind reads the whole repo, admin included. */
 @source "./";
 @source "../map/components";
+/* Words in that code (`container={...}`, `.filter(`) that are also utilities. Nothing uses them as a class. */
+@source not inline("{container,filter}");
 
 @theme inline {
   --color-*: initial;

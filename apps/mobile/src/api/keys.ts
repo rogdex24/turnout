@@ -12,9 +12,16 @@ export const queryKeys = {
   me: () => ["me"] as const,
   config: () => ["config"] as const,
   areas: () => ["areas"] as const,
-  /** Pages of `/api/events` for these filters. Home and the host page both read it, with different filters. */
-  eventsList: (filters: EventFilters) => ["events", "list", filters] as const,
+  /**
+   * Pages of `/api/events` for these filters. Home and the host page both read it, with different filters. A list around the person's own
+   * place has a prefix of its own that is not written to disk, because the place is in the key.
+   */
+  eventsList: (filters: EventFilters) => ["events", filters.lat === undefined ? "list" : "near", filters] as const,
+  /** A search (`/api/events?q=`). It has a prefix of its own that is not written to disk, because what was typed is in the key. */
+  eventsSearch: (text: string) => ["events", "search", text] as const,
+  /** By the id or the slug the page was opened with. */
   eventDetail: (eventId: string) => ["events", "detail", eventId] as const,
+  eventDetails: () => ["events", "detail"] as const,
   /** The signed-in member's saved events (GET /saves) and follows (GET /follows). */
   saves: () => ["saves"] as const,
   follows: () => ["follows"] as const,
@@ -31,6 +38,8 @@ export const queryKeys = {
   booking: (eventId: string) => ["booking", eventId] as const,
   /** GET /events/:id/rsvp, the caller's own "I'm coming". */
   rsvp: (eventId: string) => ["rsvp", eventId] as const,
+  /** Not a request: what the phone and the person allow us to read of where they are. */
+  locationAccess: () => ["locationAccess"] as const,
 };
 
 /** How long an answer is fresh, by key prefix. A screen that polls sets its own interval. */
@@ -38,6 +47,8 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["me"], staleTime: 5 * MINUTE },
   { prefix: ["config"], staleTime: HOUR },
   { prefix: ["events", "list"], staleTime: 5 * MINUTE },
+  { prefix: ["events", "near"], staleTime: 5 * MINUTE },
+  { prefix: ["events", "search"], staleTime: 5 * MINUTE },
   { prefix: ["events", "detail"], staleTime: MINUTE },
   { prefix: ["saves"], staleTime: 5 * MINUTE },
   { prefix: ["follows"], staleTime: 5 * MINUTE },
@@ -48,6 +59,8 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
   { prefix: ["booking"], staleTime: 5 * MINUTE },
   { prefix: ["rsvp"], staleTime: MINUTE },
+  // Read again on each return, because the person changes it in the phone's settings.
+  { prefix: ["locationAccess"], staleTime: 0 },
 ];
 
 /**

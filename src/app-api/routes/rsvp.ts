@@ -13,9 +13,10 @@ export const rsvpRoutes: Route[] = [
     method: "GET",
     pattern: "/events/:eventId/rsvp",
     auth: "member",
-    handler: ({ app, params, member, url }) => {
+    handler: (context) => {
+      const { app, params, url } = context;
       parseQuery(url, rsvpEmptySchema);
-      const mine = myRsvp(app.db, authed(member).member.id, params.eventId as string);
+      const mine = myRsvp(app.db, authed(context).member.id, params.eventId as string);
       if (mine === null) throw notFound();
       return ok(mine satisfies RsvpResponse);
     },
@@ -24,10 +25,11 @@ export const rsvpRoutes: Route[] = [
     method: "PUT",
     pattern: "/events/:eventId/rsvp",
     auth: "member",
-    handler: async ({ app, params, member, now, url, request }) => {
-      const { member: row } = authed(member);
+    handler: async (context) => {
+      const { app, params, now, url, request } = context;
       parseQuery(url, rsvpEmptySchema);
       const choice = await parseBody(request, rsvpRequestSchema);
+      const { member: row } = authed(context);
       const result = setRsvp(app.db, row.id, params.eventId as string, choice, now, app.config.tunables);
       if (result.ok) return ok(myRsvp(app.db, row.id, params.eventId as string) satisfies RsvpResponse | null);
       if (result.error === "not_found") throw notFound();
@@ -38,10 +40,11 @@ export const rsvpRoutes: Route[] = [
     method: "DELETE",
     pattern: "/events/:eventId/rsvp",
     auth: "member",
-    handler: async ({ app, params, member, now, url, request }) => {
-      const { member: row } = authed(member);
+    handler: async (context) => {
+      const { app, params, now, url, request } = context;
       parseQuery(url, rsvpEmptySchema);
       await parseEmptyBody(request, rsvpEmptySchema);
+      const { member: row } = authed(context);
       if (!clearRsvp(app.db, row.id, params.eventId as string, now)) throw notFound();
       return noContent();
     },

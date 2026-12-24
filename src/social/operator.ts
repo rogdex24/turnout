@@ -5,7 +5,7 @@ import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
 import { getMember } from "./members.js";
 import { addNotice } from "./notices.js";
-import { addReel } from "./reels.js";
+import { addReel, TO_COME, toComeBinds } from "./reels.js";
 import { type HostReplyResult, type ModerationState, setHostReply, setReviewState } from "./reviews.js";
 import { type RsvpGuest, takeRsvpGuests } from "./rsvp.js";
 import { revokeAllSessions } from "./sessions.js";
@@ -114,15 +114,16 @@ export function liftBan(db: Database, pepper: string, e164: string, now: Date): 
 export type AddReelResult = { ok: true; reelId: string } | { ok: false; error: "bad_link" | "not_listable" | "other_show" };
 
 /**
- * Puts an Instagram reel on a show's feed. `link` is the reel's link or its bare shortcode. The show must be listed, so the feed
- * never leads to a show the app cannot open. A reel already in for this show is published again; one on another show is refused.
+ * Puts an Instagram reel on a show's feed. `link` is the reel's link or its bare shortcode. The show must be listed and still
+ * to come, or the reel would never be on the feed. A reel already in for this show is published again; one on another show is refused.
  */
 export function publishReel(db: Database, eventId: string, link: string, now: Date): AddReelResult {
   const shortcode = instagramShortcode(link) ?? (instagramShortcodeSchema.safeParse(link.trim()).success ? link.trim() : null);
   if (shortcode === null) return { ok: false, error: "bad_link" };
   return db
     .transaction((): AddReelResult => {
-      if (db.query("SELECT 1 FROM listable_event WHERE id = ?").get(eventId) === null) return { ok: false, error: "not_listable" };
+      const show = db.query(`SELECT 1 FROM listable_event e WHERE e.id = ?3 AND ${TO_COME}`).get(...toComeBinds(now), eventId);
+      if (show === null) return { ok: false, error: "not_listable" };
       const existing = db.query("SELECT event_id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as {
         event_id: string;
       } | null;

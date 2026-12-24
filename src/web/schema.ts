@@ -16,8 +16,7 @@ SELECT e.*,
        l.src_venue_name AS venue_name,
        l.src_address AS address,
        l.src_categories AS categories,
-       l.src_tags AS tags,
-       l.src_organiser AS organiser_name
+       l.src_tags AS tags
 FROM event e
 LEFT JOIN listing l ON l.event_id = e.id AND l.is_primary = 1
 LEFT JOIN source s ON s.id = l.source_id;

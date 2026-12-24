@@ -3,6 +3,7 @@ import { type BookingResponse, bookingResponseSchema } from "@turnout/contract/a
 import { z } from "zod";
 import type { ApiClient } from "./client";
 import { queryKeys } from "./keys";
+import { changeCached } from "./queryClient";
 
 const path = (eventId: string) => `/events/${encodeURIComponent(eventId)}/booking`;
 
@@ -18,15 +19,10 @@ export function bookingMutation(api: ApiClient, queryClient: QueryClient, eventI
   const key = queryKeys.booking(eventId);
   return {
     mutationFn: (booked: boolean) => api.request({ method: "PUT", path: path(eventId), body: { booked }, schema: z.void() }),
-    onMutate: async (booked: boolean) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<BookingResponse>(key);
-      queryClient.setQueryData<BookingResponse>(key, { state: booked ? "booked" : "none" });
-      return { before };
-    },
-    onError: (_error: unknown, _booked: boolean, context: { before: BookingResponse | undefined } | undefined) => {
-      queryClient.setQueryData(key, context?.before);
-    },
+    onMutate: async (booked: boolean) => ({
+      undo: await changeCached<BookingResponse>(queryClient, key, () => ({ state: booked ? "booked" : "none" })),
+    }),
+    onError: (_error: unknown, _booked: boolean, context: { undo: () => void } | undefined) => context?.undo(),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   };
 }
@@ -40,6 +36,5 @@ export async function askBooked(api: ApiClient, queryClient: QueryClient, eventI
   const known = await queryClient.ensureQueryData(query).catch(() => undefined);
   if (known?.state === "booked") return;
   // A second read still under way may have begun before the tap, and would take the question away.
-  await queryClient.cancelQueries({ queryKey: query.queryKey });
-  queryClient.setQueryData<BookingResponse>(query.queryKey, { state: "ask" });
+  await changeCached<BookingResponse>(queryClient, query.queryKey, () => ({ state: "ask" }));
 }

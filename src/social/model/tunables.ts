@@ -116,6 +116,8 @@ export interface Tunables {
     /** Health fails when no ticker pass has finished for this many seconds. */
     healthStaleSeconds: number;
   };
+  /** One member's opens of one event, host, link or reel that count in an IST day. Hosts are shown opens, so nobody can add them up alone. */
+  memberOpensPerTargetDay: number;
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
   /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
@@ -146,6 +148,16 @@ export interface Tunables {
     planCreatePerDay: RateRule;
     handleSubmitPerDay: RateRule;
     photoUploadPerMemberDay: RateRule;
+    /** Batches of views and searches (`POST /stats`). */
+    statsPerMemberMinute: RateRule;
+    /** `PUT` and `DELETE /me/location` together. */
+    locationPerMemberHour: RateRule;
+    /** Searches typed on the site's map (`POST /api/search-log`). */
+    searchLogPerIpMinute: RateRule;
+    /** Views of one page of the site, or taps on one `/go/` link, that count from one address. Past it both still work. */
+    siteCountPerIpTargetDay: RateRule;
+    /** Booking taps in the app that count from one member. Past it the app gets its usual answer. */
+    clickPerMemberHour: RateRule;
   };
   review: {
     /** A review can be written or edited for this many days after the event ends. */
@@ -206,6 +218,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     networkTimeoutSeconds: 20,
     healthStaleSeconds: 5 * 60,
   },
+  memberOpensPerTargetDay: 20,
   eventReminderHours: 24,
   hostNamesLeadHours: 24,
   noticeStaleMinutes: {
@@ -249,6 +262,15 @@ export const DEFAULT_TUNABLES: Tunables = {
     planCreatePerDay: { limit: 10, window: "ist_day" },
     handleSubmitPerDay: { limit: 3, window: "ist_day" },
     photoUploadPerMemberDay: { limit: 10, window: "ist_day" },
+    // The app sends a batch at most every 5 seconds, so this only stops a loop.
+    statsPerMemberMinute: { limit: 60, window: { seconds: 60 } },
+    // The app sends one an hour.
+    locationPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
+    // Wide for the same reason as the sign-in limits: many people share one address.
+    searchLogPerIpMinute: { limit: 120, window: { seconds: 60 } },
+    // Hosts are shown these numbers, so one address cannot make up a crowd. A shared address passes it only on a very popular event.
+    siteCountPerIpTargetDay: { limit: 100, window: "ist_day" },
+    clickPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
   },
 };
 

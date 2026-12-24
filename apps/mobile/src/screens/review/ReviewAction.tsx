@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { Clock } from "phosphor-react-native";
 import { View } from "react-native";
-import { eventReviewsQuery, markAttended, updateCachedReviews } from "@/api/reviews";
+import { attendMutation, eventReviewsQuery } from "@/api/reviews";
 import { review as copy } from "@/copy/review";
 import { type ReviewAction as Action, reviewAction } from "@/model/reviewAction";
 import { useApi } from "@/providers/hooks";
@@ -18,7 +18,8 @@ export interface ReviewActionViewProps {
   /** "I went" did not save. */
   failed?: boolean;
   onIWent: () => void;
-  onWrite: () => void;
+  /** Left out where only "I went" is offered, on the review form. */
+  onWrite?: () => void;
 }
 
 /** The event page's review slot, by state. Nothing at all when there is nothing to offer. */
@@ -52,18 +53,14 @@ export function ReviewAction({ eventId }: { eventId: string }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const query = useQuery(eventReviewsQuery(api, eventId));
-  const attend = useMutation({
-    mutationFn: () => markAttended(api, eventId),
-    onSuccess: () => updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, attended: true })),
-    onError: () => moments.error(),
-  });
+  const attend = useMutation(attendMutation(api, queryClient, eventId));
   if (!query.data) return null;
   return (
     <ReviewActionView
       action={reviewAction(query.data)}
       saving={attend.isPending}
       failed={attend.isError}
-      onIWent={() => attend.mutate()}
+      onIWent={() => attend.mutate(undefined, { onError: () => moments.error() })}
       onWrite={() => router.push(`/event/${encodeURIComponent(eventId)}/review`)}
     />
   );

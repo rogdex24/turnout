@@ -8,6 +8,9 @@ import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { NotificationsScreen } from "./NotificationsScreen";
 
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, track: mockTrack }) }));
+
 afterEach(() => clearTestClients());
 
 describe("NotificationsScreen", () => {
@@ -48,6 +51,7 @@ describe("NotificationsScreen", () => {
     expect(request).toHaveBeenCalledTimes(1);
     expect(await screen.findByText(settings.notifications.status.granted)).toBeOnTheScreen();
     expect(screen.queryByTestId("notifications-ask")).toBeNull();
+    expect(mockTrack.mock.calls).toEqual([["push_answered", { allowed: true }]]);
     request.mockRestore();
   });
 

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { analyticsJs, type WebAnalytics } from "./analytics.js";
 import {
   eventsApiDetail,
   eventsApiList,
@@ -30,7 +31,7 @@ import {
 } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
 import { termsPage } from "./terms.js";
-import type { NowFn } from "./types.js";
+import type { NowFn, OnView } from "./types.js";
 
 interface RouteContext {
   db: Database;
@@ -47,6 +48,10 @@ export interface SiteOptions {
   grievance?: GrievanceBlock | null;
   /** The values for the app links files under /.well-known. Unset, both files are 404. */
   appLinks?: AppLinksConfig;
+  /** Told about each event and host page served, so the host can count it. The site itself writes nothing. */
+  onView?: OnView;
+  /** PostHog on every page. Unset, no page carries an analytics script. */
+  analytics?: WebAnalytics;
 }
 
 /** Returns null to decline, letting the next route try. */
@@ -60,13 +65,16 @@ function exactPath(canonical: string, handle: RouteHandler): RouteHandler {
   return (context) => (context.url.pathname === canonical ? handle(context) : null);
 }
 
+/** A saved sample of the JSON API, not a page of the site. */
+const PREVIEW = /^\/(?:preview|samples\/api-preview\.html)$/;
+
 /**
  * Matched in order, so a more specific pattern must come first: /e/x.ics
  * before /e/x, and the programmatic routes before the event detail page.
  */
 const ROUTES: Array<[RegExp, RouteHandler]> = [
   [
-    /^\/(?:preview|samples\/api-preview\.html)$/,
+    PREVIEW,
     () =>
       new Response(Bun.file(new URL("../../samples/api-preview.html", import.meta.url)), {
         headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
@@ -104,26 +112,26 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/assets\/icons\/categories\.[0-9a-f]+\.svg$/, ({ url }) => iconSpriteResponse(url.pathname)],
   [/^\/map$/, ({ db, url, now }) => mapPage(db, url, now, mapAssetsNow())],
   [/^\/api\/map$/, ({ db, url, now }) => mapApi(db, url, now)],
-  [/^\/api\/events\/([^/]+)$/, ({ db, url, params }) => eventsApiDetail(db, params[0], url.origin)],
+  [/^\/api\/events\/([^/]+)$/, ({ db, url, now, params }) => eventsApiDetail(db, params[0], url.origin, now)],
   [/^\/api\/organisers\/([^/]+)$/, ({ db, url, params }) => organiserApiDetail(db, params[0], url.origin)],
 
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],
   [
     /^\/tools\/get_event$/,
-    ({ db, url }) => {
+    ({ db, url, now }) => {
       const id = url.searchParams.get("id") ?? url.searchParams.get("slug");
-      return id ? eventsApiDetail(db, id, url.origin) : jsonResponse({ error: "missing_id" }, 400);
+      return id ? eventsApiDetail(db, id, url.origin, now) : jsonResponse({ error: "missing_id" }, 400);
     },
   ],
-  [/^\/tools\/get_event\/([^/]+)$/, ({ db, url, params }) => eventsApiDetail(db, params[0], url.origin)],
+  [/^\/tools\/get_event\/([^/]+)$/, ({ db, url, now, params }) => eventsApiDetail(db, params[0], url.origin, now)],
   [/^\/tools\/whats_on_this_weekend$/, ({ db, url, now }) => whatsOnThisWeekendTool(db, url, now)],
   [/^\/tools\/list_venues$/, ({ db, url, now }) => listVenuesTool(db, url, now)],
   [/^\/tools\/list_areas$/, ({ db, now }) => listAreasTool(db, now)],
 
-  [/^\/e\/([^/]+)\.ics$/, ({ db, url, params }) => eventIcs(db, params[0], url.origin)],
+  [/^\/e\/([^/]+)\.ics$/, ({ db, url, now, params }) => eventIcs(db, params[0], url.origin, now)],
   [/^\/v\/([^/]+)$/, ({ db, url, now, params }) => venuePage(db, url, now, params[0])],
-  [/^\/o\/([^/]+)$/, ({ db, url, now, params }) => organiserPage(db, url, now, params[0])],
+  [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this
@@ -136,13 +144,20 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
     },
   ],
 
-  [/^\/e\/([^/]+)$/, ({ db, url, params }) => detailPage(db, params[0], url.origin)],
+  [/^\/e\/([^/]+)$/, ({ db, url, now, params, options }) => detailPage(db, params[0], url.origin, now, options.onView)],
 ];
 
 /** A trailing slash never changes the resource, so strip it once here instead of in every route. */
 function normalizePath(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, "");
   return trimmed === "" ? "/" : trimmed;
+}
+
+/** Puts the PostHog snippet at the end of the head of an HTML answer. The one place it is printed, so no page can miss it. */
+function withAnalytics(response: Response, analytics: WebAnalytics | undefined): Response {
+  if (!analytics || !response.headers.get("content-type")?.startsWith("text/html")) return response;
+  const script = `<script>${analyticsJs(analytics)}</script>`;
+  return new HTMLRewriter().on("head", { element: (head) => void head.append(script, { html: true }) }).transform(response);
 }
 
 export function siteResponse(db: Database, request: Request, now: NowFn = () => new Date(), options: SiteOptions = {}): Response {
@@ -163,9 +178,9 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
         options,
         params: match.slice(1).map((part) => decodeURIComponent(part!)) as [string, ...string[]],
       });
-      if (response) return response;
+      if (response) return pattern === PREVIEW ? response : withAnalytics(response, options.analytics);
     }
-    return htmlResponse(notFoundPage(), 404);
+    return withAnalytics(htmlResponse(notFoundPage(), 404), options.analytics);
   } catch (error) {
     if (!(error instanceof PublicInputError) && !(error instanceof URIError)) throw error;
     const response = jsonResponse({ error: "invalid_input" }, 400);

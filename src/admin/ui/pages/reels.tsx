@@ -50,10 +50,10 @@ export function ReelsPage() {
       cell: (r) =>
         r.unpublishedAt ? (
           <Badge variant="outline">taken down</Badge>
-        ) : r.listed ? (
+        ) : r.onFeed ? (
           <Badge>on the feed</Badge>
         ) : (
-          <Badge variant="secondary">show not listed</Badge>
+          <Badge variant="secondary">show over or not listed</Badge>
         ),
     },
     { header: "Saves", cell: (r) => r.saves },

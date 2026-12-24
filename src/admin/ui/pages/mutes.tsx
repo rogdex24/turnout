@@ -38,7 +38,7 @@ export function MutesPage() {
   const columns: Column<Mute>[] = [
     { header: "Field", cell: (mute) => mute.field },
     { header: "Value", cell: (mute) => <span className="font-medium">{mute.value}</span> },
-    { header: "Hides", cell: (mute) => `${mute.hides} active`, className: "text-right" },
+    { header: "Hides", cell: (mute) => `${mute.hides} upcoming`, className: "text-right" },
     { header: "Note", cell: (mute) => mute.note ?? "-", className: "max-w-64 truncate" },
     { header: "Added (IST)", cell: (mute) => istTime(mute.createdAt), className: "whitespace-nowrap" },
     {

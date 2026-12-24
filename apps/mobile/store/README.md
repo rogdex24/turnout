@@ -9,9 +9,9 @@ Everything the owner pastes into Play Console and App Store Connect for the Turn
 | `listing/en-IN/title.txt` | App name, 30 characters at most | Ready |
 | `listing/en-IN/short-description.txt` | Short description, 80 at most | Ready |
 | `listing/en-IN/full-description.txt` | Full description, 4000 at most | Ready |
-| `data-safety.md` | The Data safety form, every answer traced to a line of `docs/technical/data-map.md` | Ready, owner enters it |
+| `data-safety.md` | The Data safety form, every answer traced to a line of `docs/technical/data-map.md` | Answers ready. Owner first settles "Deletion and PostHog" in it, then enters it |
 | `console-fields.md` | Links, App access note for the reviewer, content rating, target audience, category | Ready, placeholders for the domain and the reviewer values |
-| `permissions.md` | The permissions the build asks for, and the ones left from go-together | Checked, owner compares the merged manifest |
+| `permissions.md` | The permissions the build asks for, location among them, and the ones it blocks | Checked, owner compares the merged manifest |
 | `screenshots.md` | The shots for both stores, with captions | List ready; five stories still to add and capture |
 
 ## Apple App Store

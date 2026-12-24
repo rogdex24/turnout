@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { resolveOrganiserId } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { addMuteRule } from "../src/curation/mute.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
@@ -62,6 +63,39 @@ test("each event carries the tag ids decided at ingest, for the newcomer and act
   const events = (await get(db)).features.flatMap((f) => f.properties.events);
   expect(events.find((e) => e.id === "a")!.tags.sort()).toEqual(["activity:quiz", "audience:solo-friendly"]);
   expect(events.find((e) => e.id === "b")!.tags).toEqual([]);
+  db.close();
+});
+
+test("an event names its host, as the site and the API do, never the name its listing printed", async () => {
+  const db = memoryDb();
+  const venueId = resolveVenueId(db, { name: "Exact Hall", area: "other", latitude: 17.4165, longitude: 78.4392 })!;
+  const add = (id: string, organiser: string, days: number) =>
+    putEvent(db, {
+      id,
+      title: `Title ${id}`,
+      venueId,
+      venueName: "Exact Hall",
+      category: "comedy",
+      startsAt: at(days),
+      at: at(0),
+      organiser,
+    });
+  add("own", "BOARD ROOM CLUB PVT LTD", 1);
+  add("other", "Board Room", 2);
+  add("copied", "An account that lists other people's events", 3);
+  // The operator names the host, gives it both of its events, and takes the third off the account that is not one.
+  const host = resolveOrganiserId(db, "Board Room Club", at(0));
+  db.query("UPDATE event SET organiser_id = ? WHERE id IN ('own', 'other')").run(host);
+  db.query("UPDATE event SET organiser_id = NULL WHERE id = 'copied'").run();
+
+  const map = await get(db);
+  const events = map.features.flatMap((f) => f.properties.events);
+  expect(Object.fromEntries(events.map((event) => [event.id, event.organiser]))).toEqual({
+    own: "Board Room Club",
+    other: "Board Room Club",
+    copied: null,
+  });
+  expect(map.organisers).toEqual({ "Board Room Club": { events: 2, sources: 1 } });
   db.close();
 });
 

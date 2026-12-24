@@ -17,12 +17,18 @@ export default function OnboardingLayout() {
         <Stack.Protected guard={step === "notice"}>
           <Stack.Screen name="notice" />
         </Stack.Protected>
+        <Stack.Protected guard={step === "usage"}>
+          <Stack.Screen name="usage" />
+        </Stack.Protected>
         <Stack.Protected guard={step === "sign_in"}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="code" />
         </Stack.Protected>
         <Stack.Protected guard={step === "profile"}>
           <Stack.Screen name="profile" />
+        </Stack.Protected>
+        <Stack.Protected guard={step === "location"}>
+          <Stack.Screen name="location" />
         </Stack.Protected>
       </Stack>
     </SignInFlowProvider>

@@ -3,6 +3,7 @@ export const you = {
   title: "You",
   profile: "Your profile",
   notifications: "Notifications",
+  location: { title: "Location", on: "On", off: "Off" },
   privacy: { title: "Privacy notice", sub: (version: string) => `Version ${version}` },
   terms: { title: "Terms of use", sub: "Includes the rules for reviews" },
   grievance: "Grievance officer",

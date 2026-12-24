@@ -26,6 +26,10 @@ const base: HomeViewProps = {
   areas: AREAS,
   filters: DEFAULT_HOME_FILTERS,
   onChangeFilters: noop,
+  onClear: noop,
+  onArea: noop,
+  near: "idle",
+  onNear: noop,
   offline: false,
   refreshing: false,
   onRefresh: noop,
@@ -34,6 +38,7 @@ const base: HomeViewProps = {
   onRetryMore: noop,
   onRetry: noop,
   onOpenEvent: noop,
+  onSearch: noop,
 };
 
 const framed = (props: Partial<HomeViewProps>) => () => (
@@ -55,6 +60,12 @@ export const AreaFiltered: Story = {
   }),
 };
 export const EmptyArea: Story = { render: framed({ filters: { ...DEFAULT_HOME_FILTERS, area: "jubilee-hills" }, list: ready([]) }) };
+const NEAR = { ...DEFAULT_HOME_FILTERS, near: { lat: 17.44, lng: 78.38, exact: true } };
+export const Near: Story = { render: framed({ filters: NEAR }) };
+export const NearEmpty: Story = { render: framed({ filters: NEAR, list: ready([]) }) };
+export const NearFinding: Story = { render: framed({ near: "finding" }) };
+export const NearLocationOff: Story = { render: framed({ near: "off" }) };
+export const NearNotFound: Story = { render: framed({ near: "not_found" }) };
 export const SoloWeekend: Story = {
   render: framed({
     filters: { ...DEFAULT_HOME_FILTERS, window: "weekend", solo: true },

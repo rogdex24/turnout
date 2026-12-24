@@ -90,9 +90,36 @@ the server. Every decision here writes an `operator_action` row.
 A person without the app writes to the grievance officer (the `/delete-account` page promises an answer and the deletion within 7
 days). Confirm the request with them first: the message has to come from the number on the account, or the operator asks them
 through that number. Then open the admin Accounts page, type the number (or the member id), and use Erase on request and confirm.
-This is the same erasure as the in-app deletion: the tombstone, consent records and reports stay, the files are deleted, open plans
+This is the same erasure as the in-app deletion: the tombstone and the consent records stay, the last location and the files are deleted, open plans
 leave through the loss rule, and nothing goes on the ban list, so the person can sign up again. It writes a `member_erase_request`
 `operator_action` row and does not need `BAN_PEPPER`. Never use Ban for this: it blocks the number.
+
+## Removing someone's usage data from PostHog
+
+Deleting an account does not delete what PostHog holds (owner's decision of 2026-12-23). The privacy notice tells people to write
+to the grievance officer for that, so this is the only way it happens. PostHog knows the person by the member id.
+
+1. Find the member id first. On the admin Accounts page, look the person up by phone and note the id. Do this before Erase on
+   request, because erasing deletes the phone number and nothing links the two afterwards.
+2. In PostHog open Persons, search for the id, and delete the person together with their events and recordings
+   (https://posthog.com/docs/privacy/data-storage). Events go in a batch job, so they can take days.
+3. Tell the person when it is done, inside the 15 days the notice promises.
+
+If the account is already gone, ask when they deleted it and look for one `member` row with `deleted_at` at that time. If more than
+one fits, or none does, say that we can no longer tell which record is theirs. Do not guess, and do not delete a stranger's record.
+
+When someone asks to have everything erased, that includes PostHog: do both in one sitting.
+
+## Numbers and searches
+
+- The admin's Numbers page has people and opens per host and event, and Searches has what people typed and did not find. A host's
+  page there has "Copy for WhatsApp", which holds totals only. Never send a host anything else from it.
+- An alert `site_stats` means counting a page view, a booking link or a search failed. The person still got the page or was sent to
+  the booking site. Read the log line with route `site-view`, `go` or `search-log`; a full disk or a locked database is the usual
+  cause. A page, a link or a map search waits about 0.2 s for a lock and then goes on uncounted.
+- Our own phones count until their member ids are in `STATS_EXCLUDED_MEMBERS`. The app server and the admin both read it, so
+  restart both after a change. Their saves, follows and "I went" then leave the Numbers pages at once. Views and booking taps
+  already written stay, and so do their reviews, because the public pages count those too.
 
 ## Staging
 

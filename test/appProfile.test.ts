@@ -264,7 +264,8 @@ describe("PUT /me/photo", () => {
       eraseMember(t.db, memberId, { kind: "self" }, t.clock());
       return put0(...args);
     };
-    expect((await uploadJpeg(t, token)).status).toBe(404);
+    // The session went with the account, so it is the answer of any call after an erase.
+    expect((await uploadJpeg(t, token)).status).toBe(401);
     expect(await t.app.store.list("photos/")).toEqual([]);
   });
 

@@ -49,7 +49,8 @@ import {
   unpublishReel,
 } from "../social/operator.js";
 import { moderationList } from "../social/reviews.js";
-import { endOfDayIst, formatIst, formatIstDate, istLocalToIso, startOfDayIst } from "../utils/time.js";
+import { type DayRange, hostNumbers, overview, searchNumbers } from "../social/statsReads.js";
+import { addDaysToDate, endOfDayIst, formatIst, formatIstDate, istCalendarDate, istLocalToIso, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { isUuid } from "../utils/uuid.js";
 import type { AdminFiles } from "./files.js";
@@ -363,21 +364,21 @@ interface MuteRow {
   created_at: string;
 }
 
-const muteView = (db: Database, row: MuteRow) => ({
+const muteView = (db: Database, row: MuteRow, now: Date) => ({
   id: row.id,
   field: row.field,
   value: row.value,
   note: row.note,
   createdAt: row.created_at,
-  hides: countMuted(db, row.field, row.value),
+  hides: countMuted(db, row.field, row.value, now),
 });
 
-export function listMutes(db: Database) {
+export function listMutes(db: Database, now: Date) {
   const rows = db.prepare("SELECT id, field, value, note, created_at FROM mute_rule ORDER BY field, value").all() as MuteRow[];
-  return { mutes: rows.map((row) => muteView(db, row)) };
+  return { mutes: rows.map((row) => muteView(db, row, now)) };
 }
 
-export function createMute(db: Database, body: unknown) {
+export function createMute(db: Database, body: unknown, now: Date) {
   if (typeof body !== "object" || body === null) throw bad("body must be a JSON object");
   const { field, value, note } = body as Record<string, unknown>;
   if (typeof field !== "string" || !isMuteField(field)) throw bad(`field must be one of ${MUTE_FIELDS.join(", ")}`);
@@ -389,7 +390,7 @@ export function createMute(db: Database, body: unknown) {
   const row = db
     .prepare("SELECT id, field, value, note, created_at FROM mute_rule WHERE field = ? AND value = ?")
     .get(field, value.trim()) as MuteRow;
-  return muteView(db, row);
+  return muteView(db, row, now);
 }
 
 export function deleteMute(db: Database, id: string): void {
@@ -501,13 +502,13 @@ export function listFailedNotices(db: Database, params: URLSearchParams) {
 export const listComingAlone = (db: Database, now: Date) => ({ events: comingAloneForHosts(db, now) });
 
 /** Every reel, published or not, with its show. */
-export const listAdminReels = (db: Database) => ({ reels: reelList(db) });
+export const listAdminReels = (db: Database, now: Date) => ({ reels: reelList(db, now) });
 
 const reelBody = z.strictObject({ eventId: z.string().trim().min(1).max(100), link: z.string().trim().min(1).max(300) });
 
 const REEL_ERRORS = {
   bad_link: bad("link is not an Instagram reel or post link, or a shortcode"),
-  not_listable: new HttpError(409, "that event is not listed, so its reel would never reach the feed"),
+  not_listable: new HttpError(409, "that event is over or not listed, so its reel would never be on the feed"),
   other_show: new HttpError(409, "that reel is already on another show"),
 } as const;
 
@@ -538,7 +539,7 @@ interface OrganiserRow {
   typicalSize: TypicalSize | null;
   languages: string;
   updatedAt: string;
-  activeEvents: number;
+  upcomingEvents: number;
 }
 
 interface SeriesRow {
@@ -548,27 +549,28 @@ interface SeriesRow {
   ruleText: string | null;
   defaultVenueId: string | null;
   state: (typeof SERIES_STATES)[number];
-  activeEvents: number;
+  upcomingEvents: number;
 }
 
-/** Every host with its counts and series, plus the vocabularies the edit form offers. Contacts are not part of it. */
-export function listOrganisers(db: Database) {
+/** Every host with its events still to come and its series, plus the vocabularies the edit form offers. Contacts are not part of it. */
+export function listOrganisers(db: Database, now: Date) {
+  const today = startOfDayIst(istCalendarDate(now));
   const organisers = db
     .prepare(
       `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
               o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
               o.updated_at AS updatedAt,
-              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active') AS activeEvents
+              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active' AND e.starts_at >= ?) AS upcomingEvents
        FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
     )
-    .all() as OrganiserRow[];
+    .all(today) as OrganiserRow[];
   const series = db
     .prepare(
       `SELECT s.id, s.organiser_id AS organiserId, s.title, s.rule_text AS ruleText, s.default_venue_id AS defaultVenueId, s.state,
-              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active') AS activeEvents
+              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active' AND e.starts_at >= ?) AS upcomingEvents
        FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
     )
-    .all() as SeriesRow[];
+    .all(today) as SeriesRow[];
   return {
     organisers: organisers.map((row) => ({ ...row, isPartner: row.isPartner === 1, languages: parseList(row.languages).map(String) })),
     series,
@@ -883,4 +885,77 @@ export function replyToReviewAction(db: Database, reviewId: string, body: unknow
     throw result.error === "not_found" ? new HttpError(404, "no such review") : new HttpError(409, "this review already has a reply");
   }
   return { reviewId, replied: true as const };
+}
+
+// ---- numbers and searches ----
+
+const RANGE_DAYS_MAX = 366;
+
+/** The IST days to count: `from` and `to`, or the last `days` ending today. */
+function rangeParams(params: URLSearchParams, now: Date): DayRange {
+  const from = dateParam(params, "from");
+  const to = dateParam(params, "to");
+  if (from === undefined && to === undefined) {
+    const today = istCalendarDate(now);
+    return { from: addDaysToDate(today, 1 - intParam(params, "days", 30, 1, RANGE_DAYS_MAX)), to: today };
+  }
+  if (from === undefined || to === undefined) throw bad("from and to go together");
+  if (from > to) throw bad("from is after to");
+  if (to >= addDaysToDate(from, RANGE_DAYS_MAX)) throw bad(`a range is at most ${RANGE_DAYS_MAX} days`);
+  return { from, to };
+}
+
+export function getNumbers(db: Database, params: URLSearchParams, now: Date, excluded: readonly string[]) {
+  const range = rangeParams(params, now);
+  return { range, ...overview(db, range, excluded) };
+}
+
+/** One host's numbers, with the message the operator sends them. */
+export function getHostNumbers(db: Database, hostId: string, params: URLSearchParams, now: Date, excluded: readonly string[]) {
+  const range = rangeParams(params, now);
+  const numbers = hostNumbers(db, hostId, range, excluded);
+  if (numbers === null) throw new HttpError(404, "no such host");
+  return { range, ...numbers, summary: hostSummary(numbers, range) };
+}
+
+const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+const visits = (n: number): string => count(n, "visit");
+
+/**
+ * The totals as plain text for WhatsApp. Totals only: nothing by area goes to a host in writing. Booking taps come first and are said
+ * at 0 too; any other line with nothing to say is left out. The counts are of people per day, added up, so they are called visits.
+ */
+function hostSummary(numbers: NonNullable<ReturnType<typeof hostNumbers>>, { from, to }: DayRange): string {
+  const { host, eventViews, pageViews, reelSeen, reelWatched, openedFromReel, booking, website, instagram, reviews } = numbers;
+  const day = (date: string) => formatIstDate(startOfDayIst(date));
+  const taps = `Tapped to book: ${count(booking.times, "tap")}${booking.times > 0 ? ` in ${visits(booking.people)}` : ""}`;
+  const lines: [number, string][] = [
+    [booking.times, taps],
+    [eventViews.people, `Your events: opened ${count(eventViews.times, "time")} in ${visits(eventViews.people)}`],
+    [pageViews.people, `Your host page: ${visits(pageViews.people)}`],
+    [
+      reelSeen.people,
+      `Your reels: seen in ${visits(reelSeen.people)}, watched in ${reelWatched.people}, event opened in ${openedFromReel.people}`,
+    ],
+    [numbers.saves, `Events saved: ${count(numbers.saves, "time")}`],
+    [numbers.followers, `New followers: ${numbers.followers}`],
+    [website.times, `Went to your website: ${count(website.times, "tap")}`],
+    [instagram.times, `Went to your Instagram: ${count(instagram.times, "tap")}`],
+    [numbers.went, `Said they went: ${numbers.went}`],
+    [reviews.count, `Reviews: ${reviews.count}, average ${reviews.average} out of 5`],
+  ];
+  const said = lines.filter(([n, line]) => n > 0 || line === taps).map(([, line]) => line);
+  return [
+    `${host.name} on Turnout`,
+    from === to ? day(from) : `${day(from)} to ${day(to)}`,
+    "",
+    ...(lines.some(([n]) => n > 0)
+      ? [...said, "", "A visit is one person on one day. A tap opens your booking page or your chat. We can't see who then booked."]
+      : ["Nothing to count in these days yet."]),
+  ].join("\n");
+}
+
+export function getSearches(db: Database, params: URLSearchParams, now: Date) {
+  const range = rangeParams(params, now);
+  return { range, ...searchNumbers(db, range, textParam(params, "area") ?? null) };
 }

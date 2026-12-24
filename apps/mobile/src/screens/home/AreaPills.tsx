@@ -7,10 +7,15 @@ export interface AreaPillsProps {
   /** The chosen area's slug, or null for every area. */
   selected: string | null;
   onSelect: (slug: string | null) => void;
+  /** Near me is on. */
+  near: boolean;
+  /** The phone is being asked where it is. */
+  finding: boolean;
+  onNear: () => void;
 }
 
-/** One row of area pills that scrolls sideways. "All areas" comes first and is on by default. */
-export function AreaPills({ areas, selected, onSelect }: AreaPillsProps) {
+/** One row of area pills that scrolls sideways: "Near me", then "All areas", which is on by default, then the areas. One is on at a time. */
+export function AreaPills({ areas, selected, onSelect, near, finding, onNear }: AreaPillsProps) {
   return (
     <ScrollView
       horizontal
@@ -19,7 +24,16 @@ export function AreaPills({ areas, selected, onSelect }: AreaPillsProps) {
       contentContainerClassName="gap-2 px-4"
       testID="area-pills"
     >
-      <Chip label={home.areas.all} selected={selected === null} onPress={() => onSelect(null)} testID="area-all" />
+      <Chip
+        label={home.areas.near}
+        selected={near}
+        onPress={onNear}
+        disabled={finding}
+        accessibilityState={{ selected: near, disabled: finding, busy: finding }}
+        className={finding ? "opacity-40" : undefined}
+        testID="area-near"
+      />
+      <Chip label={home.areas.all} selected={selected === null && !near} onPress={() => onSelect(null)} testID="area-all" />
       {areas.map((area) => (
         <Chip
           key={area.slug}

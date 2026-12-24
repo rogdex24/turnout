@@ -14,6 +14,7 @@ function session(overrides: Partial<SessionPort> = {}): SessionPort & { state: {
     signOut: async () => {
       state.signedOut += 1;
     },
+    endings: () => state.signedOut,
     ...overrides,
     state,
   };
@@ -33,10 +34,10 @@ test("builds app and origin urls with an encoded query", () => {
   );
 });
 
-test("asks for a fresh answer, so the platform HTTP cache cannot answer for the server", async () => {
+test("asks for a fresh answer that is not kept, so the platform HTTP cache cannot answer for the server or write the address to disk", async () => {
   const { client, calls } = setup([json(200, { ok: true })]);
   await client.request({ root: "origin", path: "/api/events", schema, auth: false });
-  expect(calls[0]?.headers["cache-control"]).toBe("no-cache");
+  expect(calls[0]?.headers["cache-control"]).toBe("no-cache, no-store");
 });
 
 test("sends the bearer token and parses the answer", async () => {
@@ -117,6 +118,63 @@ test("a 401 when the refresh was refused stops without a second request", async 
   expect(calls).toHaveLength(1);
 });
 
+test.each([
+  ["while the token is awaited", "token", 0],
+  ["while the answer is awaited", "answer", 1],
+  ["while a 401 is refreshed", "refresh", 1],
+  ["while the second try is awaited", "retry", 2],
+])("a session that ended %s stops the request there, and signs nobody out", async (_name, during, sent) => {
+  const port = session();
+  // The next person is signed in by the time each wait is over, so the fake session has a token to give.
+  const end = (at: string) => {
+    if (at === during) port.state.signedOut += 1;
+  };
+  port.accessToken = async () => {
+    end("token");
+    return "tok-1";
+  };
+  port.refreshAfterUnauthorised = async () => {
+    end("refresh");
+    return "tok-2";
+  };
+  const reply = (at: string, status: number) => () => {
+    end(at);
+    return json(status, { ok: true });
+  };
+  const { client, calls } = setup([reply("answer", during === "answer" ? 200 : 401), reply("retry", 401)], port);
+  await expect(client.request({ method: "PUT", path: "/x", body: { a: 1 }, schema })).rejects.toMatchObject({ kind: "unauthorised" });
+  expect(calls).toHaveLength(sent);
+  expect(port.state.signedOut).toBe(1);
+});
+
+test("a request that gets no answer after its session ended is not offline but over, so nobody tries it again", async () => {
+  const port = session();
+  const { client } = setup(
+    [
+      () => {
+        port.state.signedOut += 1;
+        return new TypeError("Network request failed");
+      },
+    ],
+    port,
+  );
+  await expect(client.request({ method: "PUT", path: "/x", schema })).rejects.toMatchObject({ kind: "unauthorised" });
+});
+
+test("a public call goes on when a session ends", async () => {
+  const port = session();
+  const { client } = setup(
+    [
+      () => {
+        port.state.signedOut += 1;
+        return json(200, { ok: true });
+      },
+    ],
+    port,
+  );
+  await expect(client.request({ path: "/config", auth: false, schema })).resolves.toEqual({ ok: true });
+});
+
 test("signed out means unauthorised before any request", async () => {
   const { client, calls } = setup([], session({ accessToken: async () => null }));
   const error = await client.request({ path: "/me", schema }).catch((e: unknown) => e);
@@ -128,4 +186,29 @@ test("rate limited carries Retry-After", async () => {
   const { client } = setup([json(429, { error: { code: "rate_limited", message: "m" } }, "42")]);
   const error = await client.request({ path: "/me", schema }).catch((e: unknown) => e);
   expect(isApiError(error) && error.retryAfterSeconds).toBe(42);
+});
+
+test("asks whether it may still send right before each send, after every wait for a token", async () => {
+  let may = true;
+  const maySend = async () => may;
+  const slow = session({
+    accessToken: async () => {
+      may = false;
+      return "tok-1";
+    },
+  });
+  const first = setup([json(200, { ok: true })], slow);
+  await expect(first.client.request({ path: "/me/location", schema, maySend })).rejects.toThrow();
+  expect(first.calls).toHaveLength(0);
+
+  may = true;
+  const refreshed = session({
+    refreshAfterUnauthorised: async () => {
+      may = false;
+      return "tok-2";
+    },
+  });
+  const second = setup([json(401, {}), json(200, { ok: true })], refreshed);
+  await expect(second.client.request({ path: "/me/location", schema, maySend })).rejects.toThrow();
+  expect(second.calls).toHaveLength(1);
 });

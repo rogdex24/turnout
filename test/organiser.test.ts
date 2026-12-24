@@ -97,6 +97,39 @@ test("sync maps a source's host to an organiser and never overwrites what the op
   db.close();
 });
 
+test("an event takes its host from another listing of it when its primary listing names none", async () => {
+  const db = memoryDb();
+  const listing = (host: string | null) => [hosted("a", host)];
+  // Communitie outranks District, so its listing is the primary one.
+  await runSync({ db, now: NOW, fetchedBySource: { communitie: listing(null), district: listing("Board Room Club") } });
+  expect(db.query("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 1 });
+  expect(db.query("SELECT s.key FROM listing l JOIN source s ON s.id = l.source_id WHERE l.is_primary = 1").get()).toEqual({
+    key: "communitie",
+  });
+  expect(organiserOf(db, "Board games a")).toMatchObject({ name: "Board Room Club" });
+  db.close();
+
+  const both = memoryDb();
+  await runSync({ db: both, now: NOW, fetchedBySource: { communitie: listing("The Primary Club"), district: listing("Board Room Club") } });
+  expect(organiserOf(both, "Board games a")).toMatchObject({ name: "The Primary Club" });
+  both.close();
+});
+
+test("a listing that splits off into its own event takes its host with it, and the event it leaves stays hostless", async () => {
+  const db = memoryDb();
+  // Two sources list one show and neither names a host.
+  await runSync({ db, now: NOW, fetchedBySource: { communitie: [hosted("a", null)], district: [hosted("a", null)] } });
+  expect(db.query("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 1 });
+
+  // District's record was another show at that venue all along, and now says so.
+  const other = hosted("a", "Clay House");
+  other.occurrences[0]!.title = "Pottery evening b";
+  await runSync({ db, now: NOW, fetchedBySource: { communitie: [hosted("a", null)], district: [other] } });
+  expect(organiserOf(db, "Pottery evening b")).toMatchObject({ name: "Clay House" });
+  expect(organiserOf(db, "Board games a")).toBeNull();
+  db.close();
+});
+
 test("an event in a series has that series' organiser", () => {
   const db = memoryDb();
   const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
@@ -173,6 +206,20 @@ test("the organiser page lists its upcoming listed events, and a host with none 
   db.close();
 });
 
+test("the host page's website link says it came from us, the Instagram link and the JSON do not", async () => {
+  const db = memoryDb();
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  putEvent(db, { id: "e1", title: "Saturday games", startsAt: STARTS, venueId, organiser: "Board Room Club", at: AT });
+  const host = resolveOrganiserId(db, "Board Room Club", AT)!;
+  updateOrganiserAction(db, host, { website: "https://boardroom.example/visit?a=1", instagram: "@boardroom" }, NOW());
+  const get = (path: string) => siteResponse(db, new Request(`http://localhost${path}`), NOW).text();
+  const page = await get("/o/board-room-club");
+  expect(page).toContain('href="https://boardroom.example/visit?a=1&amp;utm_source=turnout&amp;utm_medium=referral"');
+  expect(page).toContain('href="https://www.instagram.com/boardroom/"');
+  expect(await get(`/api/organisers/${host}`)).toContain('"website": "https://boardroom.example/visit?a=1"');
+  db.close();
+});
+
 test("an organiser's contact never reaches a public page or the public API", async () => {
   const db = memoryDb();
   const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
@@ -222,7 +269,7 @@ function guideWorld() {
     organiser: "Board Room Club",
     at: AT,
   });
-  putEvent(db, { id: "e3", title: "Late tournament", startsAt: "2026-10-30T13:30:00.000Z", venueId, organiser: "Board Room Club", at: AT });
+  putEvent(db, { id: "e3", title: "Late tournament", startsAt: "2027-06-30T13:30:00.000Z", venueId, organiser: "Board Room Club", at: AT });
   putEvent(db, { id: "e4", title: "Pottery evening", startsAt: STARTS, venueId, organiser: "Clay Studio", at: AT });
   putEvent(db, { id: "e5", title: "Open mic", startsAt: STARTS, venueId, organiser: null, at: AT });
   const host = resolveOrganiserId(db, "Board Room Club", AT)!;
@@ -251,8 +298,9 @@ test("/api/events items name their host, and filter by host and by date range", 
   expect(e1?.organiser).toEqual({ id: host, name: "Board Room Club" });
   expect(e1?.tags).toEqual(["activity:board-games", "skill:beginner"]);
   expect(all.find((e) => e.id === "e5")?.organiser).toBeNull();
-  // A host's dates look 60 days ahead, as its page does, so the late date is in.
+  // All of a host's dates are in, however late, on its page too.
   expect((await list(`organiser=${host}`)).map((e) => e.id)).toEqual(["e1", "e2", "e3"]);
+  expect(await (await get("/o/board-room-club")).text()).toContain("Late tournament");
   expect((await list(`organiser=${host}&from=2026-09-19&to=2026-09-19`)).map((e) => e.id)).toEqual(["e2"]);
   expect((await list("from=2026-09-12&to=2026-09-12")).map((e) => e.id).sort()).toEqual(["e1", "e4", "e5"]);
   expect(await list("organiser=nobody")).toEqual([]);

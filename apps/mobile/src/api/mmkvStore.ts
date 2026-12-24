@@ -13,6 +13,11 @@ export function openPrefs(): KeyValueStore {
   return createMMKV({ id: "turnout-prefs" });
 }
 
+/** What PostHog keeps between launches: its ids, the member id after a yes, and events not sent yet. Emptied at sign-out. */
+export function openPostHogStore(): KeyValueStore {
+  return createMMKV({ id: "turnout-posthog" });
+}
+
 /** The query cache file: AES-256 with a key that only the keychain holds, so the file on disk reads as noise. */
 export async function openCacheStore(secure: SecretStore): Promise<KeyValueStore> {
   const encryptionKey = await ensureCacheKey(secure, getRandomBytes);

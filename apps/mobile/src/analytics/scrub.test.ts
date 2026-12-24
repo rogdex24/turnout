@@ -1,4 +1,4 @@
-import { scrubSentryEvent, scrubText, scrubUrl } from "./scrub";
+import { scrubSentryEvent, scrubText, scrubTyped, scrubUrl } from "./scrub";
 
 const PHONE = "+1 555-0142";
 const PHONE_SPACED = "+91 555 010 0142";
@@ -18,12 +18,48 @@ describe("scrubText", () => {
     expect(scrubText("mail asha@example.com please")).toBe("mail [email] please");
   });
 
+  it.each(["555\u2013010\u20130142", "555\u2011010\u20110142", "555\u2212010\u22120142", "౫౫౫ ౦౧౦ ౦౧౪౨", "५५५०१००१४२", "٥٥٥٠١٠٠١٤٢"])(
+    "hides a number with other dashes or in another script: %s",
+    (phone) => {
+      expect(scrubText(`call ${phone} today`)).toBe("call [phone] today");
+    },
+  );
+
+  it.each(["आशा@उदाहरण.भारत", "asha@bücher.example", "o'asha@example.com", "asha\uFF20example.com"])(
+    "hides an email address with letters outside a to z: %s",
+    (email) => {
+      expect(scrubText(`mail ${email} please`)).toBe("mail [email] please");
+    },
+  );
+
+  it("keeps a package path in a stack", () => {
+    const line = "at f (node_modules/posthog-react-native@4.30.12/dist/index.js:1:20435)";
+    expect(scrubText(line)).toBe(line);
+  });
+
   it("hides a bearer token", () => {
     expect(scrubText("Authorization: Bearer abc.def-123_xyz")).toBe("Authorization: Bearer [token]");
   });
 
   it("scrubs a url inside a sentence", () => {
     expect(scrubText("failed https://api.example.com/e/abc?token=secret123 again")).toBe("failed https://api.example.com/e/abc again");
+  });
+});
+
+describe("scrubTyped", () => {
+  it.each(["call5550100142now", "55501,00142", "555/010/0142", "555 - 010 - 0142", "5550\u200b100142"])(
+    "hides ten digits however they are written: %s",
+    (typed) => {
+      expect(scrubTyped(typed)).toMatch(/^(call)?\[phone\](now)?$/);
+    },
+  );
+
+  it("hides an email address with a number in it whole", () => {
+    expect(scrubTyped("asha5550100142@example.com")).toBe("[email]");
+  });
+
+  it.each(["500032 gachibowli", "2026-12-25", "top 10 events 2026", "24, 25 dec 2026"])("keeps %s", (typed) => {
+    expect(scrubTyped(typed)).toBe(typed);
   });
 });
 

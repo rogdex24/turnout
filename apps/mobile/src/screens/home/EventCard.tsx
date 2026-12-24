@@ -10,6 +10,8 @@ import { Text } from "@/ui/primitives/Text";
 
 export interface EventCardProps {
   event: ApiEvent;
+  /** How far the venue is ("2.1 km"), when Near me is on and the venue has an exact point. */
+  distance?: string | null;
   onPress: (eventId: string) => void;
 }
 
@@ -25,12 +27,13 @@ function priceText(event: ApiEvent): string | null {
   return price.isRange ? `${home.from} ${price.amount}` : price.amount;
 }
 
-function cardLabel(event: ApiEvent): string {
+function cardLabel(event: ApiEvent, distance: string | null): string {
   return home.cardLabel({
     title: event.title,
     category: categoryLine(event.category),
     when: formatEventWhen(event.starts_at_local),
     place: placeText(event),
+    distance,
     host: event.organiser?.name ?? null,
     badges: newcomerBadges(event.tags).map((tag) => tag.label),
     price: priceText(event),
@@ -61,13 +64,22 @@ function GuideLine({ event }: { event: ApiEvent }) {
   );
 }
 
+function DistanceLine({ distance }: { distance: string | null }) {
+  if (distance === null) return null;
+  return (
+    <Text variant="meta" tabular className="text-muted">
+      {distance}
+    </Text>
+  );
+}
+
 /** The soonest event as a ticket: poster, a dashed tear line, then a stub with the time, the place, the host and the price. */
-export function FeaturedCard({ event, onPress }: EventCardProps) {
+export function FeaturedCard({ event, distance = null, onPress }: EventCardProps) {
   const price = priceFrom(event);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={cardLabel(event)}
+      accessibilityLabel={cardLabel(event, distance)}
       onPress={() => onPress(event.id)}
       testID={`event-card-${event.id}`}
       className="mx-4 overflow-hidden rounded-featured border border-line bg-surface"
@@ -85,6 +97,7 @@ export function FeaturedCard({ event, onPress }: EventCardProps) {
           <Text variant="meta" className="text-muted" numberOfLines={2}>
             {placeText(event)}
           </Text>
+          <DistanceLine distance={distance} />
           <GuideLine event={event} />
         </View>
         {price ? (
@@ -104,13 +117,18 @@ export function FeaturedCard({ event, onPress }: EventCardProps) {
   );
 }
 
+export interface EventTileProps extends EventCardProps {
+  /** Writes the date in the time line, for a list with no day headings. */
+  dated?: boolean;
+}
+
 /** An event as a poster tile with its time, place, host and price under it. Two sit side by side. */
-export function EventTile({ event, onPress }: EventCardProps) {
+export function EventTile({ event, distance = null, dated = false, onPress }: EventTileProps) {
   const price = priceText(event);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={cardLabel(event)}
+      accessibilityLabel={cardLabel(event, distance)}
       onPress={() => onPress(event.id)}
       testID={`event-card-${event.id}`}
       className="flex-1"
@@ -121,11 +139,12 @@ export function EventTile({ event, onPress }: EventCardProps) {
       </View>
       <View accessible={false} className="mt-2">
         <Text variant="control" tabular className="font-semibold">
-          {formatEventShort(event.starts_at_local)}
+          {dated ? formatEventWhen(event.starts_at_local) : formatEventShort(event.starts_at_local)}
         </Text>
         <Text variant="meta" className="text-muted" numberOfLines={2}>
           {placeText(event)}
         </Text>
+        <DistanceLine distance={distance} />
         {price ? (
           <Text variant="meta" tabular className="text-muted">
             {price}
@@ -134,5 +153,20 @@ export function EventTile({ event, onPress }: EventCardProps) {
         <GuideLine event={event} />
       </View>
     </Pressable>
+  );
+}
+
+export interface EventTileRowProps extends Omit<EventTileProps, "event" | "distance"> {
+  events: readonly [ApiEvent] | readonly [ApiEvent, ApiEvent];
+  distance?: (event: ApiEvent) => string | null;
+}
+
+/** A row of a list: two tiles side by side, or one with the space of the other beside it. */
+export function EventTileRow({ events: [first, second], distance, dated, onPress }: EventTileRowProps) {
+  return (
+    <View className="flex-row gap-3 px-4 pb-4">
+      <EventTile event={first} distance={distance?.(first)} dated={dated} onPress={onPress} />
+      {second ? <EventTile event={second} distance={distance?.(second)} dated={dated} onPress={onPress} /> : <View className="flex-1" />}
+    </View>
   );
 }

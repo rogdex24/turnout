@@ -3,7 +3,10 @@ import type {
   createMute,
   getAccount,
   getEvent,
+  getHostNumbers,
+  getNumbers,
   getRun,
+  getSearches,
   listAdminReels,
   listAdminReviews,
   listComingAlone,
@@ -51,3 +54,7 @@ export type ReviewsResponse = ReturnType<typeof listAdminReviews>;
 export type ComingAloneResponse = ReturnType<typeof listComingAlone>;
 
 export type LeadsResponse = ReturnType<typeof listRsvps>;
+
+export type NumbersResponse = ReturnType<typeof getNumbers>;
+export type HostNumbersResponse = ReturnType<typeof getHostNumbers>;
+export type SearchesResponse = ReturnType<typeof getSearches>;

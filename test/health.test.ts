@@ -35,6 +35,9 @@ test("normal week-to-week movement is not flagged", () => {
   expect(checkSourceHealth(90, [40, 41, 39]).healthy).toBe(true);
 });
 
+/** Before the first of `items` starts: a source that drops an event that has started never delists it, healthy or not. */
+const now = () => new Date("2026-10-01T00:00:00Z");
+
 const items = (count: number, tag: string): FetchedItem[] =>
   Array.from({ length: count }, (_, i) => ({
     id: `${tag}-${i}`,
@@ -72,13 +75,13 @@ test("a source whose parser silently returns nothing keeps its events", async ()
     ).c;
 
   for (let run = 0; run < 3; run += 1) {
-    await runSync({ db, fetchedBySource: { district: items(40, "d"), luma: items(5, "l") } });
+    await runSync({ db, fetchedBySource: { district: items(40, "d"), luma: items(5, "l") }, now });
   }
   expect(active()).toBe(40);
 
   // Two consecutive empty runs is what used to delist the whole source.
-  await runSync({ db, fetchedBySource: { district: [], luma: items(5, "l") } });
-  const result = await runSync({ db, fetchedBySource: { district: [], luma: items(5, "l") } });
+  await runSync({ db, fetchedBySource: { district: [], luma: items(5, "l") }, now });
+  const result = await runSync({ db, fetchedBySource: { district: [], luma: items(5, "l") }, now });
 
   expect(active()).toBe(40);
   expect(Object.keys(result.unhealthySources)).toEqual(["district"]);
@@ -94,12 +97,12 @@ test("a source whose parser silently returns nothing keeps its events", async ()
 
 test("a healthy source still delists an event that genuinely disappeared", async () => {
   const db = memoryDb();
-  for (let run = 0; run < 2; run += 1) await runSync({ db, fetchedBySource: { district: items(40, "d") } });
+  for (let run = 0; run < 2; run += 1) await runSync({ db, fetchedBySource: { district: items(40, "d") }, now });
   expect((db.prepare("SELECT COUNT(*) c FROM listing WHERE state = 'active'").get() as { c: number }).c).toBe(40);
 
   // 39 of 40 is well inside the band, so the run stays healthy and reconciles.
-  await runSync({ db, fetchedBySource: { district: items(39, "d") } });
-  await runSync({ db, fetchedBySource: { district: items(39, "d") } });
+  await runSync({ db, fetchedBySource: { district: items(39, "d") }, now });
+  await runSync({ db, fetchedBySource: { district: items(39, "d") }, now });
 
   expect((db.prepare("SELECT COUNT(*) c FROM listing WHERE state = 'delisted'").get() as { c: number }).c).toBe(1);
   db.close();

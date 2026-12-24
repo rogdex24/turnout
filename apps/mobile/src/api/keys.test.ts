@@ -7,12 +7,15 @@ describe("query keys", () => {
       queryKeys.config(),
       queryKeys.areas(),
       queryKeys.eventsList({ area: "Bandra" }),
+      queryKeys.eventsList({ lat: 17.385, lng: 78.487 }),
+      queryKeys.eventsSearch("jazz"),
       queryKeys.eventDetail("abc"),
       queryKeys.saves(),
       queryKeys.follows(),
       queryKeys.organiser("o1"),
       queryKeys.reviews("abc"),
       queryKeys.reels(),
+      queryKeys.locationAccess(),
     ];
     for (const key of keys) {
       expect(STALE_TIMES.some(({ prefix }) => keyStartsWith(key, prefix))).toBe(true);
@@ -34,6 +37,10 @@ describe("query keys", () => {
     expect(isPersistedKey(queryKeys.config())).toBe(true);
     expect(isPersistedKey(queryKeys.areas())).toBe(true);
     expect(isPersistedKey(queryKeys.eventsList({ area: "Bandra" }))).toBe(true);
+    // The person's own place is in the key, so that list never reaches the disk.
+    expect(isPersistedKey(queryKeys.eventsList({ lat: 17.385, lng: 78.487 }))).toBe(false);
+    // Nor what was typed in the search box.
+    expect(isPersistedKey(queryKeys.eventsSearch("jazz"))).toBe(false);
     expect(isPersistedKey(queryKeys.saves())).toBe(true);
     expect(isPersistedKey(queryKeys.follows())).toBe(true);
     expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(false);

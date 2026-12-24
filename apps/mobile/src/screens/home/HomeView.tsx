@@ -1,21 +1,26 @@
 import { FlashList } from "@shopify/flash-list";
+import type { ApiEvent } from "@turnout/contract/events";
 import { sizes, spacing } from "@turnout/design-tokens";
-import { CalendarBlank, MapPin } from "phosphor-react-native";
-import { ActivityIndicator, View } from "react-native";
+import { CalendarBlank, MagnifyingGlass, MapPin, MapPinLine } from "phosphor-react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { home } from "@/copy/home";
+import { search } from "@/copy/search";
+import { kmTo } from "@/model/distance";
 import type { ListItem } from "@/model/eventList";
 import { formatEventDay } from "@/model/eventTime";
-import { clearFilters, type HomeFilters, isNarrowed } from "@/model/homeFilters";
+import { type HomeFilters, isNarrowed, NEAR_RADIUS_KM } from "@/model/homeFilters";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { Icon } from "@/ui/primitives/Icon";
+import { Note } from "@/ui/primitives/Note";
+import { dimOnPress } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { AreaPills, type AreaPillsProps } from "./AreaPills";
-import { EventTile, FeaturedCard } from "./EventCard";
+import { EventTileRow, FeaturedCard } from "./EventCard";
 import { TagChips, WindowToggle } from "./FilterChips";
 
 export type HomeList =
@@ -28,6 +33,13 @@ export interface HomeViewProps {
   areas: AreaPillsProps["areas"];
   filters: HomeFilters;
   onChangeFilters: (filters: HomeFilters) => void;
+  /** "Clear filters". It ends Near me, one the phone is still looking for too. */
+  onClear: () => void;
+  /** An area, or null for all of them. It ends Near me. */
+  onArea: (slug: string | null) => void;
+  /** What came of the last tap on Near me: the phone is still looking, or why it could not say where it is. */
+  near: "idle" | "finding" | "off" | "not_found";
+  onNear: () => void;
   /** The phone has no connection: the list shown is the one saved on the phone. */
   offline: boolean;
   refreshing: boolean;
@@ -38,6 +50,7 @@ export interface HomeViewProps {
   onRetryMore: () => void;
   onRetry: () => void;
   onOpenEvent: (eventId: string) => void;
+  onSearch: () => void;
 }
 
 function dayTitle(item: Extract<ListItem, { kind: "day" }>): string {
@@ -50,14 +63,14 @@ function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
 }
 
 /** Nothing to show: a way out of the filters first, then from the weekend to everything upcoming. */
-function Empty({ filters, onChangeFilters }: Pick<HomeViewProps, "filters" | "onChangeFilters">) {
+function Empty({ filters, onChangeFilters, onClear }: Pick<HomeViewProps, "filters" | "onChangeFilters" | "onClear">) {
   if (isNarrowed(filters)) {
     return (
       <EmptyState
         icon={CalendarBlank}
         title={home.empty.title}
-        body={home.empty.narrowedBody}
-        action={{ title: home.empty.clear, onPress: () => onChangeFilters(clearFilters(filters)) }}
+        body={filters.near === null ? home.empty.narrowedBody : home.empty.nearBody(NEAR_RADIUS_KM)}
+        action={{ title: home.empty.clear, onPress: onClear }}
       />
     );
   }
@@ -74,9 +87,28 @@ function Empty({ filters, onChangeFilters }: Pick<HomeViewProps, "filters" | "on
   return <EmptyState icon={CalendarBlank} title={home.empty.title} body={home.empty.body} />;
 }
 
-/** The Events tab: wordmark, the weekend or upcoming toggle, area pills, tag chips and the list by day. */
+/** It has the look of a text field and opens the search screen, where the field is. */
+function SearchButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={search.open}
+      onPress={onPress}
+      className="mx-4 flex-row items-center gap-3 rounded-field border border-outline bg-surface px-4 py-2"
+      style={(state) => [{ minHeight: sizes.field }, dimOnPress(state)]}
+      testID="home-search"
+    >
+      <Icon icon={MagnifyingGlass} size="sm" tone="muted" />
+      <Text variant="body" className="flex-1 text-muted">
+        {search.open}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The Events tab: wordmark, search, the weekend or upcoming toggle, Near me and the area pills, tag chips and the list by day. */
 export function HomeView(props: HomeViewProps) {
-  const { list, areas, filters, onChangeFilters } = props;
+  const { list, areas, filters, onChangeFilters, near } = props;
 
   const header = (
     <View>
@@ -93,8 +125,21 @@ export function HomeView(props: HomeViewProps) {
         {home.title}
       </Text>
       <View className="gap-2 pt-3">
+        <SearchButton onPress={props.onSearch} />
         <WindowToggle filters={filters} onChange={onChangeFilters} />
-        <AreaPills areas={areas} selected={filters.area} onSelect={(area) => onChangeFilters({ ...filters, area })} />
+        <AreaPills
+          areas={areas}
+          selected={filters.area}
+          onSelect={props.onArea}
+          near={filters.near !== null}
+          finding={near === "finding"}
+          onNear={props.onNear}
+        />
+        {near === "off" || near === "not_found" ? (
+          <Note icon={MapPinLine} live className="mx-4">
+            {home.near[near]}
+          </Note>
+        ) : null}
         <TagChips filters={filters} onChange={onChangeFilters} />
       </View>
     </View>
@@ -131,16 +176,12 @@ export function HomeView(props: HomeViewProps) {
                 </View>
               );
             }
-            if (item.kind === "featured") return <FeaturedCard event={item.event} onPress={props.onOpenEvent} />;
-            const [first, second] = item.events;
-            return (
-              <View className="flex-row gap-3 px-4 pb-4">
-                <EventTile event={first} onPress={props.onOpenEvent} />
-                {second ? <EventTile event={second} onPress={props.onOpenEvent} /> : <View className="flex-1" />}
-              </View>
-            );
+            const distance = (event: ApiEvent) => kmTo(filters.near?.exact ? filters.near : null, event.venue);
+            if (item.kind === "featured")
+              return <FeaturedCard event={item.event} distance={distance(item.event)} onPress={props.onOpenEvent} />;
+            return <EventTileRow events={item.events} distance={distance} onPress={props.onOpenEvent} />;
           }}
-          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} />}
+          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} onClear={props.onClear} />}
           ListFooterComponent={
             props.more === "loading" ? (
               <View className="items-center py-4" accessible accessibilityLabel={home.more.loading}>

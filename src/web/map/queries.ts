@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { isPlacedVenue } from "../../catalog/venue.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../../utils/time.js";
-import { collapseRuns } from "../queries.js";
+import { collapseRuns, dayFrom } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { NowFn } from "../types.js";
 import type { MapCollection, MapFeature, Trust } from "./types.js";
@@ -40,7 +40,7 @@ interface Row {
 export function mapWindow(from: string | null, to: string | null, now: NowFn): { fromIso: string; toIso: string } {
   const start = now();
   return {
-    fromIso: from ? startOfDayIst(from) : start.toISOString(),
+    fromIso: from ? dayFrom(from, start) : start.toISOString(),
     toIso: to ? endOfDayIst(to) : new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
   };
 }
@@ -50,16 +50,16 @@ export function mapWindow(from: string | null, to: string | null, now: NowFn): {
  * from listable_event. A venue is placed only when its point is usable and its
  * state says it was resolved, approximated or set by hand.
  */
-export function loadMap(db: Database, fromIso: string, toIso: string): MapCollection {
+export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn): MapCollection {
   const rows = db
     .prepare(
       `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
               e.id AS publicId,
               e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree,
-              e.booking_url AS sourceUrl, e.image_url AS imageUrl, e.organiser_name AS organiser,
+              e.booking_url AS sourceUrl, e.image_url AS imageUrl, o.name AS organiser,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = e.id) AS tagIds,
               v.id AS venueId, v.name AS venueName, v.area, v.lat, v.lng, v.geocode_state AS state
-       FROM listable_event e LEFT JOIN venue v ON v.id = e.venue_id
+       FROM listable_event e LEFT JOIN venue v ON v.id = e.venue_id LEFT JOIN organiser o ON o.id = e.organiser_id
        WHERE (e.starts_at >= ? OR (e.time_kind = 'date-only' AND e.starts_at >= ?)) AND e.starts_at < ?
        ORDER BY e.starts_at`,
     )
@@ -69,7 +69,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string): MapCollec
   const trust = monthTrust(db, fromIso);
   const venues = new Map<string, MapFeature>();
   let excludedNoLocation = 0;
-  for (const { row, moreDates } of collapseRuns(rows)) {
+  for (const { row, moreDates } of collapseRuns(rows, now())) {
     const placed = row.venueId != null && isPlacedVenue({ lat: row.lat, lng: row.lng, state: row.state });
     if (!placed) {
       excludedNoLocation += 1;
@@ -133,8 +133,8 @@ function monthTrust(
     (
       db
         .prepare(
-          `SELECT organiser_name AS key, COUNT(DISTINCT source || ':' || source_event_id) AS events, COUNT(DISTINCT source) AS sources
-         FROM listable_event WHERE starts_at >= ? AND starts_at < ? AND organiser_name IS NOT NULL GROUP BY organiser_name`,
+          `SELECT o.name AS key, COUNT(DISTINCT e.source || ':' || e.source_event_id) AS events, COUNT(DISTINCT e.source) AS sources
+           FROM listable_event e JOIN organiser o ON o.id = e.organiser_id WHERE e.starts_at >= ? AND e.starts_at < ? GROUP BY o.name`,
         )
         .all(start, startOfDayIst(next.toISOString().slice(0, 10))) as Array<{ key: string; events: number; sources: number }>
     ).map((r) => [r.key, { events: r.events, sources: r.sources }] as const),

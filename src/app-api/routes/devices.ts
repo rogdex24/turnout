@@ -11,10 +11,12 @@ export const deviceRoutes: Route[] = [
     method: "POST",
     pattern: "/devices",
     auth: "member",
-    handler: async ({ app, request, member, now }) => {
-      const { member: row, sessionId } = authed(member);
-      enforce(app.db, app.config.otpPepper, "device:register", row.id, app.config.tunables.rate.deviceRegisterPerMemberHour, now);
-      const input = await parseBody(request, registerDeviceRequestSchema);
+    handler: async (context) => {
+      const { app, now } = context;
+      const rule = app.config.tunables.rate.deviceRegisterPerMemberHour;
+      enforce(app.db, app.config.otpPepper, "device:register", authed(context).member.id, rule, now);
+      const input = await parseBody(context.request, registerDeviceRequestSchema);
+      const { member: row, sessionId } = authed(context);
       const device = registerDevice(app.db, { memberId: row.id, sessionId, expoToken: input.expoPushToken, platform: input.platform, now });
       return ok({ deviceId: device.id } satisfies RegisterDeviceResponse);
     },
@@ -23,9 +25,9 @@ export const deviceRoutes: Route[] = [
     method: "DELETE",
     pattern: "/devices/:deviceId",
     auth: "member",
-    handler: ({ app, params, member }) => {
+    handler: (context) => {
       // Someone else's device and a device that does not exist are the same 404.
-      if (!removeDevice(app.db, authed(member).member.id, params.deviceId as string)) throw notFound();
+      if (!removeDevice(context.app.db, authed(context).member.id, context.params.deviceId as string)) throw notFound();
       return new Response(null, { status: 204 });
     },
   },

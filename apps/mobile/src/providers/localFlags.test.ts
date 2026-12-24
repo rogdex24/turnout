@@ -6,8 +6,20 @@ describe("local flags", () => {
     const prefs = memoryKv();
     prefs.set(PREF_KEYS.welcomeSeen, "1");
     prefs.set(PREF_KEYS.acceptedNotice, "2026-10-26");
-    expect(createLocalFlags(prefs).getSnapshot()).toEqual({ welcomeSeen: true, acceptedNotice: "2026-10-26" });
-    expect(createLocalFlags(memoryKv()).getSnapshot()).toEqual({ welcomeSeen: false, acceptedNotice: null });
+    prefs.set(PREF_KEYS.usageConsent, "0");
+    prefs.set(PREF_KEYS.locationAnswer, "0");
+    expect(createLocalFlags(prefs).getSnapshot()).toEqual({
+      welcomeSeen: true,
+      acceptedNotice: "2026-10-26",
+      usageAnswer: false,
+      locationAsked: true,
+    });
+    expect(createLocalFlags(memoryKv()).getSnapshot()).toEqual({
+      welcomeSeen: false,
+      acceptedNotice: null,
+      usageAnswer: null,
+      locationAsked: false,
+    });
   });
 
   test("write through to the store and tell listeners with a new snapshot", () => {
@@ -24,7 +36,12 @@ describe("local flags", () => {
 
     flags.acceptNotice("2026-10-26");
     expect(flags.getSnapshot().acceptedNotice).toBe("2026-10-26");
-    expect(listener).toHaveBeenCalledTimes(2);
+
+    // A no is an answer too.
+    flags.answerLocation(false);
+    expect(prefs.getString(PREF_KEYS.locationAnswer)).toBe("0");
+    expect(flags.getSnapshot().locationAsked).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(3);
   });
 
   test("refresh reads a store that was changed from outside and tells listeners", () => {
@@ -35,8 +52,9 @@ describe("local flags", () => {
     const listener = jest.fn();
     flags.subscribe(listener);
     prefs.remove(PREF_KEYS.acceptedNotice);
+    prefs.set(PREF_KEYS.usageConsent, "1");
     flags.refresh();
-    expect(flags.getSnapshot()).toEqual({ welcomeSeen: true, acceptedNotice: null });
+    expect(flags.getSnapshot()).toEqual({ welcomeSeen: true, acceptedNotice: null, usageAnswer: true, locationAsked: false });
     expect(listener).toHaveBeenCalledTimes(1);
   });
 

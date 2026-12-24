@@ -1,6 +1,16 @@
 import type { Occurrence } from "../../catalog/types.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
-import { asRecord, cleanTitle, isSourceUrl, MAX_DAYS_FROM_NOW, MAX_DESCRIPTION_LENGTH, readNumber, readString } from "./shared.js";
+import type { Json } from "./shared.js";
+import {
+  asRecord,
+  cleanTitle,
+  isSourceUrl,
+  MAX_DAYS_FROM_NOW,
+  MAX_DESCRIPTION_LENGTH,
+  readHostName,
+  readNumber,
+  readString,
+} from "./shared.js";
 
 /** Luma (lu.ma / luma.com) Hyderabad events via public geo discover JSON API. */
 export const SOURCE_NAME = "luma";
@@ -34,6 +44,7 @@ export interface LumaRawEvent {
   isFree: boolean;
   locationType: string | null;
   calendarName: string | null;
+  organiserName: string | null;
 }
 
 /** ticket_info.price may be a number, numeric string, or currency-ish string. */
@@ -57,6 +68,13 @@ export function parseTicketPrice(ticketInfo: unknown): { priceMin: number | null
 
 export function eventUrlFromSlug(slug: string): string {
   return `https://luma.com/${slug}`;
+}
+
+/** The name of the event's calendar. A person's own calendar is just called "Personal", so then the first host with a name. */
+function hostName(calendar: Json | null, hosts: unknown): string | null {
+  const calendarHost = calendar?.is_personal === true ? null : readHostName(calendar?.name);
+  if (calendarHost !== null || !Array.isArray(hosts)) return calendarHost;
+  return hosts.map((host) => readHostName(asRecord(host)?.name)).find((name) => name !== null) ?? null;
 }
 
 export function parseDiscoverEntry(entry: unknown): LumaRawEvent | null {
@@ -93,6 +111,7 @@ export function parseDiscoverEntry(entry: unknown): LumaRawEvent | null {
     isFree: pricing.isFree,
     locationType: readString(event.location_type),
     calendarName: calendar ? readString(calendar.name) : null,
+    organiserName: hostName(calendar, wrap?.hosts),
   };
 }
 
@@ -159,6 +178,7 @@ export function toOccurrence(raw: LumaRawEvent, now: Date = new Date()): Occurre
     priceMin,
     isFree,
     sourceUrl: raw.sourceUrl,
+    organiser: raw.organiserName,
   };
 }
 

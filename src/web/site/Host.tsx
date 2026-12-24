@@ -1,4 +1,5 @@
 import type { ReviewRollup } from "@turnout/contract/app/reviews";
+import { withReferral } from "@turnout/contract/referral";
 import { ArrowLeft } from "lucide-react";
 import { SKILL_LEVEL_LABELS, type SkillLevel, TYPICAL_SIZE_LABELS, type TypicalSize } from "../../catalog/organiser.js";
 import { parseCategories } from "../queries.js";
@@ -91,7 +92,7 @@ export function OrganiserPage({
             <>
               <dt>Website</dt>
               <dd>
-                <a href={organiser.website} rel="noopener noreferrer">
+                <a href={withReferral(organiser.website)} rel="noopener noreferrer">
                   {new URL(organiser.website).hostname}
                 </a>
               </dd>

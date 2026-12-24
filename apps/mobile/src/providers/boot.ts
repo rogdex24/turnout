@@ -39,7 +39,7 @@ async function start(): Promise<AppDeps> {
     clearImages: clearImageCache,
     clearPickedFiles,
     clearNotifications: clearDeliveredNotifications,
-    stopTelemetry: () => telemetry(prefs).setConsent(false),
+    stopTelemetry: () => telemetry(prefs).signOut(),
     // The e2e build runs against a fake sender with no WhatsApp on the device, so it takes the stub and the codes come from the test route.
     whatsappOtp: Constants.expoConfig?.extra?.variant === "e2e" ? createStubWhatsAppOtp({ installed: true }) : createWhatsAppOtp(),
   });

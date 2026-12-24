@@ -22,6 +22,32 @@ test("parses a real Hyderabad listing page into raw events", () => {
   expect(surotsav.startsAtText).toBe("Sat, 19 Sep • 06:00 PM");
 });
 
+test("reads the host of each event from the page's event list, and leaves out accounts that only list other people's events", () => {
+  const byTitle = new Map(parseListingPage(fixture).map((event) => [event.title, event.organiserName]));
+  expect(byTitle.get("Developer Event and Conference Hyderabad- ET DevNext")).toBe("Economictimes Times"); // two spaces on the page
+  expect(byTitle.get("START UP STRUGGLES")).toBe("SAKTHI THE GROWING POWER LLP"); // a trailing space on the page
+  expect(byTitle.get("PAPEXPO 2026")).toBe("PapExpo");
+  // Listed by Event Navigator, Momentum and RunnersDuniya.com.
+  expect(byTitle.get("Standing Up by Kunal Kamra")).toBeNull();
+  expect(byTitle.get("Seedhe Maut")).toBeNull();
+  expect(byTitle.get("Grace Cancer Run Hyderabad 2026")).toBeNull();
+  expect([...byTitle.values()].filter((name) => name !== null)).toHaveLength(12);
+
+  const papExpo = parseListingPage(fixture).find((event) => event.title === "PAPEXPO 2026")!;
+  expect(toOccurrence(papExpo, new Date("2026-09-08T12:00:00Z"))?.organiser).toBe("PapExpo");
+});
+
+test("a page whose event list is missing or broken still gives its events, without hosts", () => {
+  for (const html of [
+    fixture.replace("_this.events_data = [{", "_this.other = [{"),
+    fixture.replace("_this.events_data = [{", "_this.events_data = [{,"),
+  ]) {
+    const events = parseListingPage(html);
+    expect(events.length).toBe(45);
+    expect(events.every((event) => event.organiserName === null)).toBe(true);
+  }
+});
+
 test("every parsed card resolves to a usable occurrence or is deliberately held", () => {
   const events = parseListingPage(fixture);
   const held = events.filter((event) => toOccurrence(event, new Date("2026-09-08T12:00:00Z")) === null);
@@ -61,6 +87,7 @@ function rawEvent(overrides: Partial<AllEventsRawEvent> = {}): AllEventsRawEvent
     longitude: 78.4,
     startsAtText: "Sat, 19 Sep • 06:00 PM",
     priceText: "Free",
+    organiserName: null,
     ...overrides,
   };
 }

@@ -110,6 +110,23 @@ describe("S19 audit, routes that take an id", () => {
 });
 
 describe("S19 audit, nothing about another member leaves the server", () => {
+  test("a location and a batch of counts touch only the caller's own rows, and their answers say nothing about anyone else", async () => {
+    const w = await world();
+    const locate = (who: Session, lat: number) =>
+      w.t.call("PUT", "/me/location", { token: who.token, body: { lat, lng: 78.3908, accuracyM: null } });
+    await locate(w.other, 17.4486);
+    const theirs = () => w.t.db.query("SELECT * FROM member_location WHERE member_id = ?").all(w.other.memberId);
+    const before = theirs();
+    expect(before).toHaveLength(1);
+    expect(await (await locate(w.me, 17.54)).json()).toEqual({ area: "other" });
+    expect(
+      await (await w.t.call("POST", "/stats", { token: w.me.token, body: { id: crypto.randomUUID(), views: [], searches: [] } })).text(),
+    ).toBe("");
+    expect(await (await w.t.call("DELETE", "/me/location", { token: w.me.token })).text()).toBe("");
+    expect(theirs()).toEqual(before);
+    expect(w.t.db.query("SELECT member_id FROM member_location").all()).toEqual([{ member_id: w.other.memberId }]);
+  });
+
   test("no member route answer or log line names another member by id, phone or name", async () => {
     const w = await world();
     const bodies: string[] = [];

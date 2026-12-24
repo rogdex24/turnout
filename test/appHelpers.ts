@@ -53,6 +53,19 @@ export interface TestAppOptions {
   db?: Database;
 }
 
+/** A body the server has to wait for: `meanwhile` runs, and the bytes come, only once a route is reading it. */
+export const heldBody = (body: string | Uint8Array, meanwhile: () => void): ReadableStream<Uint8Array> =>
+  new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        meanwhile();
+        controller.enqueue(typeof body === "string" ? new TextEncoder().encode(body) : body);
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+
 let ipCounter = 0;
 /** A fresh address per call, so the per-address limits do not trip in tests that are not about them. */
 export const freshIp = (): string => `10.0.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;

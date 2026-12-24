@@ -18,7 +18,18 @@ const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
  * /e/<id>: what, when, where and price, who hosts it and what a newcomer should expect, with the way out to the source and to the
  * calendar. Only listing-eligible events get one.
  */
-export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerDetails; reviews?: DetailReviews }) {
+export function Detail({
+  row,
+  host,
+  reviews,
+  over,
+}: {
+  row: EventCard;
+  host: NewcomerDetails;
+  reviews?: DetailReviews;
+  /** The date has no year on it and the page stays for good, so a page of an event gone by says so. The map starts from today, so it has no such event. */
+  over: boolean;
+}) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const chat = hostApp(sourceUrl);
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
@@ -31,6 +42,7 @@ export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerD
         Back to listing
       </a>
       <h1>{row.title}</h1>
+      {over ? <p className="lede">This event is over.</p> : null}
       <dl>
         <dt>When</dt>
         <dd>{when}</dd>
@@ -82,10 +94,12 @@ export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerD
           <Glyph as={CalendarPlus} />
           Add to calendar
         </a>
-        <a className="button secondary" href={`/map?event=${row.publicId}`}>
-          <Glyph as={MapIcon} />
-          Show on the map
-        </a>
+        {over ? null : (
+          <a className="button secondary" href={`/map?event=${row.publicId}`}>
+            <Glyph as={MapIcon} />
+            Show on the map
+          </a>
+        )}
       </p>
       {reviews ? <Reviews {...reviews} /> : null}
     </>

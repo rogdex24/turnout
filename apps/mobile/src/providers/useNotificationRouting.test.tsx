@@ -11,10 +11,13 @@ import { useNotificationRouting } from "./useNotificationRouting";
 
 const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ navigate: mockNavigate }) }));
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, track: mockTrack }) }));
 
 afterEach(() => {
   clearTestClients();
   mockNavigate.mockReset();
+  mockTrack.mockReset();
 });
 
 function fakeNative(over: Partial<PushNative> = {}) {
@@ -80,6 +83,15 @@ describe("useNotificationRouting", () => {
     mockNavigate.mockClear();
     await act(async () => tap({ hello: "world" }));
     await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/"));
+  });
+
+  it("opens the event as reached from a notice and says which kind was tapped, but nothing for data that is not ours", async () => {
+    const { native, tap } = fakeNative();
+    await open(native);
+    await act(async () => tap({ kind: "event_reminder", noticeId: "n1", planId: null, eventId: "e1" }));
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
+    await act(async () => tap({ hello: "world" }));
+    expect(mockTrack.mock.calls).toEqual([["notification_opened", { kind: "event_reminder" }]]);
   });
 
   it("never asks the system itself, and registers once the settings page's question was answered yes", async () => {

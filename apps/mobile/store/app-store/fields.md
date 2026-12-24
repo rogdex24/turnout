@@ -36,7 +36,7 @@ App Store Connect, App information, Age Rating (https://developer.apple.com/help
 | User-generated content | Yes | Public reviews with a first name. Moderated by the operator; review rules in the terms |
 | Social media | No | No profiles, feeds of people or following of people |
 | Messaging and chat | No | |
-| Shared location | No | |
+| Shared location | No | The app keeps the person's own last place, if they allow it. No other person sees it |
 | Advertising | No | |
 | Profanity or crude humour, horror or fear | None | |
 | Alcohol, tobacco or drug use or references | None | Some events are at venues with a bar; the app does not depict or promote drinking |
@@ -65,13 +65,15 @@ Turnout is a guide to community events in Hyderabad, India: board games, run clu
 
 Sign in: type the phone number above in full, starting with +1, then the 6-digit code above. This review number always accepts that code; no WhatsApp message is sent. The account already has a first name.
 
+Before the phone number the app asks whether to share usage data, and after the code whether to use your location. Both are optional and the app works the same without them. Location is used only while the app is open, for "Near me" on the Events tab, which lists events within 5 km. Outside Hyderabad it is empty.
+
 What to try:
-1. Events tab: browse this week's events. Open one to see the newcomer details, the price and the host.
+1. Events tab: browse this week's events, or tap the search box to look one up by name, host or area. Open one to see the newcomer details, the price and the host.
 2. Tap Save. The event appears on the Saved tab. A reminder notice is written before it starts.
 3. Say you are going alone on the event page. The event shows how many people are going alone through Turnout once two or more are, as a number only. You can choose to let the host's team see your first name before the event.
 4. Open the host's page and follow them. The Reels tab plays the hosts' public Instagram reels through Instagram's embed.
 5. Saved, past events: one event is marked as attended. Open it and write a review. Reviews are public with a first name only, and our team removes ones that break the rules in the terms.
-6. You tab: privacy notice, terms of use, grievance officer, "Share usage data" (off by default) and Delete account, which deletes the account in the app after a code.
+6. You tab: privacy notice, terms of use, grievance officer, "Share usage data" (off unless you said yes to it), Location and Delete account, which deletes the account in the app after a code.
 
 Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the phone's browser tab. When a host has no page, "I'm coming" puts you on a list and asks if the host may have your name and number; you can say no and still be on it. Turnout sells nothing and takes no payment.
 
@@ -84,7 +86,8 @@ The guidelines a reviewer is likely to check, and where the app meets each:
 | --- | --- | --- |
 | 4.2, 4.2.2 Minimum functionality | More than a repackaged website or a "content aggregator or collection of links" | Account features: saves with reminders, follows with new-date notices, going alone with the host handshake, reviews. Say so in the notes above |
 | 5.1.1(i) Privacy policy | Linked in App Store Connect and inside the app; says what is collected, uses, retention, deletion | `/privacy`; the You tab, Privacy notice |
-| 5.1.1(v) Account deletion | Apps that create accounts offer deletion in the app | You tab, Delete account; `test/deleteAccountPage.test.ts` for the public page |
+| 5.1.1(iv) Access | Permission requests respect the person's choice and do not push them | Our location screen has one button, "Continue", and the phone's own question follows it. Only on a phone that answered that question already does the screen have "Not now" too. After a no the app works the same and areas are picked by hand (`../permissions.md`, iOS notes) |
+| 5.1.1(v) Account deletion | Apps that create accounts offer deletion in the app, and it deletes the data that goes with the account | You tab, Delete account; `test/deleteAccountPage.test.ts` for the public page. Open point: usage data at PostHog stays (`privacy-labels.md`, note 4) |
 | 1.2 User-generated content | A filter, a way to report with timely responses, a way to block abusive users, published contact | Review rules and moderation (hide, remove); grievance contact; the operator can suspend or ban an account. Report on each review card opens an email to the grievance officer naming the review and the event |
 | 2.1 App completeness | Demo account, back end live | Above |
 | 5.1.2 Data use and sharing | No tracking without App Tracking Transparency | No tracking; `NSPrivacyTracking: false` |

@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS listing (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_listing_one_primary ON listing(event_id) WHERE is_primary = 1;
 CREATE INDEX IF NOT EXISTS idx_listing_event ON listing(event_id);
 CREATE INDEX IF NOT EXISTS idx_listing_source_state ON listing(source_id, state);
--- An event page is looked up by slug, and a slug counts only when one event holds it.
+-- An event page is looked up by slug, which several dates of one show can share.
 CREATE INDEX IF NOT EXISTS idx_listing_slug ON listing(src_slug);
 `;
 
