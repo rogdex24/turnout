@@ -7,6 +7,7 @@ import { getMember } from "./members.js";
 import { addNotice } from "./notices.js";
 import { addReel, TO_COME, toComeBinds } from "./reels.js";
 import { type HostReplyResult, type ModerationState, setHostReply, setReviewState } from "./reviews.js";
+import { type RsvpGuest, takeRsvpGuests } from "./rsvp.js";
 import { revokeAllSessions } from "./sessions.js";
 
 /**
@@ -17,7 +18,7 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectKind: "member" | "ban" | "reel" | "review";
+    subjectKind: "member" | "ban" | "reel" | "review" | "event";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;
@@ -181,6 +182,22 @@ export function replyToReview(db: Database, reviewId: string, reply: string, now
       });
       recordAction(db, { action: "review_host_reply", subjectKind: "review", subjectId: reviewId, now });
       return result;
+    })
+    .immediate();
+}
+
+/**
+ * Hands an event's "I'm coming" list to the operator for its host: the first name, number and Instagram name of each member who
+ * agreed to that, and nobody else. The action row says how many, never who. Null when the list is closed (see `takeRsvpGuests`).
+ */
+export function passRsvpsToHost(db: Database, eventId: string, now: Date): RsvpGuest[] | null {
+  return db
+    .transaction((): RsvpGuest[] | null => {
+      const guests = takeRsvpGuests(db, eventId, now);
+      if (guests !== null && guests.length > 0) {
+        recordAction(db, { action: "rsvp_pass", subjectKind: "event", subjectId: eventId, detail: { guests: guests.length }, now });
+      }
+      return guests;
     })
     .immediate();
 }

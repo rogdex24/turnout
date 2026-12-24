@@ -69,6 +69,7 @@ Hot indexes:
 | `reel_save` | As today | |
 | `outbound_click` | `event_id`, `member_id` (nullable), `anon_id`, `channel`, `ref_code`, `at` | Attribution: the day-90 measure and the basis of host billing. Index `(event_id, at)`. |
 | `booking_answer` | `member_id`, `event_id`, PK both; `is_booked` (0 or 1), `answered_at` | "Did you book?" after a tap on Book. The member's word, never proof of payment; `booking` stays free for selling tickets ourselves. |
+| `rsvp` | `member_id`, `event_id`, PK both; `instagram`, `created_at`, `host_id`, `day`, `shared_at`, `passed_at`, `left_at` | "I'm coming" to an event with no booking page. `shared_at` is the consent to give the host the details, for that `host_id` and `day` only, `passed_at` the hand-over, `left_at` coming off the list after it. Not a booking. |
 | `view_log` (built 2026-12-23) | `day`, `kind`, `target_id`, `viewer`, `source`, all five the PK; `viewer_area`, `n` | People per event, host and reel, for host numbers. `viewer` is a code for one day, so no row points at a member and erasure has nothing to do here. Total up old days at about 5 million rows. |
 | `view_salt` (built 2026-12-23) | `day` PK, `salt` | The random value behind the day's codes. Deleted when the day is over. |
 | `search_log` (built 2026-12-23) | `id` PK (made by the client), `at`, `text`, `results`, `place` (app, map), `searcher_area`, `opened_event_id` | What people look for and we do not have. No member on the row. Kept a year. |

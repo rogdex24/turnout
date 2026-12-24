@@ -14,6 +14,8 @@ export interface SeedShow {
   category?: string;
   priceMin?: number | null;
   source?: string;
+  /** Where Book goes. A WhatsApp or Instagram link makes it an event with no booking page. */
+  url?: string;
   timeKind?: "timed" | "date-only";
 }
 
@@ -36,6 +38,7 @@ export function seedShow(db: Database, show: SeedShow): string {
     venueName: `Hall ${show.id}`,
     category: show.category ?? "comedy",
     priceMin: show.priceMin === undefined ? 999 : show.priceMin,
+    ...(show.url === undefined ? {} : { url: show.url }),
     at: stamp,
   });
   return show.id;

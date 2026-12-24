@@ -88,13 +88,16 @@ export function resolveOrganiserId(db: Database, name: string | null | undefined
   if (!trimmed) return null;
   const slug = organiserSlug(trimmed);
   if (!slug) return null;
-  db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT(slug) DO NOTHING").run(
-    ulid(new Date(nowIso)),
-    trimmed,
-    slug,
-    nowIso,
-  );
-  return (db.query("SELECT id FROM organiser WHERE slug = ?").get(slug) as { id: string }).id;
+  // The exact name first: a host the operator renamed keeps its old slug, and names that differ only outside Latin letters share one.
+  const known = db
+    .query("SELECT id FROM organiser WHERE slug = ?1 OR name = ?2 ORDER BY name = ?2 DESC, slug = ?1 DESC LIMIT 1")
+    .get(slug, trimmed) as {
+    id: string;
+  } | null;
+  if (known !== null) return known.id;
+  const id = ulid(new Date(nowIso));
+  db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)").run(id, trimmed, slug, nowIso);
+  return id;
 }
 
 /** The operator's fields on an organiser. Undefined leaves a field as it is; null clears it. */

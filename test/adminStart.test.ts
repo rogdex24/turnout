@@ -57,6 +57,10 @@ test("the panel binds to loopback by default and serves the page shell and API",
     expect(sidebar).toContain("/numbers");
     for (const page of [...sidebar, "/numbers/some-host"]) expect([page, (await fetch(`${base}${page}`)).status]).toEqual([page, 200]);
     expect((await fetch(`${base}/nowhere`)).status).toBe(404);
+    // Every page in the menu loads on its own, not only by a click inside the panel.
+    const menu = [...fs.readFileSync("src/admin/ui/App.tsx", "utf8").matchAll(/\{ to: "([^"]+)"/g)].map((match) => match[1] as string);
+    expect(menu).toContain("/leads");
+    for (const to of menu) expect([to, (await fetch(`${base}${to}`)).status]).toEqual([to, 200]);
   } finally {
     stop();
   }

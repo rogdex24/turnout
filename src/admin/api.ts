@@ -7,12 +7,18 @@ import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
+import { hostApp } from "@turnout/contract/hostLink";
+import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
+import { inferArea } from "../catalog/area.js";
+import { CATEGORIES } from "../catalog/category.js";
+import { hasRealVenue, MANUAL_SOURCE } from "../catalog/listability.js";
 import {
   attachEvent,
   createOrganiser,
   createSeries,
   organiserSlug,
+  resolveOrganiserId,
   SERIES_STATES,
   SKILL_LEVEL_LABELS,
   SKILL_LEVELS,
@@ -23,9 +29,11 @@ import {
   type TypicalSize,
   updateOrganiser,
 } from "../catalog/organiser.js";
+import { correctVenueAddress, resolveVenueId, venueArea } from "../catalog/venue.js";
 import { addMuteRule, countMuted, isMuteField, MUTE_FIELDS, type MuteField, removeMuteRule } from "../curation/mute.js";
+import { DIRECT_RUN_ID, putEvent } from "../ingestion/putEvent.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
-import { accountDetail, comingAloneForHosts, failedNotices, memberIdByPhone, reelList } from "../social/adminReads.js";
+import { accountDetail, comingAloneForHosts, failedNotices, memberIdByPhone, reelList, rsvpEvents } from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
 import { normalizePhone } from "../social/model/phone.js";
 import {
@@ -33,6 +41,7 @@ import {
   eraseMemberOnRequest,
   liftBan,
   moderateReview,
+  passRsvpsToHost,
   publishReel,
   reinstateMember,
   replyToReview,
@@ -41,7 +50,8 @@ import {
 } from "../social/operator.js";
 import { moderationList } from "../social/reviews.js";
 import { type DayRange, hostNumbers, overview, searchNumbers } from "../social/statsReads.js";
-import { addDaysToDate, endOfDayIst, formatIstDate, istCalendarDate, startOfDayIst } from "../utils/time.js";
+import { addDaysToDate, endOfDayIst, formatIst, formatIstDate, istCalendarDate, istLocalToIso, startOfDayIst } from "../utils/time.js";
+import { ulid } from "../utils/ulid.js";
 import { isUuid } from "../utils/uuid.js";
 import type { AdminFiles } from "./files.js";
 import { hiddenReasons, IS_LISTED_SQL } from "./reasons.js";
@@ -159,7 +169,10 @@ export function listSources(db: Database) {
 
 export function listRuns(db: Database, params: URLSearchParams) {
   const limit = intParam(params, "limit", 20, 1, 200);
-  const rows = db.prepare("SELECT *, state AS status FROM sync_run ORDER BY started_at DESC LIMIT ?").all(limit) as RunRow[];
+  // The row events added by hand hang from is not a sync anyone ran.
+  const rows = db
+    .prepare("SELECT *, state AS status FROM sync_run WHERE id != ? ORDER BY started_at DESC LIMIT ?")
+    .all(DIRECT_RUN_ID, limit) as RunRow[];
   return { runs: rows.map((row) => runView(db, row)) };
 }
 
@@ -291,9 +304,12 @@ interface ListingSummary {
 }
 
 export function getEvent(db: Database, id: string) {
-  const row = db.prepare(`SELECT event.*, ${IS_LISTED_SQL} AS listed FROM event_summary AS event WHERE event.id = ?`).get(id) as
-    | (Record<string, unknown> & { listed: number; source: string | null; source_event_id: string | null })
-    | null;
+  const row = db
+    .prepare(
+      `SELECT event.*, ${IS_LISTED_SQL} AS listed, (SELECT name FROM organiser WHERE id = event.organiser_id) AS host
+       FROM event_summary AS event WHERE event.id = ?`,
+    )
+    .get(id) as (Record<string, unknown> & { listed: number; source: string | null; source_event_id: string | null }) | null;
   if (!row) throw new HttpError(404, "no such event");
 
   // Every listing dedupe linked to this event, the primary first: what each source said about it.
@@ -661,6 +677,185 @@ export function setEventHostAction(db: Database, eventId: string, body: unknown,
   return { eventId };
 }
 
+// ---- events the operator adds by hand ----
+
+/**
+ * How people reach the host, as the link the app opens: an Indian mobile number becomes a WhatsApp chat, a bare name an Instagram
+ * page, and a WhatsApp or Instagram link stays as typed. Null for anything else: an event with a booking page comes from its source.
+ */
+export function hostLinkFrom(typed: string): string | null {
+  const text = typed.trim();
+  if (/^https?:\/\//i.test(text)) return URL.canParse(text) && hostApp(text) !== null ? text : null;
+  if (/^[\d\s()+.-]+$/.test(text)) {
+    const phone = normalizePhone(text);
+    return phone === null ? null : `https://wa.me/${phone.slice(1)}`;
+  }
+  const handle = normalizeHandle("instagram", text);
+  return handle === null ? null : `https://www.instagram.com/${handle}/`;
+}
+
+/** A Hyderabad wall-clock time as a datetime-local input sends it, read into an ISO instant. */
+const istLocal = z.string().transform((value, ctx) => {
+  const iso = istLocalToIso(value);
+  if (iso !== null) return iso;
+  ctx.issues.push({ code: "custom", input: value, message: "a time is a real date and time, like 2026-10-18T19:30" });
+  return z.NEVER;
+});
+
+const manualEventBody = z
+  .strictObject({
+    title: z.string().trim().min(1).max(200),
+    startsAt: istLocal,
+    endsAt: istLocal.nullable(),
+    venue: z.string().trim().min(1).max(200).refine(hasRealVenue, "name the place; an event without one is never listed"),
+    address: clearable(300),
+    category: z.enum(CATEGORIES),
+    /** 0 is free, null is not known. */
+    priceInr: z.number().int().min(0).max(100_000).nullable(),
+    host: z.string().trim().min(1).max(120),
+    link: z.string().trim().min(1).max(500),
+    description: clearable(5000),
+    /** Delisted takes the event down. It can be put back. */
+    state: z.enum(["active", "delisted"]).default("active"),
+  })
+  .refine((event) => event.endsAt === null || event.endsAt > event.startsAt, "the end is after the start");
+
+/** What an edit needs to know about the event before it changes. Null for a new one. */
+interface HeldEvent {
+  source: string | null;
+  startsAt: string;
+  venueId: string | null;
+  address: string | null;
+  organiserId: string | null;
+  host: string | null;
+  newcomerNote: string | null;
+}
+
+/** The host a typed name means. Refuses a name that only looks like another host's, or its people would share with the wrong one. */
+function hostNamed(db: Database, name: string, at: string): string {
+  const id = resolveOrganiserId(db, name, at);
+  if (id === null) throw bad("host: write the name in Latin letters or digits");
+  const known = (db.query("SELECT name FROM organiser WHERE id = ?").get(id) as { name: string }).name;
+  if (known.toLowerCase() === name.toLowerCase()) return id;
+  throw new HttpError(409, `host: that name reads as the host "${known}". Type it that way, or add the new host on the Hosts page first`);
+}
+
+/** Writes the event and what hangs from it: the venue, the host by name, and the host's Instagram name when it has none yet. */
+function writeManualEvent(db: Database, id: string, event: z.infer<typeof manualEventBody>, held: HeldEvent | null, now: Date) {
+  const link = hostLinkFrom(event.link);
+  if (link === null) throw bad("link: a WhatsApp number or link, or an Instagram name or link");
+  const at = now.toISOString();
+  if (event.startsAt !== held?.startsAt) {
+    // The people on its list said they are coming to the date that has passed.
+    if (held !== null && held.startsAt <= at) throw new HttpError(409, "this event has started. Add the next date as a new event");
+    if (event.startsAt <= at) throw bad("startsAt: that time has passed");
+  }
+  return db
+    .transaction(() => {
+      const organiserId = held !== null && held.host === event.host ? held.organiserId : hostNamed(db, event.host, at);
+      const named = inferArea(event.venue, event.address);
+      const venueId = resolveVenueId(db, { name: event.venue, address: event.address, area: named, nowIso: at });
+      // A venue keeps its first address, so a corrected one has to be written over it.
+      if (venueId !== null && venueId === held?.venueId && event.address !== null && event.address !== held.address) {
+        correctVenueAddress(db, venueId, { eventId: id, address: event.address, area: named }, at);
+      }
+      putEvent(db, {
+        id,
+        source: MANUAL_SOURCE,
+        origin: "operator",
+        title: event.title,
+        description: event.description,
+        startsAt: event.startsAt,
+        endsAt: event.endsAt,
+        venueId,
+        venueName: event.venue,
+        address: event.address,
+        category: event.category,
+        // As sync does: the venue may know the area when the text did not.
+        area: named !== "other" ? named : (venueArea(db, venueId) ?? "other"),
+        priceMin: event.priceInr,
+        isFree: event.priceInr === 0,
+        url: link,
+        organiser: event.host,
+        state: event.state,
+        at,
+      });
+      // putEvent maps the host once. Another host moves the event, and out of the old host's series.
+      if (held !== null && held.organiserId !== organiserId) {
+        attachEvent(db, id, { organiserId, seriesId: null, newcomerNote: held.newcomerNote }, at);
+      }
+      const instagram = hostApp(link) === "instagram" ? normalizeHandle("instagram", link) : null;
+      const host = db.query("SELECT o.id, o.instagram FROM event e JOIN organiser o ON o.id = e.organiser_id WHERE e.id = ?").get(id) as {
+        id: string;
+        instagram: string | null;
+      } | null;
+      if (instagram !== null && host?.instagram === null) updateOrganiser(db, host.id, { instagram }, at);
+      return { eventId: id, link };
+    })
+    .immediate();
+}
+
+/** Adds an event no site lists, for a host who takes people over WhatsApp or Instagram. */
+export function createManualEventAction(db: Database, body: unknown, now: Date) {
+  return writeManualEvent(db, ulid(now), parseBody(manualEventBody, body), null, now);
+}
+
+/** Changes an event added here. What a site lists comes from the site. */
+export function updateManualEventAction(db: Database, id: string, body: unknown, now: Date) {
+  const event = parseBody(manualEventBody, body);
+  const held = db
+    .query(
+      `SELECT source, starts_at AS startsAt, venue_id AS venueId, address, organiser_id AS organiserId,
+              (SELECT name FROM organiser WHERE id = organiser_id) AS host, newcomer_note AS newcomerNote
+       FROM event_summary WHERE id = ?`,
+    )
+    .get(id) as HeldEvent | null;
+  if (held === null) throw HOST_ERRORS.no_event;
+  if (held.source !== MANUAL_SOURCE)
+    throw new HttpError(409, `this event comes from ${held.source ?? "a site"}, so it cannot be edited here`);
+  return writeManualEvent(db, id, event, held, now);
+}
+
+// ---- "I'm coming" lists ----
+
+/** How many people said they are coming, per event. Counts only. */
+export const listRsvps = (db: Database, now: Date) => ({ events: rsvpEvents(db, now) });
+
+/**
+ * The message to send an event's host: how many said they are coming, and the details of those who agreed to share them. Marks them as
+ * passed on, so the member's app says the host has them.
+ */
+export function passRsvpsAction(db: Database, eventId: string, now: Date) {
+  const guests = passRsvpsToHost(db, eventId, now);
+  if (guests === null) throw new HttpError(409, "this list is closed: the event has started, is hidden, or can be booked on a page now");
+  if (guests.length === 0) throw new HttpError(409, "nobody has agreed to share their details with this host");
+  const event = db
+    .query(
+      `SELECT title, starts_at AS startsAt, time_kind AS timeKind,
+              (SELECT COUNT(*) FROM rsvp r JOIN member m ON m.id = r.member_id AND m.state = 'active' WHERE r.event_id = event.id AND r.left_at IS NULL) AS coming
+       FROM event WHERE id = ?`,
+    )
+    .get(eventId) as { title: string; startsAt: string; timeKind: string; coming: number };
+  const when = event.timeKind === "date-only" ? formatIstDate(event.startsAt) : formatIst(event.startsAt);
+  const lines = guests.map((guest, index) =>
+    [`${index + 1}. ${guest.firstName ?? "No name"}`, guest.phone, ...(guest.instagram ? [`instagram.com/${guest.instagram}`] : [])].join(
+      ", ",
+    ),
+  );
+  return {
+    guests: guests.length,
+    text: [
+      `${event.title}, ${when}`,
+      `Said on Turnout they plan to come: ${event.coming}`,
+      `Agreed to share their details with you: ${guests.length}`,
+      "",
+      ...lines,
+      "",
+      "Please use these for this event only, and delete them after it.",
+    ].join("\n"),
+  };
+}
+
 // ---- reviews ----
 
 const REVIEW_STATE_LIST = ["visible", "hidden", "removed"] as const;
@@ -755,7 +950,7 @@ function hostSummary(numbers: NonNullable<ReturnType<typeof hostNumbers>>, { fro
     from === to ? day(from) : `${day(from)} to ${day(to)}`,
     "",
     ...(lines.some(([n]) => n > 0)
-      ? [...said, "", "A visit is one person on one day. A tap opens your booking page. We can't see who then booked."]
+      ? [...said, "", "A visit is one person on one day. A tap opens your booking page or your chat. We can't see who then booked."]
       : ["Nothing to count in these days yet."]),
   ].join("\n");
 }

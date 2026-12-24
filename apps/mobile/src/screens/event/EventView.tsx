@@ -1,4 +1,5 @@
 import type { ApiEvent, ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
+import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { useIsFocused } from "expo-router";
 import { Backpack, CaretLeft, CaretRight, Compass, Repeat, Stairs, Translate, Users, UsersThree } from "phosphor-react-native";
 import { type ComponentRef, type ReactNode, useRef, useState } from "react";
@@ -54,6 +55,8 @@ export interface EventViewProps {
   started: boolean;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
   bookingAnswer?: ReactNode;
+  /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
+  rsvpAction?: ReactNode;
   /** "I'm going alone" and the public count. Owned by the screen, like the review action. */
   goingAloneAction?: ReactNode;
   /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
@@ -127,13 +130,15 @@ function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
 
 function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url: string) => void }) {
   const sourceUrl = safeWebUrl(event.source.url);
-  if (!event.source.name) return null;
+  const app = hostApp(sourceUrl);
+  const name = app ? HOST_APP_NAMES[app] : event.source.name;
+  if (!name) return null;
   const photo = Boolean(event.image_url);
   if (!sourceUrl) {
     return (
       <Section>
         <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
-          {copy.credit(event.source.name, photo)}
+          {copy.credit(name, photo)}
         </Text>
       </Section>
     );
@@ -141,18 +146,18 @@ function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url
   return (
     <Section className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
       <Text variant="meta" className="text-muted">
-        {copy.creditPrefix(photo)}
+        {app ? copy.hostCreditPrefix : copy.creditPrefix(photo)}
       </Text>
       <Press
         effect="dim"
         accessibilityRole="link"
-        accessibilityLabel={copy.creditLabel(event.source.name, photo)}
+        accessibilityLabel={app ? copy.hostCreditLabel(name) : copy.creditLabel(name, photo)}
         onPress={() => onOpenLink(sourceUrl)}
         className="min-h-11 justify-center"
         testID="event-source"
       >
         <Text variant="meta" className="underline">
-          {event.source.name}
+          {name}
         </Text>
       </Press>
     </Section>
@@ -218,7 +223,7 @@ function EventPage({
   const focused = inFront && active;
   const lit = focused && atTop;
 
-  const bookUrl = detail.status === "ready" && !props.started ? safeWebUrl(detail.event.ticket_url) : null;
+  const bookUrl = detail.status === "ready" && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
   const bookFoot = useSharedValue<number | null>(null);
   const [docked, setDocked] = useState(false);
   const covered = insets.top + 60;
@@ -274,6 +279,7 @@ function EventPage({
                       saved={props.saved}
                       started={props.started}
                       bookingAnswer={props.bookingAnswer}
+                      rsvpAction={props.rsvpAction}
                       onBook={props.onBook}
                       onToggleSave={props.onToggleSave}
                     />
@@ -305,7 +311,7 @@ function EventPage({
   );
 }
 
-type DetailsProps = Pick<EventViewProps, "seriesFollow" | "goingAloneAction" | "reviewAction" | "reviews" | "onOpenLink"> & {
+type DetailsProps = Pick<EventViewProps, "seriesFollow" | "rsvpAction" | "goingAloneAction" | "reviewAction" | "reviews" | "onOpenLink"> & {
   event: ApiEventDetail;
   ticket: ReactNode;
 };
@@ -325,6 +331,13 @@ function Details({ event, ticket, ...props }: DetailsProps) {
         </Section>
       ) : null}
       <TagChips tags={event.tags} />
+      {props.rsvpAction && event.description ? (
+        <Section>
+          <Text variant="body" testID="event-description">
+            {event.description}
+          </Text>
+        </Section>
+      ) : null}
       {ticket}
       <GoingAlone newcomer={event.newcomer} />
       {props.goingAloneAction}
@@ -335,7 +348,7 @@ function Details({ event, ticket, ...props }: DetailsProps) {
   );
 }
 
-/** The event page: poster, date band, host, tags, ticket stub with Book and Save, the going-alone notes, reviews and the credit. */
+/** The event page: poster, date band, host, tags, ticket stub with Book (or "I'm coming") and Save, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   const [first] = useState(detail.status);

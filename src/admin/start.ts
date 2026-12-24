@@ -17,21 +17,17 @@ const PAGES = [
   "/events",
   "/organisers",
   "/mutes",
-  "/tickets",
-  "/shows",
-  "/handles",
-  "/reports",
   "/accounts",
   "/accounts/:id",
   "/bans",
   "/notices",
   "/reels",
   "/reviews",
+  "/leads",
   "/coming-alone",
   "/numbers",
   "/numbers/:id",
   "/searches",
-  "/funnel",
 ];
 
 export interface AdminOptions {

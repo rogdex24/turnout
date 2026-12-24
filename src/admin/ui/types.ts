@@ -14,6 +14,7 @@ import type {
   listFailedNotices,
   listMutes,
   listOrganisers,
+  listRsvps,
   listRuns,
   listSources,
 } from "../api";
@@ -51,6 +52,8 @@ export type ReelsResponse = ReturnType<typeof listAdminReels>;
 export type ReviewsResponse = ReturnType<typeof listAdminReviews>;
 
 export type ComingAloneResponse = ReturnType<typeof listComingAlone>;
+
+export type LeadsResponse = ReturnType<typeof listRsvps>;
 
 export type NumbersResponse = ReturnType<typeof getNumbers>;
 export type HostNumbersResponse = ReturnType<typeof getHostNumbers>;

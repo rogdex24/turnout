@@ -224,7 +224,7 @@ describe("one host", () => {
         "Said they went: 2",
         "Reviews: 1, average 5 out of 5",
         "",
-        "A visit is one person on one day. A tap opens your booking page. We can't see who then booked.",
+        "A visit is one person on one day. A tap opens your booking page or your chat. We can't see who then booked.",
       ]
         .join("\n")
         // "Sep" or "Sept", by the ICU version of the machine.

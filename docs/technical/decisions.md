@@ -1155,3 +1155,50 @@ The owner asked for the filters to be rebuilt after seeing a prototype, and for 
 - **Trade fairs, job drives and sales have a tag** (`audience:trade`) and stand behind one row at the end.
 
 Details and evidence: `docs/technical/plans/mobile-finding-events.md`.
+
+## 2026-12-24: "I'm coming" for hosts with no booking page
+
+Decision. Some hosts take people only over WhatsApp or Instagram. For those events the app has "I'm coming" in Book's place. It puts
+the member on our list (`rsvp`), saves the event so the reminder covers it, asks if the host may have their first name, number and
+Instagram name, and then opens the host's WhatsApp or Instagram. The operator adds such events by hand (Add event on the admin's
+Events page) and takes the list to the host from the Leads page.
+
+What we chose, and why:
+
+- **The member types nothing we already have.** We hold the name and number from sign-in, so the form shows them. Instagram is the one
+  field, and it is optional.
+- **Sharing is a separate choice, and "no" still puts the person on the list.** Consent under the DPDP Act has to be free and specific,
+  Apple does not allow a feature to depend on personal data it does not need (5.1.1), and Google wants an affirmative action after a
+  clear disclosure (https://support.google.com/googleplay/android-developer/answer/10144311). It also fits what people are used to:
+  Partiful does not show a guest's number to the host unless the guest allows it
+  (https://help.partiful.com/en-us/articles/15525420-what-information-can-i-see-about-my-guests).
+- **It never says booked, confirmed or expected.** The host has not agreed to anything. The page says it is our list and to check there
+  is room.
+- **A person hands the details over.** The host has no account. The operator writes the message in the admin and sends it. The member's
+  app then says the host has their details, because taking it back no longer reaches the host.
+- **We do not charge per name.** Google Play forbids selling personal data, with or without consent (the same policy page). A host can
+  pay for being promoted. See `docs/product/guide.md`.
+
+Which events it covers. An event has no booking page when its link opens WhatsApp or Instagram (`hostApp` in
+`packages/contract/hostLink.ts`). There is no column for it. In the synced data of 2026-12-08 all 477 listed events had a page, so
+today only events added by hand get this.
+
+Events added by hand use the seeded source `manual` with `origin = 'operator'`, through `putEvent`. No sync fetches that source, so
+none delists them; the operator takes one down with a tick in its edit form. Dedupe leaves them alone (`catalog/dedupe.ts`): a merge
+could carry the people on one list to another date, host or booking page. If a site lists the same event too, both show until the
+operator takes one down.
+
+Details worth knowing:
+
+- The app opens WhatsApp and Instagram links outside its browser tab, where the person is signed in. Only a WhatsApp number takes a
+  first message (https://faq.whatsapp.com/5913398998672934); Instagram documents no such link.
+- The list closes when the event starts, is hidden, or can be booked on a page. In each case the app no longer shows the member their
+  answer, so they could not take it back, and nothing may go to the host.
+- Agreeing to share covers one host and one day. The row keeps both (`host_id`, `day`), and an agreement counts only while the event
+  still has them (`AGREED_SQL` in `social/rsvp.ts`). So an edit or a sync that moves the event needs no guard of its own.
+- A started event keeps its date, because the people on its list said they were coming that day. The rest of it can still be edited.
+- Coming off the list deletes the answer, unless the host already has the details. Then the row stays with `left_at`, so the app still says
+  so if the person comes back.
+- Saying it or taking it back fails at once when the phone is offline. A queued answer could hand details over hours later.
+
+Not done: a login for hosts, sending the list by itself, a list on the website, a limit on places, "Did the host reply?".

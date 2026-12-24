@@ -63,11 +63,11 @@
       "to": { "path": "^src/web/" }
     },
     {
-      "name": "admin-reads-ingestion-registry-only",
-      "comment": "From ingestion the admin takes the source list and the run-window constant, nothing that writes.",
+      "name": "admin-takes-little-from-ingestion",
+      "comment": "From ingestion the admin takes the source list, the run-window constant and putEvent, the one write: an event the operator adds by hand.",
       "severity": "error",
       "from": { "path": "^src/admin/" },
-      "to": { "path": "^src/ingestion/", "pathNot": "^src/ingestion/(schema|sources/registry)\\.ts$" }
+      "to": { "path": "^src/ingestion/", "pathNot": "^src/ingestion/(putEvent|schema|sources/registry)\\.ts$" }
     },
     {
       "name": "admin-ui-is-browser-only",

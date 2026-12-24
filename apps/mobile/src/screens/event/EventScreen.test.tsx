@@ -13,6 +13,7 @@ import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
 import { review as reviewCopy } from "@/copy/review";
+import { rsvp as rsvpCopy } from "@/copy/rsvp";
 import { formatEventWhen } from "@/model/eventTime";
 import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
@@ -131,6 +132,33 @@ describe("EventScreen", () => {
     await fireEvent.press(screen.getByTestId("event-source"));
     expect(openTab).toHaveBeenLastCalledWith(`https://example.com/source/monsoon-theory?${TAG}`);
     expect(openURL).not.toHaveBeenCalled();
+  });
+
+  describe("with no booking page", () => {
+    const LINK = "https://wa.me/12025550100";
+    const coming = json(200, { rsvp: { shared: false, instagram: null, passed: false } });
+    const event = json(200, eventDetailFixture({ ticket_url: LINK, source: { name: "manual", url: LINK } }));
+
+    it("has I'm coming in Book's place, the host's own words, and Save", async () => {
+      await open({ "GET /api/events/monsoon-theory": event, "GET /events/monsoon-theory/rsvp": json(200, { rsvp: null }) });
+      expect(await screen.findByLabelText(rsvpCopy.action)).toBeOnTheScreen();
+      expect(screen.queryByTestId("event-book")).toBeNull();
+      expect(screen.getByTestId("event-save")).toBeOnTheScreen();
+      expect(screen.getByText(eventDetailFixture().description ?? "")).toBeOnTheScreen();
+      expect(screen.getByLabelText(copy.hostCreditLabel("WhatsApp"))).toBeOnTheScreen();
+    });
+
+    it("opens the host's WhatsApp itself with a first message, counts it, and never asks about a booking", async () => {
+      const app = await open({ "GET /api/events/monsoon-theory": event, "GET /events/monsoon-theory/rsvp": coming });
+      await fireEvent.press(await screen.findByTestId("event-message-host"));
+      const text = rsvpCopy.firstMessage(eventDetailFixture().title, formatEventWhen(eventDetailFixture().starts_at_local));
+      expect(openURL).toHaveBeenLastCalledWith(`${LINK}?text=${encodeURIComponent(text)}`);
+      expect(openTab).not.toHaveBeenCalled();
+      await settle();
+      expect(app.transport.callsTo("POST /events/monsoon-theory/click")).toHaveLength(1);
+      expect(app.transport.callsTo("GET /events/monsoon-theory/booking")).toHaveLength(0);
+      expect(screen.queryByText(bookingCopy.question)).toBeNull();
+    });
   });
 
   it("does not hand anything but a web address to the browser", async () => {

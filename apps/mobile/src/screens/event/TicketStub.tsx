@@ -128,12 +128,14 @@ export interface TicketStubProps {
   saved: boolean;
   started: boolean;
   bookingAnswer?: ReactNode;
+  /** In Book's place for an event with no booking page. */
+  rsvpAction?: ReactNode;
   onBook: (url: string) => void;
   onToggleSave: () => void;
 }
 
-/** The ticket stub: venue and price over a tear line, then Book (opens the browser tab) and Save until the event starts. */
-export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnswer, onBook, onToggleSave }: TicketStubProps) {
+/** The ticket stub: venue and price over a tear line, then Book (opens the browser tab) or "I'm coming", and Save until the event starts. */
+export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnswer, rsvpAction, onBook, onToggleSave }: TicketStubProps) {
   const book = useRef<ComponentRef<typeof View>>(null);
   const onBookLayout = usePlace(book, (_top, foot) => bookFoot.set(foot));
   const ticketUrl = safeWebUrl(event.ticket_url);
@@ -145,12 +147,16 @@ export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnsw
           <>
             <Tear />
             <View className="gap-3.5 rounded-b-featured bg-surface-raised px-3.5 pb-3.5 pt-2">
-              {bookingAnswer}
-              {ticketUrl ? (
-                <View ref={book} onLayout={onBookLayout} testID="event-book-place">
-                  <BookButton url={ticketUrl} source={event.source.name} clock={clock} onBook={onBook} testID="event-book" />
-                </View>
-              ) : null}
+              {rsvpAction ?? (
+                <>
+                  {bookingAnswer}
+                  {ticketUrl ? (
+                    <View ref={book} onLayout={onBookLayout} testID="event-book-place">
+                      <BookButton url={ticketUrl} source={event.source.name} clock={clock} onBook={onBook} testID="event-book" />
+                    </View>
+                  ) : null}
+                </>
+              )}
               <LitToggle on={saved}>
                 <Button
                   variant="secondary"

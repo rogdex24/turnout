@@ -1,10 +1,12 @@
 import type { Database } from "bun:sqlite";
+import { hostApp } from "@turnout/contract/hostLink";
 import { hostNamesVisible } from "./model/goingAlone.js";
 import type { EventTimes } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { TO_COME, toComeBinds } from "./reels.js";
+import { AGREED_SQL, PASSED_SQL } from "./rsvp.js";
 
-/** Read-only views for the admin: accounts, failed notices, reels and members coming alone. */
+/** Read-only views for the admin: accounts, failed notices, reels, members coming alone and "I'm coming" lists. */
 
 export interface PersonHistory {
   memberId: string;
@@ -158,4 +160,42 @@ export function comingAloneForHosts(
     else out.push({ eventId: row.eventId, title: row.title, startsAt: row.startsAt, firstNames: [row.firstName] });
   }
   return out;
+}
+
+export interface RsvpEvent {
+  eventId: string;
+  title: string;
+  startsAt: string;
+  host: string | null;
+  /** The WhatsApp or Instagram link people reach the host on. */
+  link: string | null;
+  /** Active members who said they are coming, and how many of them agreed the host may have their details. */
+  coming: number;
+  shared: number;
+  /** Agreed since the operator last took the list for the host. */
+  unpassed: number;
+  /** The details may still go to the host: the event is listed, has no booking page and has not started. */
+  open: boolean;
+}
+
+/** Every event someone said "I'm coming" to, latest start first. Counts only: names and numbers come from `passRsvpsToHost`. */
+export function rsvpEvents(db: Database, now: Date, limit = 200): RsvpEvent[] {
+  const rows = db
+    .query(
+      `SELECT e.id AS eventId, e.title, e.starts_at AS startsAt, e.booking_url AS link,
+              o.name AS host, COUNT(*) AS coming, SUM(${AGREED_SQL}) AS shared,
+              SUM(${AGREED_SQL} AND NOT ${PASSED_SQL}) AS unpassed,
+              e.id IN (SELECT id FROM listable_event) AS listed
+       FROM rsvp r
+       JOIN member m ON m.id = r.member_id AND m.state = 'active'
+       JOIN event e ON e.id = r.event_id
+       LEFT JOIN organiser o ON o.id = e.organiser_id
+       WHERE r.left_at IS NULL
+       GROUP BY e.id ORDER BY e.starts_at DESC, e.id LIMIT ?`,
+    )
+    .all(limit) as (Omit<RsvpEvent, "open"> & { listed: number })[];
+  return rows.map(({ listed, ...row }) => ({
+    ...row,
+    open: listed === 1 && hostApp(row.link) !== null && row.startsAt > now.toISOString(),
+  }));
 }

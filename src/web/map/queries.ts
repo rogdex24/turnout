@@ -1,10 +1,17 @@
 import type { Database } from "bun:sqlite";
+import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { isPlacedVenue } from "../../catalog/venue.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../../utils/time.js";
 import { collapseRuns, dayFrom } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { NowFn } from "../types.js";
 import type { MapCollection, MapFeature, Trust } from "./types.js";
+
+/** What "View on" names. An event added by hand has no site behind it, so it names the app its link opens. */
+function sourceName(row: Pick<Row, "source" | "sourceUrl">): string {
+  const app = hostApp(row.sourceUrl);
+  return app === null ? row.source : HOST_APP_NAMES[app];
+}
 
 interface Row {
   id: string;
@@ -94,7 +101,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
       priceMin: row.priceMin,
       isFree: row.isFree === 1,
       moreDates,
-      source: row.source,
+      source: sourceName(row),
       sourceUrl: publicSourceUrl(row.sourceUrl),
       imageUrl: row.imageUrl,
       organiser: row.organiser,

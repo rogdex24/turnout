@@ -16,6 +16,9 @@ export const HAS_LIVE_LISTING_SQL = `EXISTS (
     SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id
     WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`;
 
+/** The source key of an event the operator adds by hand. */
+export const MANUAL_SOURCE = "manual";
+
 const SOURCE_TIERS = [
   // Townscript shut down in December 2026; its rows stay until they pass, so it keeps its tier.
   ["communitie", "luma", "meraevents", "townscript"],
