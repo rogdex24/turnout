@@ -693,6 +693,7 @@ column is added to a table here and not there.
 | `follow` | Member and exactly one of organiser or series (`CHECK`, a partial unique index on each), time | Until the member unfollows or is deleted |
 | `going_alone` | Member and event (primary key), `tell_host` (0 or 1), time. In `src/social/goingAlone.ts` | Until the event ends (the ticker deletes it), the member takes it back, or the member is deleted |
 | `outbound_click` | ULID id, event, member (app clicks), `anon_id` (web clicks: a random id from a cookie scoped to `/go`), `channel` (`web`, `app`), `ref_code`, time; index `(event_id, at)` | Kept; deletion sets `member_id` to null |
+| `booking_answer` | Member and event (primary key), `is_booked` (0 or 1), time; index on event. In `src/social/activity.ts` | Until the member is deleted; a later answer replaces it |
 | `attendance` | ULID id, event, member, `method` (`self_report`, `door_code`, `host_marked`), `at`. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 | `review` | ULID id, event, member, `attendance_id`, `rating` 1 to 5, `newcomer_friendly`, `was_welcomed`, `would_return`, `body` (500 characters), `state` (`visible`, `hidden`, `removed`), `host_reply`, `host_replied_at`, created and updated times. Unique per event and member. In `src/social/reviews.ts` | Until the member is deleted |
 

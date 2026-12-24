@@ -293,6 +293,7 @@ describe("a request in flight while its account is erased", () => {
     "PUT /series/:seriesId/follow": { path: "/series/ser-1/follow", body: {} },
     "DELETE /series/:seriesId/follow": { path: "/series/ser-1/follow", body: {} },
     "POST /events/:eventId/click": { path: "/events/ev-1/click", body: {} },
+    "PUT /events/:eventId/booking": { path: "/events/ev-1/booking", body: { booked: true } },
     "PUT /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: { tellHost: true } },
     "DELETE /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: {} },
     "POST /stats": {

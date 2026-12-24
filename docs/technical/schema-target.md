@@ -68,6 +68,7 @@ Hot indexes:
 | `going_alone` | `member_id`, `event_id`, PK both; `tell_host` (0 or 1), `created_at` | "N going alone through Turnout" (public from 2) and the first names the operator passes to the host. Rows go when the event ends. |
 | `reel_save` | As today | |
 | `outbound_click` | `event_id`, `member_id` (nullable), `anon_id`, `channel`, `ref_code`, `at` | Attribution: the day-90 measure and the basis of host billing. Index `(event_id, at)`. |
+| `booking_answer` | `member_id`, `event_id`, PK both; `is_booked` (0 or 1), `answered_at` | "Did you book?" after a tap on Book. The member's word, never proof of payment; `booking` stays free for selling tickets ourselves. |
 | `view_log` (built 2026-12-23) | `day`, `kind`, `target_id`, `viewer`, `source`, all five the PK; `viewer_area`, `n` | People per event, host and reel, for host numbers. `viewer` is a code for one day, so no row points at a member and erasure has nothing to do here. Total up old days at about 5 million rows. |
 | `view_salt` (built 2026-12-23) | `day` PK, `salt` | The random value behind the day's codes. Deleted when the day is over. |
 | `search_log` (built 2026-12-23) | `id` PK (made by the client), `at`, `text`, `results`, `place` (app, map), `searcher_area`, `opened_event_id` | What people look for and we do not have. No member on the row. Kept a year. |

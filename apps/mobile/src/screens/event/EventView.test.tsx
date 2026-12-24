@@ -58,7 +58,7 @@ describe("EventView, a ready event", () => {
     expect(screen.queryByText(copy.from)).toBeNull();
   });
 
-  it("opens the ticket page in the browser from the book button", async () => {
+  it("opens the ticket page from the book button", async () => {
     const props = await draw();
     const buy = screen.getByTestId("event-book");
     expect(buy.props.accessibilityLabel).toBe(copy.bookLabel("BookMyShow"));
@@ -76,7 +76,7 @@ describe("EventView, a ready event", () => {
     expect(screen.queryByTestId("event-book")).toBeNull();
   });
 
-  it("credits the source and opens its listing in the browser", async () => {
+  it("credits the source and opens its listing", async () => {
     const props = await draw();
     expect(screen.getByText(copy.creditPrefix)).toBeOnTheScreen();
     const link = screen.getByTestId("event-source");

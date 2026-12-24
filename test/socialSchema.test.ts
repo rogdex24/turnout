@@ -21,6 +21,7 @@ const SOCIAL_TABLES = [
   "event_save",
   "follow",
   "outbound_click",
+  "booking_answer",
   "operator_action",
   "scheduler_lease",
   "ticker_step",

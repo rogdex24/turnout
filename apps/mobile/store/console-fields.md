@@ -32,7 +32,7 @@ What to try:
 5. The account has one past event marked as attended: open it from Saved and write a review.
 6. The You tab has the privacy notice, the terms of use, the grievance officer, the usage data switch, Location and Delete account.
 
-No permission is needed. Notifications and location are optional. "Near me" on the Events tab lists events within 5 km of the phone, so outside Hyderabad it is empty. Location is used only while the app is open. Booking opens the host's own page in the browser; Turnout takes no payment.
+No permission is needed. Notifications and location are optional. "Near me" on the Events tab lists events within 5 km of the phone, so outside Hyderabad it is empty. Location is used only while the app is open. Booking opens the host's own page in the phone's browser tab; Turnout takes no payment.
 ```
 
 Owner steps for this to be true (the "reviewer login" item in `docs/technical/release-gate.md`):
@@ -57,7 +57,7 @@ Owner step, in Play Console, App content, Content rating (https://support.google
 | Users can interact or exchange content | Yes | Public reviews with a first name. There is no chat and no direct messaging |
 | Shares the user's location with other users | No | The app keeps the person's last place, if they allow it, and shows it to nobody |
 | Allows purchases of digital goods | No | Booking opens the host's page; no payment in the app |
-| Unrestricted internet access | No | Links open the host's page or Instagram in the system browser |
+| Unrestricted internet access | No | Booking pages and listings open in the phone's browser tab; host and Instagram links open in the browser or the Instagram app |
 
 Expected result: a low IARC rating with the "Users interact" descriptor. The target audience below still restricts the listing to adults.
 

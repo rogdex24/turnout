@@ -1,12 +1,23 @@
 import {
   activityListQuerySchema,
   activityToggleRequestSchema,
+  type BookingResponse,
+  bookingAnswerRequestSchema,
   clickRequestSchema,
   type FollowKind,
   type FollowsResponse,
   type SavedEventsResponse,
 } from "@turnout/contract/app/activity";
-import { bookingLink, listFollows, listSavedEvents, recordClick, setEventSaved, setFollow } from "../../social/activity.js";
+import {
+  bookingLink,
+  bookingState,
+  listFollows,
+  listSavedEvents,
+  recordClick,
+  setBookingAnswer,
+  setEventSaved,
+  setFollow,
+} from "../../social/activity.js";
 import { authed } from "../auth.js";
 import type { RequestContext, Route } from "../context.js";
 import { notFound } from "../errors.js";
@@ -87,6 +98,31 @@ export const activityRoutes: Route[] = [
           { eventId, channel: "app", memberId: row.id, anonId: null, refCode: input.refCode ?? null, now },
           app.config.tunables,
         );
+      return noContent();
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/events/:eventId/booking",
+    auth: "member",
+    handler: (context) => {
+      const { app, params, url } = context;
+      parseQuery(url, activityToggleRequestSchema);
+      const state = bookingState(app.db, authed(context).member.id, params.eventId as string);
+      if (state === null) throw notFound();
+      return ok({ state } satisfies BookingResponse);
+    },
+  },
+  {
+    method: "PUT",
+    pattern: "/events/:eventId/booking",
+    auth: "member",
+    handler: async (context) => {
+      const { app, params, now, url, request } = context;
+      parseQuery(url, activityToggleRequestSchema);
+      const { booked } = await parseBody(request, bookingAnswerRequestSchema);
+      const { member: row } = authed(context);
+      if (!setBookingAnswer(app.db, row.id, params.eventId as string, booked, now)) throw notFound();
       return noContent();
     },
   },

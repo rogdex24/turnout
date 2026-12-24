@@ -34,6 +34,8 @@ export const queryKeys = {
   reels: () => ["reels"] as const,
   /** GET /events/:id/going-alone, the caller's own mark. */
   goingAlone: (eventId: string) => ["goingAlone", eventId] as const,
+  /** GET /events/:id/booking, whether to ask "Did you book?". */
+  booking: (eventId: string) => ["booking", eventId] as const,
   /** Not a request: what the phone and the person allow us to read of where they are. */
   locationAccess: () => ["locationAccess"] as const,
 };
@@ -53,6 +55,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["areas"], staleTime: 24 * HOUR },
   { prefix: ["reels"], staleTime: 5 * MINUTE },
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
+  { prefix: ["booking"], staleTime: 5 * MINUTE },
   // Read again on each return, because the person changes it in the phone's settings.
   { prefix: ["locationAccess"], staleTime: 0 },
 ];

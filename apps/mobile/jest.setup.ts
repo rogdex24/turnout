@@ -60,6 +60,9 @@ jest.mock("expo-glass-effect", () => {
   return { GlassView: View, isLiquidGlassAvailable: () => false, isGlassEffectAPIAvailable: () => false };
 });
 
+// Nor a browser tab: it answers as Android does, as soon as the tab is open.
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "opened" })), dismissBrowser: jest.fn() }));
+
 // Jest has no web view: the reel embed is a plain view that carries its address, so a test can read which reel is loaded.
 jest.mock("react-native-webview", () => {
   const React = require("react");

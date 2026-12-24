@@ -281,7 +281,7 @@ One opened booking link, from the public site's `/go/<event>` or from the app. A
 | --- | --- | --- | --- | --- |
 | `outbound_click.id` | Click id (ULID) | Row identity | Server | Kept |
 | `outbound_click.event_id` | The event whose link was opened | Counts per event | Operator, as counts | Kept |
-| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to the later "did you go?", which goes to members who opened the booking link, saved the event or said they went | Server | Set to null when the member is deleted; the count stays |
+| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to "Did you book?" and the later "did you go?", which goes to members who opened the booking link, saved the event or said they went | Server | Set to null when the member is deleted; the count stays |
 | `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
 | `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
 | `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
@@ -336,6 +336,17 @@ What people typed in search, in the app and on the site's map. No member, phone 
 | `search_log.place` | `app` or `map` | Where it was typed | The operator | 1 year |
 | `search_log.searcher_area` | The area of the member's last location, or null. Always null for the map | Where a gap is | The operator | 1 year |
 | `search_log.opened_event_id` | The event opened from the results, or null | Shows whether the search helped | The operator | 1 year |
+
+### `booking_answer`
+
+A member's own answer to "Did you book?", asked after they open a booking link in the app. Their word, never proof of a payment: the ticket site tells us nothing.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `booking_answer.member_id` | The member | Shows the member their own answer and stops us asking twice | The member | Until the member is deleted |
+| `booking_answer.event_id` | The event | Counts per event | The member; the operator, as counts | Same |
+| `booking_answer.is_booked` | 1 for "Yes, I booked", 0 for "Not yet" or a yes taken back | Attribution: how many of the people we sent say they booked | The member; the operator, as counts | Same; a later answer replaces it |
+| `booking_answer.answered_at` | When they answered | We ask again only after a newer tap on Book | Server | Same |
 
 ### `attendance`
 
@@ -425,6 +436,7 @@ The database is copied continuously by Litestream to the replica the host slot g
 | Sentry (from the app only) | Crash reports, and timings for one screen load in ten with the requests it made. `sendDefaultPii: false`, scrubbed, addresses without their query, no user, no screenshots and no replay | Fix crashes and slow screens. Only after the member says yes to usage data |
 | PostHog, United States (from the app) | Under the member id: screens by route pattern, taps by the test id of the button, app opens, searches as typed with phones and emails removed, the events, hosts and reels looked at with where from and for how long, saves, follows, bookings, reviews and shares as actions, the area, the phone's model, system, language and time zone, answers to surveys, and recordings of the screen with text, pictures and web views hidden. The request also shows PostHog the phone's IP address. Events ask it not to look up a place from it; recordings, which the native part sends, do not | Find what works and what confuses. Only after the member says yes to usage data. Deleting an account does not delete it there: see below |
 | PostHog, United States (from the website, when `POSTHOG_WEB_KEY` is set) | Page views, clicks and the page address, with map search text removed. No cookie, nothing stored in the browser, no person, no recording. PostHog counts people with its own code from the IP address and browser that changes each day | Measure the website. Everyone who opens a page |
+| The host or ticket site, from the member's phone | A tag on the booking link that says the visit came from Turnout. Nothing about the person. They get what the person types there from the person, and Luma shows the host our tag next to the guest | So hosts can see us in their own numbers |
 | Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |
 
 **PostHog and deletion.** The owner decided on 2026-12-23 that deleting an account does not delete the person's data at PostHog. It stays there under the member id, which after deletion points at nothing but the empty `member` row. The privacy notice says so and says how to ask for removal. `docs/technical/runbook.md` has the steps. PostHog's own retention settings decide how long events and recordings last. Google Play and Apple both ask that deleting an account deletes its data, so this is an open point in `docs/technical/release-gate.md`.

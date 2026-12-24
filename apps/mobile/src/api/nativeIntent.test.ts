@@ -1,3 +1,4 @@
+import { dismissBrowser } from "expo-web-browser";
 import { redirectSystemPath } from "./nativeIntent";
 import { forgetPendingLink, setAppOpen, takeLinkAfterOnboarding } from "./pendingLink";
 
@@ -23,6 +24,15 @@ describe("redirectSystemPath", () => {
     build({ linkHost: "go.example.com" });
     expect(redirectSystemPath({ path: "https://go.example.com/e/abc123", initial: true })).toBe("/event/abc123");
     expect(redirectSystemPath({ path: "turnout://show/abc123", initial: false })).toBe("/event/abc123");
+  });
+
+  it("closes a booking page left over the app, and lives with there being none", () => {
+    build({ linkHost: "go.example.com" });
+    const dismiss = jest.mocked(dismissBrowser).mockClear().mockRejectedValueOnce(new Error("no browser is open"));
+    redirectSystemPath({ path: "turnout://show/abc123", initial: true });
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(redirectSystemPath({ path: "turnout://show/abc123", initial: false })).toBe("/event/abc123");
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   it("sends a link to another host, another scheme or another path Home", () => {

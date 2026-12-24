@@ -3,6 +3,8 @@ import type { AppViewSource } from "@turnout/contract/app/stats";
 import { useEffect, useEffectEvent } from "react";
 import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
+import { askBooked } from "@/api/booking";
+import { openInApp } from "@/api/browser";
 import { eventDetailQuery } from "@/api/events";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted } from "@/model/eventTime";
@@ -11,7 +13,7 @@ import { useApi } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
-import { openInBrowser } from "@/ui/openInBrowser";
+import { BookingAnswer } from "./BookingAnswer";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
 import { GoingAloneAction } from "./GoingAloneAction";
@@ -36,7 +38,7 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
-  const { prefs, stats } = useDeps();
+  const { prefs, queryClient, stats } = useDeps();
   // The server's own id. What a member does and what they said are kept under it, and the member's routes take nothing else.
   const id = query.data?.id ?? null;
   const saved = id !== null && isSaved(saves.data, id);
@@ -65,18 +67,19 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
       onBack={onBack}
       onRetry={() => void query.refetch()}
       onSeeEvents={onSeeEvents}
-      onOpenLink={openInBrowser}
+      onOpenLink={(url) => void openInApp(url)}
       onOpenHost={onOpenHost}
       onBook={(url) => {
         if (id === null) return;
         telemetry(prefs).track("book_tapped", { event_id: id, host_id: hostId, from });
         moments.booked();
-        // Counted on the server for the host; the browser opens without waiting for it.
+        // Counted on the server for the host; the browser tab opens without waiting for it.
         recordClick(api, id);
-        openInBrowser(url, { referral: true });
+        void openInApp(url).then((opened) => (opened ? askBooked(api, queryClient, id) : undefined));
       }}
       saved={saved}
       started={query.data ? eventStarted(query.data, now) : false}
+      bookingAnswer={id === null ? null : <BookingAnswer eventId={id} />}
       onToggleSave={() => {
         if (!query.data) return;
         const next = !saved;

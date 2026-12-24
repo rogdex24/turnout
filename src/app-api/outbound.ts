@@ -20,7 +20,7 @@ function anonFromCookie(header: string | null): string | null {
 }
 
 /**
- * GET /go/:eventId[?ref=code]: counts one opened booking link, then 302s to the event's booking link. The visitor gets a random id
+ * GET /go/:eventId[?ref=code]: counts one opened booking link, then 302s to the event's booking link, marked as coming from us. The visitor gets a random id
  * in a cookie scoped to /go, so repeat clicks can be told apart without knowing who anyone is. A ref code that is not one we
  * could have issued is dropped. An event that is not listed or has no web link is a 404 and nothing is recorded. What is not a
  * visit (`isVisit`: a bot, a prefetch, a HEAD, another site's image or frame) gets the redirect with no click and no cookie: clicks
@@ -46,7 +46,7 @@ export function outboundRedirect(app: AppContext, request: Request, peerIp: stri
     const click = { eventId, channel: "web", memberId: null, anonId, refCode: ref.success ? ref.data : null, now: app.now() } as const;
     countVisit(app, request, peerIp, "go", eventId, () => recordClick(app.db, click, app.config.tunables));
   }
-  const headers: Record<string, string> = { location: withReferral(target), "cache-control": "no-store" };
+  const headers: Record<string, string> = { location: new URL(withReferral(target)).href, "cache-control": "no-store" };
   if (counted && known === null)
     headers["set-cookie"] = `${ANON_COOKIE}=${anonId}; Path=/go; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
   return new Response(null, { status: 302, headers });

@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useReducer } from "react";
 import { AppState } from "react-native";
 import { telemetry } from "@/analytics";
+import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
 import { FOREGROUND, onPermissionChanged, type PushNative, pushRegistration, registerDevice, resolveTapRoute } from "@/api/notifications";
 import { parsePushData } from "@/model/notificationRoute";
@@ -44,6 +45,7 @@ export function useNotificationRouting(native: PushNative): void {
     return native.onTap((data) => {
       const payload = parsePushData(data);
       if (payload !== null) telemetry(prefs).track("notification_opened", { kind: payload.kind });
+      closeInApp();
       router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]);
     });
   }, [native, router, prefs]);

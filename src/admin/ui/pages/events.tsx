@@ -56,6 +56,8 @@ export function EventsPage() {
     { header: "Source", cell: (event) => event.source },
     { header: "Price", cell: (event) => price(event) },
     { header: "", cell: (event) => <ListedBadge listed={event.listed} /> },
+    { header: "Book taps", cell: (event) => event.bookTaps },
+    { header: "Said booked", cell: (event) => event.saidBooked },
   ];
 
   const page = data?.page ?? 1;

@@ -54,6 +54,8 @@ const ROWS: Row[] = [
   { method: "DELETE", pattern: "/series/:seriesId/follow", path: "/series/s1/follow", auth: "member", anonymous: 401 },
   { method: "GET", pattern: "/follows", path: "/follows", auth: "member", anonymous: 401 },
   { method: "POST", pattern: "/events/:eventId/click", path: "/events/e1/click", auth: "member", anonymous: 401 },
+  { method: "GET", pattern: "/events/:eventId/booking", path: "/events/e1/booking", auth: "member", anonymous: 401 },
+  { method: "PUT", pattern: "/events/:eventId/booking", path: "/events/e1/booking", auth: "member", anonymous: 401 },
   { method: "POST", pattern: "/stats", path: "/stats", auth: "member", anonymous: 401 },
   { method: "PUT", pattern: "/me/location", path: "/me/location", auth: "member", anonymous: 401 },
   { method: "DELETE", pattern: "/me/location", path: "/me/location", auth: "member", anonymous: 401 },
