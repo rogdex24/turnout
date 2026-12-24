@@ -420,9 +420,12 @@ function resolveEvents(db: Database, now: () => Date): void {
          OR event.is_free IS NOT l.src_is_free OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
          OR event.state != 'active'))`,
   );
-  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run.
+  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run. The primary
+  // listing's name wins; when it names none (AllEvents often cannot say who runs an event), another live listing's does.
   const hostless = db.prepare(
-    "SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.id = ? WHERE e.id = ? AND e.organiser_id IS NULL",
+    `SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.event_id = e.id JOIN source s ON s.id = l.source_id
+     WHERE e.id = ? AND e.organiser_id IS NULL AND l.src_organiser IS NOT NULL AND ${LIVE_LISTING_SQL}
+     ORDER BY l.is_primary DESC, l.id LIMIT 1`,
   );
   const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
@@ -451,7 +454,7 @@ function resolveEvents(db: Database, now: () => Date): void {
     // Tags follow the primary listing, decided here like category and never re-derived when serving.
     const primary = primaryLabels.get(primaryId) as { src_title: string; src_categories: string; src_tags: string };
     writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
-    const host = hostless.get(primaryId, eventId) as { name: string | null } | null;
+    const host = hostless.get(eventId) as { name: string } | null;
     const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
     if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
   }

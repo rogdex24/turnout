@@ -33,6 +33,48 @@ test("parses a District event detail Event JSON-LD", () => {
   expect(event?.id).toBe("ruhbaru-orchestral-qawwali-project-hyderabad-2026-buy-tickets");
   expect(event?.startsAt).toBe("2026-12-12T14:00:00.000Z");
   expect(event?.priceMin).toBe(2099);
+  expect(event?.organiserName).toBe("ABP NETWORK PRIVATE LIMITED");
+  expect(toOccurrence(event!, new Date("2026-09-08T12:00:00Z"))?.organiser).toBe("ABP NETWORK PRIVATE LIMITED");
+});
+
+test("the host is the name District shows, not the account's legal name", () => {
+  const jsonLd =
+    '<script type="application/ld+json">{"@type":"Event","name":"Clay","url":"https://www.district.in/events/clay-hyderabad","organizer":{"name":"LEGAL  PERSON"}}</script>';
+  /** The page's data comes as strings pushed one after another, cut anywhere. */
+  const page = (data: string) =>
+    `${jsonLd}${[data.slice(0, 40), data.slice(40)].map((part) => `<script>self.__next_f.push([1,${JSON.stringify(part)}])</script>`).join("")}`;
+  const brand = (fields: object) =>
+    `{"city":{"display_name":"Hyderabad"},"brand_id":${JSON.stringify({ rating: { likes: 2 }, ...fields })},"x":1}`;
+  const host = (html: string) => parseEventDetailPage(html)?.organiserName;
+  expect(host(page(brand({ name: "LEGAL PERSON", display_name: 'Clay "House"' })))).toBe('Clay "House"');
+  // Someone else's block, one with no other name, one that cannot be read, and none at all.
+  expect(host(page(brand({ name: "ANOTHER", display_name: "Another" })))).toBe("LEGAL PERSON");
+  expect(host(page(brand({ name: "LEGAL PERSON" })))).toBe("LEGAL PERSON");
+  expect(host(page('{"brand_id":{"name":"LEGAL PERSON","display_name":}}'))).toBe("LEGAL PERSON");
+  expect(host(jsonLd)).toBe("LEGAL PERSON");
+});
+
+test("asks a listed event's own page for its host, and keeps the event when that page fails", async () => {
+  const jsonLd = (body: object) => `<script type="application/ld+json">${JSON.stringify(body)}</script>`;
+  const records = ["a", "b"].map((id) => raw({ id: `${id}-hyderabad`, sourceUrl: `https://www.district.in/events/${id}-hyderabad` }));
+  const event = (record: DistrictRawEvent) => ({
+    "@type": "Event",
+    name: record.title,
+    url: record.sourceUrl,
+    startDate: record.startsAt,
+    location: { name: record.venueName },
+  });
+  const fetchImpl: FetchLike = async (url) => {
+    if (url.includes("sitemap")) return new Response("<urlset></urlset>");
+    if (url === records[0]!.sourceUrl) return new Response(jsonLd({ ...event(records[0]!), organizer: { name: "Clay  House " } }));
+    if (url === records[1]!.sourceUrl) return new Response("unavailable", { status: 503 });
+    return new Response(jsonLd({ "@type": "ItemList", itemListElement: records.map((record) => ({ item: event(record) })) }));
+  };
+  const events = await fetchAllEvents({ fetchImpl, sleepMs: 0 });
+  expect(events.map((e) => [e.id, e.organiserName])).toEqual([
+    ["a-hyderabad", "Clay House"],
+    ["b-hyderabad", null],
+  ]);
 });
 
 test("sitemap parsing keeps only Hyderabad event URLs", () => {
@@ -58,6 +100,7 @@ function raw(overrides: Partial<DistrictRawEvent> = {}): DistrictRawEvent {
     longitude: 78.4,
     priceMin: 999,
     imageUrl: null,
+    organiserName: null,
     ...overrides,
   };
 }
@@ -219,6 +262,53 @@ test("district rejects non-http source URLs at normalization", () => {
     expect(toOccurrence(raw({ sourceUrl }), now)).toEqual(null);
   }
   expect(toOccurrence(raw({ sourceUrl: "http://example.test/event" }), now)).not.toEqual(null);
+});
+
+test("District skips an event whose page has no date yet, and keeps the rest", async () => {
+  const dated = raw({ id: "dated-hyderabad-buy-tickets", sourceUrl: "https://www.district.in/events/dated-hyderabad-buy-tickets" });
+  const undated = raw({ id: "undated-hyderabad-buy-tickets", sourceUrl: "https://www.district.in/events/undated-hyderabad-buy-tickets" });
+  const page = (record: typeof dated, startDate?: string) =>
+    `<script type="application/ld+json">${JSON.stringify({ "@type": "Event", name: record.title, url: record.sourceUrl, startDate })}</script>`;
+  const fetchImpl: FetchLike = async (url) => {
+    if (String(url).includes("sitemap"))
+      return new Response(`<urlset>${[undated, dated].map((r) => `<url><loc>${r.sourceUrl}</loc></url>`).join("")}</urlset>`);
+    if (String(url) === undated.sourceUrl) return new Response(page(undated));
+    if (String(url) === dated.sourceUrl) return new Response(page(dated, "2027-01-02T18:00:00+05:30"));
+    return new Response("");
+  };
+  const events = await fetchAllEvents({ fetchImpl, sleepMs: 0, fetchDetails: true });
+  expect(events.map((event) => event.sourceUrl)).toEqual([dated.sourceUrl]);
+});
+
+test("many District pages without a date fail the run, so nothing is delisted for it", async () => {
+  const db = memoryDb();
+  const now = new Date("2026-09-08T12:00:00Z");
+  const records = Array.from({ length: 20 }, (_, i) =>
+    raw({ id: `event-${i}-hyderabad`, sourceUrl: `https://www.district.in/events/event-${i}-hyderabad` }),
+  );
+  const sync = (undated: number) => {
+    const fetchImpl: FetchLike = async (url) => {
+      if (url.includes("sitemap"))
+        return new Response(`<urlset>${records.map((r) => `<url><loc>${r.sourceUrl}</loc></url>`).join("")}</urlset>`);
+      const i = records.findIndex((record) => record.sourceUrl === url);
+      const record = records[i];
+      if (!record) return new Response("");
+      // A date that is not text is one the parser does not know.
+      const startDate = i < undated ? { at: record.startsAt } : record.startsAt;
+      const event = { "@type": "Event", name: `${record.title} ${i}`, url, startDate, location: { name: record.venueName } };
+      return new Response(`<script type="application/ld+json">${JSON.stringify(event)}</script>`);
+    };
+    return runSync({ db, sources: ["district"], fetchImpl, sleepMs: 0, now: () => now });
+  };
+  expect((await sync(0)).sourceErrors).toEqual({});
+  for (let i = 0; i < 3; i++) {
+    const result = await sync(6);
+    expect(result.sourceErrors.district).toContain("6 of 20 District event pages have no start date");
+    expect(result.delisted).toBe(0);
+  }
+  // A few are events announced early, as before.
+  expect((await sync(5)).sourceErrors).toEqual({});
+  db.close();
 });
 
 test("District rejects invalid required detail dates and capped crawls", async () => {
