@@ -117,6 +117,17 @@ describe("a list from a day gone by", () => {
   });
 });
 
+test("a show whose first slot has gone shows the evening one, on the day's page and the map", async () => {
+  const db = memoryDb();
+  list(db, "early", { startsAt: hours(-3) });
+  list(db, "evening", { startsAt: hours(2) });
+  db.exec("UPDATE listing SET src_event_id = 'one-show', src_slot_id = event_id");
+  const today = await get(db, "/today").text();
+  expect(["early", "evening"].filter((id) => today.includes(`Title ${id}`))).toEqual(["evening"]);
+  const map = (await get(db, "/api/map?from=2026-09-27&to=2026-09-27").json()) as MapCollection;
+  expect(map.features.flatMap((f) => f.properties.events.map((event) => event.id))).toEqual(["evening"]);
+});
+
 test("a host with nothing to come keeps its page, which says so", async () => {
   const db = memoryDb();
   list(db, "over", { startsAt: hours(-48), organiser: "Board Room Club" });

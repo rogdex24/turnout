@@ -1030,22 +1030,53 @@ const occurrence = (id: string, sourceEventId: string, startsAt: string, source 
 });
 
 test("collapses a multi-date run to one card carrying the extra-date count", () => {
-  const entries = collapseRuns([
-    occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
-    occurrence("b", "evt-1", "2026-09-13T13:30:00.000Z"),
-    occurrence("c", "evt-1", "2026-09-14T13:30:00.000Z"),
-  ]);
+  const entries = collapseRuns(
+    [
+      occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
+      occurrence("b", "evt-1", "2026-09-13T13:30:00.000Z"),
+      occurrence("c", "evt-1", "2026-09-14T13:30:00.000Z"),
+    ],
+    new Date("2026-09-12T00:00:00.000Z"),
+  );
   expect(entries).toHaveLength(1);
   expect(entries[0]!.row.id).toBe("a");
   expect(entries[0]!.moreDates).toBe(2);
 });
 
-test("keeps distinct records apart even when they share a title and venue", () => {
-  const entries = collapseRuns([
-    occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
-    occurrence("b", "evt-2", "2026-09-12T13:30:00.000Z"),
-    occurrence("c", "evt-1", "2026-09-13T13:30:00.000Z", "district"),
+test("a run shows its next date once one has started, in that date's place, and counts only dates to come", () => {
+  const rows = [
+    occurrence("a", "evt-1", "2026-09-12T11:00:00.000Z"),
+    occurrence("other", "evt-2", "2026-09-12T13:00:00.000Z"),
+    occurrence("b", "evt-1", "2026-09-12T14:00:00.000Z"),
+    occurrence("c", "evt-1", "2026-09-13T14:00:00.000Z"),
+  ];
+  const shown = (now: string) => collapseRuns(rows, new Date(now)).map(({ row, moreDates }) => [row.id, moreDates]);
+  expect(shown("2026-09-12T12:00:00.000Z")).toEqual([
+    ["other", 0],
+    ["b", 1],
   ]);
+  // With none to come, the first stays: it may still be on.
+  expect(shown("2026-09-14T00:00:00.000Z")).toEqual([
+    ["a", 0],
+    ["other", 0],
+  ]);
+  // A date without a time is on until its day ends.
+  const days = [
+    { ...occurrence("today", "evt-3", "2026-09-11T18:30:00.000Z"), timeKind: "date-only" as const },
+    { ...occurrence("tomorrow", "evt-3", "2026-09-12T18:30:00.000Z"), timeKind: "date-only" as const },
+  ];
+  expect(collapseRuns(days, new Date("2026-09-12T12:00:00.000Z")).map(({ row }) => row.id)).toEqual(["today"]);
+});
+
+test("keeps distinct records apart even when they share a title and venue", () => {
+  const entries = collapseRuns(
+    [
+      occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
+      occurrence("b", "evt-2", "2026-09-12T13:30:00.000Z"),
+      occurrence("c", "evt-1", "2026-09-13T13:30:00.000Z", "district"),
+    ],
+    new Date("2026-09-12T00:00:00.000Z"),
+  );
   expect(entries.map((entry) => entry.row.id)).toEqual(["a", "b", "c"]);
   expect(entries.every((entry) => entry.moreDates === 0)).toBe(true);
 });

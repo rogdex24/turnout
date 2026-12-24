@@ -99,12 +99,15 @@ function viewerCode(db: Database, who: string, now: Date): string {
   return createHash("sha256").update(`${row.salt}${who}`).digest("hex").slice(0, 32);
 }
 
+/** A host has a page while one of its events is listed (`loadPublicOrganiser` in web). */
+const HOST = "organiser WHERE id = ?3 AND EXISTS (SELECT 1 FROM listable_event WHERE organiser_id = organiser.id)";
+
 /** Where a target of each kind is found (?3 is its id). Nobody can have opened an event, a link or a reel we do not show. */
 const TARGET: Readonly<Record<ViewKind, string>> = {
   event: "listable_event WHERE id = ?3",
-  host: "organiser WHERE id = ?3",
-  host_website: "organiser WHERE id = ?3 AND website IS NOT NULL",
-  host_instagram: "organiser WHERE id = ?3 AND instagram IS NOT NULL",
+  host: HOST,
+  host_website: `${HOST} AND website IS NOT NULL`,
+  host_instagram: `${HOST} AND instagram IS NOT NULL`,
   reel_seen: "reel WHERE id = ?3 AND unpublished_at IS NULL",
   reel_watched: "reel WHERE id = ?3 AND unpublished_at IS NULL",
 };

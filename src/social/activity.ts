@@ -58,8 +58,8 @@ export function migrate(db: Database): void {
 const reminderHorizon = (now: Date, t: Tunables): string => addMinutes(now, t.eventReminderHours * 60).toISOString();
 
 /**
- * Saves or unsaves an event. A save needs an event the catalogue lists; an unsave only needs the event to exist, so a member can
- * always take a save back. False when there is no such event; a repeat is fine.
+ * Saves or unsaves an event. A save needs an event the catalogue lists that is not over; an unsave only needs the event to exist, so
+ * a member can always take a save back. False when there is no such event; a repeat is fine.
  */
 export function setEventSaved(
   db: Database,
@@ -74,10 +74,12 @@ export function setEventSaved(
     db.query("DELETE FROM event_save WHERE member_id = ? AND event_id = ?").run(memberId, eventId);
     return true;
   }
-  const event = db.query("SELECT starts_at FROM listable_event WHERE id = ?").get(eventId) as { starts_at: string } | null;
-  if (event === null) return false;
+  const event = db
+    .query("SELECT starts_at AS startsAt, ends_at AS endsAt, time_kind AS timeKind FROM listable_event WHERE id = ?")
+    .get(eventId) as EventTimes | null;
+  if (event === null || now.getTime() >= eventEndsAt(event, t).getTime()) return false;
   // A save made inside the reminder window counts as reminded: the member just looked at the event, so a push 30 s later is noise.
-  const remindedAt = event.starts_at <= reminderHorizon(now, t) ? now.toISOString() : null;
+  const remindedAt = event.startsAt <= reminderHorizon(now, t) ? now.toISOString() : null;
   db.query("INSERT OR IGNORE INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?, ?, ?, ?)").run(
     memberId,
     eventId,

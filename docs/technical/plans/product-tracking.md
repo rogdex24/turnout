@@ -92,7 +92,7 @@ The JS snippet on every page, only when `POSTHOG_WEB_KEY` is set. Page views and
 
 ### What we read
 
-- **Admin, Numbers** (`/numbers`): people and opens by day, hosts, events and areas. A host's page (`/numbers/:id`) has reels, page, sources, saves, booking taps, "I went" and reviews, for any range up to a year. "Copy for WhatsApp" makes a message with totals only. An area with fewer than 10 visits has no number on a host's page. One person on ten days is ten visits, so the areas are for us: do not read them out to a host.
+- **Admin, Numbers** (`/numbers`): people and opens by day, hosts, events and areas. A host's page (`/numbers/:id`) has reels, page, sources, saves, booking taps, "I went" and reviews, for any range up to a year. "Copy for WhatsApp" makes a message with totals only. It puts booking taps first, calls the counts visits, and says that a tap is not a booking. An area with fewer than 10 visits has no number on a host's page. One person on ten days is ten visits, so the areas are for us: do not read them out to a host.
 - **Admin, Searches** (`/searches`): what was not found, what is searched most, by area.
 - **"Did you go?"** now also goes to a member who opened the booking link and did not save the event.
 

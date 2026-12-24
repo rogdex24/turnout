@@ -716,33 +716,39 @@ export function getHostNumbers(db: Database, hostId: string, params: URLSearchPa
 }
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
-const people = (n: number): string => count(n, "person", "people");
+const visits = (n: number): string => count(n, "visit");
 
-/** The totals as plain text for WhatsApp. Totals only: nothing by area goes to a host in writing. A line with nothing to say is left out. */
+/**
+ * The totals as plain text for WhatsApp. Totals only: nothing by area goes to a host in writing. Booking taps come first and are said
+ * at 0 too; any other line with nothing to say is left out. The counts are of people per day, added up, so they are called visits.
+ */
 function hostSummary(numbers: NonNullable<ReturnType<typeof hostNumbers>>, { from, to }: DayRange): string {
   const { host, eventViews, pageViews, reelSeen, reelWatched, openedFromReel, booking, website, instagram, reviews } = numbers;
   const day = (date: string) => formatIstDate(startOfDayIst(date));
+  const taps = `Tapped to book: ${count(booking.times, "tap")}${booking.times > 0 ? ` in ${visits(booking.people)}` : ""}`;
   const lines: [number, string][] = [
-    [eventViews.people, `Your events: ${people(eventViews.people)} looked, ${count(eventViews.times, "time")} in all`],
-    [pageViews.people, `Your host page: ${people(pageViews.people)} looked`],
+    [booking.times, taps],
+    [eventViews.people, `Your events: opened ${count(eventViews.times, "time")} in ${visits(eventViews.people)}`],
+    [pageViews.people, `Your host page: ${visits(pageViews.people)}`],
     [
       reelSeen.people,
-      `Your reels: ${people(reelSeen.people)} saw one, ${reelWatched.people} watched, ${openedFromReel.people} opened the event`,
+      `Your reels: seen in ${visits(reelSeen.people)}, watched in ${reelWatched.people}, event opened in ${openedFromReel.people}`,
     ],
     [numbers.saves, `Events saved: ${count(numbers.saves, "time")}`],
     [numbers.followers, `New followers: ${numbers.followers}`],
-    [booking.times, `Tapped to book: ${people(booking.people)}, ${count(booking.times, "tap")}`],
     [website.times, `Went to your website: ${count(website.times, "tap")}`],
     [instagram.times, `Went to your Instagram: ${count(instagram.times, "tap")}`],
     [numbers.went, `Said they went: ${numbers.went}`],
     [reviews.count, `Reviews: ${reviews.count}, average ${reviews.average} out of 5`],
   ];
-  const said = lines.filter(([n]) => n > 0).map(([, line]) => line);
+  const said = lines.filter(([n, line]) => n > 0 || line === taps).map(([, line]) => line);
   return [
     `${host.name} on Turnout`,
     from === to ? day(from) : `${day(from)} to ${day(to)}`,
     "",
-    ...(said.length > 0 ? [...said, "", "One person counts once a day."] : ["Nothing to count in these days yet."]),
+    ...(lines.some(([n]) => n > 0)
+      ? [...said, "", "A visit is one person on one day. A tap opens your booking page. We can't see who then booked."]
+      : ["Nothing to count in these days yet."]),
   ].join("\n");
 }
 

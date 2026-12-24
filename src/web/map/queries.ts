@@ -43,7 +43,7 @@ export function mapWindow(from: string | null, to: string | null, now: NowFn): {
  * from listable_event. A venue is placed only when its point is usable and its
  * state says it was resolved, approximated or set by hand.
  */
-export function loadMap(db: Database, fromIso: string, toIso: string): MapCollection {
+export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn): MapCollection {
   const rows = db
     .prepare(
       `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
@@ -62,7 +62,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string): MapCollec
   const trust = monthTrust(db, fromIso);
   const venues = new Map<string, MapFeature>();
   let excludedNoLocation = 0;
-  for (const { row, moreDates } of collapseRuns(rows)) {
+  for (const { row, moreDates } of collapseRuns(rows, now())) {
     const placed = row.venueId != null && isPlacedVenue({ lat: row.lat, lng: row.lng, state: row.state });
     if (!placed) {
       excludedNoLocation += 1;

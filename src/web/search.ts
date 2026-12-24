@@ -256,7 +256,7 @@ export function searchEvents(
     const rows = queryListingEvents(db, within, now, Number.MAX_SAFE_INTEGER, ALL_DAYS).filter(
       (row) => row.timeKind === "date-only" || row.startsAt >= fromIso,
     );
-    const events = collapseRuns(rows).map(({ row }) => row);
+    const events = collapseRuns(rows, at).map(({ row }) => row);
     // Sorting keeps the time order of events that match equally well.
     if (ranks) events.sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!); // every row came from `ranks`
     return events;

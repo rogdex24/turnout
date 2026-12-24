@@ -120,7 +120,7 @@ describe("POST /stats, views", () => {
     ]);
   });
 
-  test("a view of what we do not show adds nothing: an unlisted event, a link the host does not have, a reel taken down", async () => {
+  test("a view of what we do not show adds nothing: an unlisted event, a host with none, a link the host does not have, a reel taken down", async () => {
     const { t, send } = await world();
     const batch: View[] = [
       eventView,
@@ -134,9 +134,12 @@ describe("POST /stats, views", () => {
     t.db.exec("UPDATE organiser SET website = NULL WHERE id = 'org-1'");
     t.db.query("UPDATE reel SET unpublished_at = ? WHERE id = 'reel-1'").run(t.clock().toISOString());
     expect((await send({ views: batch })).status).toBe(204);
+    // The host has no listed event, so it has no page.
+    expect(views(t)).toEqual([]);
+    t.db.exec("UPDATE event SET state = 'active' WHERE id = 'ev-1'");
+    expect((await send({ views: batch.slice(1) })).status).toBe(204);
     expect(views(t).map((row) => row.kind)).toEqual(["host", "host_instagram"]);
     // The other link gone, and the rest back.
-    t.db.exec("UPDATE event SET state = 'active' WHERE id = 'ev-1'");
     t.db.exec("UPDATE organiser SET website = 'https://club.example', instagram = NULL WHERE id = 'org-1'");
     addReel(t.db, "ev-1", "AAAA1", t.clock());
     expect((await send({ views: batch })).status).toBe(204);

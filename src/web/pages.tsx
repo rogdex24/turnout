@@ -221,7 +221,9 @@ export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, 
   const rows = queryListingEvents(db, filters, now, 200, ALL_DAYS);
   const html = renderDocument({
     title: organiser.name,
-    children: <OrganiserPage organiser={organiser} entries={collapseRuns(rows)} rating={reviewRollup(db, "organiser", organiser.id)} />,
+    children: (
+      <OrganiserPage organiser={organiser} entries={collapseRuns(rows, now())} rating={reviewRollup(db, "organiser", organiser.id)} />
+    ),
   });
   onView?.("host", organiser.id);
   return htmlResponse(html);
@@ -253,7 +255,7 @@ function renderListing(
 ): string {
   return renderDocument({
     title: heading,
-    children: <Listing entries={collapseRuns(rows)} filters={filters} facets={facets} now={now()} heading={heading} lede={lede} />,
+    children: <Listing entries={collapseRuns(rows, now())} filters={filters} facets={facets} now={now()} heading={heading} lede={lede} />,
   });
 }
 

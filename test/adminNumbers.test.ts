@@ -213,18 +213,18 @@ describe("one host", () => {
         "Board Room Club on Turnout",
         "Mon, 28 Sept to Tue, 27 Oct",
         "",
-        "Your events: 2 people looked, 4 times in all",
-        "Your host page: 1 person looked",
-        "Your reels: 2 people saw one, 1 watched, 1 opened the event",
+        "Tapped to book: 3 taps in 2 visits",
+        "Your events: opened 4 times in 2 visits",
+        "Your host page: 1 visit",
+        "Your reels: seen in 2 visits, watched in 1, event opened in 1",
         "Events saved: 1 time",
         "New followers: 1",
-        "Tapped to book: 2 people, 3 taps",
         "Went to your website: 2 taps",
         "Went to your Instagram: 1 tap",
         "Said they went: 2",
         "Reviews: 1, average 5 out of 5",
         "",
-        "One person counts once a day.",
+        "A visit is one person on one day. A tap opens your booking page. We can't see who then booked.",
       ]
         .join("\n")
         // "Sep" or "Sept", by the ICU version of the machine.
@@ -270,6 +270,8 @@ describe("one host", () => {
       { area: "madhapur", people: null },
     ]);
     expect(body.summary.toLowerCase()).not.toContain("gachibowli");
+    // No taps is said too: it is the number a host asks for first.
+    expect(body.summary).toContain("\nTapped to book: 0 taps\n");
     // Our own page shows the number.
     expect((await get("/api/numbers")).body.areas).toEqual([
       { area: "gachibowli", people: 10 },

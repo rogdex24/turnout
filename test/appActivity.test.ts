@@ -66,6 +66,10 @@ describe("saves", () => {
       },
     ]);
     expect((await t.call("PUT", "/events/nope/save", { token: me.token })).status).toBe(404);
+    // Over, but still listed for its reviews: a save would bring a "did you go?" to someone who only opened an old link.
+    seedShow(t.db, { id: "ev-over", title: "Over", startsAt: at(t, -30) });
+    expect((await t.call("PUT", "/events/ev-over/save", { token: me.token })).status).toBe(404);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM event_save WHERE event_id = 'ev-over'")).toBe(0);
     // A past event is still listed but drops out of the saves list.
     t.db.query("INSERT INTO event_save (member_id, event_id, created_at) VALUES (?, 'ev-past', ?)").run(me.memberId, at(t, 0));
     expect((await saves()).map((s) => s.eventId)).toEqual(["ev-soon"]);

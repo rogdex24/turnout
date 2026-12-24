@@ -340,25 +340,32 @@ export function loadActiveSeries(db: Database, organiserId: string): { id: strin
  * Collapses a multi-date run to a single card. One source record that sells 23
  * dates is 23 occurrence rows, which is right for storage, the calendar feed
  * and the API, but it means a browsing reader scrolls past the same play 23
- * times. The earliest date in the window represents the run.
+ * times. The earliest date in the window that has not started represents the
+ * run, in that date's place. With none to come it is the first, which may still
+ * be on. `moreDates` counts only dates to come.
  *
  * Only the HTML listings do this. /api/events and the ICS feeds keep every
  * occurrence, because a machine consumer wants each bookable date.
  */
-export function collapseRuns<T extends { source: string; sourceEventId: string }>(rows: T[]): Array<{ row: T; moreDates: number }> {
-  const entries: Array<{ row: T; moreDates: number }> = [];
-  const seen = new Map<string, { row: T; moreDates: number }>();
+export function collapseRuns<T extends { source: string; sourceEventId: string; startsAt: string; timeKind: string }>(
+  rows: T[],
+  now: Date,
+): Array<{ row: T; moreDates: number }> {
+  const today = startOfDayIst(istCalendarDate(now));
+  const nowIso = now.toISOString();
+  const toCome = (row: T) => row.startsAt >= (row.timeKind === "date-only" ? today : nowIso);
+  const entries = new Map<string, { row: T; moreDates: number }>();
 
   for (const row of rows) {
     const key = `${row.source}\u0000${row.sourceEventId}`;
-    const existing = seen.get(key);
-    if (existing) {
+    const existing = entries.get(key);
+    if (existing && !toCome(row)) continue;
+    if (existing && toCome(existing.row)) {
       existing.moreDates += 1;
       continue;
     }
-    const entry = { row, moreDates: 0 };
-    seen.set(key, entry);
-    entries.push(entry);
+    entries.delete(key); // so that it goes in at this row's place
+    entries.set(key, { row, moreDates: 0 });
   }
-  return entries;
+  return [...entries.values()];
 }

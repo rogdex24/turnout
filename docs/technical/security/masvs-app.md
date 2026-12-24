@@ -105,7 +105,9 @@ from a device-to-device transfer, in every variant". Status: **Met (config)**. i
 - Analytics and crash reports: nothing is sent, and neither SDK is loaded, before the person says yes to usage data, in
   onboarding or on the You tab. Turning it off stops new events, recordings and Sentry at once and drops the events that
   were waiting. The last part of a recording already made may still be sent. After a sign-out PostHog's native part makes
-  one more request, for feature flags, under a new random id. Seen on an iPhone simulator on 2026-12-24, it held no member id.
+  one more request, for feature flags, under a new random id. On iPhone it also holds a device id that the SDK keeps through
+  a sign-out (`getDeviceId` in posthog-ios 3.98.1). Seen on an iPhone simulator on 2026-12-24, it held no member id, and
+  no other request of that run held the device id.
   From a no on, Sentry's three hooks drop every breadcrumb and report and its scopes are empty, and a later yes waits until
   the SDK has closed, so it starts with nothing from before (`src/analytics/sentry.ts`).
   - PostHog knows the person by the member id. It gets route patterns, taps by test id (never the text on a button), typed

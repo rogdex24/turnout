@@ -226,7 +226,7 @@ export function HostNumbersPage({ id }: { id: string }) {
           />
           <div className="grid gap-x-6 lg:grid-cols-2">
             <div className="min-w-0">
-              <Section title="Message for the host" note="Totals only. Lines with nothing to count are left out.">
+              <Section title="Message for the host" note="Totals only. Lines with nothing to count are left out, except booking taps.">
                 <WhatsAppMessage key={data.summary} text={data.summary} />
               </Section>
               <Section title="Booking taps">
