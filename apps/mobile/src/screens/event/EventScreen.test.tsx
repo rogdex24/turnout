@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { openBrowserAsync } from "expo-web-browser";
 import { Linking, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { booking as bookingCopy } from "@/copy/booking";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
@@ -20,6 +22,8 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
 
+const openTab = jest.mocked(openBrowserAsync);
+const TAG = "utm_source=turnout&utm_medium=referral";
 let openURL: jest.SpyInstance;
 let now: jest.SpyInstance;
 /** The fixture starts at 8 PM IST on 30 Oct; the page is opened the day before unless a test moves the clock. */
@@ -32,11 +36,15 @@ beforeEach(() => {
 afterEach(() => {
   clearTestClients();
   openURL.mockRestore();
+  openTab.mockClear();
   now.mockRestore();
   mockTrack.mockClear();
 });
 
 const NO_CONTENT = { status: 204, text: "", retryAfter: null };
+
+/** Time for a question that should not be there to show up. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, eventId = "monsoon-theory") {
   const onBack = jest.fn();
@@ -52,6 +60,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
       "GET /config": json(200, SAMPLE_CONFIG),
       [`GET /events/${eventId}/reviews`]: json(200, eventReviewsFixture()),
       [`GET /events/${eventId}/going-alone`]: json(200, { goingAlone: null }),
+      [`GET /events/${eventId}/booking`]: json(200, { state: "none" }),
       [`POST /events/${eventId}/click`]: NO_CONTENT,
       [`PUT /events/${eventId}/save`]: NO_CONTENT,
       ...routes,
@@ -90,12 +99,13 @@ describe("EventScreen", () => {
     expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
   });
 
-  it("hands the ticket and the listing to the browser", async () => {
+  it("opens the ticket and the listing in the browser tab, marked as coming from us", async () => {
     await open();
     await fireEvent.press(await screen.findByTestId("event-book"));
-    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(openTab).toHaveBeenLastCalledWith(`https://example.com/tickets/monsoon-theory?${TAG}`);
     await fireEvent.press(screen.getByTestId("event-source"));
-    expect(openURL).toHaveBeenLastCalledWith("https://example.com/source/monsoon-theory");
+    expect(openTab).toHaveBeenLastCalledWith(`https://example.com/source/monsoon-theory?${TAG}`);
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("does not hand anything but a web address to the browser", async () => {
@@ -104,14 +114,56 @@ describe("EventScreen", () => {
     });
     await screen.findByTestId("event-ticket");
     expect(screen.queryByTestId("event-source")).toBeNull();
-    expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("does not crash when the browser cannot open the link", async () => {
+  it("uses the browser app when the phone has no browser tab", async () => {
+    openTab.mockRejectedValueOnce(new Error("no custom tabs"));
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    expect(openURL).toHaveBeenLastCalledWith(`https://example.com/tickets/monsoon-theory?${TAG}`);
+    expect(await screen.findByText(bookingCopy.question)).toBeOnTheScreen();
+  });
+
+  it("does not crash, or ask about a booking, when nothing can open the link", async () => {
+    openTab.mockRejectedValueOnce(new Error("no custom tabs"));
     openURL.mockRejectedValue(new Error("no browser"));
     await open();
     await fireEvent.press(await screen.findByTestId("event-book"));
+    await waitFor(() => expect(openURL).toHaveBeenCalled());
+    await settle();
     expect(screen.getByTestId("event")).toBeOnTheScreen();
+    expect(screen.queryByText(bookingCopy.question)).toBeNull();
+  });
+
+  it("asks whether they booked only once the booking page closes, as it does on iOS", async () => {
+    let close: () => void = () => undefined;
+    openTab.mockReturnValueOnce(
+      new Promise((resolve) => {
+        close = () => resolve({ type: "cancel" } as Awaited<ReturnType<typeof openBrowserAsync>>);
+      }),
+    );
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    await settle();
+    expect(screen.queryByText(bookingCopy.question)).toBeNull();
+    await act(async () => close());
+    expect(await screen.findByText(bookingCopy.question)).toBeOnTheScreen();
+  });
+
+  it("does not ask for a tap that was dropped because a page was already opening", async () => {
+    openTab.mockResolvedValueOnce({ type: "locked" } as Awaited<ReturnType<typeof openBrowserAsync>>);
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-book"));
+    await settle();
+    expect(screen.queryByText(bookingCopy.question)).toBeNull();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("does not ask after opening the listing", async () => {
+    await open();
+    await fireEvent.press(await screen.findByTestId("event-source"));
+    await settle();
+    expect(screen.queryByText(bookingCopy.question)).toBeNull();
   });
 
   it("counts the funnel: the show once it is on screen, and Book", async () => {
@@ -166,7 +218,7 @@ describe("EventScreen", () => {
       },
     });
     await fireEvent.press(await screen.findByTestId("event-book"));
-    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(openTab).toHaveBeenLastCalledWith(`https://example.com/tickets/monsoon-theory?${TAG}`);
     expect(app.transport.callsTo("POST /events/monsoon-theory/click")).toHaveLength(1);
     await act(async () => release());
   });
@@ -180,10 +232,12 @@ describe("EventScreen", () => {
     expect(mockTrack).toHaveBeenCalledWith("event_saved", { event_id: "monsoon-theory", saved: true });
   });
 
-  it("drops Book and Save once the event has started, and keeps the review action", async () => {
+  it("drops Book, Save and the booking question once the event has started, and keeps the review action", async () => {
     now.mockReturnValue(Date.parse("2026-10-30T15:00:00.000Z"));
-    await open();
+    await open({ "GET /events/monsoon-theory/booking": json(200, { state: "ask" }) });
     await screen.findByTestId("event-ticket");
+    await settle();
+    expect(screen.queryByText(bookingCopy.question)).toBeNull();
     expect(screen.queryByTestId("event-book")).toBeNull();
     expect(screen.queryByTestId("event-save")).toBeNull();
     expect(await screen.findByTestId("review-action")).toBeOnTheScreen();

@@ -113,6 +113,7 @@ const REQUIRED_CITATIONS = [
   "follow.organiser_id",
   "outbound_click.member_id",
   "outbound_click.anon_id",
+  "booking_answer.is_booked",
   "attendance.event_id",
   "review.body",
   "going_alone.tell_host",

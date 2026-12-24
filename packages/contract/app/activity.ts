@@ -2,8 +2,9 @@ import { z } from "zod";
 import { CATEGORIES } from "../category.js";
 
 /**
- * A member's own activity: the events they saved, the organisers and series they follow, and the booking links they opened.
- * Saves drive the event reminder, follows drive the new-date notice, and clicks are the attribution count.
+ * A member's own activity: the events they saved, the organisers and series they follow, the booking links they opened and whether
+ * they say they booked. Saves drive the event reminder, follows drive the new-date notice, and clicks and answers are the
+ * attribution count.
  */
 
 /**
@@ -60,3 +61,21 @@ export const refCodeSchema = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
  */
 export const clickRequestSchema = z.object({ refCode: refCodeSchema.optional() }).strict();
 export type ClickRequest = z.infer<typeof clickRequestSchema>;
+
+/**
+ * What the app does about a booking. The ticket site never tells us how a visit ended, so we ask. `ask` is a member who opened the
+ * booking link and has not answered since, `booked` one who said they booked, `none` everyone else, including after a "not yet".
+ */
+export const BOOKING_STATES = ["none", "ask", "booked"] as const;
+export type BookingState = (typeof BOOKING_STATES)[number];
+
+/** GET /events/:eventId/booking takes no query. The caller's own state for a listed event. */
+export const bookingResponseSchema = z.object({ state: z.enum(BOOKING_STATES) });
+export type BookingResponse = z.infer<typeof bookingResponseSchema>;
+
+/**
+ * PUT /events/:eventId/booking: the member's answer to "Did you book?". A later answer replaces it. Answers 204. It is the member's
+ * word, never proof of a payment.
+ */
+export const bookingAnswerRequestSchema = z.object({ booked: z.boolean() }).strict();
+export type BookingAnswerRequest = z.infer<typeof bookingAnswerRequestSchema>;

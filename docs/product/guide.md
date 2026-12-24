@@ -25,7 +25,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 |---|---|---|
 | Listing by date, category, area, venue | Browse what's on, filtered | Built (web and app) |
 | Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
-| Event page | Time, place, price, how to book, link out | Built; booking opens the organiser's page in the in-app browser |
+| Event page | Time, place, price, how to book, link out | Built; booking opens the organiser's page in the phone's browser tab over the app |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
@@ -49,7 +49,7 @@ To build for launch, in order:
 
    Reviews attach to the event and roll up to the host and the series: "4.6 from 38 people who went alone". Hosts can reply once. Reviews come from members, never from the operator, which keeps [`go-to-market.md`](go-to-market.md) 7.3 ("curate, do not review") true.
 6. **Weekly picks.** Five weekend picks every Thursday, chosen by hand, published in the app, on Instagram and to the WhatsApp Channel. A shareable web page needs no install or sign-in.
-7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. This is the evidence organisers will pay for, and the day-90 measure.
+7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure.
 
 ## Monetisation, later
 

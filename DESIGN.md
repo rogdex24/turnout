@@ -1103,6 +1103,15 @@ app shows Instagram's own embed and the server keeps only the link.
   light only once reels are on the stage. Scrolls the app makes (back from the show, a recycled page) jump instead of slide with Reduce
   Motion.
 
+Booking. Book and the listing credit open in the system's browser tab over the app (Chrome Custom Tabs, Safari View Controller), in
+the system's own look: no bar color, no custom buttons, so the address and the padlock stay the browser's.
+
+- When the person comes back from Book, the ticket stub asks "Did you book?" above the Book button: an `app-title` line, one `meta`
+  line in `app-muted` saying why we ask, and two secondary buttons, Yes and Not yet, that wrap onto two rows at large text sizes.
+  Book stays the one primary button.
+- A yes turns the question into one `app-body` line with a text button to take it back. Not yet removes it until the next Book tap.
+- It never blocks the page: no sheet, no dialog, no badge. It goes with Book when the event starts.
+
 Broken reels. A reel can fail to play: a login wall, a removed post, too many requests, or a renderer the system killed.
 
 - The app mounts the embed again after a dead renderer, twice per reel at most.
@@ -1258,6 +1267,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-23 mobile app: Book opens the system's browser tab over the app, and the ticket stub asks "Did you book?" afterwards (Mobile app, Booking).
 - 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).
 - 2026-10-27 mobile app: `app-*` palette with dark twins, the display and title-large type styles and the display-face styles, and a Mobile app section (Colors, Typography, Mobile app).
 - 2026-10-11 category icons: Phosphor duotone from a static SVG sprite replace the system emoji; glyph colour is the tint mixed toward ink (light) or lifted with white (dark); the dark-mode light face for music and film is gone; native select options show the word only (Icons, Marker tile, Placeholder, Colors).

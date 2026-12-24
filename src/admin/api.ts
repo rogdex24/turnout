@@ -204,6 +204,8 @@ interface EventListRow {
   booking_url: string | null;
   status: string;
   listed: number;
+  book_taps: number;
+  said_booked: number;
 }
 
 export function listEvents(db: Database, params: URLSearchParams) {
@@ -242,7 +244,9 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const rows = db
     .prepare(
       `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
-              event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed
+              event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed,
+              (SELECT COUNT(*) FROM outbound_click c WHERE c.event_id = event.id) AS book_taps,
+              (SELECT COUNT(*) FROM booking_answer b WHERE b.event_id = event.id AND b.is_booked = 1) AS said_booked
        FROM event_summary AS event ${clause} ORDER BY event.starts_at DESC, event.id LIMIT ? OFFSET ?`,
     )
     .all(...values, pageSize, (page - 1) * pageSize) as EventListRow[];
@@ -266,6 +270,10 @@ export function listEvents(db: Database, params: URLSearchParams) {
       status: row.status,
       listed: row.listed === 1,
       hiddenReasons: row.listed === 1 ? [] : hiddenReasons(db, row.id),
+      /** Booking links opened, from the app and the site. Every tap counts. */
+      bookTaps: row.book_taps,
+      /** Members who answered "Yes, I booked". Only app members are asked, and not all answer. */
+      saidBooked: row.said_booked,
     })),
   };
 }

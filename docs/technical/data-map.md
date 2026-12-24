@@ -281,11 +281,22 @@ One opened booking link, from the public site's `/go/<event>` or from the app. A
 | --- | --- | --- | --- | --- |
 | `outbound_click.id` | Click id (ULID) | Row identity | Server | Kept |
 | `outbound_click.event_id` | The event whose link was opened | Counts per event | Operator, as counts | Kept |
-| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to a later "did you go?" | Server | Set to null when the member is deleted; the count stays |
+| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to "Did you book?" and a later "did you go?" | Server | Set to null when the member is deleted; the count stays |
 | `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
 | `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
 | `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
 | `outbound_click.at` | When | Counts per period | Operator | Kept |
+
+### `booking_answer`
+
+A member's own answer to "Did you book?", asked after they open a booking link in the app. Their word, never proof of a payment: the ticket site tells us nothing.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `booking_answer.member_id` | The member | Shows the member their own answer and stops us asking twice | The member | Until the member is deleted |
+| `booking_answer.event_id` | The event | Counts per event | The member; the operator, as counts | Same |
+| `booking_answer.is_booked` | 1 for "Yes, I booked", 0 for "Not yet" or a yes taken back | Attribution: how many of the people we sent say they booked | The member; the operator, as counts | Same; a later answer replaces it |
+| `booking_answer.answered_at` | When they answered | We ask again only after a newer tap on Book | Server | Same |
 
 ### `attendance`
 
@@ -372,4 +383,5 @@ The database is copied continuously by Litestream to the replica the host slot g
 | Expo (push service) and Google FCM behind it | The device's push token and a generic title and body with the notice kind and two ids. No name, cafe, show title or reason | To wake the app. Only sent to platforms in `PUSH_PLATFORMS` |
 | Sentry (from the app only) | Crash reports with `sendDefaultPii: false`, scrubbed, no screenshots or replay | Fix crashes. Only after the member turns on "Share usage data" |
 | PostHog (from the app only) | Nine typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
+| The host or ticket site, from the member's phone | A tag on the booking link that says the visit came from Turnout. Nothing about the person. They get what the person types there from the person, and Luma shows the host our tag next to the guest | So hosts can see us in their own numbers |
 | Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |

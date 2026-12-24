@@ -25,7 +25,7 @@ The guide app declares no location, photo library or camera permission and no pu
 | `SYSTEM_ALERT_WINDOW` | The Expo template adds it for the development overlay. Release builds (preview, production) block it. This was wrong before this change |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, background location | `expo-location` is no longer installed |
 
-The manifest also has `allowBackup="false"`, a data extraction rule that excludes everything from device transfer, and `usesCleartextTraffic="false"` in release builds. The `queries` block lists `com.whatsapp` and `com.whatsapp.w4b` so the app can tell whether WhatsApp is installed for the one-tap code.
+The manifest also has `allowBackup="false"`, a data extraction rule that excludes everything from device transfer, and `usesCleartextTraffic="false"` in release builds. The `queries` block lists `com.whatsapp` and `com.whatsapp.w4b` so the app can tell whether WhatsApp is installed for the one-tap code. `expo-web-browser` adds the Custom Tabs service to it, to find a browser that can open a booking page over the app, and one activity that is not exported. It adds no permission.
 
 ## Merged manifest (owner step)
 

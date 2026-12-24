@@ -45,6 +45,8 @@ describe("/privacy and the notice", () => {
       "handle",
       "the events you save",
       "the booking links you open",
+      "whether you tell us you booked",
+      "whether you finish",
       "the reviews you write",
       "WhatsApp, a service of Meta",
       "one-way scrambled form of your phone number",

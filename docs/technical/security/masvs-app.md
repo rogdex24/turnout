@@ -188,7 +188,7 @@ limited by the server (3 submits a day).
   release bundle carries no `10.0.2.2` and no dev or e2e scheme (`config/variants.test.ts`: "preview and production
   throw without one"; `config/bundleScan.ts` `DEV_ONLY_STRINGS`).
 - Every API call goes through one client, `src/api/client.ts`, with a timeout and an error mapping (tests in
-  `src/api/client.test.ts`). The app loads no web page inside itself (PLATFORM-2).
+  `src/api/client.test.ts`). The only web page the app loads inside itself is the Instagram reel embed (PLATFORM-2).
 - The only other hosts the release app talks to are Expo Updates, Sentry and PostHog (both only after consent), the Expo
   push service (through our server), and Google Maps tiles through the Maps SDK. All use TLS.
 - Server TLS settings (version, HSTS, certificate renewal) are in `docs/technical/security/masvs-server.md` and `docs/technical/deploy.md`.
@@ -236,13 +236,15 @@ written decision, not an omission.
 - Libraries add some permissions at the Gradle merge step (for example `POST_NOTIFICATIONS` from `expo-notifications`).
   **Owner step:** dump the merged manifest of the production AAB with `bundletool dump manifest` and compare it with
   `apps/mobile/store/permissions.md` and the Data safety form before the first upload.
-- The `queries` block names only `com.whatsapp` and `com.whatsapp.w4b`, so the installed check works without the broad
-  package visibility permission.
+- The `queries` block names `com.whatsapp` and `com.whatsapp.w4b`, and `expo-web-browser` adds the Custom Tabs service, so both
+  checks work without the broad package visibility permission.
 
 ### PLATFORM-2: the app uses WebViews securely (L1)
 
-The app has no WebView. `react-native-webview` is not a dependency. The privacy notice and the grievance details are native
-screens. A link that leaves the app opens in the system browser and only after `safeWebUrl` (`src/model/externalLink.ts`)
+The app has one WebView, the Instagram embed on the Reels tab (`src/screens/reels/InstagramEmbed.tsx`). The privacy notice and
+the grievance details are native screens. Booking pages and listings never load in a WebView: `src/api/browser.ts` opens them in
+the system's browser tab (Chrome Custom Tabs, Safari View Controller), which the app cannot read or script. A web
+address from the catalogue (a booking page, a listing, a host's site) opens only after `safeWebUrl` (`src/model/externalLink.ts`)
 accepts it as http or https, so a bad catalogue row cannot open a script or another app's scheme
 (`src/model/externalLink.test.ts`).
 

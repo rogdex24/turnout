@@ -1,4 +1,5 @@
 import { refCodeSchema } from "@turnout/contract/app/activity";
+import { withReferral } from "@turnout/contract/referral";
 import { recordClick } from "../social/activity.js";
 import type { AppContext } from "./context.js";
 
@@ -18,7 +19,7 @@ function anonFromCookie(header: string | null): string | null {
 }
 
 /**
- * GET /go/:eventId[?ref=code]: counts one opened booking link, then 302s to the event's booking link. The visitor gets a random id
+ * GET /go/:eventId[?ref=code]: counts one opened booking link, then 302s to the event's booking link, marked as coming from us. The visitor gets a random id
  * in a cookie scoped to /go, so repeat clicks can be told apart without knowing who anyone is. A ref code that is not one we
  * could have issued is dropped. An event that is not listed or has no web link is a 404 and nothing is recorded.
  */
@@ -43,7 +44,7 @@ export function outboundRedirect(app: AppContext, request: Request): Response {
     now: app.now(),
   });
   if (target === null) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
-  const headers: Record<string, string> = { location: target, "cache-control": "no-store" };
+  const headers: Record<string, string> = { location: new URL(withReferral(target)).href, "cache-control": "no-store" };
   if (known === null) headers["set-cookie"] = `${ANON_COOKIE}=${anonId}; Path=/go; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`;
   return new Response(null, { status: 302, headers });
 }

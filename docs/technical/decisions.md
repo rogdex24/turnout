@@ -1045,3 +1045,40 @@ version is older than 14 days. The latest patch, 58.1.1 (2026-12-02), and the mo
 patch is removed. `jest-expo` stays at 58.0.11 and excluded, as before.
 
 These are native modules, so the change needs a new development build and a run on a phone before a release.
+
+## 2026-12-23: Booking opens in the system browser tab, and we ask "Did you book?"
+
+Decision. Book and the listing credit open in Chrome Custom Tabs or Safari View Controller through `expo-web-browser` 58.1.0
+(`apps/mobile/src/api/browser.ts`). The link carries `utm_source=turnout&utm_medium=referral`. When the person comes back, the ticket
+stub asks "Did you book?" and the answer goes in `booking_answer`. The admin's event list shows book taps and the people who said
+they booked, side by side.
+
+Why not a web view that watches for the confirmation page:
+
+- Payment breaks. Razorpay hides UPI apps in a web view unless the merchant's own checkout opts in, and calls a web view "not
+  recommended" (https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/webview.md). The checkout is not ours
+  to change.
+- Google refuses its sign-in in a web view (https://developers.google.com/identity/protocols/oauth2/policies), and a web view
+  does not share the logins and saved cards the person has in their browser.
+- District's terms forbid framing its pages. Rules that spot a confirmation page also break each time a site changes.
+
+Why the numbers are what they are:
+
+- The tab tells the app nothing about what happened in it, and none of our sources offers a conversion callback. A member's answer is
+  the only signal we can get without the host. Many people will not answer, so it is a floor.
+- A host can give the real number: Luma keeps the UTM values per guest and puts them in the guest list a host can download
+  (https://help.luma.com/p/event-referrals, https://help.luma.com/p/download-guest-csv), and MeraEvents has a registrations API that
+  needs the host's key (https://docs.meraevents.com/docs/api-integration/registration-data).
+- The link has no click id or member id. A Luma host already sees our tag next to each guest's name, and an id there would tie that
+  named guest to one Turnout account. The privacy notice says that we give hosts totals, and that a host may see a guest came from us.
+
+Details worth knowing:
+
+- `openBrowserAsync` resolves as soon as the tab opens on Android and when it closes on iOS. Setting the question after it works on
+  both, so nothing listens to the app's state.
+- It is called with no options. On Android that opens the tab in its own task, so switching to a UPI app and back keeps the page.
+- It is a native module: it needs a new development build and a store build, and cannot go out as an update over the air.
+- On iOS the page lies over the whole app, so a tapped notification or link closes it first (`closeInApp`).
+
+Not done: a reminder for a booked event, a booking question on the website, following a payment, and selling
+tickets ourselves.

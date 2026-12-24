@@ -7,6 +7,7 @@ export const DELETION_ERASED = [
   "Your phone number and your first name",
   "Your saved events and reels, and the hosts and series you follow",
   "The events you said you were going to alone, and whether you asked us to tell the host",
+  "Whether you told us you booked an event",
   "The events you said you went to, and your reviews",
   "Your notifications and the phones signed in to your account",
   "A photo, gender or handle you gave an earlier version of the app",

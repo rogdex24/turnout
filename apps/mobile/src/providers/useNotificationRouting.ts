@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useReducer } from "react";
 import { AppState } from "react-native";
+import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
 import { FOREGROUND, onPermissionChanged, type PushNative, pushRegistration, registerDevice, resolveTapRoute } from "@/api/notifications";
 import { useDeps } from "./AppProviders";
@@ -39,7 +40,10 @@ export function useNotificationRouting(native: PushNative): void {
   useEffect(() => {
     void native.setUpChannels().catch(() => undefined);
     native.setForegroundHandler(async () => FOREGROUND);
-    return native.onTap((data) => router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]));
+    return native.onTap((data) => {
+      closeInApp();
+      router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]);
+    });
   }, [native, router]);
 
   // `asked` re-runs this after the settings page's question, a new token, or a return to the app, so a fresh grant reaches the server.

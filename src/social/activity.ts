@@ -1,5 +1,12 @@
 import type { Database } from "bun:sqlite";
-import { CLICK_CHANNELS, type ClickChannel, type Follow, type FollowKind, type SavedEvent } from "@turnout/contract/app/activity";
+import {
+  type BookingState,
+  CLICK_CHANNELS,
+  type ClickChannel,
+  type Follow,
+  type FollowKind,
+  type SavedEvent,
+} from "@turnout/contract/app/activity";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { addMinutes } from "./dates.js";
@@ -46,6 +53,17 @@ CREATE TABLE IF NOT EXISTS outbound_click (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS idx_outbound_click_event ON outbound_click(event_id, at);
 CREATE INDEX IF NOT EXISTS idx_outbound_click_member ON outbound_click(member_id) WHERE member_id IS NOT NULL;
+
+-- The member's own answer to "Did you book?" after opening a booking link. Their word, never proof of payment. One per member and
+-- event; a later answer replaces it. Erasure deletes it.
+CREATE TABLE IF NOT EXISTS booking_answer (
+  member_id TEXT NOT NULL REFERENCES member(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL REFERENCES event(id) ON DELETE CASCADE,
+  is_booked INTEGER NOT NULL CHECK (is_booked IN (0, 1)),
+  answered_at TEXT NOT NULL,
+  PRIMARY KEY (member_id, event_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_booking_answer_event ON booking_answer(event_id);
 `;
 
 /** Creates the activity tables. Runs after the social base, since every table here points at `member`. */
@@ -184,10 +202,41 @@ export function recordClick(db: Database, click: Click): string | null {
   return target;
 }
 
-/** Erasure: saves and follows go, clicks stay as counts with no member. Runs inside `eraseMember`'s transaction. */
+/** Whether to ask the member "Did you book?" about a listed event, or null when there is no such listed event. */
+export function bookingState(db: Database, memberId: string, eventId: string): BookingState | null {
+  if (db.query("SELECT 1 FROM listable_event WHERE id = ?").get(eventId) === null) return null;
+  const answer = db
+    .query("SELECT is_booked, answered_at FROM booking_answer WHERE member_id = ? AND event_id = ?")
+    .get(memberId, eventId) as {
+    is_booked: number;
+    answered_at: string;
+  } | null;
+  if (answer?.is_booked === 1) return "booked";
+  // After a "not yet", only a newer visit to the booking page is worth asking about.
+  const unanswered = db
+    .query("SELECT 1 FROM outbound_click WHERE member_id = ? AND event_id = ? AND at > ? LIMIT 1")
+    .get(memberId, eventId, answer?.answered_at ?? "");
+  return unanswered === null ? "none" : "ask";
+}
+
+/**
+ * Stores the member's answer, replacing an earlier one. False when there is no such event: a yes needs a listed one, while a no only
+ * needs the event to exist, so a yes can always be taken back.
+ */
+export function setBookingAnswer(db: Database, memberId: string, eventId: string, booked: boolean, now: Date): boolean {
+  if (db.query(`SELECT 1 FROM ${booked ? "listable_event" : "event"} WHERE id = ?`).get(eventId) === null) return false;
+  db.query(
+    `INSERT INTO booking_answer (member_id, event_id, is_booked, answered_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (member_id, event_id) DO UPDATE SET is_booked = excluded.is_booked, answered_at = excluded.answered_at`,
+  ).run(memberId, eventId, booked ? 1 : 0, now.toISOString());
+  return true;
+}
+
+/** Erasure: saves, follows and booking answers go, clicks stay as counts with no member. Runs inside `eraseMember`'s transaction. */
 export function eraseActivity(db: Database, memberId: string): void {
   db.query("DELETE FROM event_save WHERE member_id = ?").run(memberId);
   db.query("DELETE FROM follow WHERE member_id = ?").run(memberId);
+  db.query("DELETE FROM booking_answer WHERE member_id = ?").run(memberId);
   db.query("UPDATE outbound_click SET member_id = NULL WHERE member_id = ?").run(memberId);
 }
 

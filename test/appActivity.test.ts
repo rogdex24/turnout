@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { followsResponseSchema, savedEventsResponseSchema } from "@turnout/contract/app/activity";
+import { bookingResponseSchema, followsResponseSchema, savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { noticeListResponseSchema } from "@turnout/contract/app/notices";
+import { withReferral } from "@turnout/contract/referral";
+import { listEvents } from "../src/admin/api.js";
 import { outboundRedirect, runTickerPass } from "../src/app-api/index.js";
 import { queueEventReminders, queueNewDateNotices } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
@@ -125,7 +127,7 @@ describe("outbound clicks", () => {
     const { t } = await world();
     const first = outboundRedirect(t.app, new Request("http://localhost/go/ev-soon?ref=partner1"));
     expect(first.status).toBe(302);
-    expect(first.headers.get("location")).toBe("https://tickets.example/ev-soon");
+    expect(first.headers.get("location")).toBe("https://tickets.example/ev-soon?utm_source=turnout&utm_medium=referral");
     const cookie = first.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(/^turnout_anon=[0-9a-f-]{36}; Path=\/go; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax$/);
     const anon = cookie.split(";")[0] as string;
@@ -147,6 +149,98 @@ describe("outbound clicks", () => {
     expect(outboundRedirect(t.app, new Request("http://localhost/go/nope")).status).toBe(404);
     expect(outboundRedirect(t.app, new Request("http://localhost/go/ev-past", { method: "POST" })).status).toBe(405);
     expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(0);
+  });
+});
+
+describe("the booking redirect", () => {
+  test("percent-encodes a link with characters a header cannot carry", async () => {
+    const { t } = await world();
+    t.db.query("UPDATE event SET booking_url = 'https://tickets.example/jazz-•-தமிழ்?d=1' WHERE id = 'ev-soon'").run();
+    const response = outboundRedirect(t.app, new Request("http://localhost/go/ev-soon"));
+    expect(response.headers.get("location")).toBe(
+      `https://tickets.example/jazz-%E2%80%A2-${encodeURIComponent("தமிழ்")}?d=1&utm_source=turnout&utm_medium=referral`,
+    );
+  });
+});
+
+describe("booking answers", () => {
+  test("asks after a tap, remembers a yes, and asks again only when a tap follows a not yet", async () => {
+    const { t, me } = await world();
+    const other = await memberSession(t, 1);
+    const state = async (token = me.token) =>
+      bookingResponseSchema.parse(await (await t.call("GET", "/events/ev-soon/booking", { token })).json()).state;
+    const tap = () => t.call("POST", "/events/ev-soon/click", { token: me.token, body: {} });
+    const answer = (booked: boolean) => t.call("PUT", "/events/ev-soon/booking", { token: me.token, body: { booked } });
+
+    expect(await state()).toBe("none");
+    await tap();
+    expect(await state()).toBe("ask");
+    expect(await state(other.token)).toBe("none");
+
+    t.clock.advance(60_000);
+    expect((await answer(false)).status).toBe(204);
+    expect(await state()).toBe("none");
+    t.clock.advance(60_000);
+    await tap();
+    expect(await state()).toBe("ask");
+
+    expect((await answer(true)).status).toBe(204);
+    expect((await answer(true)).status).toBe(204);
+    t.clock.advance(60_000);
+    await tap(); // back to the booking page to look at the ticket
+    expect(await state()).toBe("booked");
+    expect(t.db.query("SELECT member_id, event_id, is_booked FROM booking_answer").all()).toEqual([
+      { member_id: me.memberId, event_id: "ev-soon", is_booked: 1 },
+    ]);
+  });
+
+  test("a yes can be taken back after the event stops being listed", async () => {
+    const { t, me } = await world();
+    const answer = (booked: boolean) => t.call("PUT", "/events/ev-soon/booking", { token: me.token, body: { booked } });
+    await answer(true);
+    t.db.query("UPDATE event SET state = 'delisted' WHERE id = 'ev-soon'").run();
+    expect((await answer(true)).status).toBe(404);
+    expect((await answer(false)).status).toBe(204);
+    expect(count(t.db, "SELECT is_booked AS n FROM booking_answer")).toBe(0);
+  });
+
+  test("needs a session, a strict body and query, and a listed event", async () => {
+    const { t, me } = await world();
+    const put = (body: unknown, path = "/events/ev-soon/booking") => t.call("PUT", path, { token: me.token, body });
+    expect((await t.call("PUT", "/events/ev-soon/booking", { body: { booked: true } })).status).toBe(401);
+    expect((await put({})).status).toBe(400);
+    expect((await put({ booked: 1 })).status).toBe(400);
+    expect((await put({ booked: true, amount: 499 })).status).toBe(400);
+    expect((await put({ booked: true }, "/events/ev-soon/booking?x=1")).status).toBe(400);
+    expect((await put({ booked: true }, "/events/nope/booking")).status).toBe(404);
+    expect((await t.call("GET", "/events/nope/booking", { token: me.token })).status).toBe(404);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM booking_answer")).toBe(0);
+  });
+
+  test("the admin's event list counts the taps and the people who said they booked", async () => {
+    const { t, me } = await world();
+    const other = await memberSession(t, 1);
+    for (const token of [me.token, me.token, other.token]) await t.call("POST", "/events/ev-soon/click", { token, body: {} });
+    outboundRedirect(t.app, new Request("http://localhost/go/ev-soon"));
+    await t.call("PUT", "/events/ev-soon/booking", { token: me.token, body: { booked: true } });
+    await t.call("PUT", "/events/ev-soon/booking", { token: other.token, body: { booked: false } });
+    const { events } = listEvents(t.db, new URLSearchParams());
+    expect(events.find((e) => e.id === "ev-soon")).toMatchObject({ bookTaps: 4, saidBooked: 1 });
+    expect(events.find((e) => e.id === "ev-past")).toMatchObject({ bookTaps: 0, saidBooked: 0 });
+  });
+});
+
+describe("withReferral", () => {
+  const TAG = "utm_source=turnout&utm_medium=referral";
+  test.each([
+    ["https://a.example/e", `https://a.example/e?${TAG}`],
+    ["https://a.example/e?id=1", `https://a.example/e?id=1&${TAG}`],
+    ["https://a.example/e?", `https://a.example/e?${TAG}`],
+    ["https://a.example/e?id=1#buy", `https://a.example/e?id=1&${TAG}#buy`],
+    ["https://a.example/e?utm_source=host", "https://a.example/e?utm_source=host"],
+  ])("%s", (link, tagged) => {
+    expect(withReferral(link)).toBe(tagged);
+    expect(withReferral(tagged)).toBe(tagged);
   });
 });
 
@@ -203,15 +297,17 @@ describe("guide notices", () => {
 });
 
 describe("erasure", () => {
-  test("removes saves and follows and keeps clicks with no member", async () => {
+  test("removes saves, follows and booking answers and keeps clicks with no member", async () => {
     const { t, me } = await world();
     seedHost(t.db, "organiser", "org-1");
     await t.call("PUT", "/events/ev-soon/save", { token: me.token });
     await t.call("PUT", "/organisers/org-1/follow", { token: me.token });
     await t.call("POST", "/events/ev-soon/click", { token: me.token, body: {} });
+    await t.call("PUT", "/events/ev-soon/booking", { token: me.token, body: { booked: true } });
     expect(eraseMember(t.db, me.memberId, { kind: "self" }, t.clock())).toMatchObject({ ok: true });
     expect(count(t.db, "SELECT COUNT(*) AS n FROM event_save")).toBe(0);
     expect(count(t.db, "SELECT COUNT(*) AS n FROM follow")).toBe(0);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM booking_answer")).toBe(0);
     expect(t.db.query("SELECT event_id, member_id FROM outbound_click").all()).toEqual([{ event_id: "ev-soon", member_id: null }]);
   });
 });

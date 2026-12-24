@@ -33,9 +33,9 @@ export interface EventViewProps {
   onBack: () => void;
   onRetry: () => void;
   onSeeEvents: () => void;
-  /** Opens a web address in the browser: the listing. */
+  /** Opens a web address in the browser tab over the app: the listing. */
   onOpenLink: (url: string) => void;
-  /** Opens the booking page in the browser. Kept apart from `onOpenLink` so the screen can count the tap. */
+  /** Opens the booking page in the browser tab. Kept apart from `onOpenLink` so the screen can count the tap. */
   onBook: (url: string) => void;
   onOpenHost: (hostId: string) => void;
   /** The event is in Saved. */
@@ -43,6 +43,8 @@ export interface EventViewProps {
   onToggleSave: () => void;
   /** The event has begun: Book and Save are left out, the review action stays. */
   started: boolean;
+  /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
+  bookingAnswer?: ReactNode;
   /** "I'm going alone" and the public count. Owned by the screen, like the review action. */
   goingAloneAction?: ReactNode;
   /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
@@ -124,14 +126,15 @@ function Facts({ event }: { event: ApiEventDetail }) {
   );
 }
 
-/** The ticket stub: venue and price over a dashed tear line, then Book (opens in the browser) and Save until the event starts. */
+/** The ticket stub: venue and price over a dashed tear line, then Book (opens the browser tab) and Save until the event starts. */
 function TicketStub({
   event,
   saved,
   started,
+  bookingAnswer,
   onBook,
   onToggleSave,
-}: Pick<EventViewProps, "saved" | "started" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
+}: Pick<EventViewProps, "saved" | "started" | "bookingAnswer" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
   const ticketUrl = safeWebUrl(event.ticket_url);
   const source = event.source.name;
   return (
@@ -141,6 +144,7 @@ function TicketStub({
         <>
           <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
           <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
+            {bookingAnswer}
             {ticketUrl ? (
               <Button
                 title={source ? copy.book(source) : copy.bookFallback}
@@ -288,7 +292,14 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
             </View>
           ) : null}
           <TagChips tags={event.tags} />
-          <TicketStub event={event} saved={props.saved} started={props.started} onBook={props.onBook} onToggleSave={props.onToggleSave} />
+          <TicketStub
+            event={event}
+            saved={props.saved}
+            started={props.started}
+            bookingAnswer={props.bookingAnswer}
+            onBook={props.onBook}
+            onToggleSave={props.onToggleSave}
+          />
           <GoingAlone newcomer={event.newcomer} />
           {props.goingAloneAction}
           {props.reviewAction}

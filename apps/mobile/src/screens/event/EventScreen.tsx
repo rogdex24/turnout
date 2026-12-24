@@ -1,17 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
+import { askBooked } from "@/api/booking";
+import { openInApp } from "@/api/browser";
 import { eventDetailQuery } from "@/api/events";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted } from "@/model/eventTime";
-import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
+import { BookingAnswer } from "./BookingAnswer";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
 import { GoingAloneAction } from "./GoingAloneAction";
@@ -25,19 +26,13 @@ export interface EventScreenProps {
   onOpenHost: (hostId: string) => void;
 }
 
-/** Hands a web address to the browser. A link that is not http or https never leaves the app. */
-function openInBrowser(url: string) {
-  const safe = safeWebUrl(url);
-  if (safe) void Linking.openURL(safe).catch(() => undefined);
-}
-
 /** One event on live data: the detail, the member's saves for the Save button, and the reviews. */
 export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
-  const { prefs } = useDeps();
+  const { prefs, queryClient } = useDeps();
   const shown = query.data !== undefined;
   const saved = isSaved(saves.data, eventId);
   // Read once a minute, so a page left open drops Book and Save when the event begins.
@@ -59,17 +54,18 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
       onBack={onBack}
       onRetry={() => void query.refetch()}
       onSeeEvents={onSeeEvents}
-      onOpenLink={openInBrowser}
+      onOpenLink={(url) => void openInApp(url)}
       onOpenHost={onOpenHost}
       onBook={(url) => {
         telemetry(prefs).track("book_tapped", { event_id: eventId });
         moments.booked();
-        // Counted on the server for the host; the browser opens without waiting for it.
+        // Counted on the server for the host; the browser tab opens without waiting for it.
         recordClick(api, eventId);
-        openInBrowser(url);
+        void openInApp(url).then((opened) => (opened ? askBooked(api, queryClient, eventId) : undefined));
       }}
       saved={saved}
       started={query.data ? eventStarted(query.data, now) : false}
+      bookingAnswer={<BookingAnswer eventId={eventId} />}
       onToggleSave={() => {
         if (!query.data) return;
         const next = !saved;

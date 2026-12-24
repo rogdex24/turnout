@@ -1,4 +1,5 @@
 import { act, render, waitFor } from "@testing-library/react-native";
+import { dismissBrowser } from "expo-web-browser";
 import { AppState, type AppStateStatus } from "react-native";
 import { type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
@@ -73,6 +74,8 @@ describe("useNotificationRouting", () => {
     const { native, tap } = fakeNative();
     await open(native);
     await act(async () => tap({ kind: "meet_card_live", noticeId: "n1", planId: "p1" }));
+    // A booking page left over the app would hide the screen the tap opens.
+    expect(dismissBrowser).toHaveBeenCalled();
     await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/"));
     mockNavigate.mockClear();
     await act(async () => tap({ hello: "world" }));

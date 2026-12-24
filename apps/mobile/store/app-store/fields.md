@@ -32,7 +32,7 @@ App Store Connect, App information, Age Rating (https://developer.apple.com/help
 | --- | --- | --- |
 | Parental controls | No | |
 | Age assurance | No | There is no age check; nothing claims one |
-| Unrestricted web access | No | Booking and Instagram links open in the system browser, outside the app; the reels web view loads Instagram embeds only |
+| Unrestricted web access | No | Booking pages and listings open in Safari View Controller, whose address field is read-only; host and Instagram links open outside the app; the reels web view loads Instagram embeds only |
 | User-generated content | Yes | Public reviews with a first name. Moderated by the operator; review rules in the terms |
 | Social media | No | No profiles, feeds of people or following of people |
 | Messaging and chat | No | |
@@ -73,7 +73,7 @@ What to try:
 5. Saved, past events: one event is marked as attended. Open it and write a review. Reviews are public with a first name only, and our team removes ones that break the rules in the terms.
 6. You tab: privacy notice, terms of use, grievance officer, "Share usage data" (off by default) and Delete account, which deletes the account in the app after a code.
 
-Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the browser; Turnout sells nothing and takes no payment.
+Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the phone's browser tab; Turnout sells nothing and takes no payment.
 
 To report a review: tap Report under it on the event page. Your email app opens a message to the grievance officer with the review and the event named. We acknowledge within 24 hours.
 ```

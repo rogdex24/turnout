@@ -27,6 +27,7 @@
     "./category": "./category.ts",
     "./events": "./events.ts",
     "./profile": "./profile.ts",
+    "./referral": "./referral.ts",
     "./tags": "./tags.ts",
     "./ticket": "./ticket.ts"
   },

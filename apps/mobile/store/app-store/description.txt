@@ -17,7 +17,7 @@ What we ask for
 
 Your privacy
 - Nobody else sees your phone number, your saves or your follows.
-- Hosts see how many people Turnout sent them, never who.
+- We tell hosts how many people Turnout sent them, never names. If you book, the ticket site may show the host that you came from Turnout.
 - Usage data and crash reports are off until you turn them on.
 - We do not sell your data and there is no advertising.
 - You can delete your account in the app at any time, on the You tab.

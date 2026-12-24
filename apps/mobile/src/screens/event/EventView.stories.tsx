@@ -3,6 +3,7 @@ import { eventDetailFixture } from "@/api/eventFixtures";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { ReviewActionView } from "@/screens/review/ReviewAction";
 import { Matrix } from "@/ui/storybook/Matrix";
+import { BookingAnswerView } from "./BookingAnswer";
 import { EventReviewsView } from "./EventReviews";
 import { EventView, type EventViewProps } from "./EventView";
 
@@ -44,6 +45,10 @@ const NO_REVIEWS = eventReviewsFixture({
 export const Loading: Story = { render: framed({ detail: { status: "loading" } }) };
 export const Ready: Story = { render: ready() };
 export const Saved: Story = { render: ready(eventDetailFixture(), { saved: true }) };
+/** Back from the booking page. */
+export const AskBooked: Story = {
+  render: ready(eventDetailFixture(), { bookingAnswer: <BookingAnswerView state="ask" onAnswer={noop} /> }),
+};
 /** A listing with no host, no series, no tags, no newcomer notes and no reviews yet. */
 export const Bare: Story = {
   render: ready(
