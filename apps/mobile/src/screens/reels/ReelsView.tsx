@@ -83,7 +83,8 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
     return found === -1 ? Math.min(at.index, Math.max(reels.length - 1, 0)) : found;
   };
   const activeIndex = indexOf(active);
-  const settledIndex = indexOf(settled);
+  // No id is the first reel before any swipe, or the page after the last reel: at rest there, no reel has settled.
+  const settledIndex = settled.id === null ? settled.index : indexOf(settled);
   const activeId = reels[activeIndex]?.id ?? null;
 
   // Reels added or expired ahead moved the active reel to another index: keep it on screen.

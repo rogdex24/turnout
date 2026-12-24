@@ -100,10 +100,27 @@ describe("the location question", () => {
     expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
-  it("asks the phone's question when the phone could not say what it allows", async () => {
+  it("has both answers when the phone could not say what it allows, since it may ask nothing", async () => {
     permission.mockRejectedValue(new Error("no service"));
     await open(LocationScreen);
-    expect(await screen.findAllByRole("button")).toHaveLength(1);
+    expect(await screen.findAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByText(/asks you next/)).toBeNull();
+  });
+
+  it.each([
+    ["allows it by now", async () => ({ status: "granted", canAskAgain: true })],
+    ["will not ask any more", async () => ({ status: "denied", canAskAgain: false })],
+    ["cannot say", async () => Promise.reject(new Error("no service"))],
+  ])("Continue is no yes when the phone %s: it brings up both answers", async (_name, later) => {
+    const app = await open(LocationScreen);
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    permission.mockImplementation(later);
+    await fireEvent.press(screen.getByTestId("location-yes"));
+    expect(await screen.findByTestId("location-no")).toBeOnTheScreen();
+    expect(ask).not.toHaveBeenCalled();
+    expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+    await fireEvent.press(screen.getByTestId("location-no"));
+    expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBe("0");
   });
 
   it("Continue asks the phone's question, waits for it, and moves on whatever the answer", async () => {

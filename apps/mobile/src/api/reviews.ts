@@ -31,7 +31,11 @@ export async function markAttended(api: ApiClient, eventId: string): Promise<voi
 /** Mutation options for "I went". The cached reviews take it, so the event page and the review form both move on. */
 export const attendMutation = (api: ApiClient, queryClient: QueryClient, eventId: string) => ({
   mutationFn: () => markAttended(api, eventId),
-  onSuccess: () => updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, attended: true })),
+  onSuccess: async () => {
+    // A read that began before the write would answer that they did not go.
+    await queryClient.cancelQueries({ queryKey: queryKeys.reviews(eventId) });
+    updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, attended: true }));
+  },
 });
 
 /** Writes or replaces the caller's review. 403 without attendance or for a removed review, 409 outside the window. */

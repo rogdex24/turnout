@@ -69,7 +69,7 @@ function rounded({ lat, lng, accuracyM }: Fix): Fix {
   return { lat: roundCoordinate(lat), lng: roundCoordinate(lng), accuracyM: accuracyM !== null && accuracyM >= 0 ? accuracyM : null };
 }
 
-/** Where the phone is, rounded to about 100 metres, or null when it cannot say in time or the person signed out. The caller has checked the permission. */
+/** Where the phone is, rounded to about 100 metres, or null when it cannot say in time or the person signed out. The caller has checked the permission, and checks it again before it uses the place: a look can take long. */
 export async function findPlace(native: LocationNative, now: () => number = Date.now): Promise<Fix | null> {
   if (place !== null && now() - place.at < PLACE_MAX_AGE_MS) return place.fix;
   const before = forgotten;
@@ -77,7 +77,10 @@ export async function findPlace(native: LocationNative, now: () => number = Date
   const deadline = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), PLACE_DEADLINE_MS);
   });
-  const read = async () => (await native.lastKnown(PLACE_MAX_AGE_MS).catch(() => null)) ?? (await native.current().catch(() => null));
+  const read = async () => {
+    const known = await native.lastKnown(PLACE_MAX_AGE_MS).catch(() => null);
+    return known !== null || forgotten !== before ? known : native.current().catch(() => null);
+  };
   const fix = await Promise.race([read(), deadline]).finally(() => clearTimeout(timer));
   if (fix === null || forgotten !== before) return null;
   place = { at: now(), fix: rounded(fix) };
@@ -120,7 +123,8 @@ export async function syncLocation({ api, prefs, native, now = Date.now }: SyncP
   }
   if (sent !== undefined && Math.abs(now() - Number(sent)) < SEND_EVERY_MS) return null;
   const fix = await findPlace(native, now);
-  if (fix === null || !same()) return null;
+  // Taken back while the phone looked: the next try has the server forget the place.
+  if (fix === null || !same() || !(await locationAllowed(prefs, native)) || !same()) return null;
   // The server can take the place and its answer be lost: until it answers we do not know, so a no after this is sent.
   prefs.remove(PREF_KEYS.locationSent);
   const { area } = await putLocation(api, fix);

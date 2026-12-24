@@ -372,6 +372,51 @@ describe("HomeScreen", () => {
         expect(await screen.findByTestId(card)).toBeOnTheScreen();
       });
 
+      it("asks nothing about the last place when a paused read goes on after the permission is gone", async () => {
+        const app = await openNear();
+        app.transport.set("GET /api/events", new TypeError("Network request failed"));
+        await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+        const paused = () => app.queryClient.getQueryCache().findAll({ fetchStatus: "paused" });
+        await waitFor(() => expect(paused()).toHaveLength(1), { timeout: 5_000 });
+        app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
+        const before = eventCalls(app).length;
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        await act(async () => app.deps.connectivity.report(true));
+        await settle();
+        await back();
+        expect(paused()).toHaveLength(0);
+        expect(
+          eventCalls(app)
+            .slice(before)
+            .map((params) => params.get("lng")),
+        ).not.toContain("78.39");
+        expect(selected("area-all")).toBe(true);
+      });
+
+      it("asks nothing about the place a pull was looking for when the permission is gone by then", async () => {
+        const app = await openNear();
+        forgetPlace();
+        let found: () => void = () => undefined;
+        phone.lastKnown.mockReturnValue(
+          new Promise((resolve) => {
+            found = () => resolve({ lat: 17.450_12, lng: 78.390_04, accuracyM: 20 });
+          }),
+        );
+        const before = eventCalls(app).length;
+        await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+        await settle();
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        await back();
+        await act(async () => found());
+        await settle();
+        expect(
+          eventCalls(app)
+            .slice(before)
+            .map((params) => params.get("lng")),
+        ).not.toContain("78.39");
+        expect(selected("area-all")).toBe(true);
+      });
+
       it("lets an area picked while the phone looks for itself again win", async () => {
         const app = await openNear();
         forgetPlace();

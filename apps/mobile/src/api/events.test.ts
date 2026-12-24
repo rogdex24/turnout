@@ -114,6 +114,33 @@ describe("searchQuery", () => {
   });
 });
 
+describe("a list around a place", () => {
+  const near = { lat: 17.44, lng: 78.35 };
+
+  it("asks before each request whether the place may still be read, the next page and a retry too", async () => {
+    const { net, api, queryClient } = setup({
+      "GET /api/events": [json(200, eventPage(EVENTS, "c1")), json(500, {}), json(200, eventPage(EVENTS))],
+    });
+    let allowed = true;
+    const query = { ...eventsListQuery(api, near, async () => allowed), retry: 1, retryDelay: 1 };
+    const observer = new InfiniteQueryObserver(queryClient, query);
+    const stop = observer.subscribe(() => undefined);
+    await observer.refetch({ cancelRefetch: false });
+    expect(net.calls).toHaveLength(1);
+    allowed = false;
+    expect((await observer.fetchNextPage()).isError).toBe(true);
+    await observer.refetch();
+    expect(net.calls).toHaveLength(1);
+    stop();
+  });
+
+  it("asks for nothing when nobody says the place may be read", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, near))).rejects.toThrow();
+    expect(net.calls).toHaveLength(0);
+  });
+});
+
 describe("a list that has gone old", () => {
   afterEach(() => {
     onlineManager.setOnline(true);
@@ -126,7 +153,7 @@ describe("a list that has gone old", () => {
     ["a place", { lat: 17.44, lng: 78.35 }, 0],
   ])("around %s", async (_name, filters, reads) => {
     const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
-    const query = eventsListQuery(api, filters);
+    const query = eventsListQuery(api, filters, async () => true);
     queryClient.mount();
     const old = () => queryClient.setQueryData(query.queryKey, { pages: [eventPage(EVENTS)], pageParams: [null] }, { updatedAt: 1 });
     old();

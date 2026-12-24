@@ -74,6 +74,7 @@ export function createPostHogClient({ key, host, store }: { key: string; host?: 
   // The SDK checks consent when an event is made, not when it is sent, and a reset asks for the new person's flags. While opted out
   // every request is refused here instead, with an answer the SDK does not try again. The native part has requests of its own that do
   // not pass here: the rest of a recording, and after a sign-out one request for flags under a new random id, with no member id in it.
+  // On iPhone that one also has a device id, which the SDK keeps through a sign-out.
   const send = sdk.fetch.bind(sdk);
   sdk.fetch = async (url, options) =>
     sdk.optedOut ? { status: 403, text: async () => "Usage data is off", json: async () => ({}) } : send(url, options);

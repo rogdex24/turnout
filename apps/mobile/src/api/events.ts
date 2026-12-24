@@ -37,10 +37,17 @@ export function fetchEventsPage(api: ApiClient, filters: EventFilters | { q: str
   });
 }
 
-export const eventsListQuery = (api: ApiClient, filters: EventFilters) =>
+/**
+ * `mayReadPlace` is asked before every request for a list around a place: a retry that waited for the network, and a page asked for
+ * later, can go out after the person took their permission back. Without it such a list asks for nothing.
+ */
+export const eventsListQuery = (api: ApiClient, filters: EventFilters, mayReadPlace: () => Promise<boolean> = async () => false) =>
   infiniteQueryOptions({
     queryKey: queryKeys.eventsList(filters),
-    queryFn: ({ pageParam }) => fetchEventsPage(api, filters, pageParam),
+    queryFn: async ({ pageParam }) => {
+      if (filters.lat !== undefined && !(await mayReadPlace())) throw new Error("the place may not be read any more");
+      return fetchEventsPage(api, filters, pageParam);
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
     // A list around a place is never read again by itself: Home first finds out whether it may still read the person's place.

@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { AppState, Linking } from "react-native";
 import { telemetry } from "@/analytics";
 import { areasQuery, type EventFilters, eventsListQuery, refreshEventsList } from "@/api/events";
+import { locationAllowed } from "@/api/location";
 import { nativeLocation } from "@/api/locationNative";
 import { pendingRead, stalledOffline } from "@/model/apiError";
 import { dayGroups, istDate, listItems, mergePages } from "@/model/eventList";
@@ -40,7 +41,8 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   const today = istDate(now);
   const eventFilters = (chosen: HomeFilters) => toEventFilters(chosen, Date.parse(`${today}T12:00:00+05:30`));
   const filters = eventFilters(homeFilters);
-  const shows = useInfiniteQuery({ ...eventsListQuery(api, filters), placeholderData: keepPreviousData });
+  const listQuery = (wanted: EventFilters) => eventsListQuery(api, wanted, () => locationAllowed(prefs, nativeLocation));
+  const shows = useInfiniteQuery({ ...listQuery(filters), placeholderData: keepPreviousData });
 
   const names = filterNames(homeFilters).join(",");
   // Near me finds the person again by itself, which is not another choice of theirs.
@@ -107,7 +109,7 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
     // Every other list reads itself again on a return, once it is old (`eventsListQuery`). This does the same, later.
     if (homeFilters.near === null) return;
     const follow = await followNear();
-    if (follow !== null) await queryClient.prefetchInfiniteQuery(eventsListQuery(api, follow));
+    if (follow !== null) await queryClient.prefetchInfiniteQuery(listQuery(follow));
   });
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => state === "active" && void onFront());

@@ -69,6 +69,17 @@ describe("findPlace", () => {
     expect(await theirs).toEqual(ROUNDED);
   });
 
+  it("begins no new reading for a person who signed out while the phone looked for one it knew", async () => {
+    const native = phone({
+      lastKnown: jest.fn(async () => {
+        forgetPlace();
+        return null;
+      }),
+    });
+    expect(await findPlace(native, () => NOW)).toBeNull();
+    expect(native.current).not.toHaveBeenCalled();
+  });
+
   it("gives up on a reading that never comes, and on one that fails", async () => {
     jest.useFakeTimers();
     try {
@@ -201,6 +212,24 @@ describe("syncLocation", () => {
     expect(sent()).toEqual([]);
     expect(native.lastKnown).toHaveBeenCalledTimes(during === "lastKnown" ? 1 : 0);
     expect(prefs.getString(PREF_KEYS.locationSent)).toBeUndefined();
+  });
+
+  it("sends no place when the yes or the permission is taken back while the phone looks for it", async () => {
+    for (const end of ["permission", "answer"] as const) {
+      forgetPlace();
+      const native = phone();
+      const { sync, sent, prefs } = setup(native);
+      jest.mocked(native.lastKnown).mockImplementationOnce(async () => {
+        if (end === "permission") jest.mocked(native.permission).mockResolvedValue({ status: "denied", canAskAgain: false });
+        else prefs.set(PREF_KEYS.locationAnswer, "0");
+        return FIX;
+      });
+      expect(await sync()).toBeNull();
+      expect(sent()).toEqual([]);
+      // The next try has the server forget what it may hold.
+      await sync();
+      expect(sent().map(([method]) => method)).toEqual(["DELETE"]);
+    }
   });
 
   it("writes and answers nothing for the next person when the member signs out while a send is on its way", async () => {

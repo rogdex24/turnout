@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { telemetry } from "@/analytics";
 import { findPlace, type LocationNative, locationAllowed, sameMember, syncLocation, USEFUL_ACCURACY_M } from "../api/location";
+import type { KeyValueStore } from "../api/prefs";
 import type { NearPlace } from "../model/homeFilters";
 import { useDeps } from "./AppProviders";
 import type { AppDeps } from "./deps";
@@ -16,9 +17,12 @@ export async function askForLocation({ prefs, localFlags }: Omit<Parts, "api">, 
   const same = sameMember(prefs);
   try {
     const before = await native.permission();
+    // Signed out meanwhile: the next person is asked nothing on this one's tap.
+    if (!same()) return "refused";
     if (before.status === "granted") return "granted";
     if (!before.canAskAgain) return "blocked";
     const allowed = (await native.requestPermission()).status === "granted";
+    if (!same()) return "refused";
     telemetry(prefs).track("location_answered", { allowed });
     return allowed ? "granted" : "refused";
   } finally {
@@ -43,9 +47,11 @@ export function shareLocation({ api, prefs }: Omit<Parts, "localFlags">, native:
 /** `off` is the phone's own location switch, and `not_found` a phone that cannot say where it is. */
 export type NearMe = { kind: "found"; near: NearPlace } | { kind: "off" | "not_found" | Exclude<LocationAsk, "granted"> };
 
-async function nearPlace(native: LocationNative): Promise<NearMe> {
+/** `blocked` when the yes or the permission was taken back while the phone looked. */
+async function nearPlace(prefs: KeyValueStore, native: LocationNative): Promise<NearMe> {
   const place = await findPlace(native);
   if (place === null) return { kind: "not_found" };
+  if (!(await locationAllowed(prefs, native).catch(() => false))) return { kind: "blocked" };
   const { lat, lng, accuracyM } = place;
   return { kind: "found", near: { lat, lng, exact: accuracyM !== null && accuracyM <= USEFUL_ACCURACY_M } };
 }
@@ -58,10 +64,12 @@ export async function findNearMe(parts: Parts, native: LocationNative): Promise<
     if (!(await native.enabled())) return { kind: "off" };
     if (!same()) return { kind: "not_found" };
     const asked = await askForLocation(parts, native);
-    if (asked !== "granted") return { kind: asked };
     if (!same()) return { kind: "not_found" };
-    const found = await nearPlace(native);
-    if (found.kind === "found") void shareLocation(parts, native);
+    if (asked !== "granted") return { kind: asked };
+    const found = await nearPlace(parts.prefs, native);
+    // Taken back just now: they know, so this is not the `blocked` that opens the phone's settings.
+    if (found.kind !== "found" || !same()) return { kind: "not_found" };
+    void shareLocation(parts, native);
     return found;
   } catch {
     return { kind: "not_found" };
@@ -76,7 +84,7 @@ export async function findNearMeAgain({ prefs }: Pick<Parts, "prefs">, native: L
   const same = sameMember(prefs);
   const allowed = await locationAllowed(prefs, native).catch(() => false);
   if (!allowed || !same()) return { kind: "blocked" };
-  const found = await nearPlace(native);
+  const found = await nearPlace(prefs, native);
   return same() ? found : { kind: "blocked" };
 }
 

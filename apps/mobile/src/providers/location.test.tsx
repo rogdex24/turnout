@@ -99,6 +99,23 @@ describe("findNearMe", () => {
     expect(await findNearMeAgain(deps, phone(granted))).toMatchObject({ kind: "found" });
   });
 
+  it("gives no place when the permission is taken back while the phone looks for it", async () => {
+    const { deps, transport } = await app();
+    const native = phone(granted);
+    const revoked = async () => {
+      native.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+      return FIX;
+    };
+    native.lastKnown.mockImplementationOnce(revoked);
+    // Not "blocked", which opens the phone's settings: that is where they have just been.
+    expect(await findNearMe(deps, native)).toEqual({ kind: "not_found" });
+    forgetPlace();
+    native.permission.mockResolvedValue(granted);
+    native.lastKnown.mockImplementationOnce(revoked);
+    expect(await findNearMeAgain(deps, native)).toEqual({ kind: "blocked" });
+    expect(transport.callsTo("PUT /me/location")).toHaveLength(0);
+  });
+
   it("says why there is no place", async () => {
     const { deps } = await app();
     const off = phone(granted);
@@ -144,6 +161,19 @@ describe("two people on one phone", () => {
     });
     expect(await findNearMe(made.deps, native)).toEqual({ kind: "not_found" });
     expect(native.lastKnown).not.toHaveBeenCalled();
+    expect(made.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+  });
+
+  it("does not bring up the phone's question for the next one, nor count one, when the first one's permission was being read", async () => {
+    const made = await app();
+    const native = phone(unasked, granted);
+    native.permission.mockImplementationOnce(async () => {
+      await next(made);
+      return unasked;
+    });
+    expect(await askForLocation(made.deps, native)).toBe("refused");
+    expect(native.requestPermission).not.toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalled();
     expect(made.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
   });
 

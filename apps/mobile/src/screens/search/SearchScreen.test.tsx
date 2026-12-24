@@ -257,6 +257,24 @@ describe("counting", () => {
     expect(searches()).toEqual([{ text: "comedy", results: 2, opened: true }]);
   });
 
+  it("counts the same words again when the person changed them in between, however quickly", async () => {
+    const app = await open(finds(CATALOGUE));
+    await lookFor("comedy");
+    await fireEvent.press(screen.getByTestId("event-card-open-mic"));
+    await type("jazz");
+    await pass(50);
+    await type("comedy");
+    await fireEvent(field(), "submitEditing");
+    await pass(20);
+    const rows = await counted(app);
+    expect(rows).toMatchObject([
+      { text: "comedy", openedEventId: "open-mic" },
+      { text: "comedy", openedEventId: null },
+    ]);
+    expect(rows[1]?.id).not.toBe(rows[0]?.id);
+    expect(searches()).toEqual([{ text: "comedy", results: 2, opened: true }]);
+  });
+
   it("counts nothing that the person did not have in front of them", async () => {
     const app = await openHeld();
     await lookFor("jazz");

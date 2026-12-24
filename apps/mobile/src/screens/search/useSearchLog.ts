@@ -41,7 +41,6 @@ export function useSearchLog({ typed, found, atOnce, front }: SearchLogInput) {
     openedAt.current = null;
   };
   const count = (what: Found, openedEventId: string | null = null) => {
-    if (openedAt.current !== null && openedAt.current !== typed) end();
     const { search, ended } = countSearch(current.current, what, randomUUID, openedEventId);
     report(ended);
     if (search === current.current) return;
@@ -51,6 +50,12 @@ export function useSearchLog({ typed, found, atOnce, front }: SearchLogInput) {
   const countSettled = (what: Found) => {
     if (openedAt.current !== typed) count(what);
   };
+
+  // At once and not when the next search is counted: the person can be back at the same words by then.
+  const onTyped = useEffectEvent((now: string) => {
+    if (openedAt.current !== null && openedAt.current !== now) end();
+  });
+  useEffect(() => onTyped(typed), [typed]);
 
   const onSettled = useEffectEvent(countSettled);
   const [text, results] = [settled?.text, settled?.results];

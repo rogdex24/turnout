@@ -522,6 +522,30 @@ describe("ReelsScreen", () => {
         expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_seen reel-3 reel"]);
       }));
 
+    test("a reel passed on the way to the page that loads more is no visit, and the reel that takes its place is", () =>
+      withFakeTimers(async () => {
+        let arrive: () => void = () => undefined;
+        const app = await open({
+          "GET /reels": [
+            json(200, { reels: [reel(1), reel(2)], next: "c1" }),
+            () =>
+              new Promise((resolve) => {
+                arrive = () => resolve(json(200, { reels: [reel(3)], next: null }));
+              }),
+          ],
+        });
+        await act(async () => fireEvent(screen.getByTestId("reels-list"), "endReached"));
+        await scroll(844);
+        await pass(40);
+        await scrollTo(1688);
+        await pass(1000);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel"]);
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", exit: "next" })]);
+        await act(async () => arrive());
+        await pass(50);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_seen reel-3 reel"]);
+      }));
+
     test("a pause stops the clock, and the show beside the reel ends the visit once it has settled", () =>
       withFakeTimers(async () => {
         const app = await open(feed);
