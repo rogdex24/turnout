@@ -1,7 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { homeKept, PREF_KEYS } from "@/api/prefs";
@@ -41,7 +41,9 @@ afterEach(async () => {
 let setFront: (front: boolean) => void = () => undefined;
 function Front({ children }: { children: ReactNode }) {
   const [front, set] = useState(true);
-  setFront = set;
+  useEffect(() => {
+    setFront = set;
+  }, []);
   return <IsFocusedContext value={front}>{children}</IsFocusedContext>;
 }
 
