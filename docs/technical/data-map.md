@@ -1,7 +1,7 @@
 # Data map
 
 What Turnout stores about people, why, where, who can see it and for how long. One row per column of every
-table in `src/social/schema.ts`. `test/socialSchema.test.ts` reads `PRAGMA table_info` for each social table
+table about people in `src/social/`. `test/socialSchema.test.ts` reads `PRAGMA table_info` for each social table
 and fails when a column is missing from this file or listed here but gone from the schema. It covers the
 tables below; each later milestone adds its tables here in the same commit.
 
@@ -100,7 +100,7 @@ Everything personal about a member, one row per live account. Erasure deletes th
 | --- | --- | --- | --- | --- |
 | `rate_bucket.bucket_key` | Keyed hash of a scope and a subject (a phone, an IP, a member) | Counts requests without storing the subject | Server only | One window |
 | `rate_bucket.window_start` | Start of the window, epoch seconds | Fixed-window counting | Server | One window |
-| `rate_bucket.window_seconds` | Length of the window | Tells the sweep when the row is dead | Server | One window; the `otp:sends` counter rows are kept 62 days for the monthly spend alert. Two more kinds of row use the same table, besides `otp:sends` (see below) |
+| `rate_bucket.window_seconds` | Length of the window | Tells the sweep when the row is dead | Server | One window; the `otp:sends` counter rows are kept 62 days for the monthly spend alert. Other kinds of row use the same table (see "Other rows in `rate_bucket`") |
 | `rate_bucket.count` | Requests in the window | The limit check | Server | One window |
 
 ### `device`
@@ -275,17 +275,67 @@ A member follows one organiser or one series. It drives the notice for a new dat
 
 ### `outbound_click`
 
-One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing.
+One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing. Bots, prefetches, requests with no browser name and the accounts in `STATS_EXCLUDED_MEMBERS` get their normal answer and leave no row. So does a click past the limit: 100 a day for one event from one address on the site, and 60 an hour for one member in the app. The link we send people to carries `utm_source=turnout` and `utm_medium=referral`, and nothing about the person.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
 | `outbound_click.id` | Click id (ULID) | Row identity | Server | Kept |
 | `outbound_click.event_id` | The event whose link was opened | Counts per event | Operator, as counts | Kept |
-| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to a later "did you go?" | Server | Set to null when the member is deleted; the count stays |
+| `outbound_click.member_id` | The signed-in member, for an app click | Ties a click to the later "did you go?", which goes to members who opened the booking link, saved the event or said they went | Server | Set to null when the member is deleted; the count stays |
 | `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
 | `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
 | `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
 | `outbound_click.at` | When | Counts per period | Operator | Kept |
+
+### `member_location`
+
+The last place a member's phone gave us, one row per member (`src/social/stats.ts`). It exists only for a member who allowed location in the app and on the phone. The app sends its place at most once an hour while it is open, and the server rounds what it gets again. Each new place replaces the one before, so there is no history.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `member_location.member_id` | The member | One row per member | Server | Until the member turns location off and next opens the app (`DELETE /me/location`), or is deleted |
+| `member_location.lat` | Latitude, rounded to three decimals, about 110 m | Finds the area | Server. No route and no admin page reads it back | Same |
+| `member_location.lng` | Longitude, rounded the same way | Same | Same | Same |
+| `member_location.accuracy_m` | The phone's own estimate in metres, or null | Tells an approximate place from a precise one | Server | Same |
+| `member_location.area` | The nearest area we name, `other` for Hyderabad away from all of them, or `outside` | Copied to the member's views and searches, so we see which areas people use Turnout in | The member; the operator, only as counts of people and searches per area | Same |
+| `member_location.at` | When the place came in | Audit | Server | Same |
+
+### `view_log`
+
+Who looked at what, counted for everyone, whatever they answered about usage data. One row per day in India, thing, viewer and where they came from. No row names a member. Rows come from the app (`POST /stats`) and from the event and host pages the site serves. Known bots, prefetches and the accounts in `STATS_EXCLUDED_MEMBERS` are not counted, and one address counts at most 100 times a day for one page of the site.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `view_log.day` | The day in India, not the time | People are counted once a day | The operator, as counts; a host, as totals the operator sends | Kept, with no end date |
+| `view_log.kind` | `event`, `host`, `reel_seen`, `reel_watched`, `host_website` or `host_instagram` | What was opened, watched or followed out to the host's own page | Same | Same |
+| `view_log.target_id` | The event, organiser or reel | Counts per event and per host | Same | Same |
+| `view_log.viewer` | A code for one person for one day: a hash of that day's salt with the member id, or with the IP address and browser name on the site | Tells two people from one person twice | Server | Same. While the salt exists the server can work out whose code it is; see `view_salt` |
+| `view_log.source` | `home`, `search`, `reel`, `event`, `host`, `saved`, `link`, `notice` or `site` | Where the person came from | The operator and hosts, as counts | Same |
+| `view_log.viewer_area` | The area of the member's last location, or null. Always null for the site | Which areas a host's visitors use Turnout in | The operator, as counts. The host page in the admin leaves out an area with fewer than 10 visits (one person on one day is one visit) | Same |
+| `view_log.n` | How many times that day | Opens, next to people | The operator and hosts, as counts | Same |
+
+### `view_salt`
+
+The random value behind today's viewer codes.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `view_salt.day` | The day in India | One salt per day | Server | Deleted within about 30 seconds of the day's end by the ticker, or by the first view of the next day. A backup made that day keeps it 7 more days; see "Backups" |
+| `view_salt.salt` | 32 random bytes | Without it a code in `view_log` cannot be tied to a member id or an address | Server only | Same |
+
+### `search_log`
+
+What people typed in search, in the app and on the site's map. No member, phone or address is on the row, and the request log line of `POST /stats` has no member either, so the two cannot be joined by time. While a person types, the client sends the same row again, so the last version is kept.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `search_log.id` | A random id the client makes per search | Joins the versions of one search | Server | 1 year |
+| `search_log.at` | The hour in India in which the first version came in, not the time | Counts per period, and the sweep | The operator | 1 year |
+| `search_log.text` | The words, up to 100 characters. Phone numbers and email addresses are taken out before the row is written, and so is any other run of 10 or more digits, in any script | Shows what people look for and what we do not have | The operator, on the admin's Searches page. A name typed into the box stays in it | 1 year |
+| `search_log.results` | How many events matched, all of them and not only the ones shown. A list of closest matches counts as 0 | Finds the gaps | The operator | 1 year |
+| `search_log.place` | `app` or `map` | Where it was typed | The operator | 1 year |
+| `search_log.searcher_area` | The area of the member's last location, or null. Always null for the map | Where a gap is | The operator | 1 year |
+| `search_log.opened_event_id` | The event opened from the results, or null | Shows whether the search helped | The operator | 1 year |
 
 ### `attendance`
 
@@ -322,11 +372,12 @@ A member's review of an event they went to. The public sees visible reviews with
 
 ### Other rows in `rate_bucket`
 
-The table holds more than request counters. The rows below are not counters per person, and none of them names a person.
+The table holds more than request counters. The rows below are not limits, and none of them names a person.
 
 - `otp:sends`: a count of sign-in messages sent per IST day, unhashed because it names no one. It feeds the daily cap and the monthly spend alert and is kept 62 days.
 - `alert:spend:<month>:<level>`: a marker that the spend alert for that month and level (500, 1,000 and 1,500 INR) has fired. It stops a repeat after a restart and goes with the month's window.
 - `sweep:files`: a marker for the last nightly file sweep, so a restart does not sweep twice.
+- `stats-batch`: a marker that one batch of a member's counts was written, so the same batch sent again counts once. The key is a keyed hash of the member id and the batch id, and it goes after 7 days.
 
 ## Not about members
 
@@ -349,13 +400,14 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 
 ## Logs and alerts
 
-- **Request log.** One JSON line per request to the process output (`LogEntry` in `src/app-api/context.ts`): time, method, route pattern, status, milliseconds, a short SHA-256 of the member id when the caller was signed in, and an error class name for a failure nobody expected. It never holds a URL with an id, a body, a phone, a handle, a token or a message. The ticker's failure line has the same shape. How long the lines last is the host's log rotation (owner step in `docs/technical/security/masvs-server.md`). `test/appAudit.test.ts` and `test/auth.test.ts` check that no line holds these.
-- **Alert webhook.** When `OPERATOR_ALERT_WEBHOOK_URL` is set, an operator alert is posted to it as `{ "text": "..." }`. The text names a kind and, at most, a report id or a spend level (cap reached, spend level, code delivery failure, report due, handle review due) and never a phone, a name or a member id. Without the setting, or when the webhook fails, the same text goes to the process error output. So whoever runs the webhook (Slack or similar) sees no personal data. The same kind of alert is sent at most once an hour.
+- **Request log.** One JSON line per request to the process output (`LogEntry` in `src/app-api/context.ts`): time, method, route pattern, status, milliseconds, a short SHA-256 of the member id when the caller was signed in (never for `POST /stats`, see `search_log`), and an error class name for a failure nobody expected. It never holds a URL with an id, a body, a phone, a handle, a token or a message. The ticker's failure line has the same shape. How long the lines last is the host's log rotation (owner step in `docs/technical/security/masvs-server.md`). `test/appAudit.test.ts` and `test/auth.test.ts` check that no line holds these.
+- **Proxy.** Caddy writes no access log: `deploy/Caddyfile` has no `log` line. Keep it so, or drop the query first. The address of `GET /api/events` holds what a person searches for (`q`) and, for Near me, their rounded place (`lat`, `lng`). When Caddy cannot reach the app it logs that error with the address and the IP in it, so keep the journal short.
+- **Alert webhook.** When `OPERATOR_ALERT_WEBHOOK_URL` is set, an operator alert is posted to it as `{ "text": "..." }`. The text names a kind and, at most, a report id or a spend level (cap reached, spend level, code delivery failure, report due, handle review due, counting failed) and never a phone, a name or a member id. Without the setting, or when the webhook fails, the same text goes to the process error output. So whoever runs the webhook (Slack or similar) sees no personal data. The same kind of alert is sent at most once an hour.
 - **Errors.** The server sends nothing to Sentry. Only the mobile app has Sentry. A server error is a status and a class name in the request log.
 
 ## Backups
 
-The database is copied continuously by Litestream to the replica the host slot gives, for 7 days (`docs/technical/deploy.md`). The replica therefore holds everything in the database, phones included, and must be private to the operator; ask the host for encryption at rest. A deleted account leaves the replica after the 7 days. The object store (photos and tickets) is not in the backup. The configuration is in the repo: `deploy/litestream.yml` replicates the production database and `deploy/prestart.sh` restores it when the file is missing. What the repo cannot hold is the bucket: the owner creates it and gives its `LITESTREAM_S3_*` values to `deploy/deploy.sh setup` (`docs/technical/deploy.md`). Until then nothing is replicated.
+The database is copied continuously by Litestream to the replica the host slot gives, for 7 days (`docs/technical/deploy.md`). The replica therefore holds everything in the database, phones included, and must be private to the operator; ask the host for encryption at rest. A deleted account leaves the replica after the 7 days. The same holds for a location a member removed and for each day's `view_salt`: with a backup from that day, its codes in `view_log` can still be tied to a member id for 7 days after. Restoring a backup brings these rows back. The next ticker pass deletes the old salts. A removed location would stay, because the phone believes it is gone, so empty `member_location` after a restore (`docs/technical/deploy.md`): a phone that still allows location sends its place again. The object store (photos and tickets) is not in the backup. The configuration is in the repo: `deploy/litestream.yml` replicates the production database and `deploy/prestart.sh` restores it when the file is missing. What the repo cannot hold is the bucket: the owner creates it and gives its `LITESTREAM_S3_*` values to `deploy/deploy.sh setup` (`docs/technical/deploy.md`). Until then nothing is replicated.
 
 ## Object store
 
@@ -370,6 +422,9 @@ The database is copied continuously by Litestream to the replica the host slot g
 | --- | --- | --- |
 | Meta (WhatsApp Cloud API) | The phone number and the sign-in code | To deliver the code. The app's privacy notice says so |
 | Expo (push service) and Google FCM behind it | The device's push token and a generic title and body with the notice kind and two ids. No name, cafe, show title or reason | To wake the app. Only sent to platforms in `PUSH_PLATFORMS` |
-| Sentry (from the app only) | Crash reports with `sendDefaultPii: false`, scrubbed, no screenshots or replay | Fix crashes. Only after the member turns on "Share usage data" |
-| PostHog (from the app only) | Nine typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
+| Sentry (from the app only) | Crash reports, and timings for one screen load in ten with the requests it made. `sendDefaultPii: false`, scrubbed, addresses without their query, no user, no screenshots and no replay | Fix crashes and slow screens. Only after the member says yes to usage data |
+| PostHog, United States (from the app) | Under the member id: screens by route pattern, taps by the test id of the button, app opens, searches as typed with phones and emails removed, the events, hosts and reels looked at with where from and for how long, saves, follows, bookings, reviews and shares as actions, the area, the phone's model, system, language and time zone, answers to surveys, and recordings of the screen with text, pictures and web views hidden. The request also shows PostHog the phone's IP address. Events ask it not to look up a place from it; recordings, which the native part sends, do not | Find what works and what confuses. Only after the member says yes to usage data. Deleting an account does not delete it there: see below |
+| PostHog, United States (from the website, when `POSTHOG_WEB_KEY` is set) | Page views, clicks and the page address, with map search text removed. No cookie, nothing stored in the browser, no person, no recording. PostHog counts people with its own code from the IP address and browser that changes each day | Measure the website. Everyone who opens a page |
 | Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |
+
+**PostHog and deletion.** The owner decided on 2026-12-23 that deleting an account does not delete the person's data at PostHog. It stays there under the member id, which after deletion points at nothing but the empty `member` row. The privacy notice says so and says how to ask for removal. `docs/technical/runbook.md` has the steps. PostHog's own retention settings decide how long events and recordings last. Google Play and Apple both ask that deleting an account deletes its data, so this is an open point in `docs/technical/release-gate.md`.

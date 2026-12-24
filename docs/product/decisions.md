@@ -4,6 +4,28 @@ The decisions that set what Turnout is, newest first. Each says what we chose, w
 
 Technical decisions live in [`../technical/decisions.md`](../technical/decisions.md).
 
+## P5. 2026-12-23: count for hosts, ask for location, use PostHog in full
+
+**Decision.** The owner chose four things.
+
+- Location by GPS, after a yes. The app does not ask which area someone lives in.
+- PostHog knows a person by their member id, after a yes.
+- Deleting an account does not delete that person's data at PostHog. Someone who wants it gone writes to us.
+- PostHog's US region.
+
+Separately from PostHog, our own database counts everyone who opens an event, a host or a reel, and keeps what people search for, with no name on any row.
+
+**Why.** Hosts are who will pay, and they need numbers for everyone, not for the people who agreed to share. PostHog cannot give those. Searches with no result say which host to call next.
+
+**Rejected.**
+
+- An area question after sign-up, the first proposal. It says where people live, which GPS does not. The owner chose GPS.
+- A random PostHog id that is never tied to the account. It is more private and needs no deletion, but it cannot follow one person across phones and reinstalls.
+- Deleting the PostHog person together with the account. Google Play and Apple both ask for this. The point stays open as item 40 of [`release-gate.md`](../technical/release-gate.md) and has to be settled before the store forms go in.
+- Host numbers from PostHog. It sees only the people who said yes, so a host would be shown a fraction.
+
+**What it means.** The privacy notice, both store forms and the data map changed. What was built and what is left: [`../technical/plans/product-tracking.md`](../technical/plans/product-tracking.md).
+
 ## P4. 2026-12-10: launch the community event guide; pause go-together
 
 **Decision.** Turnout launches as a guide to community events in Hyderabad: things you can show up to alone and be welcomed at (board games, run clubs, casual sport, workshops, meetups). The go-together vertical (ticket upload, group matching, group chat, meet card) comes out of the app and the server in the guide-first rewrite. Its pure rules and prop-driven app pieces stay in the tree, parked and tested; its database, route and screen code is deleted and kept on the git tag `archive/go-together`. When go-together returns its wiring is rebuilt on the new schema around the parked rules, not switched back on. See [`go-together.md`](go-together.md).

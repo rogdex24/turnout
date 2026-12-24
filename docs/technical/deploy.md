@@ -93,6 +93,12 @@ wrong.
   loopback peer or one listed in `TRUSTED_PROXIES`, comma separated addresses).
 - App links (serve `/.well-known/assetlinks.json`; the route is a 404 until the package and a fingerprint are set): `APP_LINKS_ANDROID_PACKAGE`,
   `APP_LINKS_ANDROID_SHA256` (comma-separated SHA-256 fingerprints), `APP_LINKS_IOS_APP_IDS` (later, with the Apple account).
+- Numbers and analytics, all optional: `STATS_EXCLUDED_MEMBERS` (member ids, comma separated, whose views, searches and booking
+  taps in the app are not counted, and whose saves, follows and "I went" the admin leaves out of its numbers; put the team's and the
+  reviewer's accounts here, the id is on the admin's account page, and restart the app server and the admin after a change),
+  `POSTHOG_WEB_KEY` (PostHog on the website; unset, no page carries the script) and `POSTHOG_WEB_HOST` (defaults to
+  `https://us.i.posthog.com`). The counting itself needs no setting. The app's own PostHog and Sentry keys are EAS variables
+  (`docs/technical/plans/mobile-accounts.md`).
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)
   and `PLAY_STORE_URL` (the Play listing; until it is set the fallback page says the app is in testing on Android).
 - Later: `SENTRY_DSN`.
@@ -200,7 +206,9 @@ Steps:
 5. Re-apply by hand what happened after the restore point. These live only in the database, so
    nothing does it for you: an account erased since then is back (erase it again from the admin), a
    ban made since then is gone (ban again), and a ban lifted since then is back (lift it again). Keep a
-   note of erasures and bans outside the host for this. A file whose row is older than the restore
+   note of erasures and bans outside the host for this. Delete every row of `member_location` as well: a location someone
+   removed since then is back, and their phone believes it is gone. A phone that still allows location sends its place again
+   within the hour. A file whose row is older than the restore
    point is deleted by the nightly sweep.
 
 Still open: an erasure and ban log kept outside the database, so that step 5 is automatic. It needs a

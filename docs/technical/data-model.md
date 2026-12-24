@@ -442,8 +442,18 @@ Rules:
 `max_price` (rupees), `lat`, `lng`, `radius_km`, one slug per tag facet
 (`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
 an event must carry every one given, an unknown slug is a 400), `organiser` (a host id),
-`limit` (default 50, max 200), `cursor`. Without `to` the list covers a week; with `organiser` it
-covers 60 days, as the host's page does. `group_eligible` is still accepted and ignored.
+`q`, `sort`, `limit` (default 50, max 200), `cursor`. Without `to` the list covers a week; with `organiser` it
+covers 400 days, as the host's page does. `group_eligible` is still accepted and ignored.
+
+`lat`, `lng` and `radius_km` go together and order the list by distance. With `sort=time`, the only value it takes, the list
+keeps the radius and stays in time order.
+
+`q` (up to 100 characters) searches the next 400 days by title, host, venue, area, kind and description, best match first. The
+other filters still apply. "today", "tonight", "tomorrow" and "weekend" are read as dates. When an event has the word "trekking",
+a half-typed "trekki" finds what "trekking" finds. The answer is one page of at most 50 with no `next_cursor`. It carries
+`total`, how many events matched before that cut (for `closest`, how many are in the answer), and `match`: `exact`, or `closest`
+when nothing matched and these are near misses by spelling or by most words. The index is SQLite's FTS5 in TEMP tables on the site's own read-only handle (`src/web/search.ts`), rebuilt when
+an event's text changes. The API does not record what was searched; the app and the map do, in `search_log`.
 
 
 ```json

@@ -1120,6 +1120,49 @@ Credit and privacy.
 - Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or
   paused. Opening the show moves focus to its title; Android Back from the show returns to the reel.
 
+Questions before the app. Onboarding asks two things a person can turn down: to share usage data (after the notice) and to use
+their location (after the profile). Each is asked once per phone and per person, and any answer moves on.
+
+- Both screens share one layout: an icon in `app-muted`, the question in `display`, one or two sentences in `app-body`, then a
+  line in `app-muted` that says what happens on a no. The text scrolls and the buttons stay docked at the foot.
+- The usage question has two equal buttons, "Share" and "Not now": the same outlined button, the same size, one above the other.
+  Neither is the primary button, because neither answer is the one we push.
+- The location screen has one primary button, "Continue", and no other way on. It comes before the phone's own question, and Apple
+  allows one button there, never worded "Allow" ([Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)).
+  The person says no in the phone's question.
+
+Near me. The first pill in Home's area row, before "All areas". It is one choice with the areas: picking it clears the area, and
+picking an area or "All areas" clears it.
+
+- It lists what is within 5 km, still by day and soonest first. Each card adds one line under the place, the distance to the
+  venue as "2.1 km" in `meta` and `app-muted`, with tabular figures. A venue with no exact point shows no distance. No card shows
+  one while the phone's own reading may be more than 500 m off, as it is when a person allows an approximate place only.
+- It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old. When
+  we may not read it any more, "All areas" is on again.
+- While the phone looks for itself the pill dims to 40%, like a disabled button, and is marked busy. The list stays as it was.
+- When location is off for the whole phone, or the phone cannot find itself, a neutral note under the pills says so in one
+  sentence and the list stays. A person who has just said no to the phone's question sees nothing more.
+- A pill or a chip whose list cannot load without a network shows the offline state under the pills, never the last list. When Near
+  me is on already and the person has only moved, its last list stays.
+- On the You tab a Location row under Notifications says On or Off. It opens the phone's settings, or asks the phone's question
+  when it was never asked, because iOS has no switch for an app before that. When location is off for the whole phone, a tap shows
+  the same neutral note under the row, and it goes once location is on.
+
+Search. A button under Home's title opens a screen of its own.
+
+- The button has the look of a text field (its height, `app-outline` border and `app-surface`), with a magnifying glass and "Search
+  events, hosts or areas" in `app-muted`. To a screen reader it is a button.
+- On the search screen the back button and the field share the top row. The field takes the keyboard at once. Once it holds text, a
+  round clear button inside it empties it and leaves the keyboard up.
+- Under 2 letters the screen shows one line of help in `app-muted`.
+- Results are Home's tiles, two to a row, the best match first. There is no featured card and there are no day headings, so each tile's
+  time line carries its date: "Sat 7 Nov, 7:00 PM".
+- A line in `meta` and `app-muted` over the tiles says how many events there are, "Best 50 of 56 events" when more match than fit, or
+  "No exact match. Closest:". It is spoken when it changes, because the results change while the person types.
+- The last results stay up while the next ones load. The skeleton shows only when there were none before. New results start from the top.
+- Nothing at all is the empty state, and it says we have noted the search. It and the error state sit in the middle of the space the
+  keyboard leaves. A drag on the results puts the keyboard away, and one tap on a tile opens it with the keyboard still up.
+
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
 | Pair | Light | Dark | Needed |
