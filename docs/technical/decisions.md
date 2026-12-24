@@ -1046,6 +1046,15 @@ patch is removed. `jest-expo` stays at 58.0.11 and excluded, as before.
 
 These are native modules, so the change needs a new development build and a run on a phone before a release.
 
+## 2026-12-23: Bun 1.5.0
+
+Decision. Every Bun pin moves from 1.4.3 to 1.5.0: `packageManager`, `@types/bun`, the six workflows, `eas.json` and
+`deploy/setup.sh`. The `bun` package in `bun.lock` moves with them. It is only a peer of `bun-plugin-tailwind`, but
+`bun run` uses that copy, so the tests and the map bundle would have stayed on 1.4.3.
+
+Version age. 1.5.0 came out on 2026-12-18, so the 14-day rule was waived for the Bun packages only, with
+`--minimum-release-age-excludes` on that one install. `bunfig.toml` is unchanged, and no other package moved.
+
 ## 2026-12-23: Booking opens in the system browser tab, and we ask "Did you book?"
 
 Decision. Book and the listing credit open in Chrome Custom Tabs or Safari View Controller through `expo-web-browser` 58.1.0
@@ -1132,3 +1141,17 @@ neutrals shifted toward purple.
 - The icon is drawn in the same orange, so it needs a new native build to show on the home screen.
 
 This changes "Visible light and motion" above only in color and amount: Skia, the logo and the always-dark setting stay.
+
+## 2026-12-24: One control and one sheet instead of rows of chips, and photos in the app
+
+The owner asked for the filters to be rebuilt after seeing a prototype, and for photos without waiting on a review of the sources' terms.
+
+- **Home reads every event to come once and filters on the phone.** The list is about 500 events. Every option can then show its count, a
+  choice needs no request and works offline, and the person's place is in no request. `/api/events` takes a `limit` up to 1000 for this.
+  If the city grows past a few thousand events, move the counts to the server.
+- **The solo, beginner and newcomer chips are gone from Home.** Two of 470 events had the solo tag, so the chip led to an almost empty
+  list. The badges stay on the cards.
+- **`image_url` is now sent**, https addresses only. The app loads the picture from the source and credits the source on the event page.
+- **Trade fairs, job drives and sales have a tag** (`audience:trade`) and stand behind one row at the end.
+
+Details and evidence: `docs/technical/plans/mobile-finding-events.md`.

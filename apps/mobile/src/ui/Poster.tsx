@@ -22,16 +22,37 @@ const TILE_MIN = 20;
 /** A photo that comes over the network fades in over its tone. One the phone already has is drawn at once. */
 const PHOTO_FADE = { duration: motion.swapMs, skipOnCacheHit: "all" } as const;
 
-/**
- * What the words stand on: clear above them, then the stage. Over a white photo the title keeps 3 to 1 and the line under it 4.5.
- * It begins above the first line, so its edge is never seen.
- */
+/** What the words stand on: clear above them, then the stage. It begins above the first line, so its edge is never seen. */
 const { stage } = colors.dark;
 const FADE_ABOVE = 56;
-const FOOT = {
-  art: `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.5)} ${FADE_ABOVE}px, ${fade(stage, 0.82)})`,
-  photo: `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.6)} ${FADE_ABOVE}px, ${fade(stage, 0.92)})`,
-} as const;
+const FOOT = `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.5)} ${FADE_ABOVE}px, ${fade(stage, 0.82)})`;
+
+/** The foot of the event page's poster, kept clear of its photo for the title. */
+const HERO_FOOT = 104;
+const FILL = { position: "absolute", top: 0, right: 0, left: 0 } as const;
+
+/** A photo as its host made it: the whole of it, over a dark blurred copy that fills the box. */
+function Photo({ uri, foot, onError }: { uri: string; foot: number; onError?: () => void }) {
+  const shared = {
+    source: { uri },
+    // A recycled list row clears the last event's photo at once instead of showing it until the new one loads.
+    recyclingKey: uri,
+    transition: PHOTO_FADE,
+    accessible: false,
+  } as const;
+  return (
+    <View className="absolute inset-0">
+      <Image {...shared} contentFit="cover" blurRadius={24} style={{ ...FILL, bottom: 0, opacity: 0.45 }} />
+      <Image {...shared} contentFit="contain" onError={onError} style={{ ...FILL, bottom: foot }} testID="poster-photo" />
+    </View>
+  );
+}
+
+/** An event's photo, until it fails to load: then null, and the drawn poster and its title come back. */
+export function usePhoto(url: string | null): { photo: string | null; onPhotoError: () => void } {
+  const [failed, setFailed] = useState<string | null>(null);
+  return { photo: url === failed ? null : url, onPhotoError: () => setFailed(url) };
+}
 
 export type PosterVariant = keyof typeof POSTER_HEIGHT;
 
@@ -45,15 +66,20 @@ export interface PosterProps {
   category: string;
   /** The line under the title, in Inter. The category's name by default. */
   subLine?: string;
-  /** Most events have none: the box is then drawn on its category's ground (PosterArt). A photo fills the box over it. */
+  /**
+   * Most events have none: the box is then drawn on its category's ground (PosterArt), with the title. A photo is shown whole and nothing
+   * is printed on it: a card says the title under the box, and the event page at its foot, below the picture.
+   */
   imageUrl?: string | null;
+  /** The photo would not load. `usePhoto` then leaves it out, so the drawn poster takes its place. */
+  onPhotoError?: () => void;
   /** The event page only: animated styles that move the art and the words apart, and the room the buttons over it take at the top. */
   moving?: Record<"art" | "words", ComponentProps<typeof Animated.View>["style"]> & { below: number };
   className?: string;
 }
 
-/** The poster: a fixed box with a photo or art on its category's ground, a fade at its foot and the title in the display face. */
-export function Poster({ variant, title, category, subLine, imageUrl = null, moving, className }: PosterProps) {
+/** The poster: a fixed box with the event's photo, or art on its category's ground with the title in the display face. */
+export function Poster({ variant, title, category, subLine, imageUrl = null, onPhotoError, moving, className }: PosterProps) {
   const window = useWindowDimensions();
   const fontScale = useFontScale();
   const forcedScale = useContext(TextScaleContext);
@@ -68,18 +94,7 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, mov
         style={{ width: height, height }}
       >
         <PosterArt title={title} category={category} height={height} />
-        {imageUrl ? (
-          <Image
-            source={{ uri: imageUrl }}
-            recyclingKey={imageUrl}
-            transition={PHOTO_FADE}
-            contentFit="cover"
-            style={{ width: height, height }}
-            accessible={false}
-          />
-        ) : (
-          <CategoryIcon category={category} size="sm" tone="onPhoto" />
-        )}
+        <CategoryIcon category={category} size="sm" tone="onPhoto" />
       </View>
     );
   }
@@ -95,21 +110,11 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, mov
     scaledMetrics("meta", Math.min(fontScale, SUB_LINE_MAX_SCALE)).lineHeight;
   const size = fitDisplaySize(title, width, "display-poster", TITLE_LINES[variant], titleHeight, variant === "tile" ? TILE_MIN : undefined);
   const radius = cn(variant === "featured" ? "rounded-featured" : "rounded-card", className);
-  const art = (
-    <>
-      <PosterArt title={title} category={category} height={height} />
-      {imageUrl ? (
-        <Image
-          source={{ uri: imageUrl }}
-          // A recycled list row clears the last show's poster at once instead of showing it until the new one loads.
-          recyclingKey={imageUrl}
-          transition={PHOTO_FADE}
-          contentFit="cover"
-          style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-          accessible={false}
-        />
-      ) : null}
-    </>
+  const printed = imageUrl === null || variant === "hero";
+  const art = imageUrl ? (
+    <Photo uri={imageUrl} foot={variant === "hero" ? HERO_FOOT : 0} onError={onPhotoError} />
+  ) : (
+    <PosterArt title={title} category={category} height={height} />
   );
   const words = (
     <>
@@ -145,10 +150,12 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, mov
       ) : (
         art
       )}
-      <View className="px-4 pb-4 pt-3" accessible={false}>
-        <View className="absolute inset-x-0 bottom-0" style={{ top: 12 - FADE_ABOVE, backgroundImage: FOOT[imageUrl ? "photo" : "art"] }} />
-        {moving ? <Animated.View style={moving.words}>{words}</Animated.View> : words}
-      </View>
+      {printed ? (
+        <View className="px-4 pb-4 pt-3" accessible={false}>
+          <View className="absolute inset-x-0 bottom-0" style={{ top: 12 - FADE_ABOVE, backgroundImage: FOOT }} />
+          {moving ? <Animated.View style={moving.words}>{words}</Animated.View> : words}
+        </View>
+      ) : null}
       {variant === "hero" ? null : <PosterRim className={radius} />}
     </View>
   );

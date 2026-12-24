@@ -171,6 +171,7 @@ export function SavedView({ state, onOpenEvent, onOpenHost, onUnfollowSeries, on
             {shown.saves.map((event, index) => (
               <Item key={event.eventId} wave={rows} index={index + 1}>
                 <TicketRow
+                  from="saved"
                   eventId={event.eventId}
                   title={event.title}
                   category={event.category ?? ""}

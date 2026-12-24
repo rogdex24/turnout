@@ -15,12 +15,12 @@ describe("dehydrate allowlist", () => {
   it("keeps the allowlisted queries and drops the rest", () => {
     const client = testQueryClient();
     client.setQueryData(queryKeys.me(), { id: "u1" });
-    client.setQueryData(queryKeys.areas(), ["Bandra"]);
+    client.setQueryData(queryKeys.follows(), ["Bandra"]);
     client.setQueryData(queryKeys.eventDetail("abc"), { title: "x" });
     client.setQueryData(["after", "g1"], { answers: "a private answer" });
     client.setQueryData(["thread", "g1"], { messages: [] });
     const keys = snapshot(client).clientState.queries.map((query) => query.queryKey[0]);
-    expect(keys.sort()).toEqual(["areas", "me"]);
+    expect(keys.sort()).toEqual(["follows", "me"]);
   });
 
   // M3: a failed refresh left the query in error with its last data, and the next write dropped the meet card and the chat.
@@ -56,7 +56,7 @@ describe("events list on disk", () => {
 
   it("leaves other queries alone", () => {
     const client = testQueryClient();
-    client.setQueryData(queryKeys.areas(), ["a", "b"]);
+    client.setQueryData(queryKeys.follows(), ["a", "b"]);
     const trimmed = trimForDisk(snapshot(client));
     expect(trimmed.clientState.queries[0]?.state.data).toEqual(["a", "b"]);
   });
@@ -70,13 +70,13 @@ describe("cache persister", () => {
     const store = memoryKv();
     const persister = createCachePersister(store, { throttleMs: 1000 });
     const client = testQueryClient();
-    client.setQueryData(queryKeys.areas(), ["Bandra"]);
+    client.setQueryData(queryKeys.follows(), ["Bandra"]);
     void persister.persistClient(snapshot(client));
     expect(store.getString(CACHE_STORE_KEY)).toBeUndefined();
     jest.advanceTimersByTime(1000);
     const restored = persister.restoreClient() as PersistedClient;
     expect(restored.buster).toBe("1.0.0:u1");
-    expect(restored.clientState.queries[0]?.queryKey).toEqual(["areas"]);
+    expect(restored.clientState.queries[0]?.queryKey).toEqual(["follows"]);
   });
 
   it("stamps each write with the buster of the moment, so a sign-in during the run is kept", () => {
@@ -85,7 +85,7 @@ describe("cache persister", () => {
     let buster = cacheBuster("1.0.0", null);
     const persister = createCachePersister(store, { throttleMs: 1000, buster: () => buster });
     const client = testQueryClient();
-    client.setQueryData(queryKeys.areas(), ["Bandra"]);
+    client.setQueryData(queryKeys.follows(), ["Bandra"]);
     buster = cacheBuster("1.0.0", "u2");
     void persister.persistClient(snapshot(client));
     jest.advanceTimersByTime(1000);
@@ -97,9 +97,9 @@ describe("cache persister", () => {
     const store = memoryKv();
     const persister = createCachePersister(store, { throttleMs: 1000 });
     const client = testQueryClient();
-    client.setQueryData(queryKeys.areas(), ["first"]);
+    client.setQueryData(queryKeys.follows(), ["first"]);
     void persister.persistClient(snapshot(client));
-    client.setQueryData(queryKeys.areas(), ["second"]);
+    client.setQueryData(queryKeys.follows(), ["second"]);
     void persister.persistClient(snapshot(client));
     jest.advanceTimersByTime(1000);
     expect(store.getString(CACHE_STORE_KEY)).toContain("second");
@@ -122,7 +122,7 @@ describe("cache persister", () => {
     let signedIn = true;
     const persister = createCachePersister(store, { throttleMs: 1000, signedIn: () => signedIn });
     const client = testQueryClient();
-    client.setQueryData(queryKeys.areas(), ["Bandra"]);
+    client.setQueryData(queryKeys.follows(), ["Bandra"]);
     void persister.persistClient(snapshot(client));
     signedIn = false;
     jest.advanceTimersByTime(1000);

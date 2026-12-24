@@ -1,5 +1,5 @@
 import type { ApiEvent } from "@turnout/contract/events";
-import { areaLabel, dayGroups, istDate, listItems, mergePages } from "./eventList";
+import { areaLabel, dayGroups, istDate } from "./eventList";
 
 function show(id: string, startsAtLocal: string): ApiEvent {
   return {
@@ -63,47 +63,14 @@ describe("dayGroups", () => {
   });
 });
 
-describe("listItems", () => {
-  it("features the first show, then shows the rest as tiles two to a row under day labels", () => {
-    const groups = dayGroups(
-      [
-        show("a", "2026-10-30T21:00:00+05:30"),
-        show("b", "2026-10-31T19:00:00+05:30"),
-        show("c", "2026-10-31T20:00:00+05:30"),
-        show("d", "2026-10-31T21:00:00+05:30"),
-      ],
-      NOW,
-    );
-    const items = listItems(groups);
-    expect(
-      items.map((i) =>
-        i.kind === "day"
-          ? `day:${i.date}:${i.count}`
-          : i.kind === "featured"
-            ? `featured:${i.event.id}`
-            : `tiles:${i.events.map((s) => s.id).join("+")}`,
-      ),
-    ).toEqual(["day:2026-10-30:1", "featured:a", "day:2026-10-31:3", "tiles:b+c", "tiles:d"]);
-  });
-
-  it("is empty for no shows", () => {
-    expect(listItems([])).toEqual([]);
-  });
-});
-
-describe("mergePages", () => {
-  it("joins the pages and drops a show that shows up twice", () => {
-    const merged = mergePages([
-      { events: [show("a", "2026-10-30T21:00:00+05:30"), show("b", "2026-10-31T19:00:00+05:30")] },
-      { events: [show("b", "2026-10-31T19:00:00+05:30"), show("c", "2026-11-01T19:00:00+05:30")] },
-    ]);
-    expect(merged.map((s) => s.id)).toEqual(["a", "b", "c"]);
-  });
-});
-
 describe("areaLabel", () => {
   it("title-cases a slug", () => {
     expect(areaLabel("hitec-city")).toBe("Hitec City");
     expect(areaLabel("secunderabad")).toBe("Secunderabad");
+    expect(areaLabel("lb-nagar")).toBe("LB Nagar");
+  });
+
+  it("has no name for an area we do not know", () => {
+    expect(areaLabel("other")).toBeNull();
   });
 });

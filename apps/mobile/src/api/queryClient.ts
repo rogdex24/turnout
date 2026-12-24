@@ -1,4 +1,4 @@
-import { onlineManager, QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient, type QueryKey } from "@tanstack/react-query";
 import { isApiError } from "../model/apiError";
 import type { Connectivity } from "./connectivity";
 import { STALE_TIMES } from "./keys";
@@ -26,6 +26,26 @@ export function createAppQueryClient(): QueryClient {
   });
   for (const { prefix, staleTime } of STALE_TIMES) client.setQueryDefaults(prefix, { staleTime });
   return client;
+}
+
+/**
+ * Changes one cached query before the server has answered, and returns the undo. Both touch only the query the change began on:
+ * sign-out clears the cache, and after it the same key is the next person's.
+ */
+export async function changeCached<T>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  change: (data: T | undefined) => T | undefined,
+): Promise<() => void> {
+  const cached = () => queryClient.getQueryCache().find({ queryKey, exact: true });
+  const query = cached();
+  await queryClient.cancelQueries({ queryKey });
+  if (query === undefined || cached() !== query) return () => undefined;
+  const before = queryClient.getQueryData<T>(queryKey);
+  queryClient.setQueryData<T>(queryKey, change);
+  return () => {
+    if (cached() === query) queryClient.setQueryData<T>(queryKey, before);
+  };
 }
 
 /** The device's own view of its network: whether it has one now, and a feed of changes. `api/networkNative.ts` reads expo-network. */

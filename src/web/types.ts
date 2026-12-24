@@ -22,6 +22,8 @@ export interface EventCard {
   priceMin: number | null;
   source: string;
   sourceUrl: string;
+  /** The source's own picture, as it gave it. */
+  imageUrl: string | null;
   description: string | null;
   organiserId: string | null;
   organiserName: string | null;
@@ -30,6 +32,9 @@ export interface EventCard {
 }
 
 export type NowFn = () => Date;
+
+/** Called with the canonical id of an event or host page the site is about to serve. */
+export type OnView = (kind: "event" | "host", id: string) => void;
 
 export interface ListingFilters {
   area: string | null;
@@ -45,7 +50,11 @@ export interface ListingFilters {
   lat: number | null;
   lng: number | null;
   radiusKm: number | null;
+  /** With a point, keep the radius but order by start time (`sort=time`) instead of by distance. */
+  sortByTime?: boolean;
   venueId: string | null;
+  /** Only these events: the ones a search found. */
+  eventIds?: string[];
   /** At most one tag slug per facet (`?skill=beginner&language=telugu`); an event must carry every one. */
   tags: Partial<Record<TagFacet, string>>;
   organiserId: string | null;

@@ -30,6 +30,7 @@ import { compareVersions } from "@turnout/contract/app/config";
 import { EXPO_PUSH_TOKEN, registerDeviceRequestSchema } from "@turnout/contract/app/devices";
 import { ERROR_CODES, errorBodySchema, errorCodeSchema } from "@turnout/contract/app/errors";
 import { checkinRequestSchema, checkinResponseSchema, groupBeforeRevealSchema, groupRevealedSchema } from "@turnout/contract/app/groups";
+import { roundCoordinate } from "@turnout/contract/app/location";
 import { consentRequestSchema, handleResponseSchema, MAX_PHOTO_BYTES, meResponseSchema } from "@turnout/contract/app/me";
 import { NOTICE_PARAGRAPHS, NOTICE_TEXT, NOTICE_VERSION } from "@turnout/contract/app/notice";
 import {
@@ -54,6 +55,7 @@ import {
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
 import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, newcomerScore } from "@turnout/contract/app/reviews";
 import { eventDetailSchema, eventSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { withReferral } from "@turnout/contract/referral";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
 
 describe("women-only rule", () => {
@@ -164,10 +166,20 @@ describe("ticket proof", () => {
 });
 
 describe("events query", () => {
-  test("is strict, so lat, lng and the parked group_eligible are refused", () => {
+  test("is strict, so the parked group_eligible is refused", () => {
     expect(eventListQuerySchema.safeParse({ area: "madhapur" }).success).toBe(true);
     expect(eventListQuerySchema.safeParse({ group_eligible: "1" }).success).toBe(false);
-    expect(eventListQuerySchema.safeParse({ lat: "17.4", lng: "78.4" }).success).toBe(false);
+  });
+
+  test("takes a search and a place to look around", () => {
+    expect(eventListQuerySchema.parse({ q: " jazz " })).toEqual({ q: "jazz" });
+    expect(eventListQuerySchema.safeParse({ q: "a".repeat(101) }).success).toBe(false);
+    expect(eventListQuerySchema.parse({ lat: "17.4", lng: "78.4", radius_km: "5", sort: "time" })).toMatchObject({
+      lat: 17.4,
+      radius_km: 5,
+    });
+    expect(eventListQuerySchema.safeParse({ sort: "price" }).success).toBe(false);
+    expect(eventListQuerySchema.safeParse({ lat: "91", lng: "78.4" }).success).toBe(false);
   });
 
   test("takes a date range, one slug per tag facet and an organiser", () => {
@@ -178,6 +190,28 @@ describe("events query", () => {
     expect(eventListQuerySchema.safeParse({ mood: "chill" }).success).toBe(false);
     expect(eventListQuerySchema.safeParse({ newcomer_friendly: "1" }).success).toBe(true);
     expect(eventListQuerySchema.safeParse({ newcomer_friendly: "yes" }).success).toBe(false);
+  });
+});
+
+describe("withReferral", () => {
+  test("marks a link as ours, wherever its query and fragment are", () => {
+    const mark = "utm_source=turnout&utm_medium=referral";
+    expect(withReferral("https://a.example/e")).toBe(`https://a.example/e?${mark}`);
+    expect(withReferral("https://a.example/e?id=1")).toBe(`https://a.example/e?id=1&${mark}`);
+    expect(withReferral("https://a.example/e?")).toBe(`https://a.example/e?${mark}`);
+    expect(withReferral("https://a.example/e?id=1#seats")).toBe(`https://a.example/e?id=1&${mark}#seats`);
+    expect(withReferral("https://a.example/#/e?x=1")).toBe(`https://a.example/?${mark}#/e?x=1`);
+  });
+
+  test("a link that already names a source keeps it", () => {
+    for (const link of ["https://a.example/e?utm_source=ig", "https://a.example/e?id=1&UTM_SOURCE=ig"])
+      expect(withReferral(link)).toBe(link);
+  });
+});
+
+describe("location rounding", () => {
+  test("a point keeps three decimals, about 110 m", () => {
+    expect([roundCoordinate(17.448612), roundCoordinate(-78.39081), roundCoordinate(17)]).toEqual([17.449, -78.391, 17]);
   });
 });
 
@@ -322,7 +356,7 @@ describe("app contract: errors, config and the notice", () => {
   });
 
   test("the notice has a date version, readable text, and none of the banned wording", () => {
-    expect(NOTICE_VERSION).toBe("2026-12-23");
+    expect(NOTICE_VERSION).toBe("2026-12-24");
     expect(NOTICE_TEXT).toBe(NOTICE_PARAGRAPHS.join("\n\n"));
     for (const word of [/\bverified\b/i, /ID.?check/i, /\bKYC\b/i, /—/]) expect(NOTICE_TEXT).not.toMatch(word);
   });

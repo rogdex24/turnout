@@ -2,19 +2,18 @@ import { type InfiniteData, type QueryClient, useIsRestoring } from "@tanstack/r
 import type { ApiEvent, EventListResponse } from "@turnout/contract/events";
 import { useState } from "react";
 import { useDeps } from "@/providers/AppProviders";
+import { queryKeys } from "./keys";
 
-/** The event from the lists the phone holds (Home with any filters, a host's dates), the list read last first. */
+/** The event from the lists the phone holds, Home's and each host's dates, the one read last first. */
 export function findEventCopy(queryClient: QueryClient, eventId: string): ApiEvent | undefined {
-  const lists = queryClient
-    .getQueryCache()
-    .findAll({ queryKey: ["events", "list"] })
+  const lists = [queryKeys.eventsHome(), ["events", "list"]]
+    .flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey }))
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
-  for (const list of lists) {
-    const pages = (list.state.data as InfiniteData<EventListResponse> | undefined)?.pages ?? [];
-    for (const page of pages) {
-      const event = page.events.find((entry) => entry.id === eventId);
-      if (event) return event;
-    }
+  for (const { state } of lists) {
+    const data = state.data as ApiEvent[] | InfiniteData<EventListResponse> | undefined;
+    const events = Array.isArray(data) ? data : data?.pages.flatMap((page) => page.events);
+    const event = events?.find((entry) => entry.id === eventId);
+    if (event) return event;
   }
   return undefined;
 }

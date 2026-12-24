@@ -25,16 +25,18 @@ import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { SkeletonRow } from "@/ui/SkeletonRow";
 import { useColors } from "@/ui/theme";
+import { ReviewActionView } from "./ReviewAction";
 
 const copy = review.form;
 
-/** Why the form is not offered: the same words the server's refusals get. */
-export type ReviewBlock = "notAttended" | "notEnded" | "closed" | "removed";
+/** Why the form is not offered, when there is nothing the member can do about it. */
+export type ReviewBlock = "notEnded" | "closed" | "removed";
 
 export type ReviewFormState =
   | { kind: "loading" }
   | { kind: "error"; error: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean; onRetry: () => void }
   | { kind: "gone" }
+  | { kind: "iWent"; saving: boolean; failed: boolean; onIWent: () => void }
   | { kind: "blocked"; reason: ReviewBlock }
   | { kind: "form"; form: ReviewForm; editing: boolean; saving: boolean; problem: ReviewProblem | "missing" | null }
   | { kind: "posted" };
@@ -56,7 +58,6 @@ const PROBLEM: Record<ReviewProblem | "missing", string> = {
 };
 
 const BLOCK: Record<ReviewBlock, string> = {
-  notAttended: copy.notAttended,
   notEnded: copy.notEnded,
   closed: copy.closed,
   removed: copy.removed,
@@ -283,6 +284,11 @@ export function ReviewFormView({ state, onChange, onSubmit, onBack, onSeeEvents 
                 body={copy.goneBody}
                 action={{ title: copy.seeEvents, onPress: onSeeEvents }}
               />
+            ) : null}
+            {state.kind === "iWent" ? (
+              <View className="px-5">
+                <ReviewActionView action="iWent" saving={state.saving} failed={state.failed} onIWent={state.onIWent} />
+              </View>
             ) : null}
             {state.kind === "blocked" ? (
               <View className="px-5">

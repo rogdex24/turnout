@@ -1,14 +1,17 @@
+import type { NoticeKind } from "@turnout/contract/app/notices";
+import type { AppViewSource } from "@turnout/contract/app/stats";
+import type { OnboardingStep } from "../model/gates";
 import { scrubText } from "./scrub";
 
 /**
- * Every analytics event the app may send, with its properties. Nothing else is captured: no autocapture, no screen text, no
- * recordings. A property here is an id of an event or a host, a count or a flag, never a place, a handle or a person.
+ * Every analytics event the app itself sends, with its properties. PostHog adds app opens, `$screen` and taps on its own
+ * (`posthog.ts`). A property here is an id of an event, a host or a reel, a count, a flag, a fixed word, or what was typed in the
+ * search box. It is never a place, a handle or a person. A null is left out of what is sent.
  */
 export interface EventProps {
-  app_opened: Record<string, never>;
-  event_viewed: { event_id: string };
+  event_viewed: { event_id: string; host_id: string | null; from: AppViewSource };
   /** The booking link was opened. */
-  book_tapped: { event_id: string };
+  book_tapped: { event_id: string; host_id: string | null; from: AppViewSource };
   /** `saved` false is an unsave. */
   event_saved: { event_id: string; saved: boolean };
   host_followed: { host_id: string; followed: boolean };
@@ -18,21 +21,55 @@ export interface EventProps {
   /** The share sheet was completed (Android always reports completed). */
   event_shared: { event_id: string };
   host_shared: { host_id: string };
+  /** One finished search. `results` counts exact matches, `opened` is whether a result was opened. */
+  searched: { text: string; results: number; opened: boolean };
+  /**
+   * One visit to a reel. `position` is its place in the feed (1 is the first), `seconds` how long the video played. `started` false is a video that
+   * never played, which is not a skip. `exit` is where the person went: another reel, the event beside it, or out of the tab or the app.
+   */
+  reel_viewed: {
+    reel_id: string;
+    event_id: string;
+    host_id: string | null;
+    position: number;
+    seconds: number;
+    started: boolean;
+    exit: "next" | "back" | "event" | "left";
+  };
+  reel_saved: { reel_id: string; event_id: string; saved: boolean };
+  /** The names of the filters in use, joined with commas, never their values. `results` is how many events match. */
+  filters_used: { filters: string; results: number };
+  host_link_opened: { host_id: string; link: "website" | "instagram" };
+  /** Steps before the usage question come before any yes, so only a person who had already said yes sends those. */
+  onboarding_step_done: { step: Exclude<OnboardingStep, "done"> };
+  notification_opened: { kind: NoticeKind };
+  /** The answer to the phone's own notification question. */
+  push_answered: { allowed: boolean };
+  /** The answer to the phone's own location question. The place itself is never on an event. */
+  location_answered: { allowed: boolean };
 }
 
 export type EventName = keyof EventProps;
 
 /** The property names each event may carry. `safeProps` sends only these. */
 export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & string)[] } = {
-  app_opened: [],
-  event_viewed: ["event_id"],
-  book_tapped: ["event_id"],
+  event_viewed: ["event_id", "host_id", "from"],
+  book_tapped: ["event_id", "host_id", "from"],
   event_saved: ["event_id", "saved"],
   host_followed: ["host_id", "followed"],
   review_posted: ["event_id", "rating"],
   going_alone_set: ["event_id", "going", "tell_host"],
   event_shared: ["event_id"],
   host_shared: ["host_id"],
+  searched: ["text", "results", "opened"],
+  reel_viewed: ["reel_id", "event_id", "host_id", "position", "seconds", "started", "exit"],
+  reel_saved: ["reel_id", "event_id", "saved"],
+  filters_used: ["filters", "results"],
+  host_link_opened: ["host_id", "link"],
+  onboarding_step_done: ["step"],
+  notification_opened: ["kind"],
+  push_answered: ["allowed"],
+  location_answered: ["allowed"],
 };
 
 /** Words that mark a property as a place, a handle or a person. A key is split into words at `_`, `-`, `.` and capitals, then checked. */
@@ -86,7 +123,7 @@ export function forbiddenKey(props: Record<string, unknown>, path = ""): string 
 
 export type SafeProps = Record<string, string | number | boolean>;
 
-/** The properties to send: only the declared ones, strings scrubbed. Null when a forbidden key is present, so the whole event is dropped. */
+/** The properties to send: only the declared ones that have a value, strings scrubbed. Null when a forbidden key is present, so the whole event is dropped. */
 export function safeProps<N extends EventName>(name: N, props: EventProps[N]): SafeProps | null {
   if (forbiddenKey(props) !== null) return null;
   const out: SafeProps = {};

@@ -16,7 +16,7 @@ const EVENT_SELECT = `SELECT id, source_event_id AS sourceEventId,
               area,
               (SELECT v.lat FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
               (SELECT v.lng FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
-              categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl,
+              categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl, image_url AS imageUrl,
               description, organiser_id AS organiserId,
               (SELECT o.name FROM organiser o WHERE o.id = listable_event.organiser_id) AS organiserName,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = listable_event.id) AS tagIds
@@ -67,6 +67,9 @@ export function readFilters(url: URL): ListingFilters {
   filters.lat = number("lat");
   filters.lng = number("lng");
   filters.radiusKm = number("radius_km");
+  const sort = value("sort");
+  if (sort !== null && sort !== "time") throw new PublicInputError("invalid sort");
+  filters.sortByTime = sort === "time";
   filters.organiserId = value("organiser");
   if (filters.organiserId !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(filters.organiserId)) throw new PublicInputError("invalid organiser");
   for (const facet of TAG_FACETS) {
@@ -115,11 +118,17 @@ export function emptyFilters(): ListingFilters {
   };
 }
 
+/** The start of an IST day, or of today when that day is gone by: events stay listed once they are over, and no list shows those. */
+export function dayFrom(date: string, now: Date): string {
+  const today = istCalendarDate(now);
+  return startOfDayIst(date > today ? date : today);
+}
+
 /** The date range a listing covers, from explicit bounds or the default window. */
 function listingWindow(filters: ListingFilters, now: NowFn, defaultDays: number): { fromIso: string; toIso: string } {
   const start = now();
   return {
-    fromIso: filters.fromIso ?? (filters.from ? startOfDayIst(filters.from) : start.toISOString()),
+    fromIso: filters.fromIso ?? (filters.from ? dayFrom(filters.from, start) : start.toISOString()),
     toIso:
       filters.toIso ??
       (filters.to ? endOfDayIst(filters.to) : new Date(start.getTime() + Math.max(defaultDays, 0) * 24 * 60 * 60 * 1000).toISOString()),
@@ -176,6 +185,10 @@ function queryEvents(
   if (filters.newcomerFriendly) {
     clauses.push(`organiser_id IN (${WELCOMING_HOSTS_SQL})`);
   }
+  if (filters.eventIds) {
+    clauses.push("id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(filters.eventIds));
+  }
 
   const wantDistance = filters.lat != null && filters.lng != null;
   if (after?.kind === "time") {
@@ -203,7 +216,10 @@ function queryEvents(
         km: haversineKm(lat, lng, row.latitude!, row.longitude!),
       }));
     const filtered = filters.radiusKm != null ? withDist.filter((x) => x.km <= filters.radiusKm!) : withDist;
-    filtered.sort((a, b) => a.km - b.km || a.row.startsAt.localeCompare(b.row.startsAt) || a.row.id.localeCompare(b.row.id));
+    // The rows arrive in time order, and a time cursor has already cut them.
+    if (!filters.sortByTime) {
+      filtered.sort((a, b) => a.km - b.km || a.row.startsAt.localeCompare(b.row.startsAt) || a.row.id.localeCompare(b.row.id));
+    }
     const remaining =
       after?.kind === "distance"
         ? filtered.filter(
@@ -222,21 +238,25 @@ export function queryListingEvents(db: Database, filters: ListingFilters, now: N
   return queryEvents(db, filters, now, limit, defaultDays, null);
 }
 
-/** How far ahead a host's dates list by default, on its page and in the API. */
-export const ORGANISER_DAYS = 60;
+/** How far ahead a search and a host's dates look: everything listed. A source may list this far (`MAX_DAYS_FROM_NOW`, in ingestion). */
+export const ALL_DAYS = 400;
 
-/** The API's page. A week ahead by default; a host's dates (`organiser=`) look further, as its page does. */
+/** The API's page. A week ahead by default; a host's (`organiser=`) are all of its dates, as on its page. */
 export function queryEventPage(db: Database, filters: ListingFilters, now: NowFn, limit: number, after: EventCursor | null): EventCard[] {
-  return queryEvents(db, filters, now, limit, filters.organiserId ? ORGANISER_DAYS : 7, after);
+  return queryEvents(db, filters, now, limit, filters.organiserId ? ALL_DAYS : 7, after);
 }
 
+/** Whether a page is ordered, and so paged, by distance. */
+export const ordersByDistance = (filters: ListingFilters): boolean => filters.lat !== null && !filters.sortByTime;
+
 export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCursor {
-  if (filters.lat !== null && filters.lng !== null) {
+  if (ordersByDistance(filters)) {
     return {
       kind: "distance",
       startsAt: row.startsAt,
       id: row.id,
-      distance: haversineKm(filters.lat, filters.lng, row.latitude!, row.longitude!),
+      // readFilters takes lat and lng together, and a row without a point is not in a page ordered by distance.
+      distance: haversineKm(filters.lat!, filters.lng!, row.latitude!, row.longitude!),
     };
   }
   return { kind: "time", startsAt: row.startsAt, id: row.id };
@@ -264,14 +284,19 @@ export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, d
   return { category, source: countBy("source"), area: countBy("area"), tags: countBy("tag_id"), total };
 }
 
-export function loadEligibleEvent(db: Database, publicId: string): EventCard | null {
-  return db
-    .prepare(
-      `${EVENT_SELECT}
-       WHERE id = ? OR (slug = ? AND (SELECT COUNT(*) FROM event_summary WHERE slug = ?) = 1)
-       LIMIT 1`,
-    )
-    .get(publicId, publicId, publicId) as EventCard | null;
+/**
+ * The listed event with this id or slug. The dates of a weekly event can all have one slug, and stay listed once they are over: the
+ * one still to come is meant, or the last one when none is. With two still to come the slug does not say which, so it finds none.
+ */
+export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): EventCard | null {
+  const byId = db.prepare(`${EVENT_SELECT} WHERE id = ?`).get(publicId) as EventCard | null;
+  if (byId) return byId;
+  const nowIso = now().toISOString();
+  const today = startOfDayIst(istCalendarDate(now()));
+  const dates = db.prepare(`${EVENT_SELECT} WHERE slug = ? ORDER BY starts_at, id`).all(publicId) as EventCard[];
+  const ahead = dates.filter((date) => date.startsAt >= (date.timeKind === "date-only" ? today : nowIso));
+  const meant = ahead.length > 0 ? ahead : dates.slice(-1);
+  return meant.length === 1 ? meant[0]! : null; // length is 1
 }
 
 /** The newcomer details for a listed event. The event's note overrides its host's. */
@@ -315,25 +340,32 @@ export function loadActiveSeries(db: Database, organiserId: string): { id: strin
  * Collapses a multi-date run to a single card. One source record that sells 23
  * dates is 23 occurrence rows, which is right for storage, the calendar feed
  * and the API, but it means a browsing reader scrolls past the same play 23
- * times. The earliest date in the window represents the run.
+ * times. The earliest date in the window that has not started represents the
+ * run, in that date's place. With none to come it is the first, which may still
+ * be on. `moreDates` counts only dates to come.
  *
  * Only the HTML listings do this. /api/events and the ICS feeds keep every
  * occurrence, because a machine consumer wants each bookable date.
  */
-export function collapseRuns<T extends { source: string; sourceEventId: string }>(rows: T[]): Array<{ row: T; moreDates: number }> {
-  const entries: Array<{ row: T; moreDates: number }> = [];
-  const seen = new Map<string, { row: T; moreDates: number }>();
+export function collapseRuns<T extends { source: string; sourceEventId: string; startsAt: string; timeKind: string }>(
+  rows: T[],
+  now: Date,
+): Array<{ row: T; moreDates: number }> {
+  const today = startOfDayIst(istCalendarDate(now));
+  const nowIso = now.toISOString();
+  const toCome = (row: T) => row.startsAt >= (row.timeKind === "date-only" ? today : nowIso);
+  const entries = new Map<string, { row: T; moreDates: number }>();
 
   for (const row of rows) {
     const key = `${row.source}\u0000${row.sourceEventId}`;
-    const existing = seen.get(key);
-    if (existing) {
+    const existing = entries.get(key);
+    if (existing && !toCome(row)) continue;
+    if (existing && toCome(existing.row)) {
       existing.moreDates += 1;
       continue;
     }
-    const entry = { row, moreDates: 0 };
-    seen.set(key, entry);
-    entries.push(entry);
+    entries.delete(key); // so that it goes in at this row's place
+    entries.set(key, { row, moreDates: 0 });
   }
-  return entries;
+  return [...entries.values()];
 }

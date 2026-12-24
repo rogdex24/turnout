@@ -24,6 +24,34 @@ test("the title gives every tag it supports, across facets", () => {
   expect(ids([], "Board Games for Newcomers at a Café")).toEqual(["activity:board-games", "audience:solo-friendly", "setting:cafe"]);
 });
 
+test("a trade fair, a job drive and a sale are told apart from a night out", () => {
+  const trade = (title: string) => ids([], title).includes("audience:trade");
+  for (const title of [
+    "India Pharma Global Expo 2027",
+    "IndExpo Hyderabad",
+    "Hyderabad Franchise &amp; Business Expo",
+    "DUBAI PROPERTY SHOW HYDERABAD",
+    "Walk-in Drive for Manual Testing Engineers",
+    "Grand Sankranti Mysore Silk Saree Sale",
+    "Wedding &amp; Festive Special Exhibition",
+    "Hyderabad Jewellery, Pearl &amp; Gem Fair 2027",
+    "Best Full Stack Java Online Training Institute",
+  ]) {
+    expect({ title, trade: trade(title) }).toEqual({ title, trade: true });
+  }
+  for (const title of [
+    "AFTER HOURS - First Sale to Scale",
+    "Founders Summit",
+    "Art Exhibition: Deccan Light",
+    "Tickets on sale: Jazz Night",
+    "21st Grand Nursery Mela",
+    "Expose: a photo walk",
+    "Theatre Workshop",
+  ]) {
+    expect({ title, trade: trade(title) }).toEqual({ title, trade: false });
+  }
+});
+
 test("source labels and tags count, noise labels do not", () => {
   expect(ids(["Yoga", "Hyderabad"], "Sunday Session")).toEqual(["activity:yoga"]);
   expect(ids([], "Sunday Session", ["Quiz,Trivia"])).toEqual(["activity:quiz"]);

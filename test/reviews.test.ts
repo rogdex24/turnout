@@ -5,6 +5,10 @@ import { apiResponse } from "../src/admin/server.js";
 import { runTickerPass } from "../src/app-api/index.js";
 import { attachEvent, createOrganiser, createSeries } from "../src/catalog/organiser.js";
 import { reviewRollup, visibleReviews } from "../src/catalog/reviews.js";
+import { addMuteRule } from "../src/curation/mute.js";
+import type { FetchedItem } from "../src/ingestion/sources/types.js";
+import { runSync } from "../src/ingestion/sync.js";
+import { recordClick } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { eventEndsAt, reviewRequestAt, reviewWindow } from "../src/social/model/review.js";
 import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
@@ -180,7 +184,7 @@ describe("reading reviews", () => {
     expect(reviewRollup(t.db, "series", seriesId).count).toBe(1);
     const page = await organiserPage(t.db, new URL("http://x/o/board-club"), t.clock, "board-club").text();
     expect(page).toContain("4.0 out of 5 from 2 members who went. 50% said it was newcomer-friendly.");
-    const detail = await detailPage(t.db, "ev-past", "http://x").text();
+    const detail = await detailPage(t.db, "ev-past", "http://x", t.clock).text();
     expect(detail).toContain("4.0 out of 5 from 2 members, 50% newcomer-friendly");
     expect(detail).toContain("5.0 out of 5 from 1 member, 100% newcomer-friendly");
   });
@@ -237,7 +241,7 @@ describe("reading reviews", () => {
       welcomed: 1,
     });
     expect(visibleReviews(t.db, "ev-past", undefined).reviews).toHaveLength(1);
-    const html = await detailPage(t.db, "ev-past", "http://x").text();
+    const html = await detailPage(t.db, "ev-past", "http://x", t.clock).text();
     expect(html).toContain("5.0 out of 5 from 1 member who went. 100% said it was newcomer-friendly.");
     expect(html).toContain("Asha");
     expect(html).not.toContain("Hidden words");
@@ -292,6 +296,72 @@ describe("the review request", () => {
     expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
   });
 
+  test("also goes to a member who tapped to book, but not twice to one who tapped twice, saved it and went", async () => {
+    const { t, me, other, mine } = await world();
+    await mine.attend("ev-past");
+    const at = t.clock();
+    // Before the end: a tap once the event is over is not recorded (test/pastEvents.test.ts).
+    const tapped = new Date("2026-10-26T12:00:00.000Z");
+    t.db
+      .query("INSERT INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?1, 'ev-past', ?2, ?2)")
+      .run(me.memberId, at.toISOString());
+    for (const memberId of [me.memberId, me.memberId, other.memberId, null]) {
+      recordClick(t.db, { eventId: "ev-past", channel: memberId ? "app" : "web", memberId, anonId: null, refCode: null, now: tapped });
+    }
+    expect(queueReviewRequests(t.db, at, t.app.config.tunables)).toBe(2);
+    expect(queueReviewRequests(t.db, at, t.app.config.tunables)).toBe(0);
+    expect(t.db.query("SELECT member_id AS id FROM notice WHERE kind = 'review_request' ORDER BY id").all()).toEqual(
+      [me.memberId, other.memberId].sort().map((id) => ({ id })),
+    );
+  });
+
+  test("goes out, and the review is taken, when the source drops the event once it is over; a delisted or muted event asks nobody", async () => {
+    const t = await testApp();
+    const me = await memberSession(t, 0, { name: "Asha" });
+    const starts = {
+      "board-games": "2026-10-27T13:00:00.000Z",
+      "called-off": "2026-10-27T14:00:00.000Z",
+      muted: "2026-10-27T15:00:00.000Z",
+      later: "2026-11-20T13:00:00.000Z",
+      "much-later": "2026-11-21T13:00:00.000Z",
+      last: "2026-11-22T13:00:00.000Z",
+    };
+    /** One healthy sync: the source still lists these. */
+    const sync = async (at: string, ...listed: (keyof typeof starts)[]) => {
+      t.clock.set(at);
+      const items = listed.map((id): FetchedItem => {
+        const seen = { slug: id, title: id, venueName: `Hall ${id}`, sourceUrl: `https://example.test/${id}` };
+        const nothing = { description: null, endsAt: null, address: null, latitude: null, longitude: null, priceMin: null };
+        const occurrence = { ...seen, ...nothing, sourceEventId: id, sourceSlotId: "0", startsAt: starts[id] };
+        return { id, raw: { id }, occurrences: [{ ...occurrence, timeKind: "timed", categories: [], tags: [], isFree: true }] };
+      });
+      expect(await runSync({ db: t.db, now: t.clock, fetchedBySource: { luma: items } })).toMatchObject({ unhealthySources: {} });
+    };
+    const rest = ["later", "much-later", "last"] as const;
+    await sync("2026-10-27T06:00:00.000Z", "board-games", "called-off", "muted", ...rest);
+    const idOf = (title: string) => (t.db.query("SELECT id FROM event WHERE title = ?").get(title) as { id: string }).id;
+    const [over, calledOff, muted] = ["board-games", "called-off", "muted"].map(idOf) as [string, string, string];
+    for (const id of [over, calledOff, muted]) expect((await t.call("PUT", `/events/${id}/save`, { token: me.token })).status).toBe(204);
+    // Dropped by two syncs before it starts, so it is off.
+    await sync("2026-10-27T08:00:00.000Z", "board-games", "muted", ...rest);
+    await sync("2026-10-27T10:00:00.000Z", "board-games", "muted", ...rest);
+    // These two are dropped once they are over.
+    await sync("2026-10-27T18:00:00.000Z", ...rest);
+    await sync("2026-10-28T00:00:00.000Z", ...rest);
+    addMuteRule(t.db, "title", "muted");
+
+    t.clock.set("2026-10-28T04:30:00.000Z"); // 10:00 IST the next morning
+    await runTickerPass(t.app, "holder");
+    await runTickerPass(t.app, "holder");
+    expect(t.db.query("SELECT event_id AS id FROM notice WHERE kind = 'review_request'").all()).toEqual([{ id: over }]);
+    const { accessToken: token } = await t.signIn(me.phone);
+    const reviews = (id: string) => t.call("GET", `/events/${id}/reviews`, { token });
+    expect(eventReviewsResponseSchema.parse(await (await reviews(over)).json()).reviewWindow).toBe("open");
+    expect((await t.call("PUT", `/events/${over}/attendance`, { token })).status).toBe(204);
+    expect((await t.call("PUT", `/events/${over}/review`, { token, body: GOOD })).status).toBe(200);
+    for (const id of [calledOff, muted]) expect((await reviews(id)).status).toBe(404);
+  });
+
   test("is not sent after the review window closes", async () => {
     const { t, mine } = await world();
     await mine.attend("ev-past");
@@ -340,6 +410,15 @@ describe("the review time rules", () => {
     const day = { startsAt: "2026-10-25T18:30:00.000Z", endsAt: null, timeKind: "date-only" as const };
     expect(eventEndsAt(day, t).toISOString()).toBe("2026-10-26T18:30:00.000Z");
     expect(reviewRequestAt(day, t).toISOString()).toBe("2026-10-27T04:30:00.000Z");
+  });
+
+  test("an end before the start counts as no end, however far back it is", async () => {
+    const wrong = { startsAt: "2026-10-26T13:00:00.000Z", endsAt: "2026-09-26T16:00:00.000Z", timeKind: "timed" as const };
+    expect(eventEndsAt(wrong, t).toISOString()).toBe("2026-10-26T16:00:00.000Z");
+    const { t: app, mine } = await world();
+    app.db.query("UPDATE event SET ends_at = ? WHERE id = 'ev-past'").run(wrong.endsAt);
+    await mine.attend("ev-past");
+    expect(queueReviewRequests(app.db, app.clock(), t)).toBe(1);
   });
 
   test("an event ending after midnight IST is asked about the morning after its last day", () => {

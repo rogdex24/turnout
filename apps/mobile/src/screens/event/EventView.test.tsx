@@ -78,16 +78,21 @@ describe("EventView, a ready event", () => {
 
   it("credits the source and opens its listing", async () => {
     const props = await draw();
-    expect(screen.getByText(copy.creditPrefix)).toBeOnTheScreen();
+    expect(screen.getByText(copy.creditPrefix(false))).toBeOnTheScreen();
     const link = screen.getByTestId("event-source");
-    expect(link.props.accessibilityLabel).toBe(copy.creditLabel("BookMyShow"));
+    expect(link.props.accessibilityLabel).toBe(copy.creditLabel("BookMyShow", false));
     await fireEvent.press(link);
     expect(props.onOpenLink).toHaveBeenCalledWith("https://example.com/source/monsoon-theory");
   });
 
+  it("credits the photo too when there is one", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ image_url: "https://img.test/a.jpg" }) } });
+    expect(screen.getByText("Listing and photo from")).toBeOnTheScreen();
+  });
+
   it("shows the credit as plain text when its address is not a web page", async () => {
     await draw({ detail: { status: "ready", event: eventDetailFixture({ source: { name: "BookMyShow", url: "intent://x" } }) } });
-    expect(screen.getByText(copy.credit("BookMyShow"))).toBeOnTheScreen();
+    expect(screen.getByText(copy.credit("BookMyShow", false))).toBeOnTheScreen();
     expect(screen.queryByTestId("event-source")).toBeNull();
   });
 

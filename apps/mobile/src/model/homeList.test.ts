@@ -1,0 +1,67 @@
+import { eventFixture } from "./eventFixture";
+import { ANYTHING, TRADE_TAG, upcoming } from "./homeFilters";
+import { folded, homeItems } from "./homeList";
+
+const NOW = Date.parse("2026-10-30T09:00:00+05:30");
+const at = (id: string, local: string, name: string) =>
+  eventFixture({ id, starts_at_local: `${local}:00+05:30`, venue: { name, area: "banjara-hills", lat: null, lng: null } });
+const EVENTS = [
+  eventFixture(),
+  at("biryani-wars", "2026-10-31T19:30", "Ravindra Bharathi"),
+  at("telugu-standup", "2026-10-31T21:00", "The Moonshine Project"),
+  at("open-mic", "2026-11-01T18:00", "Lamakaan"),
+  at("jazz-night", "2026-11-01T20:30", "The Lawn"),
+];
+const NOTHING_OPEN: ReadonlySet<string> = new Set();
+const prompts = [{ name: "tonight" as const, filters: ANYTHING, count: 3 }];
+const options = { now: NOW, prompts, opened: NOTHING_OPEN, tradeOpen: false };
+
+describe("homeItems", () => {
+  it("puts the soonest event on the ticket, the prompts under it, then tiles by day", () => {
+    const { items } = homeItems(upcoming(EVENTS, NOW), options);
+    expect(items.map((item) => item.key)).toEqual([
+      "day-2026-10-30",
+      "featured-monsoon-theory",
+      "prompts",
+      "day-2026-10-31",
+      "tiles-biryani-wars",
+      "day-2026-11-01",
+      "tiles-open-mic",
+    ]);
+    expect(items[0]).toMatchObject({ relative: "today", count: 1 });
+  });
+
+  it("says so when nothing matches, and still offers the prompts", () => {
+    expect(homeItems([], options).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
+  });
+
+  it("keeps trade fairs behind one row, and lists them with their dates once it is open", () => {
+    const fair = eventFixture({ id: "fair", tags: [TRADE_TAG] });
+    const listed = upcoming([...EVENTS, fair], NOW);
+    expect(homeItems(listed, options).items.at(-1)).toEqual({ kind: "trade", key: "trade", count: 1, open: false });
+    expect(homeItems(listed, { ...options, tradeOpen: true }).items.at(-1)).toMatchObject({ key: "trade-tiles-fair", dated: true });
+  });
+
+  it("counts every event of a day, also the ones behind a card", () => {
+    const twins = ["a", "b", "c"].map((id) => eventFixture({ id }));
+    const { items, hidden } = homeItems(upcoming(twins, NOW), options);
+    expect(items[0]).toMatchObject({ kind: "day", count: 3 });
+    expect(hidden.get("a")).toBe(2);
+    expect(homeItems(upcoming(twins, NOW), { ...options, opened: new Set(["a"]) }).items.at(-1)).toMatchObject({
+      kind: "tiles",
+      events: [{ id: "b" }, { id: "c" }],
+    });
+  });
+});
+
+it("folds only events with the same venue and the same start time", () => {
+  const venue = { name: "Phoenix Arena", area: "hitec-city", lat: null, lng: null };
+  const events = [
+    eventFixture({ id: "a", venue }),
+    eventFixture({ id: "b", venue, starts_at_local: "2026-10-30T21:00:00+05:30" }),
+    eventFixture({ id: "c", venue: { ...venue, name: null } }),
+    eventFixture({ id: "d", venue: { ...venue, name: null } }),
+    eventFixture({ id: "e", venue, is_all_day: true }),
+  ];
+  expect(folded(events, NOTHING_OPEN).shown).toHaveLength(5);
+});

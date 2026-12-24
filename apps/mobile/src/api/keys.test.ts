@@ -5,14 +5,16 @@ describe("query keys", () => {
     const keys = [
       queryKeys.me(),
       queryKeys.config(),
-      queryKeys.areas(),
+      queryKeys.eventsHome(),
       queryKeys.eventsList({ area: "Bandra" }),
+      queryKeys.eventsSearch("jazz"),
       queryKeys.eventDetail("abc"),
       queryKeys.saves(),
       queryKeys.follows(),
       queryKeys.organiser("o1"),
       queryKeys.reviews("abc"),
       queryKeys.reels(),
+      queryKeys.locationAccess(),
     ];
     for (const key of keys) {
       expect(STALE_TIMES.some(({ prefix }) => keyStartsWith(key, prefix))).toBe(true);
@@ -26,14 +28,16 @@ describe("query keys", () => {
     expect(staleFor(queryKeys.config())).toBe(60 * minute);
     expect(staleFor(queryKeys.eventsList({}))).toBe(5 * minute);
     expect(staleFor(queryKeys.eventDetail("x"))).toBe(minute);
-    expect(staleFor(queryKeys.areas())).toBe(24 * 60 * minute);
+    expect(staleFor(queryKeys.eventsHome())).toBe(5 * minute);
   });
 
   it("persists only the allowlist", () => {
     expect(isPersistedKey(queryKeys.me())).toBe(true);
     expect(isPersistedKey(queryKeys.config())).toBe(true);
-    expect(isPersistedKey(queryKeys.areas())).toBe(true);
+    expect(isPersistedKey(queryKeys.eventsHome())).toBe(true);
     expect(isPersistedKey(queryKeys.eventsList({ area: "Bandra" }))).toBe(true);
+    // What was typed in the search box never reaches the disk.
+    expect(isPersistedKey(queryKeys.eventsSearch("jazz"))).toBe(false);
     expect(isPersistedKey(queryKeys.saves())).toBe(true);
     expect(isPersistedKey(queryKeys.follows())).toBe(true);
     expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(false);

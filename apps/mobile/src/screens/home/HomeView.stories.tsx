@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { EVENTS, eventFixture } from "@/api/eventFixtures";
-import { dayGroups, listItems } from "@/model/eventList";
-import { DEFAULT_HOME_FILTERS } from "@/model/homeFilters";
+import { EVENTS, eventFixture, FIXTURE_NOW } from "@/api/eventFixtures";
+import { ANYTHING, type HomeFilters, openingFilters, THIS_WEEKEND, TRADE_TAG, upcoming, WEST } from "@/model/homeFilters";
 import { Matrix } from "@/ui/storybook/Matrix";
+import { FilterSheet, type FilterSheetProps } from "./FilterSheet";
 import { type HomeList, HomeView, type HomeViewProps } from "./HomeView";
 
 const meta: Meta = { title: "Screens/Home", component: HomeView };
@@ -12,28 +12,24 @@ type Story = StoryObj;
 
 const noop = () => undefined;
 /** The list is built against a fixed clock, so the story reads the same every day. */
-const NOW = Date.parse("2026-10-30T09:00:00+05:30");
-const ready = (events = EVENTS): HomeList => ({ status: "ready", items: listItems(dayGroups(events, NOW)) });
-
-const AREAS = [
-  { slug: "hitec-city", label: "Hitec City" },
-  { slug: "jubilee-hills", label: "Jubilee Hills" },
-  { slug: "banjara-hills", label: "Banjara Hills" },
-];
+const ready = (events = EVENTS): HomeList => ({ status: "ready", events: upcoming(events, FIXTURE_NOW) });
 
 const base: HomeViewProps = {
   list: ready(),
-  areas: AREAS,
-  filters: DEFAULT_HOME_FILTERS,
+  now: FIXTURE_NOW,
+  filters: ANYTHING,
+  opening: openingFilters(upcoming(EVENTS, FIXTURE_NOW), ANYTHING, FIXTURE_NOW),
+  fresh: ANYTHING,
   onChangeFilters: noop,
+  onReset: noop,
+  near: "idle",
+  onFindNear: async () => null,
   offline: false,
   refreshing: false,
   onRefresh: noop,
-  onEndReached: noop,
-  more: "idle",
-  onRetryMore: noop,
   onRetry: noop,
   onOpenEvent: noop,
+  onSearch: noop,
 };
 
 const framed = (props: Partial<HomeViewProps>) => () => (
@@ -41,28 +37,45 @@ const framed = (props: Partial<HomeViewProps>) => () => (
     <HomeView {...base} {...props} />
   </Matrix>
 );
+const filtered = (filters: Partial<HomeFilters>): Story => ({ render: framed({ filters: { ...ANYTHING, ...filters } }) });
 
 export const Loading: Story = { render: framed({ list: { status: "loading" } }) };
 export const Loaded: Story = { render: framed({}) };
-export const LoadingMore: Story = { render: framed({ more: "loading" }) };
-export const LoadMoreFailed: Story = { render: framed({ more: "failed" }) };
+export const Weekend: Story = {
+  render: framed({ filters: THIS_WEEKEND, opening: { filters: THIS_WEEKEND, few: null } }),
+};
 export const Refreshing: Story = { render: framed({ refreshing: true }) };
-export const Empty: Story = { render: framed({ list: ready([]), areas: [] }) };
-export const AreaFiltered: Story = {
-  render: framed({
-    filters: { ...DEFAULT_HOME_FILTERS, area: "banjara-hills" },
-    list: ready(EVENTS.filter((event) => event.venue.area === "banjara-hills")),
-  }),
-};
-export const EmptyArea: Story = { render: framed({ filters: { ...DEFAULT_HOME_FILTERS, area: "jubilee-hills" }, list: ready([]) }) };
-export const SoloWeekend: Story = {
-  render: framed({
-    filters: { ...DEFAULT_HOME_FILTERS, window: "weekend", solo: true },
-    list: ready(EVENTS.filter((event) => event.tags.includes("audience:solo-friendly"))),
-  }),
-};
-export const EmptyWeekend: Story = { render: framed({ filters: { ...DEFAULT_HOME_FILTERS, window: "weekend" }, list: ready([]) }) };
+export const Filtered: Story = filtered({ when: "weekend", part: "evening", areas: WEST, kinds: ["music", "comedy"], price: "low" });
+export const Areas: Story = filtered({ areas: ["banjara-hills", "jubilee-hills"] });
+export const Near: Story = filtered({ near: { lat: 17.44, lng: 78.38, exact: true } });
+export const Empty: Story = { render: framed({ list: ready([]) }) };
+export const EmptyFiltered: Story = filtered({ when: "today", kinds: ["comedy"] });
+export const EmptyNoWayOut: Story = filtered({ when: "tomorrow", kinds: ["kids"], price: "free" });
 export const OneEvent: Story = { render: framed({ list: ready([eventFixture()]) }) };
+const table = (id: string) => eventFixture({ id, title: `Table ${id} at the board game night` });
+export const Folded: Story = {
+  render: framed({ list: ready([table("1"), table("2"), table("3"), eventFixture({ id: "fair", tags: [TRADE_TAG] })]) }),
+};
 export const ErrorServer: Story = { render: framed({ list: { status: "error", kind: "server" } }) };
 export const ErrorOffline: Story = { render: framed({ list: { status: "error", kind: "offline" }, offline: true }) };
 export const Offline: Story = { render: framed({ offline: true }) };
+
+const sheet = (props: Partial<FilterSheetProps>): Story => ({
+  render: () => (
+    <FilterSheet
+      events={upcoming(EVENTS, FIXTURE_NOW)}
+      now={FIXTURE_NOW}
+      filters={ANYTHING}
+      fresh={ANYTHING}
+      near="idle"
+      onFindNear={async () => null}
+      onShow={noop}
+      onClose={noop}
+      {...props}
+    />
+  ),
+});
+export const Sheet = sheet({});
+export const SheetChosen = sheet({
+  filters: { ...ANYTHING, when: "weekend", part: "evening", areas: ["banjara-hills"], kinds: ["comedy"], price: "low" },
+});

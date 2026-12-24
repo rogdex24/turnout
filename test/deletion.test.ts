@@ -2,12 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { errorBodySchema } from "@turnout/contract/app/errors";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { housekeeping } from "../src/app-api/housekeeping.js";
+import { appRoutes } from "../src/app-api/routes/index.js";
 import { banReason, isPhoneRefused } from "../src/social/bans.js";
 import { eraseMember, purgeErasedConsent } from "../src/social/deletion.js";
 import { getMember } from "../src/social/members.js";
 import { suspendMember } from "../src/social/operator.js";
-import { type TestApp, testApp } from "./appHelpers.js";
+import { heldBody, type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
+import { seedShow } from "./helpers/socialFixture.js";
+import { makePng } from "./imageFixtures.js";
 
 const MINUTE = 60_000;
 const errorOf = async (response: Response) => errorBodySchema.parse(await response.json()).error;
@@ -263,5 +266,108 @@ describe("consent after an erase", () => {
     t.clock.advance(400 * day);
     await housekeeping(t.app);
     expect([consent(later.memberId), consent(live.memberId)]).toEqual([0, 1]);
+  });
+});
+
+describe("a request in flight while its account is erased", () => {
+  /** Every member route that reads a body, with a call that writes when the account is there. */
+  const CALLS: Record<string, { path: string; body: unknown }> = {
+    "PATCH /me/profile": { path: "/me/profile", body: { firstName: "Asha" } },
+    "PUT /me/photo": { path: "/me/photo", body: makePng(8, 8) },
+    "POST /me/consent": { path: "/me/consent", body: { noticeVersion: NOTICE_VERSION } },
+    "POST /me/delete-code": { path: "/me/delete-code", body: {} },
+    "DELETE /me": { path: "/me", body: { challengeId: "c1", code: "123456" } },
+    "PUT /reels/:reelId/save": { path: "/reels/reel-1/save", body: {} },
+    "DELETE /reels/:reelId/save": { path: "/reels/reel-1/save", body: {} },
+    "PUT /events/:eventId/attendance": { path: "/events/ev-past/attendance", body: {} },
+    "PUT /events/:eventId/review": {
+      path: "/events/ev-past/review",
+      body: { rating: 5, newcomerFriendly: "yes", wasWelcomed: true, wouldReturn: true },
+    },
+    "POST /notices/read": { path: "/notices/read", body: { upTo: "zz" } },
+    "POST /devices": { path: "/devices", body: { expoPushToken: "ExponentPushToken[inflight0000000000000]", platform: "android" } },
+    "PUT /events/:eventId/save": { path: "/events/ev-1/save", body: {} },
+    "DELETE /events/:eventId/save": { path: "/events/ev-1/save", body: {} },
+    "PUT /organisers/:organiserId/follow": { path: "/organisers/org-1/follow", body: {} },
+    "DELETE /organisers/:organiserId/follow": { path: "/organisers/org-1/follow", body: {} },
+    "PUT /series/:seriesId/follow": { path: "/series/ser-1/follow", body: {} },
+    "DELETE /series/:seriesId/follow": { path: "/series/ser-1/follow", body: {} },
+    "POST /events/:eventId/click": { path: "/events/ev-1/click", body: {} },
+    "PUT /events/:eventId/booking": { path: "/events/ev-1/booking", body: { booked: true } },
+    "PUT /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: { tellHost: true } },
+    "DELETE /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: {} },
+    "POST /stats": {
+      path: "/stats",
+      body: { id: "3f0f8a52-7c1f-4a52-9f0e-2f4f7f0f5a11", views: [{ kind: "event", id: "ev-1", source: "home" }], searches: [] },
+    },
+    "PUT /me/location": { path: "/me/location", body: { lat: 17.4486, lng: 78.3908, accuracyM: 12 } },
+    "DELETE /me/location": { path: "/me/location", body: {} },
+  };
+  const bytesOf = (body: unknown) => (body instanceof Uint8Array ? body : JSON.stringify(body));
+
+  async function world() {
+    const t = await testApp();
+    const at = t.clock().toISOString();
+    seedShow(t.db, { id: "ev-1", startsAt: new Date(t.clock().getTime() + 48 * 60 * MINUTE).toISOString() });
+    seedShow(t.db, { id: "ev-past", startsAt: new Date(t.clock().getTime() - 24 * 60 * MINUTE).toISOString() });
+    t.db.exec("UPDATE event SET booking_url = 'https://tickets.example/ev-1' WHERE id = 'ev-1'");
+    t.db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES ('org-1', 'Club', 'club', ?1, ?1)").run(at);
+    t.db.query("INSERT INTO series (id, organiser_id, title, created_at, updated_at) VALUES ('ser-1', 'org-1', 'S', ?1, ?1)").run(at);
+    t.db.query("INSERT INTO reel (id, event_id, source, shortcode, created_at) VALUES ('reel-1', 'ev-1', 'instagram', 'AAAA1', ?)").run(at);
+    return { t, who: await memberSession(t, 0) };
+  }
+
+  test("every member route that waits for a body answers 401 and leaves nothing behind", async () => {
+    const waiting = appRoutes((await testApp()).app)
+      .filter((route) => route.auth === "member" && route.method !== "GET")
+      .map((route) => `${route.method} ${route.pattern}`)
+      // These two read no body.
+      .filter((route) => route !== "DELETE /devices/:deviceId" && route !== "POST /auth/sign-out");
+    expect(Object.keys(CALLS).sort()).toEqual(waiting.sort());
+    const wrong: unknown[] = [];
+    for (const [route, { path, body }] of Object.entries(CALLS)) {
+      const { t, who } = await world();
+      const rawBody = heldBody(bytesOf(body), () => eraseMember(t.db, who.memberId, { kind: "self" }, t.clock()));
+      const { status } = await t.call(route.split(" ")[0] as string, path, { token: who.token, rawBody });
+      const left = ["member_location", "outbound_click", "view_log", "view_salt", "device"].filter(
+        (table) => t.db.query(`SELECT 1 FROM ${table}`).get() !== null,
+      );
+      const named = whereFound(t, who.memberId).sort().join();
+      if (status !== 401 || left.length > 0 || named !== "consent_record.member_id,member.id") wrong.push([route, status, left, named]);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  test("the check and the write are one step: whenever the erase comes, no place is left behind", async () => {
+    for (let ticks = 0; ticks < 12; ticks++) {
+      const { t, who } = await world();
+      const erase = async () => {
+        for (let i = 0; i < ticks; i++) await null;
+        eraseMember(t.db, who.memberId, { kind: "self" }, t.clock());
+      };
+      const { path, body } = CALLS["PUT /me/location"]!;
+      let erased = Promise.resolve();
+      const rawBody = heldBody(bytesOf(body), () => {
+        erased = erase();
+      });
+      await t.call("PUT", path, { token: who.token, rawBody });
+      await erased;
+      expect([ticks, t.db.query("SELECT * FROM member_location").all()]).toEqual([ticks, []]);
+    }
+  });
+
+  test("a sign-out while a photo is being stored keeps the old photo and drops the new file", async () => {
+    const { t, who } = await world();
+    const [old] = await storeFiles(t, who.memberId, 1);
+    const put = t.app.store.put.bind(t.app.store);
+    let added = "";
+    t.app.store.put = async (key, ...rest) => {
+      added = key;
+      await put(key, ...rest);
+      expect((await t.call("POST", "/auth/sign-out", { token: who.token })).status).toBe(204);
+    };
+    expect((await t.call("PUT", "/me/photo", { token: who.token, rawBody: makePng(8, 8) })).status).toBe(401);
+    expect(t.db.query("SELECT photo_key FROM member_private").all()).toEqual([{ photo_key: old as string }]);
+    expect([await t.app.store.get(added), (await t.app.store.get(old as string)) !== null]).toEqual([null, true]);
   });
 });

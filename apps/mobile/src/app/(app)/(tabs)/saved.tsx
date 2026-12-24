@@ -6,8 +6,8 @@ export default function Saved() {
   const router = useRouter();
   return (
     <SavedScreen
-      onOpenEvent={(eventId) => router.push(`/event/${encodeURIComponent(eventId)}`)}
-      onOpenHost={(hostId) => router.push(`/host/${encodeURIComponent(hostId)}`)}
+      onOpenEvent={(eventId) => router.push({ pathname: "/event/[id]", params: { id: eventId, from: "saved" } })}
+      onOpenHost={(hostId) => router.push({ pathname: "/host/[id]", params: { id: hostId, from: "saved" } })}
       onFindEvents={() => router.navigate("/")}
     />
   );

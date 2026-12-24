@@ -3,7 +3,7 @@ import type { EventReviewsResponse, ReviewWriteRequest } from "@turnout/contract
 import { useState } from "react";
 import { telemetry } from "@/analytics";
 import { resumeReads } from "@/api/queryClient";
-import { eventReviewsQuery, reviewWritten, writeReview } from "@/api/reviews";
+import { attendMutation, eventReviewsQuery, reviewWritten, writeReview } from "@/api/reviews";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { reviewAction } from "@/model/reviewAction";
 import { initialReviewForm, type ReviewForm, type ReviewProblem, reviewProblem, reviewRequest } from "@/model/reviewForm";
@@ -19,16 +19,15 @@ export interface ReviewFormScreenProps {
   onSeeEvents: () => void;
 }
 
-/** Why the form is not offered for this answer, or null when it is. */
+/** Why the form is not offered for this answer, or null when it is, or once they say they went. */
 function blockFor(reviews: EventReviewsResponse): ReviewBlock | null {
   const action = reviewAction(reviews);
-  if (action === "write" || action === "edit") return null;
-  if (action === "iWent") return "notAttended";
+  if (action === "write" || action === "edit" || action === "iWent") return null;
   if (action === "waitForEnd") return "notEnded";
   return reviews.mine?.state === "removed" ? "removed" : "closed";
 }
 
-/** The review form on live data: reads the member's own review and the window, posts, then thanks them. */
+/** The review form on live data: asks who has not said they went to say so, reads the member's own review and the window, posts, then thanks them. */
 export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScreenProps) {
   const api = useApi();
   const { prefs } = useDeps();
@@ -45,9 +44,17 @@ export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScr
     },
     onError: (error) => {
       moments.error();
-      setProblem(isApiError(error) ? reviewProblem(error) : "failed");
+      const refused = isApiError(error) ? reviewProblem(error) : "failed";
+      setProblem(refused);
+      // What is cached was wrong about it, so read again whether they went: the form then offers "I went".
+      if (refused === "notAttended") void query.refetch();
     },
   });
+  const attend = useMutation(attendMutation(api, queryClient, eventId));
+  const onIWent = () => {
+    setProblem(null);
+    attend.mutate(undefined, { onError: () => moments.error() });
+  };
 
   const gone = isApiError(query.error) && query.error.kind === "not_found";
   const read = useHeldError(query.data ? { status: "ready" as const } : gone ? { status: "gone" as const } : pendingRead(query));
@@ -62,9 +69,9 @@ export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScr
   else if (query.data) {
     const block = blockFor(query.data);
     const form = draft ?? initialReviewForm(query.data.mine);
-    state = block
-      ? { kind: "blocked", reason: block }
-      : { kind: "form", form, editing: !!query.data.mine, saving: post.isPending, problem };
+    if (block) state = { kind: "blocked", reason: block };
+    else if (reviewAction(query.data) === "iWent") state = { kind: "iWent", saving: attend.isPending, failed: attend.isError, onIWent };
+    else state = { kind: "form", form, editing: !!query.data.mine, saving: post.isPending, problem };
   } else if (gone) state = { kind: "gone" };
   else if (read.status === "error") state = { kind: "error", error: read.kind, retrying: "retrying" in read, onRetry };
   else state = { kind: "loading" };

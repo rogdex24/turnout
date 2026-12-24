@@ -4,7 +4,7 @@ import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
-import { readCursor, readLimit } from "./input.js";
+import { readCursor, readLimit, readSearch } from "./input.js";
 import {
   cursorForEvent,
   emptyFilters,
@@ -13,11 +13,13 @@ import {
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
+  ordersByDistance,
   parseCategories,
   queryEventPage,
   queryListingEvents,
   readFilters,
 } from "./queries.js";
+import { SEARCH_LIMIT, searchEvents } from "./search.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
 
@@ -125,29 +127,41 @@ function areaLabel(slug: string): string {
     .join(" ");
 }
 
+/** An answer to an address that holds what someone typed or where they are: a phone must not keep it in its cache. */
+function personal(body: unknown): Response {
+  const response = jsonResponse(body);
+  response.headers.set("cache-control", "no-store");
+  return response;
+}
+
 export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   const filters = readFilters(url);
   const limit = readLimit(url);
-  const after = readCursor(url, filters.lat !== null);
-  const candidates = queryEventPage(db, filters, now, limit + 1, after);
-  const rows = candidates.slice(0, limit);
-  const nextCursor =
-    // candidates.length > limit means rows is non-empty
-    candidates.length > limit ? Buffer.from(JSON.stringify(cursorForEvent(rows[rows.length - 1]!, filters))).toString("base64url") : null;
-  const generatedAt = now().toISOString();
-  const body = {
-    generated_at: generatedAt,
+  const list = (rows: EventCard[], nextCursor: string | null) => ({
+    generated_at: now().toISOString(),
     timezone: "Asia/Kolkata",
     city: "Hyderabad",
     count: rows.length,
     next_cursor: nextCursor,
     events: rows.map((row) => toApiEvent(row, url.origin, false)),
-  };
-  return jsonResponse(body);
+  });
+  const q = readSearch(url);
+  if (q !== null) {
+    const { rows, total, match } = searchEvents(db, q, filters, now, Math.min(limit, SEARCH_LIMIT));
+    return personal({ ...list(rows, null), total, match });
+  }
+  const after = readCursor(url, ordersByDistance(filters));
+  const candidates = queryEventPage(db, filters, now, limit + 1, after);
+  const rows = candidates.slice(0, limit);
+  const nextCursor =
+    // candidates.length > limit means rows is non-empty
+    candidates.length > limit ? Buffer.from(JSON.stringify(cursorForEvent(rows[rows.length - 1]!, filters))).toString("base64url") : null;
+  const body = list(rows, nextCursor);
+  return filters.lat === null ? jsonResponse(body) : personal(body);
 }
 
-export function eventsApiDetail(db: Database, publicId: string, origin: string): Response {
-  const row = loadEligibleEvent(db, publicId);
+export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
+  const row = loadEligibleEvent(db, publicId, now);
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }
@@ -236,7 +250,7 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean)
     currency: "INR",
     source: { name: row.source, url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
-    image_url: null,
+    image_url: row.imageUrl?.startsWith("https://") ? publicSourceUrl(row.imageUrl) : null,
     // Go-together is parked: no event can have a group. Kept for app builds that still read it.
     group_eligible: false,
     tags: eventTagIds(row),

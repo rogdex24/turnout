@@ -39,7 +39,8 @@ import { HostSign } from "./HostSign";
 
 export type HostState =
   | { status: "loading" }
-  | { status: "not_found" }
+  /** `followed` is the host's name when the member follows them, so they can stop: null when there is nothing to stop. */
+  | { status: "not_found"; followed: string | null }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
   | { status: "ready"; host: OrganiserDetail };
 
@@ -51,7 +52,7 @@ export interface HostViewProps {
   following: boolean;
   onToggleFollow: () => void;
   onOpenEvent: (eventId: string) => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (link: "website" | "instagram", url: string) => void;
   /** Opens the share sheet with the host's public page. */
   onShare: () => void;
   onBack: () => void;
@@ -124,18 +125,33 @@ function Dates({ dates, onOpenEvent }: Pick<HostViewProps, "dates" | "onOpenEven
     <View className="-mx-4 gap-3.5">
       {dates.events.map((event) => (
         <TicketRow
+          from="host"
           key={event.id}
           eventId={event.id}
           title={event.title}
           category={event.category}
           line={[formatEventWhen(event.starts_at_local), event.venue.name].filter(Boolean).join(", ")}
           day={formatEventDay(event.starts_at_local)}
-          imageUrl={event.image_url}
           onPress={() => onOpenEvent(event.id)}
           testID={`host-event-${event.id}`}
         />
       ))}
     </View>
+  );
+}
+
+function FollowButton({ name, following, onToggleFollow }: { name: string } & Pick<HostViewProps, "following" | "onToggleFollow">) {
+  return (
+    <Button
+      variant={following ? "secondary" : "primary"}
+      icon={following ? Check : Plus}
+      on={following}
+      title={following ? copy.following : copy.follow}
+      accessibilityLabel={following ? copy.followingLabel(name) : copy.followLabel(name)}
+      accessibilityState={{ selected: following }}
+      onPress={onToggleFollow}
+      testID="host-follow"
+    />
   );
 }
 
@@ -172,7 +188,7 @@ function Ready({
               icon={InstagramLogo}
               title={copy.instagram}
               accessibilityLabel={copy.linkLabel(copy.instagram)}
-              onPress={() => onOpenLink(instagramUrl(host.instagram ?? ""))}
+              onPress={() => onOpenLink("instagram", instagramUrl(host.instagram ?? ""))}
               className="px-0 pr-3"
             />
           ) : null}
@@ -181,7 +197,7 @@ function Ready({
               icon={ArrowSquareOut}
               title={copy.website}
               accessibilityLabel={copy.linkLabel(copy.website)}
-              onPress={() => onOpenLink(host.website ?? "")}
+              onPress={() => onOpenLink("website", host.website ?? "")}
               className="px-0 pr-3"
             />
           ) : null}
@@ -203,16 +219,7 @@ function Ready({
             />
           )}
           <LitToggle on={following}>
-            <Button
-              variant={following ? "secondary" : "primary"}
-              icon={following ? Check : Plus}
-              on={following}
-              title={following ? copy.following : copy.follow}
-              accessibilityLabel={following ? copy.followingLabel(host.name) : copy.followLabel(host.name)}
-              accessibilityState={{ selected: following }}
-              onPress={onToggleFollow}
-              testID="host-follow"
-            />
+            <FollowButton name={host.name} following={following} onToggleFollow={onToggleFollow} />
           </LitToggle>
         </WaveRow>
       </View>
@@ -266,6 +273,11 @@ export function HostView({ state, onBack, onRetry, onSeeEvents, ...props }: Host
             body={copy.notFound.body}
             action={{ title: copy.notFound.action, onPress: onSeeEvents }}
           />
+          {state.followed !== null ? (
+            <View className="px-4 pb-4">
+              <FollowButton name={state.followed} following onToggleFollow={props.onToggleFollow} />
+            </View>
+          ) : null}
         </WaveRow>
       ) : null}
       {state.status === "ready" ? <Ready host={state.host} wave={wave} live={page.live} {...props} /> : null}

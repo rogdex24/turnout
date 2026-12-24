@@ -10,9 +10,12 @@ type Story = StoryObj;
 const noop = () => undefined;
 const base: YouViewProps = {
   firstName: "Ananya",
+  location: true,
+  phoneLocationOff: false,
   usageData: true,
   noticeVersion: "2026-10-26",
   onOpen: noop,
+  onLocation: noop,
   onUsageData: noop,
   onSignOut: noop,
 };
@@ -27,4 +30,6 @@ function frame(props: Partial<YouViewProps>) {
 
 export const Default: Story = { render: () => frame({}) };
 export const UsageDataOff: Story = { render: () => frame({ usageData: false }) };
+export const LocationOff: Story = { render: () => frame({ location: false }) };
+export const PhoneLocationOff: Story = { render: () => frame({ location: false, phoneLocationOff: true }) };
 export const NoNameYet: Story = { render: () => frame({ firstName: null }) };

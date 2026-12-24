@@ -30,6 +30,6 @@ it("opens the event once, through the link, on a phone that zooms, and reads it 
   await fireEvent(card, "pressIn", { nativeEvent: {} });
   expect(mockPrefetched).toHaveBeenCalledTimes(1);
   await fireEvent.press(card);
-  expect(mockOpened.mock.calls).toEqual([[{ pathname: "/event/[id]", params: { id: "monsoon-theory" } }]]);
+  expect(mockOpened.mock.calls).toEqual([[{ pathname: "/event/[id]", params: { id: "monsoon-theory", from: "home" } }]]);
   expect(onPress).not.toHaveBeenCalled();
 });

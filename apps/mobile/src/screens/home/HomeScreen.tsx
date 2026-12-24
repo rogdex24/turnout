@@ -1,90 +1,136 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
-import { areasQuery, eventsListQuery, refreshEventsList } from "@/api/events";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { AppState, Linking } from "react-native";
+import { telemetry } from "@/analytics";
+import { homeEventsQuery } from "@/api/events";
+import { nativeLocation } from "@/api/locationNative";
+import { homeKept, keepHome } from "@/api/prefs";
 import { resumeReads } from "@/api/queryClient";
-import { errorKind, pendingRead } from "@/model/apiError";
-import { dayGroups, istDate, listItems, mergePages } from "@/model/eventList";
-import { DEFAULT_HOME_FILTERS, type HomeFilters, toEventFilters } from "@/model/homeFilters";
+import { pendingRead } from "@/model/apiError";
+import { istDate } from "@/model/eventList";
+import { ANYTHING, countOf, filterNames, type HomeFilters, type Kept, openingFilters, upcoming } from "@/model/homeFilters";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
+import { findNearMe, findNearMeAgain } from "@/providers/location";
 import { useHeldError } from "@/providers/useHeldError";
 import { useNow } from "@/providers/useNow";
-import { type HomeList, HomeView } from "./HomeView";
+import { type HomeList, HomeView, type HomeViewProps } from "./HomeView";
 
 const CLOCK_EVERY_MS = 60_000;
-
-/** The read of one choice of filters, named by its `key`. */
-type OwnRead =
-  | { status: "loading" | "ready"; key: string }
-  | { status: "error"; key: string; kind: ReturnType<typeof errorKind>; retrying?: boolean };
+/** A choice of filters counts as used once it has stood this long. */
+export const FILTERS_SETTLE_MS = 1_000;
 
 export interface HomeScreenProps {
   onOpenEvent: (eventId: string) => void;
+  onSearch: () => void;
 }
 
-/** The Events tab on live data: the events by day, filtered, and the area pills from the catalogue. */
-export function HomeScreen({ onOpenEvent }: HomeScreenProps) {
-  const api = useApi();
-  const { connectivity, queryClient } = useDeps();
+/** The Events tab on live data. The whole list is read once and filtered on the phone (`homeEventsQuery`). */
+export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
+  const deps = useDeps();
+  const { connectivity, prefs } = deps;
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
   const now = useNow(CLOCK_EVERY_MS);
-  const [homeFilters, setHomeFilters] = useState<HomeFilters>(DEFAULT_HOME_FILTERS);
-  const areas = useQuery(areasQuery(api));
-  // The last area's list stays up while a new one loads, so the list and the pill row are not swapped for the loading view and reset.
-  // Keyed on the IST day, not the minute, so the weekend dates (and the query key) change only when the day does.
   const today = istDate(now);
-  const filters = toEventFilters(homeFilters, Date.parse(`${today}T12:00:00+05:30`));
-  const shows = useInfiniteQuery({ ...eventsListQuery(api, filters), placeholderData: keepPreviousData });
+  const query = useQuery(homeEventsQuery(useApi()));
+  const events = query.data ? upcoming(query.data, now) : null;
 
-  const key = JSON.stringify(filters);
-  const standIn = shows.isPlaceholderData;
-  const paused = shows.fetchStatus === "paused";
-  // TanStack keeps the last filters' list up through every automatic retry, so a first failure is read here, not at the last one.
-  const own = useHeldError<OwnRead>(
-    standIn && (paused || shows.failureCount > 0)
-      ? { status: "error", key, kind: paused ? "offline" : errorKind(shows.failureReason), retrying: shows.isFetching }
-      : shows.data && !standIn
-        ? { status: "ready", key }
-        : { ...pendingRead(shows), key },
-  );
-  const list: HomeList =
-    own.status === "error" && own.key === key
-      ? own
-      : shows.data
-        ? { status: "ready", items: listItems(dayGroups(mergePages(shows.data.pages), now)), standIn }
-        : { status: "loading" };
+  const [kept, setKept] = useState(() => homeKept(prefs));
+  /** What the person picked, for the day they picked it on: "today" means another day tomorrow. */
+  const [chosen, setChosen] = useState<{ day: string; filters: HomeFilters } | null>(null);
+  const work = (): { on: string; opening: HomeViewProps["opening"]; fresh: HomeFilters } => ({
+    on: openedOn,
+    opening: openingFilters(events ?? [], kept, now),
+    fresh: openingFilters(events ?? [], ANYTHING, now).filters,
+  });
+  // Home's own choice is made when the list, the day or what is kept changes, not on each minute, so the list never widens under a thumb.
+  const openedOn = `${today} ${query.dataUpdatedAt} ${JSON.stringify(kept)}`;
+  const [own, setOwn] = useState(work);
+  if (own.on !== openedOn) setOwn(work());
+  const filters = chosen?.day === today ? chosen.filters : own.opening.filters;
 
-  // The filters that were pulled to refresh. It is forgotten when that read stops for any reason, so a later one cannot show the spinner.
-  const [pulled, setPulled] = useState<string | null>(null);
-  const refreshing = pulled === key && list.status === "ready" && shows.isRefetching && !shows.isFetchingNextPage;
-  if (pulled !== null && !refreshing) setPulled(null);
+  const state = useHeldError<HomeList>(events ? { status: "ready", events } : pendingRead(query));
 
-  const retry = () => {
+  const picked = chosen?.day === today ? JSON.stringify({ ...filters, near: filters.near !== null }) : null;
+  const countUse = useEffectEvent(() => {
+    const names = filterNames(filters).join(",");
+    if (events && names !== "") telemetry(prefs).track("filters_used", { filters: names, results: countOf(events, filters, now) });
+  });
+  useEffect(() => {
+    if (picked === null) return;
+    const timer = setTimeout(countUse, FILTERS_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [picked]);
+
+  const [near, setNear] = useState<HomeViewProps["near"]>("idle");
+  const search = useRef(0);
+  /** Finds the person for a tap on Near me, asking for their location when the phone has not been asked. */
+  const onFindNear = async () => {
+    search.current += 1;
+    const mine = search.current;
+    setNear("finding");
+    const found = await findNearMe(deps, nativeLocation);
+    if (mine !== search.current) return null;
+    setNear(found.kind === "off" || found.kind === "not_found" ? found.kind : "idle");
+    if (found.kind === "blocked") void Linking.openSettings();
+    return found.kind === "found" ? found.near : null;
+  };
+  /** Keeps a Near me that is on with the person, or ends it when we may not read their place any more. */
+  const followNear = async () => {
+    const found = await findNearMeAgain(deps, nativeLocation);
+    if (found.kind === "not_found") return;
+    const place = found.kind === "found" ? found.near : null;
+    setChosen((current) => (current?.filters.near ? { ...current, filters: { ...current.filters, near: place } } : current));
+  };
+  const onFront = useEffectEvent(() => {
+    if (filters.near !== null) void followNear();
+  });
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) => next === "active" && onFront());
+    return () => subscription.remove();
+  }, []);
+
+  const choose = (next: HomeFilters, keep: Partial<Kept>) => {
+    setChosen({ day: today, filters: next });
+    if (Object.keys(keep).length > 0) {
+      const all = { ...kept, ...keep };
+      keepHome(prefs, all);
+      setKept(all);
+    }
+    // The permission can have been taken back while the sheet was open.
+    if (next.near !== null) void followNear();
+  };
+
+  /** A pull that is still going on. It ends when the read stops for any reason, so one that resumes later does not spin. */
+  const [pulled, setPulled] = useState(false);
+  const refreshing = pulled && query.fetchStatus === "fetching";
+  if (pulled && !refreshing) setPulled(false);
+
+  const read = () => {
     resumeReads();
-    void refreshEventsList(queryClient, filters);
+    void query.refetch();
   };
-  const refresh = () => {
-    if (list.status === "error") return retry();
-    setPulled(key);
-    void refreshEventsList(queryClient, filters);
-  };
-
   return (
     <HomeView
-      list={list}
-      areas={(areas.data?.areas ?? []).filter((entry) => entry.event_count > 0)}
-      filters={homeFilters}
-      onChangeFilters={setHomeFilters}
+      list={state}
+      now={now}
+      filters={filters}
+      opening={own.opening}
+      fresh={own.fresh}
+      onChangeFilters={choose}
+      onReset={() => setChosen(null)}
+      near={near}
+      onFindNear={onFindNear}
       offline={offline}
       refreshing={refreshing}
-      onRefresh={refresh}
-      onEndReached={() => {
-        if (shows.hasNextPage && !shows.isFetchingNextPage && !shows.isFetchNextPageError) void shows.fetchNextPage();
+      onRefresh={() => {
+        if (filters.near !== null) void followNear();
+        void query.refetch();
+        setPulled(true);
       }}
-      more={shows.isFetchingNextPage ? "loading" : shows.isFetchNextPageError ? "failed" : "idle"}
-      onRetryMore={() => void shows.fetchNextPage()}
-      onRetry={retry}
+      onRetry={read}
       onOpenEvent={onOpenEvent}
+      onSearch={onSearch}
     />
   );
 }

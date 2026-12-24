@@ -42,9 +42,10 @@ export const event = {
       large: "A big crowd",
     } satisfies Record<TypicalSize, string>,
   },
-  creditPrefix: "Listing from",
-  credit: (source: string) => `Listing from ${source}`,
-  creditLabel: (source: string) => `Listing from ${source}, opens the listing`,
+  /** The photo is the source's too, so it is named with it. */
+  creditPrefix: (photo: boolean) => (photo ? "Listing and photo from" : "Listing from"),
+  credit: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}`,
+  creditLabel: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}, opens the listing`,
   loading: "Loading the event",
   notFound: {
     title: "This event isn't here any more",

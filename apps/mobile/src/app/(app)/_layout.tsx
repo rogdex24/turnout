@@ -1,9 +1,12 @@
 // Board: B16.1
 import { Stack } from "expo-router";
+import { nativeLocation } from "@/api/locationNative";
 import { nativePush } from "@/api/pushNative";
 import { useLanding } from "@/providers/landing";
+import { useLocationSharing } from "@/providers/location";
 import { useOpenHeldLink } from "@/providers/useHeldLink";
 import { useNotificationRouting } from "@/providers/useNotificationRouting";
+import { useSendStats } from "@/providers/useSendStats";
 import { ZOOMS } from "@/screens/event/ZoomLink";
 import { useColors } from "@/ui/theme";
 
@@ -12,12 +15,15 @@ export { RouteError as ErrorBoundary } from "@/screens/boot/RouteError";
 
 /**
  * Every pushed screen is a Stack screen, so the system back pops it. Each screen draws its own
- * back button. This layout is also where a tapped notification is routed, the push token is given to the server, and an event link
- * opened during onboarding is opened.
+ * back button. This layout is also where a tapped notification is routed, the push token is given to the server, the server is told
+ * where the phone is when the person allows it and what was looked at when the app leaves the screen, and an event link opened during
+ * onboarding is opened.
  */
 export default function AppLayout() {
   const colors = useColors();
   useNotificationRouting(nativePush);
+  useLocationSharing(nativeLocation);
+  useSendStats();
   useOpenHeldLink();
   const animation = useLanding() ? "none" : undefined;
   return (

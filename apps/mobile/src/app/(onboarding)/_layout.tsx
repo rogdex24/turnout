@@ -83,6 +83,9 @@ export default function OnboardingLayout() {
                 <Stack.Protected guard={step === "notice"}>
                   <Stack.Screen name="notice" />
                 </Stack.Protected>
+                <Stack.Protected guard={step === "usage"}>
+                  <Stack.Screen name="usage" />
+                </Stack.Protected>
                 <Stack.Protected guard={step === "sign_in"}>
                   <Stack.Screen name="sign-in" />
                   {/* The system's swipe would drag one clear screen over the other. The code step has its own. */}
@@ -90,6 +93,9 @@ export default function OnboardingLayout() {
                 </Stack.Protected>
                 <Stack.Protected guard={step === "profile"}>
                   <Stack.Screen name="profile" />
+                </Stack.Protected>
+                <Stack.Protected guard={step === "location"}>
+                  <Stack.Screen name="location" />
                 </Stack.Protected>
               </Stack>
             </ThemeProvider>

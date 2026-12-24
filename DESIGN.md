@@ -954,6 +954,10 @@ lands on the fallback page below. The block renders only on an event that group 
 only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. "View source" stays
 the one primary button.
 
+**Past event** (event page `/e/<id>`): the page stays, for its reviews. A `lede` line under the title says "This event is over."
+The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
+stays as the credit to the source, and a tap on it is not counted as a booking.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1109,6 +1113,9 @@ Light. The `app-light-*` tokens are one light, three colors from its hot middle 
 - Cards, tickets, stubs, chips, icon wells and badges are neutral (`app-surface`, `app-surface-raised`) with a hairline of ivory on
   their top edge (`EDGE` in `src/ui/IconWell.tsx`) and a black shadow. They have no colored fill, border or glow at rest.
 - A page has one light: behind its top (Home, Saved, You, a host) or behind the date band (an event). Settings pages have none.
+- A card's photo is the event's own, shown whole over a dark blurred copy of itself, with nothing printed on it: the title is text
+  under the picture. On the event page the title stands at the poster's foot, below the photo. A photo that is missing or does not
+  load gives way to the drawn poster. The event page names where the photo is from.
 - A poster without a photo is art on one of the three poster tones: rust (`app-poster-comedy`: comedy, food), warm gray
   (`app-poster-music`: music, nightlife, sports, kids) and clay (`app-poster-theatre`: the rest).
 - Light stands where text is not. Body text over it keeps 4.5 to 1; muted text on the stage is `app-stage-muted`.
@@ -1131,7 +1138,7 @@ flies up with their name and turns over, and a ring of light opens onto Home onc
 the card at its top: it turns to its front each time the tab opens, and a tap spins it.
 
 Saved, You and the host page stand under Home's top light (`src/screens/LitPage.tsx`). A saved event and a host's date are tickets on
-their side (`TicketRow`): the poster art with the title, a tear line, the day on the stub. The icon of a row sits in a small raised well
+their side (`TicketRow`), always with drawn art and never a photo, which would be too small to read: the poster art with the title, a tear line, the day on the stub. The icon of a row sits in a small raised well
 (`src/ui/IconWell.tsx`); a switch that is off and the rows that leave (Sign out, Delete account) have a gray icon. A page under the top
 light has a still picture of it, and its title, on its first frame: a tab tap never passes through black, and the living light comes up
 over that. The settings pages have their title in the display face and no light, and the privacy notice, the terms and the grievance
@@ -1220,6 +1227,81 @@ Credit and privacy.
 - Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or
   paused. Opening the show moves focus to its title; Android Back from the show returns to the reel.
 
+Questions before the app. Onboarding asks two things a person can turn down: to share usage data (after the notice) and to use
+their location (after the profile). Each is asked once per phone and per person, and any answer moves on.
+
+- Both screens share one layout, on the onboarding's stage: a lit icon disc, the question as a stage headline (`focus`), one or two
+  sentences in `app-body`, then a line in `app-stage-muted` that says what happens on a no. The text scrolls and the buttons stay docked at the foot.
+- The usage question has two equal buttons, "Share" and "Not now": the same outlined button, the same size, one above the other.
+  Neither is the primary button, because neither answer is the one we push.
+- The location screen has one primary button, "Continue", and no other way on. It comes before the phone's own question, and Apple
+  allows one button there, never worded "Allow" ([Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)).
+  The person says no in the phone's question.
+- When the phone will not ask, because it answered already for the person who used it before, the location screen has two equal
+  buttons like the usage question, "Continue" and "Not now", and leaves out "Your phone asks you next." Only the background shows until
+  the phone has said which form it is. A no holds whatever the phone allows, until the person taps Near me or the Location row.
+
+Finding an event. Home opens on a list, never on a question. The reasons are in `docs/technical/plans/mobile-finding-events.md`.
+
+- One control stands under the title (`FilterControl`): a bordered card at least 72 dp high that says the choice in words ("This weekend, in
+  Kondapur"), the count under it in `meta`, and the word Filters with its icon at the right. A press opens the sheet. A new filter goes
+  into the sheet. Nothing that filters scrolls sideways.
+- Home opens on this weekend (Friday from 5 pm). With fewer than 10 events left in it, it opens on the next 7 days or on any date, and a line
+  under the control says so. The area and the price a person picked are kept for other days. The time and the kind start fresh each day.
+- Kind and Price stand under the control while they are on, as ivory pills with a cross that takes each one off. "Back to this
+  weekend" stands beside them when the choice is not Home's own.
+- The sheet (`FilterSheet` on `LiftSheet`) has When, Time of day, Where, Kind and Price, in that order. Short sets are a grid of cells
+  at least 56 dp high, two or three to a row. Where, Kind and Pick a day open an inner page of rows 52 dp high with a box or a ring at
+  the left. A chosen option is ivory with a tick; it is never told by color alone.
+- Every option says how many events it leaves with the other choices kept. One that leaves none is dimmed to 40% and cannot be pressed.
+  When a choice leaves out events because we do not know their price, area or kind, a line in `app-stage-muted` says how many.
+- The sheet works on a copy. "Show 24 events" at its foot puts it on the list; closing it any other way changes nothing. "Clear all"
+  goes back to Home's own choice with nothing kept.
+- A list that ends up empty names the one choice to let go of and how many events that brings.
+- Prompts stand under the first event: up to three things a person would say ("I'm free tonight"), each over filters the sheet has, with
+  its count. One with fewer than 3 events is left out. A prompt promises no company, no welcome and no safety.
+- Events at one venue at the same time are one card with "3 more here at the same time" under it, which unfolds them.
+- Trade fairs, job drives and sales stand behind one row at the end of the list and are in no count.
+
+Near me. The first row under Where. It is one choice with the areas: picking it clears them, and picking an area or Anywhere
+clears it.
+
+- It shows what is within 5 km, still by day and soonest first. Each card adds one line under the place, the distance to the
+  venue as "2.1 km" in `meta` and `app-muted`, with tabular figures. A venue with no exact point is left out. No card shows a distance
+  while the phone's own reading may be more than 500 m off, as it is when a person allows an approximate place only.
+- The place never leaves the phone for this: the list is read whole and measured on the phone.
+- It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old. When we
+  may not read it any more, the choice is Anywhere again.
+- While the phone looks for itself the row dims to 40%, like a disabled button, and is marked busy. Picking an area ends the looking.
+- When location is off for the whole phone, or the phone cannot find itself, a neutral note under the row says so in one
+  sentence. A person who has just said no to the phone's question sees nothing more.
+- On the You tab a Location row under Notifications says On or Off. It opens the phone's settings, or asks the phone's question
+  when it was never asked, because iOS has no switch for an app before that. For a person who said "Not now" on a phone that allows
+  it, a tap turns it on. When location is off for the whole phone, a tap shows the same neutral note under the row, and it goes once
+  location is on.
+
+Search. A round button with a magnifying glass, across from the wordmark on Home, opens a screen of its own.
+
+- To a screen reader the button is "Search events, hosts or areas".
+- On the search screen the back button and the field share the top row. The field takes the keyboard at once. Once it holds text, a
+  round clear button inside it empties it and leaves the keyboard up.
+- Under 2 letters the screen shows one line of help in `app-muted`.
+- Results are Home's tiles, two to a row, the best match first. There is no featured card and there are no day headings, so each tile's
+  time line carries its date: "Sat 7 Nov, 7:00 PM".
+- A line in `meta` and `app-muted` over the tiles says how many events there are, "Best 50 of 56 events" when more match than fit, or
+  "No exact match. Closest:". It is spoken when it changes, because the results change while the person types.
+- The last results stay up while the next ones load. The skeleton shows only when there were none before. New results start from the top.
+- Nothing at all is the empty state, and it says we have noted the search. It and the error state sit in the middle of the space the
+  keyboard leaves. A drag on the results puts the keyboard away, and one tap on a tile opens it with the keyboard still up.
+
+Reviews and hosts.
+
+- The review form can be reached from a notice by someone who has not said they went. It then shows the event page's own card, "Did you
+  go?" with the "I went" button, and no other way on. Once that is saved the form takes its place, with any answers given before.
+- A followed host can have nothing listed any more. Their page then says so, with "See events", and a member who follows them also gets
+  the host page's "Following" button at the foot, which stops following. After that tap the button is gone, because a host without a page
+  cannot be followed.
+
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
 | Pair | Light | Dark | Needed |
@@ -1263,7 +1345,8 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 | `press` | Any tappable surface | Down in 80 ms, back up on the `press` spring: buttons shrink to 0.97, chips and icon buttons to 0.94. Rows, cards and links dim to 0.85 and come back over 160 ms | The same: it is a state, not travel |
 | `reveal` | Items appearing in a list | Each rises 8 dp on the `reveal` spring and fades in over `base`, 40 ms after the one before; only the first 6 are staggered | Fades in over `base`, no rise, no stagger |
 | `celebrate` | A milestone: a review posted | Scales to 1.12 and back on the `snappy` spring, with the matching haptic moment | No scale and no haptic |
-| `swap` | One state taking another's place while the person looks at it: loading to content, a question to its answer | The new one fades in over 150 ms where the old one was. Nothing on the first draw. Home's rows stay up while a new area or filter loads and dim to 0.55; the new rows take their place at that light and rise 30 dp, and a row that is in both lists in the same place stays there. The list is never dark | The same: a fade |
+| `swap` | One state taking another's place while the person looks at it: loading to content, a question to its answer | The new one fades in over 150 ms where the old one was. Nothing on the first draw. On Home a new choice of filters needs no wait: the new rows take the old ones' place and rise 30 dp, and a row that is in both lists in the same place stays there. The list is never dark | The same: a fade |
+| `slide` | An inner page of the filter sheet taking the main one's place, and going back | It comes 40 dp from its side on the `gentle` spring and fades in over 150 ms: an inner page from the right, the main one from the left | A fade |
 | `pop` | A toggle turning on: Save, Follow, a star | The icon grows from 0.7 on the `snappy` spring. Turning off is still | No scale |
 | `follow` | Something tied to the finger: the slide to come in, a header under a scroll | Moves with the finger, 1 to 1 | The same: the finger moves it |
 | `sink` | The primary button | The face drops onto its lip, 4 dp, and comes back on the `press` spring | The same: it is a state |
@@ -1293,7 +1376,7 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
   while the page is read. Book, Save and the rest come with the page, so nothing arrives above them and moves them.
 - A poster photo from the network fades in like a `swap`; one from the cache is just there.
 - A page opened by the notification that started the app is placed without the system's slide, under the splash.
-- A row, card or link takes one press in 500 ms, so a double tap opens one page.
+- A row, card or link takes one press in 500 ms, so a double tap opens one page. A checkbox row takes every press.
 - On Home, Reels, Saved and the event, host and review pages, a press on Try again keeps the error on screen with the button busy;
   the page does not go back to its placeholder.
 - The offline bar waits 1.5 s and then stays at least 3 s, so one failed request does not move the page.
@@ -1411,6 +1494,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-24 finding an event: one control and one sheet replace the three rows of pills and chips on Home, prompts, photos shown whole, and the `slide` motion (Mobile app, Finding an event).
 - 2026-12-24 app motion: `press` animates, and `swap`, `pop` and `follow` join the vocabulary, with rules for placeholders, retry, the offline bar and double taps (Mobile app, Motion).
 - 2026-12-23 mobile app: Book opens the system's browser tab over the app, and the ticket stub asks "Did you book?" afterwards (Mobile app, Booking).
 - 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).

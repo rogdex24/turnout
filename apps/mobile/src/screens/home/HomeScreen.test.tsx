@@ -1,44 +1,54 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import type { MeResponse } from "@turnout/contract/app/me";
-import { areasBody, EVENTS, eventPage } from "@/api/eventFixtures";
+import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
+import { homeKept, PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
+import { filterCopy } from "@/copy/filters";
 import { home } from "@/copy/home";
+import { search } from "@/copy/search";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
-import { moments } from "@/ui/moments";
-import { HomeScreen } from "./HomeScreen";
+import { FILTERS_SETTLE_MS, HomeScreen } from "./HomeScreen";
+
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, track: mockTrack, setArea: () => undefined }) }));
 
 // FlashList marks itself loaded from a timer after the first layout. Let that timer run inside act so the update is not stray.
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+const settle = (ms = 20) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const CARD = "event-card-monsoon-theory";
 
+const realNow = Date.now;
+/** The clock runs on from the fixtures' first morning, plus this. */
+let later = 0;
+beforeEach(() => {
+  later = 0;
+  const started = realNow();
+  jest.spyOn(Date, "now").mockImplementation(() => FIXTURE_NOW + later + realNow() - started);
+  mockTrack.mockClear();
+});
 afterEach(async () => {
   await settle();
   clearTestClients();
   onlineManager.setOnline(true);
+  jest.mocked(Date.now).mockRestore();
 });
 
-async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: MeResponse = meFixture({ handle: { state: "approved" } })) {
+async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}) {
   const onOpenEvent = jest.fn();
-  const app = await createTestApp({
-    me,
-    welcomeSeen: true,
-    routes: {
-      "GET /api/events": json(200, eventPage(EVENTS)),
-      "GET /tools/list_areas": json(200, areasBody()),
-      ...routes,
-    },
-  });
+  const onSearch = jest.fn();
+  const me = meFixture({ handle: { state: "approved" } });
+  const app = await createTestApp({ me, welcomeSeen: true, routes: { "GET /api/events": json(200, eventPage(EVENTS)), ...routes } });
+  for (const [key, value] of Object.entries(prefs)) app.prefs.set(key, value);
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenEvent={onOpenEvent} />
+      <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenEvent };
+  return { ...app, onOpenEvent, onSearch };
 }
 
 /** A reply that waits until `release` is called. */
@@ -52,205 +62,174 @@ function heldReply(reply: Awaited<ReturnType<typeof json>>) {
 
 /** The list's pull to refresh, read from the scroll view that holds the header. */
 function pull(): { refreshing: boolean; onRefresh: () => void } {
-  let node = screen.getByTestId("window-toggle").parent;
+  let node = screen.getByTestId("home-filters").parent;
   while (node && !node.props.refreshControl) node = node.parent;
   return node?.props.refreshControl.props;
 }
 
-const retryButton = () => screen.getByRole("button", { name: common.retry });
-
 const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string }[] } }) =>
   app.transport.callsTo("GET /api/events").map((call) => new URL(call.url).searchParams);
 
+const control = () => screen.getByTestId("home-filters").props.accessibilityLabel as string;
+const press = async (...ids: string[]) => {
+  for (const id of ids) await fireEvent.press(screen.getByTestId(id));
+};
+const checked = (id: string) => screen.getByTestId(id).props.accessibilityState.checked;
+/** Show closes the sheet, which goes down before the list changes. */
+const show = async () => {
+  await press("filters-show");
+  await waitFor(() => expect(screen.queryByTestId("filters-sheet")).toBeNull());
+  await settle();
+};
+const pick = async (...ids: string[]) => {
+  await press("home-filters", ...ids);
+  await show();
+};
+const cards = () => EVENTS.map(({ id }) => id).filter((id) => screen.queryByTestId(`event-card-${id}`));
+
 describe("HomeScreen", () => {
   it("shows the skeleton while the list loads, then the events by day", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await open({
-      "GET /api/events": async () => {
-        await held;
-        return json(200, eventPage(EVENTS));
-      },
-    });
+    const first = heldReply(json(200, eventPage(EVENTS)));
+    await open({ "GET /api/events": first.reply });
     expect(screen.getByTestId("home-loading")).toBeOnTheScreen();
-    await act(async () => release());
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+    await press("home-filters");
+    expect(screen.queryByTestId("filters-sheet")).toBeNull();
+    await first.release();
+    expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
     expect(screen.queryByTestId("home-loading")).toBeNull();
     expect(screen.getByRole("header", { name: home.title })).toBeOnTheScreen();
-    expect(screen.getByTestId("event-card-biryani-wars")).toBeOnTheScreen();
+    expect(cards()).toHaveLength(5);
   });
 
-  it("asks the catalogue for every listed event and sends no token", async () => {
-    const app = await open();
-    await screen.findByTestId("event-card-monsoon-theory");
-    const [params] = eventCalls(app);
-    expect(params?.has("group_eligible")).toBe(false);
+  it("reads the whole list once, page after page, without a token or a filter", async () => {
+    const app = await open({
+      "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 2), "c2")), json(200, eventPage(EVENTS.slice(1), null))],
+    });
+    await screen.findByTestId(CARD);
+    expect(cards()).toHaveLength(5);
+    expect(eventCalls(app).map((params) => params.get("cursor"))).toEqual([null, "c2"]);
+    expect([...(eventCalls(app)[0]?.keys() ?? [])].sort()).toEqual(["from", "limit", "to"]);
     const call = app.transport.callsTo("GET /api/events")[0] as unknown as { headers: Record<string, string> };
     expect(call.headers.authorization).toBeUndefined();
-  });
-
-  it("never puts a count of people on a card", async () => {
-    await open();
-    const card = await screen.findByTestId("event-card-monsoon-theory");
-    expect(card.props.accessibilityLabel).not.toMatch(/looking|going|interested|people/i);
-  });
-
-  it("lists the areas that have events and hides the empty ones", async () => {
-    await open();
-    expect(await screen.findByTestId("area-all")).toBeOnTheScreen();
-    expect(screen.getByTestId("area-hitec-city")).toBeOnTheScreen();
-    expect(screen.getByTestId("area-banjara-hills")).toBeOnTheScreen();
-    expect(screen.queryByTestId("area-gachibowli")).toBeNull();
-  });
-
-  it("picking an area asks for that area, and All areas goes back", async () => {
-    const app = await open();
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    await waitFor(() => expect(eventCalls(app).some((p) => p.get("area") === "banjara-hills")).toBe(true));
-    await fireEvent.press(screen.getByTestId("area-all"));
-    await waitFor(() => expect(eventCalls(app).filter((p) => !p.has("area")).length).toBeGreaterThan(0));
-  });
-
-  it("keeps the list up while a new area loads, so the screen does not reset", async () => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await open({
-      "GET /api/events": [
-        json(200, eventPage(EVENTS)),
-        async () => {
-          await held;
-          return json(200, eventPage(EVENTS));
-        },
-      ],
-    });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(screen.queryByTestId("home-loading")).toBeNull();
-    expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
-    await act(async () => release());
-  });
-
-  it("shows the new filter's own error once its first try fails, never the old filter's events", async () => {
-    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(500, { error: "down" })] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(await screen.findByText(common.errorServer)).toBeOnTheScreen();
-    expect(screen.queryByTestId("event-card-monsoon-theory")).toBeNull();
-  });
-
-  it("says offline for a new filter that waits for the network, and Try again asks the server", async () => {
-    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), new Error("no network")] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await act(async () => onlineManager.setOnline(false));
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(await screen.findByText(common.errorOffline)).toBeOnTheScreen();
-    expect(screen.queryByTestId("event-card-monsoon-theory")).toBeNull();
-    app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
-    // The button is busy until the automatic retry gives up on the network.
-    await waitFor(() => expect(retryButton().props.accessibilityState).toMatchObject({ busy: false }), { timeout: 3000 });
-    await fireEvent.press(retryButton());
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
-    await act(async () => app.deps.connectivity.report(true));
-  });
-
-  it("keeps the error up with its button busy while Try again waits, and not the old filter's events", async () => {
-    const second = heldReply(json(200, eventPage(EVENTS.slice(0, 1))));
-    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(400, { error: "bad" }), second.reply] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    await fireEvent.press(retryButton());
-    await waitFor(() => expect(retryButton().props.accessibilityState).toMatchObject({ busy: true }));
-    expect(screen.queryByTestId("event-card-telugu-standup")).toBeNull();
-    expect(screen.queryByTestId("home-loading")).toBeNull();
-    await second.release();
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
-    expect(screen.queryByText(common.errorGeneric)).toBeNull();
-  });
-
-  it("does not hold one filter's error over another filter's loading", async () => {
-    const second = heldReply(json(200, eventPage(EVENTS)));
-    await open({ "GET /api/events": [json(400, { error: "bad" }), second.reply] });
-    expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    await fireEvent.press(await screen.findByTestId("area-banjara-hills"));
-    expect(screen.queryByText(common.errorGeneric)).toBeNull();
-    expect(screen.getByTestId("home-loading")).toBeOnTheScreen();
-    await second.release();
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
-  });
-
-  it("keeps the header mounted from loading to error to ready, so its rows of chips stay where they were scrolled", async () => {
-    const first = heldReply(json(400, { error: "bad" }));
-    await open({ "GET /api/events": [first.reply, json(200, eventPage(EVENTS))] });
-    const chips = screen.getByTestId("tag-chips");
-    await first.release();
-    await fireEvent.press(await screen.findByText(common.retry));
-    await screen.findByTestId("event-card-monsoon-theory");
-    expect(screen.getByTestId("tag-chips")).toBe(chips);
-  });
-
-  it("spins only for a pull, and stops when the read fails", async () => {
-    const pulled = heldReply(json(400, { error: "bad" }));
-    const background = heldReply(json(200, eventPage(EVENTS)));
-    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), background.reply, pulled.reply] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await act(async () => void app.queryClient.invalidateQueries({ queryKey: queryKeys.eventsList({}) }));
+    await pick("price-low");
     expect(eventCalls(app)).toHaveLength(2);
-    expect(pull().refreshing).toBe(false);
-    await background.release();
-    await act(async () => pull().onRefresh());
-    expect(pull().refreshing).toBe(true);
-    await pulled.release();
-    await waitFor(() => expect(pull().refreshing).toBe(false));
-    expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
   });
 
-  it("stops the spinner when the filter changes, and does not bring it back with the first filter", async () => {
-    const pulled = heldReply(json(200, eventPage(EVENTS)));
-    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), pulled.reply] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await act(async () => pull().onRefresh());
-    expect(pull().refreshing).toBe(true);
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(pull().refreshing).toBe(false);
-    await fireEvent.press(screen.getByTestId("area-all"));
-    expect(pull().refreshing).toBe(false);
-    await pulled.release();
-  });
-
-  it("stops the spinner offline, and the read that resumes later does not show it", async () => {
-    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), new Error("no network")] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await act(async () => pull().onRefresh());
-    await waitFor(() => expect(pull().refreshing).toBe(false), { timeout: 3000 });
-    const resumed = heldReply(json(200, eventPage(EVENTS)));
-    app.transport.set("GET /api/events", resumed.reply);
-    const before = eventCalls(app).length;
-    await act(async () => app.deps.connectivity.report(true));
-    await waitFor(() => expect(eventCalls(app).length).toBeGreaterThan(before));
-    expect(pull().refreshing).toBe(false);
-    await resumed.release();
-  });
-
-  it("ticks when the area changes, not when the chosen one is pressed again", async () => {
-    const tick = jest.spyOn(moments, "selection").mockImplementation(() => undefined);
+  it("opens on a wider time when this weekend has little left, and says so", async () => {
     await open();
-    await fireEvent.press(await screen.findByTestId("area-all"));
-    expect(tick).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
-    expect(tick).toHaveBeenCalledTimes(1);
-    tick.mockRestore();
+    await screen.findByTestId(CARD);
+    expect(control()).toBe("Showing any date, anywhere. 5 events in Hyderabad. Change filters.");
+    expect(screen.getByTestId("home-few")).toHaveTextContent("Only 5 events left for this weekend, so this shows every date.");
   });
 
-  it("opens an event with its id", async () => {
-    const { onOpenEvent } = await open();
-    await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
-    expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
+  it("opens on this weekend when it has enough,", async () => {
+    const many = Array.from({ length: 12 }, (_, index) =>
+      eventFixture({ id: `e${index}`, starts_at_local: `2026-10-31T${10 + index}:00:00+05:30` }),
+    );
+    await open({ "GET /api/events": json(200, eventPage(many)) });
+    await waitFor(() => expect(control()).toContain("this weekend, anywhere. 12 events"));
+    expect(screen.queryByTestId("home-few")).toBeNull();
+  });
+
+  it("filters from the sheet: each option says what it leaves, and nothing changes before Show", async () => {
+    await open();
+    await screen.findByTestId(CARD);
+    await press("home-filters", "price-low");
+    expect(screen.getByTestId("price-low").props.accessibilityLabel).toBe("Up to ₹500, 2 events");
+    expect(checked("price-low")).toBe(true);
+    expect(control()).toContain("5 events");
+    await press("filter-kinds", "kind-comedy", "filters-back");
+    expect(screen.getByTestId("filters-show")).toHaveTextContent(filterCopy.show(1));
+    await show();
+    expect(cards()).toEqual(["open-mic"]);
+    expect(control()).toBe("Showing any date, anywhere, Comedy, Up to ₹500. 1 event in Hyderabad. Change filters.");
+    await press("token-kinds");
+    await settle();
+    expect(cards()).toEqual(["biryani-wars", "open-mic"]);
+    await press("token-price");
+    await settle();
+    expect(cards()).toHaveLength(5);
+  });
+
+  it("closing the sheet changes nothing, and Clear all in it starts over", async () => {
+    await open();
+    await screen.findByTestId(CARD);
+    await press("home-filters", "price-free", "filters-scrim");
+    await waitFor(() => expect(screen.queryByTestId("filters-sheet")).toBeNull());
+    expect(cards()).toHaveLength(5);
+    await press("home-filters", "price-free", "filters-clear");
+    expect(checked("price-any")).toBe(true);
+    await show();
+    expect(cards()).toHaveLength(5);
+  });
+
+  it("offers no area without events, and adds up the ones picked", async () => {
+    await open();
+    await screen.findByTestId(CARD);
+    await press("home-filters", "filter-where");
+    expect(screen.queryByTestId("area-gachibowli")).toBeNull();
+    await press("area-banjara-hills", "area-jubilee-hills");
+    await show();
+    expect(cards()).toEqual(["biryani-wars", "telugu-standup", "open-mic", "jazz-night"]);
+    expect(control()).toContain("in Banjara Hills and Jubilee Hills");
+  });
+
+  it("remembers the area and the price for the next start, and not the time or the kind", async () => {
+    const first = await open();
+    await screen.findByTestId(CARD);
+    await pick("when-tomorrow", "filter-where", "area-banjara-hills", "filters-back", "filter-kinds", "kind-theatre");
+    expect(homeKept(first.prefs)).toEqual({ areas: ["banjara-hills"], price: "any" });
+    const saved = first.prefs.getString(PREF_KEYS.homeKept) ?? "";
+    await screen.unmount();
+    await open({}, { [PREF_KEYS.homeKept]: saved });
+    await waitFor(() => expect(cards()).toEqual(["biryani-wars", "open-mic"]));
+    expect(screen.queryByTestId("home-reset")).toBeNull();
+    // A prompt is a look around: it is not remembered.
+    expect(control()).toContain("any date, in Banjara Hills");
+  });
+
+  it("reads a kept choice that makes no sense as none", async () => {
+    await open({}, { [PREF_KEYS.homeKept]: '{"areas":7}' });
+    await waitFor(() => expect(cards()).toHaveLength(5));
+  });
+
+  it("starts from a prompt, which keeps nothing for another day", async () => {
+    const tonight = ["18", "19", "20"].map((hour) => eventFixture({ id: `t${hour}`, starts_at_local: `2026-10-30T${hour}:00:00+05:30` }));
+    const app = await open({ "GET /api/events": json(200, eventPage([...tonight, ...EVENTS.slice(1)])) });
+    await waitFor(() => expect(screen.getByTestId("prompt-tonight").props.accessibilityLabel).toContain("3 events"));
+    await press("prompt-tonight");
+    await settle();
+    expect(control()).toContain("tonight, anywhere. 3 events");
+    expect(app.prefs.getString(PREF_KEYS.homeKept)).toBeUndefined();
+    expect(screen.queryByTestId("prompt-tonight")).toBeNull();
+  });
+
+  it("forgets a choice of today when the day is over", async () => {
+    const every = jest.spyOn(global, "setInterval");
+    await open();
+    await screen.findByTestId(CARD);
+    await pick("when-today");
+    expect(cards()).toEqual(["monsoon-theory"]);
+    later = 24 * 60 * 60_000;
+    const [tick] = every.mock.calls.find(([, ms]) => ms === 60_000) ?? [];
+    await act(async () => tick?.());
+    expect(control()).toContain("any date, anywhere. 4 events");
+    every.mockRestore();
+  });
+
+  it("names the choice that empties the list once its last event begins, and lets go of it", async () => {
+    const every = jest.spyOn(global, "setInterval");
+    await open();
+    await screen.findByTestId(CARD);
+    await pick("when-today");
+    later = 12 * 60 * 60_000;
+    const [tick] = every.mock.calls.find(([, ms]) => ms === 60_000) ?? [];
+    await act(async () => tick?.());
+    expect(screen.getByText(home.empty.without("Today", 4))).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText(home.empty.drop("Today")));
+    await settle();
+    expect(cards()).toHaveLength(4);
+    every.mockRestore();
   });
 
   it("says so when there are no events, with no filter to clear", async () => {
@@ -260,77 +239,122 @@ describe("HomeScreen", () => {
     expect(screen.queryByText(home.empty.clear)).toBeNull();
   });
 
-  it("offers Clear filters when the filters match nothing, and clearing shows everything again", async () => {
-    await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([])), json(200, eventPage(EVENTS))] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("area-hitec-city"));
-    expect(await screen.findByText(home.empty.narrowedBody)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText(home.empty.clear));
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
-    expect(screen.getByTestId("area-all").props.accessibilityState).toMatchObject({ selected: true });
+  it("keeps trade fairs behind one row at the end, and out of the count", async () => {
+    const fair = eventFixture({ id: "fair", title: "Property expo", tags: ["audience:trade"] });
+    await open({ "GET /api/events": json(200, eventPage([...EVENTS, fair])) });
+    await screen.findByTestId(CARD);
+    expect(control()).toContain("5 events");
+    expect(screen.queryByTestId("event-card-fair")).toBeNull();
+    await press("home-trade");
+    expect(screen.getByTestId("event-card-fair")).toBeOnTheScreen();
   });
 
-  it("asks for this weekend's IST dates when the weekend is picked, and offers upcoming when it is empty", async () => {
-    const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), json(200, eventPage([]))] });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("window-weekend"));
-    await waitFor(() => expect(eventCalls(app).some((p) => p.has("from") && p.has("to"))).toBe(true));
-    const params = eventCalls(app).find((p) => p.has("from"));
-    expect(params?.get("from")).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(await screen.findByText(home.empty.weekendBody)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText(home.empty.upcoming));
-    expect(screen.getByTestId("window-upcoming").props.accessibilityState).toMatchObject({ selected: true });
+  it("folds events at one place and time behind the first, and unfolds them", async () => {
+    const twins = ["a", "b", "c"].map((id) => eventFixture({ id, title: `Table ${id}` }));
+    await open({ "GET /api/events": json(200, eventPage(twins)) });
+    await screen.findByTestId("event-card-a");
+    expect(control()).toContain("3 events");
+    expect(screen.queryByTestId("event-card-b")).toBeNull();
+    await press("more-a");
+    expect(screen.getByTestId("event-card-b")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-c")).toBeOnTheScreen();
   });
 
-  it("sends each tag chip as its facet, one activity at a time", async () => {
-    const app = await open();
-    await screen.findByTestId("event-card-monsoon-theory");
-    await fireEvent.press(screen.getByTestId("chip-solo"));
-    await waitFor(() => expect(eventCalls(app).some((p) => p.get("audience") === "solo-friendly")).toBe(true));
-    await fireEvent.press(screen.getByTestId("chip-beginner"));
-    await waitFor(() =>
-      expect(eventCalls(app).some((p) => p.get("skill") === "beginner" && p.get("audience") === "solo-friendly")).toBe(true),
-    );
-    await fireEvent.press(screen.getByTestId("chip-welcoming"));
-    await waitFor(() => expect(eventCalls(app).at(-1)?.get("newcomer_friendly")).toBe("1"));
-    await fireEvent.press(screen.getByTestId("chip-running"));
-    await fireEvent.press(screen.getByTestId("chip-quiz"));
-    await waitFor(() => expect(eventCalls(app).at(-1)?.get("activity")).toBe("quiz"));
-    expect(screen.getByTestId("chip-running").props.accessibilityState).toMatchObject({ selected: false });
-  });
-
-  it("shows the host name and the newcomer badges on a card", async () => {
+  it("never puts a count of people on a card, and shows the host and the newcomer badges", async () => {
     await open();
-    const card = await screen.findByTestId("event-card-monsoon-theory");
-    expect(card.props.accessibilityLabel).toContain("Hosted by Monsoon Collective");
-    expect(card.props.accessibilityLabel).toContain("Solo-friendly, Beginner-friendly");
+    const label = (await screen.findByTestId(CARD)).props.accessibilityLabel;
+    expect(label).not.toMatch(/looking|going|interested|people/i);
+    expect(label).toContain("Hosted by Monsoon Collective");
+    expect(label).toContain("Solo-friendly, Beginner-friendly");
   });
 
-  it("shows a plain error with Try again, and the retry loads the list", async () => {
-    const app = await open({ "GET /api/events": json(400, { error: "bad" }) });
-    app.queryClient.setQueryDefaults(queryKeys.eventsList({}), { retry: false });
-    await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventsList({}) }));
-    expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
-    app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
-    await fireEvent.press(screen.getByText(common.retry));
-    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+  it("opens an event with its id, and search from its button", async () => {
+    const { onOpenEvent, onSearch } = await open();
+    await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
+    expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
+    await fireEvent.press(screen.getByRole("button", { name: search.open }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
-  it("follows the cursor when the list reaches its end", async () => {
-    const app = await open({
-      "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 2), "c2")), json(200, eventPage(EVENTS.slice(2), null))],
-    });
-    await screen.findByTestId("event-card-monsoon-theory");
-    await waitFor(() => expect(eventCalls(app).some((p) => p.get("cursor") === "c2")).toBe(true));
-  });
-
-  it("reads the offline bar from the connection", async () => {
+  it("counts the filters in use by name once a choice has stood for a second, with how many events it found", async () => {
     const app = await open();
-    await screen.findByTestId("event-card-monsoon-theory");
-    expect(screen.queryByText(common.offlineBar)).toBeNull();
-    await act(async () => app.deps.connectivity.report(false));
-    // The bar waits before it shows, so one failed request does not move the page.
-    expect(await screen.findByText(common.offlineBar, {}, { timeout: 3000 })).toBeOnTheScreen();
-    await act(async () => app.deps.connectivity.report(true));
+    await screen.findByTestId(CARD);
+    await settle(FILTERS_SETTLE_MS + 50);
+    expect(mockTrack).not.toHaveBeenCalled();
+    await pick("price-low", "filter-where", "area-banjara-hills");
+    await settle(FILTERS_SETTLE_MS + 50);
+    expect(mockTrack.mock.calls).toEqual([["filters_used", { filters: "area,price", results: 2 }]]);
+    // The same choice read again is not a second use, and no filter at all is none.
+    await act(() => app.queryClient.refetchQueries());
+    await press("token-price");
+    await pick("filter-where", "area-all");
+    await settle(FILTERS_SETTLE_MS + 50);
+    expect(mockTrack).toHaveBeenCalledTimes(1);
+  });
+
+  describe("reading the list", () => {
+    it("shows a plain error with Try again, keeps it up while it tries, and then the list", async () => {
+      const second = heldReply(json(200, eventPage(EVENTS)));
+      await open({ "GET /api/events": [json(400, { error: "bad" }), second.reply] });
+      const filters = screen.getByTestId("home-filters");
+      expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
+      const retry = () => screen.getByRole("button", { name: common.retry });
+      await fireEvent.press(retry());
+      await waitFor(() => expect(retry().props.accessibilityState).toMatchObject({ busy: true }));
+      expect(screen.queryByTestId("home-loading")).toBeNull();
+      await second.release();
+      expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
+      expect(screen.queryByText(common.errorGeneric)).toBeNull();
+      // The header is the same one all along.
+      expect(screen.getByTestId("home-filters")).toBe(filters);
+    });
+
+    it("says offline when there is no list yet, and shows it once the network is back", async () => {
+      const app = await open({ "GET /api/events": new TypeError("Network request failed") });
+      expect(await screen.findByText(common.errorOffline, {}, { timeout: 5_000 })).toBeOnTheScreen();
+      app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
+      await act(async () => app.deps.connectivity.report(true));
+      expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
+    });
+
+    it("spins only for a pull, and stops when the read fails", async () => {
+      const pulled = heldReply(json(400, { error: "bad" }));
+      const background = heldReply(json(200, eventPage(EVENTS)));
+      const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), background.reply, pulled.reply] });
+      await screen.findByTestId(CARD);
+      await act(async () => void app.queryClient.invalidateQueries({ queryKey: queryKeys.eventsHome() }));
+      expect(eventCalls(app)).toHaveLength(2);
+      expect(pull().refreshing).toBe(false);
+      await background.release();
+      await act(async () => pull().onRefresh());
+      expect(pull().refreshing).toBe(true);
+      await pulled.release();
+      await waitFor(() => expect(pull().refreshing).toBe(false));
+      expect(screen.getByTestId(CARD)).toBeOnTheScreen();
+    });
+
+    it("stops the spinner offline, and the read that resumes later does not show it", async () => {
+      const app = await open({ "GET /api/events": [json(200, eventPage(EVENTS)), new TypeError("Network request failed")] });
+      await screen.findByTestId(CARD);
+      await act(async () => pull().onRefresh());
+      await waitFor(() => expect(pull().refreshing).toBe(false), { timeout: 5_000 });
+      const resumed = heldReply(json(200, eventPage(EVENTS)));
+      app.transport.set("GET /api/events", resumed.reply);
+      const before = eventCalls(app).length;
+      await act(async () => app.deps.connectivity.report(true));
+      await waitFor(() => expect(eventCalls(app).length).toBeGreaterThan(before));
+      expect(pull().refreshing).toBe(false);
+      await resumed.release();
+    });
+
+    it("reads the offline bar from the connection", async () => {
+      const app = await open();
+      await screen.findByTestId(CARD);
+      expect(screen.queryByText(common.offlineBar)).toBeNull();
+      await act(async () => app.deps.connectivity.report(false));
+      // The bar waits before it shows, so one failed request does not move the page.
+      expect(await screen.findByText(common.offlineBar, {}, { timeout: 3000 })).toBeOnTheScreen();
+      await act(async () => app.deps.connectivity.report(true));
+    });
   });
 });

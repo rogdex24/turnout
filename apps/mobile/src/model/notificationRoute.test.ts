@@ -28,9 +28,9 @@ describe("parsePushData", () => {
 
 describe("routeForNotice", () => {
   it.each([
-    ["event_reminder", "/event/e1"],
-    ["new_date_from_followed", "/event/e1"],
-    ["host_reply", "/event/e1"],
+    ["event_reminder", "/event/e1?from=notice"],
+    ["new_date_from_followed", "/event/e1?from=notice"],
+    ["host_reply", "/event/e1?from=notice"],
     ["review_request", "/event/e1/review"],
   ] as const)("opens %s at %s", (kind, route) => {
     expect(routeForNotice({ kind, eventId: "e1" })).toBe(route);

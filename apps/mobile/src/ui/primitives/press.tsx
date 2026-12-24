@@ -17,7 +17,8 @@ export interface PressProps extends Omit<PressableProps, "style"> {
 /**
  * The `press` motion (DESIGN.md, Mobile app, Motion) under every control: down in `inMs`, a small control back up on the `press` spring
  * and a dimmed one over `outMs`. A dimmed control sits in a scrolling list and opens something, so it waits `listDelayMs`, which keeps
- * a scroll that starts on it from blinking, and it takes one press per `againMs`, so a double tap opens one page.
+ * a scroll that starts on it from blinking, and it takes one press per `againMs`, so a double tap
+ * opens one page. A checkbox opens nothing and takes every press.
  */
 export function Press({ effect, style, disabled, face, children, onPress, onPressIn, onPressOut, ...rest }: PressProps) {
   const [value] = useState(() => new Animated.Value(1));
@@ -25,6 +26,7 @@ export function Press({ effect, style, disabled, face, children, onPress, onPres
   const opened = useRef(0);
   const dim = effect === "dim";
   const sink = effect === "sink";
+  const opens = dim && rest.accessibilityRole !== "checkbox";
 
   const down = { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [pressed.lip, 0] }) }] };
 
@@ -47,7 +49,7 @@ export function Press({ effect, style, disabled, face, children, onPress, onPres
       disabled={disabled}
       unstable_pressDelay={dim ? pressed.listDelayMs : undefined}
       onPress={
-        dim && onPress
+        opens && onPress
           ? (event: GestureResponderEvent) => {
               const now = performance.now();
               if (opened.current !== 0 && now - opened.current < pressed.againMs) return;

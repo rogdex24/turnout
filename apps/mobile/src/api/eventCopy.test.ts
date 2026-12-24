@@ -19,4 +19,7 @@ it("looks through every page of every list, and takes the list read last", () =>
   client.setQueryData(queryKeys.eventsList({ organiser: "org-monsoon" }), pages([eventFixture({ price_min: 700 })]), { updatedAt: 2 });
   expect(findEventCopy(client, "monsoon-theory")?.price_min).toBe(700);
   expect(findEventCopy(client, "nowhere")).toBeUndefined();
+
+  client.setQueryData(queryKeys.eventsHome(), [eventFixture({ price_min: 900 })], { updatedAt: 3 });
+  expect(findEventCopy(client, "monsoon-theory")?.price_min).toBe(900);
 });

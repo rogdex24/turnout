@@ -69,6 +69,10 @@ Hot indexes:
 | `reel_save` | As today | |
 | `outbound_click` | `event_id`, `member_id` (nullable), `anon_id`, `channel`, `ref_code`, `at` | Attribution: the day-90 measure and the basis of host billing. Index `(event_id, at)`. |
 | `booking_answer` | `member_id`, `event_id`, PK both; `is_booked` (0 or 1), `answered_at` | "Did you book?" after a tap on Book. The member's word, never proof of payment; `booking` stays free for selling tickets ourselves. |
+| `view_log` (built 2026-12-23) | `day`, `kind`, `target_id`, `viewer`, `source`, all five the PK; `viewer_area`, `n` | People per event, host and reel, for host numbers. `viewer` is a code for one day, so no row points at a member and erasure has nothing to do here. Total up old days at about 5 million rows. |
+| `view_salt` (built 2026-12-23) | `day` PK, `salt` | The random value behind the day's codes. Deleted when the day is over. |
+| `search_log` (built 2026-12-23) | `id` PK (made by the client), `at`, `text`, `results`, `place` (app, map), `searcher_area`, `opened_event_id` | What people look for and we do not have. No member on the row. Kept a year. |
+| `member_location` (built 2026-12-23) | `member_id` PK, `lat`, `lng`, `accuracy_m`, `area`, `at` | The last place only, rounded to about 110 m. Not in `member_private`, because it is optional and has its own delete. |
 | `attendance` | `event_id`, `member_id`, `method` (self_report, door_code, host_marked), `at`; UNIQUE (`event_id`, `member_id`) | "Did you go?" and the passport. A door code makes it verified. |
 | `review` | `event_id`, `member_id`, `attendance_id`, `rating` 1 to 5, `newcomer_friendly` (yes, somewhat, no), `was_welcomed`, `would_return`, `body` (up to 500 characters), `state` (visible, hidden, removed), `host_reply`, `host_replied_at`; UNIQUE (`event_id`, `member_id`) | Requires an attendance row, so only people who went can review. Hidden and removed reviews are kept for moderation. |
 

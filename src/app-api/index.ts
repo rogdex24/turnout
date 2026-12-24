@@ -18,6 +18,7 @@ export type { AppContext } from "./context.js";
 export { ConfigError } from "./env.js";
 export { OUTBOUND_PREFIX, outboundRedirect } from "./outbound.js";
 export { afterRestore, RESTORE_MARKER_SUFFIX } from "./restore.js";
+export { countSiteView, SEARCH_LOG_PATH, searchLogResponse } from "./siteStats.js";
 export { runTickerPass, startTicker } from "./ticker.js";
 
 /** Where the app API lives. `cli.ts` sends every path under it here and everything else to the site. */

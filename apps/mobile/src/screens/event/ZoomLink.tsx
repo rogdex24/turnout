@@ -1,3 +1,4 @@
+import type { AppViewSource } from "@turnout/contract/app/stats";
 import { Link, usePreventZoomTransitionDismissal } from "expo-router";
 import { type ReactElement, useEffect, useState } from "react";
 import { Platform } from "react-native";
@@ -9,6 +10,10 @@ export const ZOOMS = Platform.OS === "ios" && Number.parseInt(Platform.Version, 
 
 export interface ZoomLinkProps {
   eventId: string;
+  /** Where the card stands, for the counts: a link opens the page itself, without `onPress`. */
+  from: AppViewSource;
+  /** Told as the card is pressed, whichever way the page then opens. */
+  onOpened?: () => void;
   onPress: () => void;
   /** The card. It calls `onTouch` as the finger comes down. */
   children: (onPress: () => void, onTouch?: () => void) => ReactElement;
@@ -16,20 +21,24 @@ export interface ZoomLinkProps {
 
 /**
  * Opens an event from its card. Where the phone can zoom, the link opens the page itself, because only a link can say which view it
- * grows from; elsewhere the card's own `onPress` does. The card marks its poster with `ZoomFrom`.
+ * grows from; elsewhere the card's own `onPress` does. `onOpened` runs both ways. The card marks its poster with `ZoomFrom`.
  */
 export function ZoomLink(props: ZoomLinkProps) {
-  return ZOOMS ? <Zooming {...props} /> : props.children(props.onPress);
+  if (ZOOMS) return <Zooming {...props} />;
+  return props.children(() => {
+    props.onOpened?.();
+    props.onPress();
+  });
 }
 
 const nothing = () => undefined;
 
-function Zooming({ eventId, children }: ZoomLinkProps) {
+function Zooming({ eventId, from, onOpened = nothing, children }: ZoomLinkProps) {
   const { api, queryClient } = useDeps();
   return (
-    <Link href={{ pathname: "/event/[id]", params: { id: eventId } }} asChild>
+    <Link href={{ pathname: "/event/[id]", params: { id: eventId, from } }} asChild>
       {/* The page is read from the first touch, so the ticket is there when the poster lands. */}
-      {children(nothing, () => void queryClient.prefetchQuery(eventDetailQuery(api, eventId)))}
+      {children(onOpened, () => void queryClient.prefetchQuery(eventDetailQuery(api, eventId)))}
     </Link>
   );
 }

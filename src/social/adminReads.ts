@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { hostNamesVisible } from "./model/goingAlone.js";
 import type { EventTimes } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
+import { TO_COME, toComeBinds } from "./reels.js";
 
 /** Read-only views for the admin: accounts, failed notices, reels and members coming alone. */
 
@@ -98,27 +99,27 @@ export interface AdminReel {
   eventId: string;
   title: string;
   startsAt: string;
-  /** The show is in `listable_event`; a reel whose show is not never reaches the feed. */
-  listed: boolean;
+  /** The show is listed and still to come; a reel of any other show is not on the feed. */
+  onFeed: boolean;
   createdAt: string;
   unpublishedAt: string | null;
   saves: number;
 }
 
 /** Every reel, newest first, with its show and how many members saved it. */
-export function reelList(db: Database): AdminReel[] {
+export function reelList(db: Database, now: Date): AdminReel[] {
   return (
     db
       .query(
         `SELECT r.id, r.shortcode, r.event_id AS eventId, e.title, e.starts_at AS startsAt,
-                EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AS listed,
+                (EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AND ${TO_COME}) AS onFeed,
                 r.created_at AS createdAt, r.unpublished_at AS unpublishedAt,
                 (SELECT COUNT(*) FROM reel_save s WHERE s.reel_id = r.id) AS saves
          FROM reel r JOIN event e ON e.id = r.event_id
          ORDER BY r.id DESC`,
       )
-      .all() as (Omit<AdminReel, "listed"> & { listed: number })[]
-  ).map((row) => ({ ...row, listed: row.listed === 1 }));
+      .all(...toComeBinds(now)) as (Omit<AdminReel, "onFeed"> & { onFeed: number })[]
+  ).map((row) => ({ ...row, onFeed: row.onFeed === 1 }));
 }
 
 export interface ComingAloneEvent {
@@ -130,7 +131,7 @@ export interface ComingAloneEvent {
 }
 
 /**
- * For the admin's Coming alone page: each event inside its host window (`hostNamesVisible`) with the first names of active
+ * For the admin's Coming alone page: each listed event inside its host window (`hostNamesVisible`) with the first names of active
  * members who set tell_host, soonest first. The operator passes them to the host. Nothing outside the window is returned.
  */
 export function comingAloneForHosts(
@@ -142,7 +143,7 @@ export function comingAloneForHosts(
     .query(
       `SELECT e.id AS eventId, e.title, e.starts_at AS startsAt, e.ends_at AS endsAt, e.time_kind AS timeKind, p.first_name AS firstName
        FROM going_alone g
-       JOIN event e ON e.id = g.event_id
+       JOIN listable_event e ON e.id = g.event_id
        JOIN member m ON m.id = g.member_id AND m.state = 'active'
        JOIN member_private p ON p.member_id = g.member_id
        WHERE g.tell_host = 1 AND p.first_name IS NOT NULL

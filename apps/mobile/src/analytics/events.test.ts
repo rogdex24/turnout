@@ -56,7 +56,8 @@ describe("the event registry", () => {
 
 describe("safeProps", () => {
   it("passes the declared properties through", () => {
-    expect(safeProps("event_viewed", { event_id: "abc123" })).toEqual({ event_id: "abc123" });
+    const viewed = { event_id: "abc123", host_id: "org-1", from: "home" } as const;
+    expect(safeProps("event_viewed", viewed)).toEqual(viewed);
   });
 
   it("drops a property the event does not declare", () => {
@@ -69,7 +70,20 @@ describe("safeProps", () => {
     expect(safeProps("event_viewed", { event_id: "abc123", user_id: "x" } as never)).toBeNull();
   });
 
+  it("leaves out what has no value", () => {
+    expect(safeProps("event_viewed", { event_id: "abc123", host_id: null, from: "reel" })).toEqual({ event_id: "abc123", from: "reel" });
+    expect(safeProps("book_tapped", { event_id: "abc123", host_id: null, from: "link" })).toEqual({ event_id: "abc123", from: "link" });
+  });
+
+  it("scrubs what was typed in the search box", () => {
+    expect(safeProps("searched", { text: "trek, mail asha@example.com", results: 0, opened: false })).toEqual({
+      text: "trek, mail [email]",
+      results: 0,
+      opened: false,
+    });
+  });
+
   it("scrubs a phone number that ends up in a string value", () => {
-    expect(safeProps("book_tapped", { event_id: "call +1 555-0142 now" })).toEqual({ event_id: "call [phone] now" });
+    expect(safeProps("event_shared", { event_id: "call +1 555-0142 now" })).toEqual({ event_id: "call [phone] now" });
   });
 });

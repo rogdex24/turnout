@@ -55,7 +55,7 @@ parameter and request body at the boundary and return 400 with a message on bad 
 | `POST /api/runs` `{ sources: string[] }` | starts a sync; 202 with the run id; 409 if a `sync_run` is `running`; 400 for an unknown source name |
 | `GET /api/events?…` | paged events. Filters: `source`, `status` (active, delisted), `visibility` (listed, hidden), `category`, `area`, `from`, `to`, `q` (title or venue substring), `page`, `pageSize` (max 200). Each row carries `listed: boolean` and `hiddenReasons: string[]` |
 | `GET /api/events/:id` | the row, its `hiddenReasons`, the other members of its dedupe group, and the newest `raw_payload` body for its `source_event_id` |
-| `GET /api/mutes`, `POST /api/mutes`, `DELETE /api/mutes/:id` | mute rules with the count each one hides; add takes `{ field, value, note? }` |
+| `GET /api/mutes`, `POST /api/mutes`, `DELETE /api/mutes/:id` | mute rules with the count of events from today on that each one hides; add takes `{ field, value, note? }` |
 
 `hiddenReasons` is the main debugging feature. Derive it from the same conditions as
 `listable_event`: `delisted`, `duplicate of <canonical id>`, `muted by <field>=<value>`,

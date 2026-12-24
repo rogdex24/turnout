@@ -58,7 +58,7 @@ it("a button its own press turns off comes back up", async () => {
   expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 1 }));
 });
 
-it("a row takes one press in half a second, a button takes every one", async () => {
+it("a row takes one press in half a second, a checkbox and a button take every one", async () => {
   const row = await setup({ effect: "dim" });
   await fireEvent.press(screen.getByRole("button"));
   now += 200;
@@ -68,6 +68,12 @@ it("a row takes one press in half a second, a button takes every one", async () 
   await fireEvent.press(screen.getByRole("button"));
   expect(row.onPress).toHaveBeenCalledTimes(2);
   await row.unmount();
+
+  const box = await setup({ effect: "dim", accessibilityRole: "checkbox" });
+  await fireEvent.press(screen.getByRole("checkbox"));
+  await fireEvent.press(screen.getByRole("checkbox"));
+  expect(box.onPress).toHaveBeenCalledTimes(2);
+  await box.unmount();
 
   const button = await setup();
   await fireEvent.press(screen.getByRole("button"));

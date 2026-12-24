@@ -80,6 +80,10 @@ export const eventListResponseSchema = z.object({
   count: z.number().int().nonnegative(),
   next_cursor: z.string().nullable(),
   events: z.array(eventSchema),
+  /** Only on a search (`q`): `closest` means nothing matched and these are near misses, so they are not results. */
+  match: z.enum(["exact", "closest"]).optional(),
+  /** Only on a search: how many events matched, or for `closest` how many are in this answer. `count` is always the latter. */
+  total: z.number().int().nonnegative().optional(),
 });
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -91,7 +95,8 @@ const tagSlugSchema = z
 
 /**
  * Query for GET /api/events as the app sends it. `from` and `to` are IST calendar days, inclusive. Each tag facet takes one slug
- * (`skill=beginner`); an event must carry every one sent. `organiser` is a host id.
+ * (`skill=beginner`); an event must carry every one sent. `organiser` is a host id. `q` searches every upcoming event, best match
+ * first, on one page. `lat`, `lng` and `radius_km` go together; without `sort=time` they order by distance.
  */
 export const eventListQuerySchema = z
   .object({
@@ -103,11 +108,16 @@ export const eventListQuerySchema = z
     organiser: z.string().min(1).max(64),
     /** Only events whose host meets the newcomer bar (`newcomerScore` in `./app/reviews`). */
     newcomer_friendly: z.literal("1"),
+    q: z.string().trim().min(1).max(100),
+    lat: z.coerce.number().min(-90).max(90),
+    lng: z.coerce.number().min(-180).max(180),
+    radius_km: z.coerce.number().positive().max(200),
+    sort: z.literal("time"),
     cursor: z
       .string()
       .max(1024)
       .regex(/^[A-Za-z0-9_-]+$/),
-    limit: z.coerce.number().int().min(1).max(200),
+    limit: z.coerce.number().int().min(1).max(1000),
   })
   .partial()
   .strict();

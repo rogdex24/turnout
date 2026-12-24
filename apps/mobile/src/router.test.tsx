@@ -2,9 +2,10 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import type { RawResponse } from "@/api/client";
-import { areasBody, EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
+import { COMING_EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { holdIfGated } from "@/api/pendingLink";
+import type { KeyValueStore } from "@/api/prefs";
 import { SECRET_KEYS } from "@/api/secureStorage";
 import { json } from "@/api/testing";
 import { common } from "@/copy/common";
@@ -17,6 +18,14 @@ import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
 jest.mock("@/providers/splash", () => ({ holdSplash: jest.fn(), releaseSplash: jest.fn() }));
 // The first launch loads every route module cold, which takes most of the default 5 seconds on a busy machine.
 jest.setTimeout(20_000);
+// The app makes one sender for its one store. Here each test has a store of its own, so each gets its own sender, with no key in it.
+jest.mock("@/analytics", () => {
+  const { createTelemetry } = jest.requireActual<typeof import("@/analytics/telemetry")>("@/analytics/telemetry");
+  return {
+    telemetry: (prefs: KeyValueStore) => createTelemetry({ config: {}, prefs } as Parameters<typeof createTelemetry>[0]),
+    reportError: () => undefined,
+  };
+});
 let mockApp: TestApp;
 jest.mock("@/providers/boot", () => ({ bootApp: () => Promise.resolve(mockApp.deps) }));
 // Each render of the start error is counted, so a test can show it never flashed, not only that it is gone at the end.
@@ -39,7 +48,7 @@ async function launch(options: TestAppOptions, initialUrl = "/") {
 }
 
 const on = (testID: string) => waitFor(() => expect(screen.getByTestId(testID)).toBeOnTheScreen());
-const SCREENS = ["welcome", "notice", "sign-in", "profile", "home", "event", "you", "start-failed"];
+const SCREENS = ["welcome", "notice", "usage", "sign-in", "profile", "location", "home", "event", "you", "start-failed"];
 /** Only this screen is on show: no other step's screen sits under it or flashed before it. */
 const onlyOpen = (open?: string) => {
   for (const id of SCREENS) if (id !== open) expect(screen.queryByTestId(id)).not.toBeOnTheScreen();
@@ -68,7 +77,16 @@ describe("signed out", () => {
     expect(screen).toHavePathname("/notice");
   });
 
-  test("after the notice comes the phone screen", async () => {
+  test("after the notice comes the usage question, then the phone screen", async () => {
+    await launch({ welcomeSeen: true, acceptedNotice: NOTICE_VERSION, unanswered: true });
+    await on("usage");
+    expect(screen).toHavePathname("/usage");
+    await fireEvent.press(screen.getByTestId("usage-no"));
+    await on("sign-in");
+    onlyOpen("sign-in");
+  });
+
+  test("a usage answer given on this phone before is not asked for again", async () => {
     await launch({ welcomeSeen: true, acceptedNotice: NOTICE_VERSION });
     await on("sign-in");
   });
@@ -139,6 +157,27 @@ describe("signed in", () => {
     await on("profile");
   });
 
+  test("a member who has not answered sees both questions, and any answer moves on", async () => {
+    await launch({ me: meFixture(), unanswered: true, routes: { "DELETE /me/location": { status: 204, text: "", retryAfter: null } } });
+    await on("usage");
+    await fireEvent.press(screen.getByTestId("usage-yes"));
+    await on("location");
+    expect(screen).toHavePathname("/location");
+    await fireEvent.press(screen.getByTestId("location-yes"));
+    await on("home");
+    // The phone said no, and this phone does not know what the server holds, so the server is told to forget.
+    await waitFor(() => expect(mockApp.transport.callsTo("DELETE /me/location")).toHaveLength(1));
+  });
+
+  test("after the profile comes the location question, not the usage one that was answered before sign-in", async () => {
+    await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true });
+    await on("usage");
+    await fireEvent.press(screen.getByTestId("usage-no"));
+    await on("profile");
+    await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
+    await on("location");
+  });
+
   test("a ready account lands on Home at the root", async () => {
     await launch({ me: meFixture() });
     await on("home");
@@ -149,8 +188,7 @@ describe("signed in", () => {
     await launch({
       me: meFixture(),
       routes: {
-        "GET /api/events": json(200, eventPage(EVENTS)),
-        "GET /tools/list_areas": json(200, areasBody()),
+        "GET /api/events": json(200, eventPage(COMING_EVENTS)),
         "GET /api/events/monsoon-theory": json(200, eventDetailFixture()),
       },
     });
@@ -237,6 +275,9 @@ describe("signed in", () => {
     await on("you");
     await fireEvent.press(screen.getByText(you.signOut));
     await on("notice");
+    // The next person on this phone is asked again.
+    await act(() => mockApp.deps.localFlags.acceptNotice(NOTICE_VERSION));
+    await on("usage");
   });
 
   test("the You rows open the settings pages, and back returns to You", async () => {
@@ -290,7 +331,12 @@ describe("signed in", () => {
       });
     }
     await on("welcome");
-    expect(mockApp.deps.localFlags.getSnapshot()).toEqual({ welcomeSeen: false, acceptedNotice: null });
+    expect(mockApp.deps.localFlags.getSnapshot()).toEqual({
+      welcomeSeen: false,
+      acceptedNotice: null,
+      usageAnswer: null,
+      locationAsked: false,
+    });
     expect(mockStartFailedRenders).toBe(0);
   });
 

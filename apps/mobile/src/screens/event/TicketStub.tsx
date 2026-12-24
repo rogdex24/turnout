@@ -14,6 +14,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { event as copy } from "@/copy/event";
+import { home } from "@/copy/home";
 import { areaLabel } from "@/model/eventList";
 import { priceFrom } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
@@ -38,9 +39,9 @@ function Facts({ event, alone }: { event: ApiEventDetail; alone: boolean }) {
     >
       <View className="min-w-0 flex-1">
         <Text variant="title" numberOfLines={2}>
-          {event.venue.name ?? area}
+          {event.venue.name ?? area ?? home.city}
         </Text>
-        {event.venue.name ? (
+        {event.venue.name && area ? (
           <Text variant="meta" className="text-muted">
             {area}
           </Text>

@@ -19,6 +19,7 @@ import {
 import { createAppContext } from "../src/app-api/index.js";
 import type { FakeOtpSender } from "../src/app-api/vendors/otpSender.js";
 import { migrate } from "../src/migrate.js";
+import { eraseMember } from "../src/social/deletion.js";
 import { openDb } from "../src/utils/openDb.js";
 import { siteResponse } from "../src/web/index.js";
 import { type TestApp, testApp } from "./appHelpers.js";
@@ -83,6 +84,15 @@ describe("the staging seed", () => {
     ).toBe("Chitra");
     // The session from before is gone: the member signs in again.
     expect((await t.call("GET", "/me", { token: accessToken })).status).toBe(401);
+  });
+
+  test("running it again brings back an account that was erased", async () => {
+    const { t, result } = await seeded();
+    const id = result.members.find((m) => m.state === "ready")?.id as string;
+    expect(eraseMember(t.db, id, { kind: "self" }, t.clock())).toMatchObject({ ok: true });
+    const again = await seedStaging(t.db, t.app.store, t.clock());
+    expect(again.members.map((m) => m.id)).toEqual(result.members.map((m) => m.id));
+    expect((await meAfterSignIn(t, "ready")).profile.firstName).toBe("Chitra");
   });
 
   test("new: signs in with an empty profile", async () => {

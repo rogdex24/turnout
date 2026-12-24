@@ -10,6 +10,11 @@ export type { Telemetry } from "./telemetry";
 
 let current: Telemetry | null = null;
 
+/** Loaded here, because MMKV does not load in Jest, where every screen test imports this file. */
+function postHogStore(): KeyValueStore {
+  return (require("../api/mmkvStore") as typeof import("../api/mmkvStore")).openPostHogStore();
+}
+
 /** Metro inlines `EXPO_PUBLIC_*` only when the whole name is written out, so each one is read here by its full name. */
 function create(prefs: KeyValueStore): Telemetry {
   const config = telemetryConfig({
@@ -22,8 +27,9 @@ function create(prefs: KeyValueStore): Telemetry {
   return createTelemetry({
     config,
     prefs,
-    makeClient: createPostHogClient,
+    makeClient: (key, host) => createPostHogClient({ key, host, store: postHogStore() }),
     makeSentry: (dsn) => startSentry({ dsn, environment, release }),
+    forgetClient: () => postHogStore().clearAll(),
   });
 }
 

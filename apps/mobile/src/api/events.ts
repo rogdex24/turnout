@@ -1,27 +1,19 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryClient } from "@tanstack/react-query";
-import { type ApiEventDetail, type EventListResponse, eventDetailSchema, eventListResponseSchema } from "@turnout/contract/events";
-import { z } from "zod";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  type ApiEvent,
+  type ApiEventDetail,
+  type EventListResponse,
+  eventDetailSchema,
+  eventListResponseSchema,
+} from "@turnout/contract/events";
+import { istDate } from "../model/eventList";
 import type { ApiClient } from "./client";
 import { type EventFilters, queryKeys } from "./keys";
 
 export type { EventFilters } from "./keys";
 
-/** GET /tools/list_areas. The catalogue's own answer, not part of the app API, so its schema lives here and not in the contract. */
-export const areaListSchema = z.object({
-  areas: z.array(z.object({ slug: z.string(), label: z.string(), event_count: z.number().int().nonnegative() })),
-});
-export type AreaList = z.infer<typeof areaListSchema>;
-export type Area = AreaList["areas"][number];
-
-export function fetchAreas(api: ApiClient): Promise<AreaList> {
-  return api.request({ root: "origin", path: "/tools/list_areas", schema: areaListSchema, auth: false });
-}
-
-/** The areas that have events, for the pills on Home. Barely changes, so it is kept a day and on disk. */
-export const areasQuery = (api: ApiClient) => ({ queryKey: queryKeys.areas(), queryFn: () => fetchAreas(api) });
-
-/** One page of listed events for these filters, in the order the server gives them. */
-export function fetchEventsPage(api: ApiClient, filters: EventFilters, cursor: string | null): Promise<EventListResponse> {
+/** One page of listed events for these filters, or for a search, in the order the server gives them. */
+export function fetchEventsPage(api: ApiClient, filters: EventFilters | { q: string }, cursor: string | null): Promise<EventListResponse> {
   return api.request({
     root: "origin",
     path: "/api/events",
@@ -34,23 +26,63 @@ export function fetchEventsPage(api: ApiClient, filters: EventFilters, cursor: s
 export const eventsListQuery = (api: ApiClient, filters: EventFilters) =>
   infiniteQueryOptions({
     queryKey: queryKeys.eventsList(filters),
-    queryFn: ({ pageParam }) => fetchEventsPage(api, filters, pageParam),
+    queryFn: (context) => fetchEventsPage(api, filters, context.pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
   });
 
+const YEAR_MS = 365 * 86_400_000;
+/** The server's own cap. An older one caps at 200, and the cursor brings the rest. */
+const HOME_PAGE = 1000;
+/** Far more than the city has. It only stops a cursor that never ends. */
+const HOME_PAGES = 10;
+
 /**
- * A pull to refresh (or a retry) reads the first page again and drops the rest. Refetching the infinite query would read every page
- * the person scrolled through, one after another. `maxPages` cannot bound it: the server's cursor only goes forward.
+ * Everything to come, for Home. It is read whole and filtered on the phone, so each choice can say how many events it leaves, a choice
+ * takes no wait and works offline, and where the person is stays on the phone. The dates are sent because without them the server
+ * stops after seven days.
  */
-export async function refreshEventsList(queryClient: QueryClient, filters: EventFilters): Promise<void> {
-  const queryKey = queryKeys.eventsList(filters);
-  queryClient.setQueryData<InfiniteData<EventListResponse, string | null>>(
-    queryKey,
-    (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
-  );
-  await queryClient.refetchQueries({ queryKey, exact: true });
+export const homeEventsQuery = (api: ApiClient) =>
+  queryOptions({
+    queryKey: queryKeys.eventsHome(),
+    queryFn: async (): Promise<ApiEvent[]> => {
+      const now = Date.now();
+      const filters: EventFilters = { from: istDate(now), to: istDate(now + YEAR_MS), limit: HOME_PAGE };
+      const events = new Map<string, ApiEvent>();
+      let cursor: string | null = null;
+      for (let page = 0; page < HOME_PAGES; page += 1) {
+        const answer: EventListResponse = await fetchEventsPage(api, filters, cursor);
+        // By id: the catalogue can move between two pages and send one twice.
+        for (const event of answer.events) events.set(event.id, event);
+        cursor = answer.next_cursor;
+        if (cursor === null) break;
+      }
+      return [...events.values()];
+    },
+  });
+
+/** The answer to a search, best match first. */
+export interface SearchAnswer {
+  /** What was asked for. The last answer stays up while the next one loads, so it says which text it belongs to. */
+  text: string;
+  events: ApiEvent[];
+  /** How many matched. The server sends at most 50 of them. */
+  total: number;
+  /** Nothing matched, and these are near misses. */
+  closest: boolean;
 }
+
+/** A search is one page. Each text typed on the way has its own answer, so they are dropped soon after they leave the screen. */
+export const searchQuery = (api: ApiClient, text: string) =>
+  queryOptions({
+    queryKey: queryKeys.eventsSearch(text),
+    queryFn: async (): Promise<SearchAnswer> => {
+      const page = await fetchEventsPage(api, { q: text }, null);
+      // An older server does not say how many matched.
+      return { text, events: page.events, total: page.total ?? page.events.length, closest: page.match === "closest" };
+    },
+    gcTime: 5 * 60_000,
+  });
 
 export function fetchEvent(api: ApiClient, eventId: string): Promise<ApiEventDetail> {
   return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(eventId)}`, schema: eventDetailSchema, auth: false });

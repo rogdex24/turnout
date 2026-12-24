@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useReducer } from "react";
 import { AppState } from "react-native";
+import { telemetry } from "@/analytics";
 import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
 import { queryKeys } from "@/api/keys";
@@ -51,13 +52,15 @@ export function useNotificationRouting(native: PushNative): void {
     // The tap that started the app is handed over before `onTap` returns; every later one comes after.
     let starting = true;
     const stop = native.onTap((data) => {
+      const payload = parsePushData(data);
+      if (payload !== null) telemetry(prefs).track("notification_opened", { kind: payload.kind });
       if (starting && resolveTapRoute(data) !== "/") startLanding();
       closeInApp();
       router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]);
     });
     starting = false;
     return stop;
-  }, [native, router, queryClient]);
+  }, [native, router, queryClient, prefs]);
 
   // `asked` re-runs this after the settings page's question, a new token, or a return to the app, so a fresh grant reaches the server.
   useEffect(() => {

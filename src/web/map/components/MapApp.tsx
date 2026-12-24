@@ -29,6 +29,7 @@ import { plural } from "../model/format.js";
 import { at, type MapState, normalizeSelection, selectedEvent, selectedVenue } from "../model/selection.js";
 import { initialSession, nearby, reduce } from "../model/state.js";
 import { filterParsers, filtersOf, sameUrl } from "../model/url.js";
+import { reportSearch } from "../searchBeacon.js";
 import type { MapCollection } from "../types.js";
 import { FilterBar } from "./FilterBar.js";
 import type { CameraCommand, CameraRequest, Padding } from "./MapCanvas.js";
@@ -131,6 +132,9 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
   );
   const nav = useMemo(() => ({ go }), [go]);
 
+  // The searches of this visit, by text. Going back to one sends the same id again, so it stays one search. The text the page was
+  // opened with is not here: a reload or a shared link is not someone searching.
+  const searches = useRef(new Map<string, string>());
   const before = useRef({ filters, venue: openVenue, event: openEvent });
   useEffect(() => {
     const was = before.current;
@@ -144,7 +148,12 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
     );
     if (opened && openVenue) issue({ kind: "focus", venueId: openVenue });
     else if (searched) issue({ kind: "fit" });
-  }, [filters, openVenue, openEvent, issue]);
+    const newText = filters.q !== was.filters.q;
+    // No randomUUID on a page served over plain http, which only a development machine does.
+    if (newText && filters.q && !searches.current.has(filters.q)) searches.current.set(filters.q, crypto.randomUUID?.());
+    const search = searches.current.get(filters.q);
+    if (search && (newText || (openEvent && openEvent !== was.event))) reportSearch(search, filters.q, events, openEvent);
+  }, [filters, openVenue, openEvent, events, issue]);
 
   useEffect(() => {
     const query = matchMedia(PHONE);

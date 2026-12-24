@@ -27,16 +27,16 @@ export function mayLoadInEmbed(request: { url: string; isTopFrame?: boolean }, s
   return isEmbedPage(request.url, shortcode);
 }
 
-/** What the embed's script tells the app: the video has a frame to show, it is playing, or it cannot play. */
-export type EmbedMessage = "ready" | "playing" | "error";
+/** What the embed's script tells the app: the video has a frame to show, it is playing, it stopped (a pause, or to load more), or it cannot play. */
+export type EmbedMessage = "ready" | "playing" | "stopped" | "error";
 
-const MESSAGES: readonly string[] = ["ready", "playing", "error"] satisfies EmbedMessage[];
+const MESSAGES: readonly string[] = ["ready", "playing", "stopped", "error"] satisfies EmbedMessage[];
 
 /** Android's WebView labels a message with the sender's origin only, not its page. */
 const INSTAGRAM_ORIGINS: readonly string[] = ["https://www.instagram.com", "https://www.instagram.com/"];
 
 /**
- * Reads a message from the embed. Anything that is not one of the three words, or that comes from another page, is dropped. On
+ * Reads a message from the embed. Anything that is not one of the four words, or that comes from another page, is dropped. On
  * Android the label is the origin, so a message from Instagram's own origin counts: the top frame never leaves the reel's page.
  */
 export function readEmbedMessage(event: { url: string; data: string }, shortcode: string): EmbedMessage | null {

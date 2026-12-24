@@ -291,6 +291,20 @@ test("delisted events are not available through detail routes", async () => {
   db.close();
 });
 
+test("an event's picture is sent as the source's own https address, and anything else as none", async () => {
+  const db = memoryDb();
+  await runSync({ db, fetchedBySource: communitieItems([event()]) });
+  const picture = async (url: string | null) => {
+    db.prepare("UPDATE event SET image_url = ?").run(url);
+    const response = siteResponse(db, new Request("http://localhost/api/events"), () => new Date("2026-09-08T12:00:00Z"));
+    return ((await response.json()) as { events: { image_url: string | null }[] }).events[0]?.image_url;
+  };
+  expect(await picture("https://img.example.com/a.jpg")).toBe("https://img.example.com/a.jpg");
+  for (const other of [null, "", "http://img.example.com/a.jpg", "javascript:alert(1)", "https://"])
+    expect(await picture(other)).toBeNull();
+  db.close();
+});
+
 test("GET /api/events returns listing-eligible JSON with filters", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: communitieItems([event()]) });
@@ -1030,22 +1044,53 @@ const occurrence = (id: string, sourceEventId: string, startsAt: string, source 
 });
 
 test("collapses a multi-date run to one card carrying the extra-date count", () => {
-  const entries = collapseRuns([
-    occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
-    occurrence("b", "evt-1", "2026-09-13T13:30:00.000Z"),
-    occurrence("c", "evt-1", "2026-09-14T13:30:00.000Z"),
-  ]);
+  const entries = collapseRuns(
+    [
+      occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
+      occurrence("b", "evt-1", "2026-09-13T13:30:00.000Z"),
+      occurrence("c", "evt-1", "2026-09-14T13:30:00.000Z"),
+    ],
+    new Date("2026-09-12T00:00:00.000Z"),
+  );
   expect(entries).toHaveLength(1);
   expect(entries[0]!.row.id).toBe("a");
   expect(entries[0]!.moreDates).toBe(2);
 });
 
-test("keeps distinct records apart even when they share a title and venue", () => {
-  const entries = collapseRuns([
-    occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
-    occurrence("b", "evt-2", "2026-09-12T13:30:00.000Z"),
-    occurrence("c", "evt-1", "2026-09-13T13:30:00.000Z", "district"),
+test("a run shows its next date once one has started, in that date's place, and counts only dates to come", () => {
+  const rows = [
+    occurrence("a", "evt-1", "2026-09-12T11:00:00.000Z"),
+    occurrence("other", "evt-2", "2026-09-12T13:00:00.000Z"),
+    occurrence("b", "evt-1", "2026-09-12T14:00:00.000Z"),
+    occurrence("c", "evt-1", "2026-09-13T14:00:00.000Z"),
+  ];
+  const shown = (now: string) => collapseRuns(rows, new Date(now)).map(({ row, moreDates }) => [row.id, moreDates]);
+  expect(shown("2026-09-12T12:00:00.000Z")).toEqual([
+    ["other", 0],
+    ["b", 1],
   ]);
+  // With none to come, the first stays: it may still be on.
+  expect(shown("2026-09-14T00:00:00.000Z")).toEqual([
+    ["a", 0],
+    ["other", 0],
+  ]);
+  // A date without a time is on until its day ends.
+  const days = [
+    { ...occurrence("today", "evt-3", "2026-09-11T18:30:00.000Z"), timeKind: "date-only" as const },
+    { ...occurrence("tomorrow", "evt-3", "2026-09-12T18:30:00.000Z"), timeKind: "date-only" as const },
+  ];
+  expect(collapseRuns(days, new Date("2026-09-12T12:00:00.000Z")).map(({ row }) => row.id)).toEqual(["today"]);
+});
+
+test("keeps distinct records apart even when they share a title and venue", () => {
+  const entries = collapseRuns(
+    [
+      occurrence("a", "evt-1", "2026-09-12T13:30:00.000Z"),
+      occurrence("b", "evt-2", "2026-09-12T13:30:00.000Z"),
+      occurrence("c", "evt-1", "2026-09-13T13:30:00.000Z", "district"),
+    ],
+    new Date("2026-09-12T00:00:00.000Z"),
+  );
   expect(entries.map((entry) => entry.row.id)).toEqual(["a", "b", "c"]);
   expect(entries.every((entry) => entry.moreDates === 0)).toBe(true);
 });
@@ -1263,7 +1308,8 @@ test("the map page and /api/map refuse unsafe source URLs too", async () => {
   await runSync({ db, fetchedBySource: { district: [fetchedItem("unsafe")] } });
   db.exec("UPDATE event SET booking_url = 'javascript:alert(1)'");
   const id = (db.query("SELECT id FROM event").get() as { id: string }).id;
-  const when = () => new Date("2026-10-12T00:00:00Z");
+  // Before the event: the map starts from today, whatever the link says.
+  const when = () => new Date("2026-09-12T00:00:00Z");
   const wide = "from=2020-01-01&to=2099-01-01";
   const api = (await siteResponse(db, new Request(`http://localhost/api/map?${wide}`), when).json()) as {
     features: Array<{ properties: { events: Array<{ sourceUrl: string | null }> } }>;

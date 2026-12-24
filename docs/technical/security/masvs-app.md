@@ -1,6 +1,8 @@
 # Mobile app: OWASP MASVS L1 and L2 evidence
 
 Plan A26. Date 2026-10-29. Covers the Expo app in `apps/mobile`. The server side is in `docs/technical/security/masvs-server.md`.
+Updated 2026-12-24 for usage data, location and search: STORAGE-1, STORAGE-2, NETWORK-1, PLATFORM-1, PLATFORM-2 and
+PRIVACY. The parts about go-together (chat, tickets, reports, the meet card) describe screens that are no longer in the app.
 
 This is a self-assessment against the OWASP MASVS control groups (https://mas.owasp.org/MASVS/). MASVS 2 no longer
 numbers levels, so "L1" here means the baseline controls every app must meet and "L2" means the defense-in-depth
@@ -49,7 +51,10 @@ Everything the app keeps on the phone, where, and what removes it:
 | Cache key (`turnout.cacheKey`) | Same | 24 random bytes from `expo-crypto`, kept as 32 base64 characters, made once | Stays until uninstall; the file it protects is deleted at sign-out |
 | Access token | Memory only (`src/api/auth.ts`) | Never written to disk | Sign-out, process death |
 | Query cache (`turnout-query-cache` in the `turnout-cache` MMKV file) | MMKV, AES-256 | Key above | Sign-out, deletion |
-| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `analyticsConsent`, `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names or locates a person beyond the random member id; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
+| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `usageConsent`, `locationAnswer`, `locationSent` (when a place was last sent, never the place), `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names or locates a person beyond the random member id; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
+| PostHog's own file (`turnout-posthog` MMKV, plain), only after a yes to usage data: its random ids, the member id, the area on the person, events not sent yet | MMKV, not encrypted | Every event in it has passed `before_send` (text scrubbed, no place, no person). An event can hold what was typed in search | Turning usage data off drops the events. Sign-out and deletion remove the events, the member and the ids. The app version last counted as an install and PostHog's project settings can stay |
+| Screen recordings not sent yet, only after a yes | PostHog's native part, in its own folder | Text, pictures and web views are hidden before a frame is made | Sent within minutes, then removed by the SDK. Turning usage data off, a sign-out and a deletion do not remove the ones still waiting, because the SDK has no call for it. They go within about half a minute, or in a later run once somebody says yes |
+| The place the phone was last at, the last search, views and searches waiting to be counted | Memory only (`src/api/location.ts`, `src/api/stats.ts`, the query cache under `events/search`) | Never written by the app. See STORAGE-2 for the system's HTTP cache | Sign-out, process death |
 | Image cache | `expo-image` disk cache | Not encrypted (accepted gap below) | Sign-out, deletion |
 
 What is in the encrypted query cache is decided by an allowlist, `PERSISTED_PREFIXES` in `src/api/keys.ts`: the person's
@@ -64,10 +69,11 @@ The phone number, the handle and the ticket file are never stored by the app. Th
 from memory when the screen closes. The ticket and the photo go from the system picker to the server and are not copied
 into app storage.
 
-What sign-out and deletion wipe (`src/api/signOut.ts`, `createLocalWipe`), in this order: stop Sentry and PostHog;
-`queryClient.clear()`; `persister.removeClient()` (deletes the encrypted cache entry); `prefs.clearAll()`, then the
-welcome flag is put back unless this is a deletion; `flags.refresh()` so the router leaves the signed-in screens; the
-image cache (memory and disk). Then the session removes the refresh token from the keychain and the member id from
+What sign-out and deletion wipe (`src/api/signOut.ts`, `createLocalWipe`), in this order: stop Sentry and PostHog and
+empty PostHog's file; the counts not sent yet; `queryClient.clear()`; `persister.removeClient()`
+(deletes the encrypted cache entry); `prefs.clearAll()`, then the welcome flag is put back unless this is a deletion;
+the place in memory and any lookup under way; `flags.refresh()` so the router leaves the signed-in screens; the image cache (memory and disk); picked files; delivered
+notifications. The two answers, usage data and location, go with the prefs, so the next person on the phone is asked. Then the session removes the refresh token from the keychain and the member id from
 prefs. Sign-out also deletes the push device on the server and revokes the session first, then wipes (`src/api/auth.ts`
 `endSession`). A failure to clear images does not keep the person signed in.
 
@@ -96,13 +102,35 @@ from a device-to-device transfer, in every variant". Status: **Met (config)**. i
   (`src/screens/signin/CodeScreen.tsx`), and keeps only the digits.
 - Keyboard cache: the handle field turns off autocorrect and autocomplete (`SocialView.tsx`, `ProfileView.tsx`); the
   phone and name fields use the matching `autoComplete` and `textContentType` so the system can fill them.
-- Analytics and crash reports: nothing is sent before "Share usage data" is on. Events carry ids only (`src/analytics/events.ts`
-  drops an event whose property name looks like a place, handle or person). Sentry runs with `sendDefaultPii: false`, no
-  traces, no replay, `attachScreenshot: false`, and scrubs events and breadcrumbs (`src/analytics/scrub.ts`). PostHog
-  runs with no autocapture, no lifecycle events, no recordings, `disableGeoip`, and in-memory persistence, so it has no
-  stable id across launches. Tests: `src/analytics/scrub.test.ts`, `sentry.test.ts`, `posthog.test.ts`,
-  `telemetry.test.ts` (builds no client and sends nothing without consent; opts out and stops Sentry when sharing is
-  turned off; drops an event that carries a location, handle or person), `events.test.ts`.
+- Analytics and crash reports: nothing is sent, and neither SDK is loaded, before the person says yes to usage data, in
+  onboarding or on the You tab. Turning it off stops new events, recordings and Sentry at once and drops the events that
+  were waiting. The last part of a recording already made may still be sent. After a sign-out PostHog's native part makes
+  one more request, for feature flags, under a new random id. On iPhone it also holds a device id that the SDK keeps through
+  a sign-out (`getDeviceId` in posthog-ios 3.98.1). Seen on an iPhone simulator on 2026-12-24, it held no member id, and
+  no other request of that run held the device id.
+  From a no on, Sentry's three hooks drop every breadcrumb and report and its scopes are empty, and a later yes waits until
+  the SDK has closed, so it starts with nothing from before (`src/analytics/sentry.ts`).
+  - PostHog knows the person by the member id. It gets route patterns, taps by test id (never the text on a button), typed
+    events, what was typed in search, the area name, the phone's model, system, language and time zone, answers to surveys,
+    and recordings of the screen. `src/analytics/events.ts` drops an event whose property looks like a place, a handle or a
+    person, and every JavaScript event passes `before_send`, which scrubs phones, emails and tokens and takes the query off
+    a URL.
+  - Recordings are made by the native part and do not pass `before_send`. So they hide all text, every picture and every
+    web view (`maskAllTextInputs`, `maskAllImages`, `maskAllSandboxedViews`), and take no console lines and no request
+    addresses. The last of the three is read on iPhone only; on Android the first two hide a web view as well (read in the
+    source of posthog-android 3.74.2, `maskRule` in `PostHogReplayIntegration.kt`). PostHog never gets the push token and does not listen for notification taps at launch.
+  - Sentry runs with `sendDefaultPii: false`, no user, no replay and `attachScreenshot: false`. It times one screen load
+    in ten; request addresses lose their query first (`scrubSentryTransaction`), because a search and a place are in it.
+    On iPhone its native part would list each request with the query, so that list is off (`enableNetworkBreadcrumbs`).
+  - Tests: `src/analytics/scrub.test.ts`, `sentry.test.ts`, `posthog.test.ts`, `sentryReal.test.ts` (the real SDK: what a
+    report holds after a no and a later yes), `posthogServer.test.ts` (the real SDK against a local server: what is sent, and the masks the recorder is given), `telemetry.test.ts` (builds no client and
+    sends nothing without consent; opts out and stops Sentry when sharing is turned off; drops an event that carries a
+    location, handle or person), `events.test.ts`. A recording from an iPhone simulator, watched on 2026-12-24, showed all
+    text, pictures, fields, the code boxes and the Instagram embed as black. **Owner step:** watch one from an Android phone
+    before the release and confirm no name, number or picture can be read.
+- HTTP cache: a search is a `GET` address with the words in the query. The app
+  sends `cache-control: no-cache, no-store`, which stops Android's cache. iOS follows the answer, so `/api/events` answers
+  `no-store` when `q` or `lat` is in the address (`test/search.test.ts`).
 - Accepted gap (L2): photos of other members are kept in the `expo-image` disk cache, which is not encrypted. They are
   shown only from three hours before the show, the cache is emptied at sign-out and deletion, and encrypting it would
   mean replacing the image library. The photos are 1080 px JPEGs the person's group already sees.
@@ -154,6 +182,10 @@ short-lived access token and a rotating refresh token. The app:
 - retries a 401 once with a new token and signs out on a second 401 (`src/api/client.test.ts`: "a 401 refreshes once and
   retries with the new token", "a second 401 signs the person out and fails as unauthorised", "a 401 when the refresh was
   refused stops without a second request");
+- ties each signed-in call to the session it began in. A sign-out while it waits ends it as unauthorised: it is not sent
+  again with the next person's token, and its answer reaches no screen (`src/api/signOut.test.ts`, "the next person on
+  this phone"). The undo of a failed save, follow or going-alone change is tied to the cached list it changed
+  (`changeCached` in `src/api/queryClient.ts`);
 - sends no token on public routes (test "public routes send no token and never ask the session for one").
 
 Authorization is on the server and is not trusted to the app. The S19 matrix (`test/appAuthz.test.ts`) runs every route as
@@ -189,8 +221,11 @@ limited by the server (3 submits a day).
   throw without one"; `config/bundleScan.ts` `DEV_ONLY_STRINGS`).
 - Every API call goes through one client, `src/api/client.ts`, with a timeout and an error mapping (tests in
   `src/api/client.test.ts`). The only web page the app loads inside itself is the Instagram reel embed (PLATFORM-2).
-- The only other hosts the release app talks to are Expo Updates, Sentry and PostHog (both only after consent), the Expo
-  push service (through our server), and Google Maps tiles through the Maps SDK. All use TLS.
+- The only other hosts the release app talks to are Expo Updates, Sentry and PostHog in the United States (both only
+  after a yes to usage data), Instagram for the reels, the Expo push service (through our server), and Google Maps tiles
+  through the Maps SDK. All use TLS.
+- Near me is worked out on the phone. The rounded place goes to `PUT /me/location` only.
+- Event pictures come from the sites that listed the events, over HTTPS only (`toApiEvent` in `src/web/api.ts`).
 - Server TLS settings (version, HSTS, certificate renewal) are in `docs/technical/security/masvs-server.md` and `docs/technical/deploy.md`.
 
 ### NETWORK-2: the app performs identity pinning for all remote endpoints under the developer's control (L2)
@@ -228,10 +263,12 @@ written decision, not an omission.
   `modules/whatsapp-otp/plugin/manifest.test.ts`. Beyond that, the activity from the launcher and the intent filter for
   the app link are the only entries.
 - Permissions: the production manifest from `expo prebuild` asks for `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`,
-  `INTERNET` and `VIBRATE`. Camera, microphone, background location, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE` and
-  `SYSTEM_ALERT_WINDOW` are blocked (`blockedPermissions` in `app.config.ts`). The photo and the ticket come from system
-  pickers, which need no storage permission. Test: `config/appConfig.test.ts` ("release builds drop the storage and
-  overlay permissions, and the app asks for no other sensitive one"). The permission strings are plain and accurate (see
+  `INTERNET` and `VIBRATE`. `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES` and
+  `SYSTEM_ALERT_WINDOW` are blocked (`blockedPermissions` in `app.config.ts`), background location is off in the
+  `expo-location` options, and nothing asks for the camera or the microphone. Location is asked for by the phone only after
+  our own question. Tests: `config/appConfig.test.ts` ("release builds drop the storage and overlay permissions, and the
+  app asks for no other sensitive one", "the app asks for no photo library or camera", "location is asked for while the
+  app is open only, on both platforms, in every variant"). The permission strings are plain and accurate (see
   `apps/mobile/store/permissions.md`).
 - Libraries add some permissions at the Gradle merge step (for example `POST_NOTIFICATIONS` from `expo-notifications`).
   **Owner step:** dump the merged manifest of the production AAB with `bundletool dump manifest` and compare it with
@@ -241,10 +278,12 @@ written decision, not an omission.
 
 ### PLATFORM-2: the app uses WebViews securely (L1)
 
-The app has one WebView, the Instagram embed on the Reels tab (`src/screens/reels/InstagramEmbed.tsx`). The privacy notice and
-the grievance details are native screens. Booking pages and listings never load in a WebView: `src/api/browser.ts` opens them in
-the system's browser tab (Chrome Custom Tabs, Safari View Controller), which the app cannot read or script. A web
-address from the catalogue (a booking page, a listing, a host's site) opens only after `safeWebUrl` (`src/model/externalLink.ts`)
+The app has one WebView, `src/screens/reels/InstagramEmbed.tsx` (`react-native-webview`), which loads Instagram's embed page
+for one reel. `mayLoadInEmbed` (`src/model/reelEmbed.ts`, tested) lets the top frame load that page and nothing else, and frames
+inside it https only. Third-party and shared cookies are off, and `readEmbedMessage` accepts three fixed words from the page.
+The privacy notice and the grievance details are native screens. Booking pages and listings never load in a WebView:
+`src/api/browser.ts` opens them in the system's browser tab (Chrome Custom Tabs, Safari View Controller), which the app cannot read
+or script. A web address from the catalogue (a booking page, a listing, a host's site) opens only after `safeWebUrl` (`src/model/externalLink.ts`)
 accepts it as http or https, so a bad catalogue row cannot open a script or another app's scheme
 (`src/model/externalLink.test.ts`).
 
@@ -396,11 +435,16 @@ No debugger or hook detection. Out of scope for the L1 profile.
 - Data minimisation and the consent record: `docs/technical/data-map.md` lists every column and why it is kept.
   `docs/product/privacy-policy.md` is the notice the app shows. The code screen sends the notice version with the
   code (`noticeVersion` in `src/screens/signin/CodeScreen.tsx`), and the server keeps the `consent_record`.
-- Location: the walk time on the meet card is computed on the phone from the cafe's coordinates. The phone's position
-  is never sent (`group_member.checked_in_at` records the tap only; "No coordinates are sent or kept"). Foreground
-  permission only; background location is off in both platforms.
-- Telemetry is off until the person turns it on, and turning it off stops Sentry and opts PostHog out (see
-  STORAGE-2).
+- Location: optional and only while the app is open. It needs a yes to our question, the phone's permission and the
+  phone's location switch. The phone rounds the place to three decimals, about 110 m, before it sends it, at most once an
+  hour, and the server keeps the last one only (`member_location` in `docs/technical/data-map.md`). When any of the three
+  is gone, the app asks the server to forget the place the next time it runs. The place never goes to PostHog or Sentry;
+  the area name goes to PostHog. Tests: `src/api/location.test.ts`, `test/location.test.ts` on the server.
+- Counting: the app reports which events, hosts and reels were opened and what was searched for every signed-in member,
+  whatever they said to usage data (`src/api/stats.ts`). The server stores these without the member id. The notice says so.
+- Telemetry is off until the person says yes, and turning it off stops Sentry and opts PostHog out (see STORAGE-2).
+- Deleting the account does not delete what PostHog holds. The owner decided this on 2026-12-23; both stores ask for the
+  opposite (`apps/mobile/store/data-safety.md`, "Deletion and PostHog"). **Owner step.**
 - Delete account in Settings, and by URL for the store (`apps/mobile/store/data-safety.md`).
 - Store disclosures: `apps/mobile/store/data-safety.md` traces each Data safety answer to a line of `docs/technical/data-map.md`.
 

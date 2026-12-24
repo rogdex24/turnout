@@ -57,7 +57,7 @@ describe("/privacy and the notice", () => {
       "going alone through Turnout",
       "only once at least two people are",
       "from 24 hours before it starts",
-      "Share usage data",
+      "usage data are off until you say yes",
       "Sentry",
       "PostHog",
       "Firebase Cloud Messaging",

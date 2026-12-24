@@ -33,6 +33,10 @@ const SOCIAL_TABLES = [
   "attendance",
   "review",
   "going_alone",
+  "view_log",
+  "view_salt",
+  "search_log",
+  "member_location",
 ];
 const NOW = "2026-01-01T00:00:00.000Z";
 

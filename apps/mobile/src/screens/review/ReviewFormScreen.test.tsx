@@ -91,9 +91,44 @@ it("asks them to say they went first when the server refuses with 403", async ()
   expect(await screen.findByText(copy.notAttended)).toBeOnTheScreen();
 });
 
-it("does not offer the form before they said they went, or while the event is on", async () => {
-  await open({ [READ]: json(200, eventReviewsFixture({ attended: false, reviewWindow: "open" })) });
-  expect(await screen.findByText(copy.notAttended)).toBeOnTheScreen();
+const NOT_ATTENDED = json(200, eventReviewsFixture({ attended: false, reviewWindow: "open" }));
+const ATTEND = "PUT /events/ev-1/attendance";
+const NO_CONTENT = { status: 204, text: "", retryAfter: null };
+
+it("offers I went to someone a notice brought here before they said so, and then the form", async () => {
+  const app = await open({ [READ]: NOT_ATTENDED, [ATTEND]: NO_CONTENT });
+  await screen.findByText(review.action.didYouGo);
+  expect(screen.queryByLabelText(copy.save)).toBeNull();
+  await fireEvent.press(screen.getByLabelText(review.action.iWent));
+  expect(await screen.findByLabelText(copy.save)).toBeOnTheScreen();
+  expect(screen.queryByText(review.action.didYouGo)).toBeNull();
+  expect(app.transport.callsTo(ATTEND)).toHaveLength(1);
+});
+
+it("says so when I went does not save, and keeps the form closed", async () => {
+  await open({ [READ]: NOT_ATTENDED, [ATTEND]: json(500, { error: { code: "internal", message: "x" } }) });
+  await fireEvent.press(await screen.findByLabelText(review.action.iWent));
+  expect(await screen.findByText(review.action.iWentFailed)).toBeOnTheScreen();
+  expect(screen.queryByLabelText(copy.save)).toBeNull();
+});
+
+it("offers I went when the server refuses the post for it, and keeps the answers", async () => {
+  await open({
+    [READ]: [json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })), NOT_ATTENDED],
+    [WRITE]: json(403, { error: { code: "forbidden", message: "say you went" } }),
+    [ATTEND]: NO_CONTENT,
+  });
+  await screen.findByText(copy.rating);
+  await fill();
+  await fireEvent.press(screen.getByLabelText(copy.save));
+  await fireEvent.press(await screen.findByLabelText(review.action.iWent));
+  expect((await screen.findByTestId("review-body")).props.value).toContain("three new friends");
+  expect(screen.queryByText(copy.notAttended)).toBeNull();
+});
+
+it("does not offer the form while the event is on", async () => {
+  await open({ [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "not_ended" })) });
+  expect(await screen.findByText(copy.notEnded)).toBeOnTheScreen();
   expect(screen.queryByLabelText(copy.save)).toBeNull();
 });
 

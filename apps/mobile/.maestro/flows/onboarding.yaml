@@ -1,6 +1,6 @@
-# A fresh install walks the Welcome pages with the Next button and the slide, reads and agrees to the notice, signs in a new seeded member with the
-# code from the server's test route, gives a first name (the only thing the guide asks for) and lands on Events. Written for CI;
-# it has not run on a device yet.
+# A fresh install walks the Welcome pages with the Next button and the slide, reads and agrees to the notice, says Not now to sharing usage
+# data, signs in a new seeded member with the code from the server's test route, gives a first name (the only thing the guide asks for),
+# taps Continue on the location screen and lands on Events. Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: onboarding
 tags:
@@ -54,6 +54,15 @@ env:
     id: agree
 - extendedWaitUntil:
     visible:
+      id: usage
+    timeout: 10000
+# Asked before sign-in, with two equal answers. Not now leaves everything off.
+- assertVisible: "Share how you use Turnout?"
+- assertVisible: "Share"
+- tapOn:
+    id: usage-no
+- extendedWaitUntil:
+    visible:
       id: sign-in
     timeout: 10000
 
@@ -93,7 +102,14 @@ env:
 - pressKey: Enter
 - tapOn:
     id: save
-# A first name completes the profile, so the router leaves onboarding for the Events tab, which shows through the invite.
+# A first name completes the profile. The location screen is the last step. launchApp gives every permission, so the phone does not ask.
+- extendedWaitUntil:
+    visible:
+      id: location
+    timeout: 15000
+- assertVisible: "See what's near you"
+- tapOn:
+    id: location-yes
 - extendedWaitUntil:
     visible:
       id: home

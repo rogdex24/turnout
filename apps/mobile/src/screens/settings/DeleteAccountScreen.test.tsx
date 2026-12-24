@@ -98,7 +98,12 @@ describe("DeleteAccountScreen", () => {
     expect(app.prefs.getString(PREF_KEYS.userId)).toBeUndefined();
     expect(app.prefs.getString(PREF_KEYS.welcomeSeen)).toBeUndefined();
     expect(app.prefs.getString(PREF_KEYS.acceptedNotice)).toBeUndefined();
-    expect(app.deps.localFlags.getSnapshot()).toEqual({ welcomeSeen: false, acceptedNotice: null });
+    expect(app.deps.localFlags.getSnapshot()).toEqual({
+      welcomeSeen: false,
+      acceptedNotice: null,
+      usageAnswer: null,
+      locationAsked: false,
+    });
     expect(app.queryClient.getQueryData(["me"])).toBeUndefined();
     expect(app.clearImages).toHaveBeenCalledTimes(1);
   });

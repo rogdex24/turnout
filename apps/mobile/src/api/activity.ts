@@ -14,6 +14,7 @@ import { useDeps } from "@/providers/AppProviders";
 import { useSessionState } from "@/providers/hooks";
 import type { ApiClient } from "./client";
 import { queryKeys } from "./keys";
+import { changeCached } from "./queryClient";
 
 /**
  * The member's own activity: saved events, followed hosts and the booking-link count. Save and follow change the cached list first and
@@ -92,15 +93,10 @@ export function saveMutation(api: ApiClient, queryClient: QueryClient) {
   const key = queryKeys.saves();
   return {
     mutationFn: (change: SaveChange) => putSave(api, change.event.eventId, change.saved),
-    onMutate: async (change: SaveChange) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<SavedEventsResponse>(key);
-      queryClient.setQueryData<SavedEventsResponse>(key, (list) => withSave(list, change));
-      return { before };
-    },
-    onError: (_error: unknown, _change: SaveChange, context: { before: SavedEventsResponse | undefined } | undefined) => {
-      queryClient.setQueryData(key, context?.before);
-    },
+    onMutate: async (change: SaveChange) => ({
+      undo: await changeCached<SavedEventsResponse>(queryClient, key, (list) => withSave(list, change)),
+    }),
+    onError: (_error: unknown, _change: SaveChange, context: { undo: () => void } | undefined) => context?.undo(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   };
 }
@@ -110,15 +106,10 @@ export function followMutation(api: ApiClient, queryClient: QueryClient) {
   const key = queryKeys.follows();
   return {
     mutationFn: ({ follow, followed }: FollowChange) => putFollow(api, follow.kind, follow.id, followed),
-    onMutate: async (change: FollowChange) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const before = queryClient.getQueryData<FollowsResponse>(key);
-      queryClient.setQueryData<FollowsResponse>(key, (list) => withFollow(list, change));
-      return { before };
-    },
-    onError: (_error: unknown, _change: FollowChange, context: { before: FollowsResponse | undefined } | undefined) => {
-      queryClient.setQueryData(key, context?.before);
-    },
+    onMutate: async (change: FollowChange) => ({
+      undo: await changeCached<FollowsResponse>(queryClient, key, (list) => withFollow(list, change)),
+    }),
+    onError: (_error: unknown, _change: FollowChange, context: { undo: () => void } | undefined) => context?.undo(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   };
 }

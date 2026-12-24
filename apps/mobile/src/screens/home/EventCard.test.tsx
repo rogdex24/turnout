@@ -31,6 +31,14 @@ describe.each([
     expect(label).not.toContain("₹");
   });
 
+  it("shows and reads the distance when it is given one", async () => {
+    await render(<Card event={eventFixture()} distance="2.1 km" onPress={jest.fn()} />);
+    expect(screen.getByText("2.1 km")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("Hitec City. 2.1 km away.");
+    await render(<Card event={eventFixture({ id: "far" })} onPress={jest.fn()} />);
+    expect(screen.getByTestId("event-card-far").props.accessibilityLabel).not.toContain("away");
+  });
+
   it("names the host and the newcomer badges, and leaves them out when there are none", async () => {
     await render(<Card event={eventFixture()} onPress={jest.fn()} />);
     expect(screen.getByText("by Monsoon Collective")).toBeOnTheScreen();
@@ -40,4 +48,11 @@ describe.each([
     expect(screen.queryByTestId("event-card-host-bare")).toBeNull();
     expect(screen.getByTestId("event-card-bare").props.accessibilityLabel).not.toContain("Hosted by");
   });
+});
+
+it("writes the date on a tile only in a list with no day headings", async () => {
+  await render(<EventTile event={eventFixture()} onPress={jest.fn()} />);
+  expect(screen.getByText("Fri 8:00 PM")).toBeOnTheScreen();
+  await render(<EventTile event={eventFixture()} dated onPress={jest.fn()} />);
+  expect(screen.getByText("Fri 30 Oct, 8:00 PM")).toBeOnTheScreen();
 });

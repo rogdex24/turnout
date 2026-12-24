@@ -66,6 +66,13 @@ export const TAGS: readonly TagDef[] = [
   t("audience", "women", "Women", /\bwomen'?s?\b|\bladies\b|\bgirls'?\b|\bfemale\b/),
   t("audience", "students", "Students", /\bstudents?\b|\bcollege\b|\bcampus\b|\buniversit(y|ies)\b/),
   t("audience", "professionals", "Professionals", /\bprofessionals?\b|\bcorporates?\b|\bexecutives?\b|\bcareers?\b/),
+  // What a person out for an evening is not looking for. The app lists these apart, at the end.
+  t(
+    "audience",
+    "trade",
+    "Trade and jobs",
+    /\w*expos?\b|\btrade (fair|show)s?\b|\b(property|franchise|industrial) (show|fair|exhibition)s?\b|\b(job|career|recruitment|hiring|education|admissions?|master'?s) (fair|drive|mela)s?\b|\bwalk[\s-]?in (drive|interview)s?\b|(?<!\bon )\bsale\b(?! to\b)|\b(fashion|wedding|bridal|jewell?ery|lifestyle|festive|silks?|sarees?|handlooms?)\b[^\n]{0,30}\b(exhibition|fair|mela)s?\b|\b(training institutes?|online training)\b/,
+  ),
   t("audience", "lgbtq", "LGBTQ+", /\blgbt\w*|\bqueer\b|\bpride (walk|march|month|party|meetup|meet)\b/),
   t(
     "skill",

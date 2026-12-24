@@ -128,11 +128,12 @@ function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
 function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url: string) => void }) {
   const sourceUrl = safeWebUrl(event.source.url);
   if (!event.source.name) return null;
+  const photo = Boolean(event.image_url);
   if (!sourceUrl) {
     return (
       <Section>
         <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
-          {copy.credit(event.source.name)}
+          {copy.credit(event.source.name, photo)}
         </Text>
       </Section>
     );
@@ -140,12 +141,12 @@ function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url
   return (
     <Section className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
       <Text variant="meta" className="text-muted">
-        {copy.creditPrefix}
+        {copy.creditPrefix(photo)}
       </Text>
       <Press
         effect="dim"
         accessibilityRole="link"
-        accessibilityLabel={copy.creditLabel(event.source.name)}
+        accessibilityLabel={copy.creditLabel(event.source.name, photo)}
         onPress={() => onOpenLink(sourceUrl)}
         className="min-h-11 justify-center"
         testID="event-source"

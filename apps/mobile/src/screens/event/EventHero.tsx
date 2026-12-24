@@ -18,7 +18,7 @@ import { Sheen } from "@/ui/fx/Sheen";
 import { Stage, useScene } from "@/ui/fx/Stage";
 import { PAGE_REST } from "@/ui/fx/useLoopClock";
 import { useGlass } from "@/ui/glass";
-import { POSTER_HEIGHT, Poster } from "@/ui/Poster";
+import { POSTER_HEIGHT, Poster, usePhoto } from "@/ui/Poster";
 import { Text } from "@/ui/primitives/Text";
 import { displayFaceStyle } from "@/ui/textScale";
 
@@ -77,6 +77,7 @@ export function Hero({ event, scroll }: { event: ApiEvent; scroll: SharedValue<n
   const { width } = useWindowDimensions();
   const still = useReducedMotion();
   const settle = useSharedValue(0);
+  const { photo, onPhotoError } = usePhoto(event.image_url);
   useEffect(() => {
     settle.set(withTiming(1, { duration: 1100, easing: Easing.bezier(0.16, 1, 0.3, 1) }));
   }, [settle]);
@@ -110,7 +111,8 @@ export function Hero({ event, scroll }: { event: ApiEvent; scroll: SharedValue<n
         variant="hero"
         title={event.title}
         category={event.category}
-        imageUrl={event.image_url}
+        imageUrl={photo}
+        onPhotoError={onPhotoError}
         moving={{ art, words, below: top + BAR }}
         className="rounded-none"
       />

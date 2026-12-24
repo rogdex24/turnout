@@ -77,7 +77,7 @@ exact, approximate, failed and missing, as a share of listed events.
 ## Step 2: map data
 
 `GET /api/map?from=&to=` in `src/web/map/api.ts`. The default window is the next 7
-days in IST, the same as the listing. It returns a GeoJSON FeatureCollection with one
+days in IST, the same as the listing, and a `from` before today means today. It returns a GeoJSON FeatureCollection with one
 feature per venue that has at least one row in `listable_event` in the window:
 
 ```json

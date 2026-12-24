@@ -17,7 +17,12 @@ function setup(routes: Record<string, RouteReply | RouteReply[]>, start: MeRespo
   const net = routedTransport(routes);
   const api = createApiClient({
     origin: "http://test.local",
-    session: { accessToken: async () => "tok", refreshAfterUnauthorised: async () => null, signOut: async () => undefined },
+    session: {
+      accessToken: async () => "tok",
+      refreshAfterUnauthorised: async () => null,
+      signOut: async () => undefined,
+      endings: () => 0,
+    },
     connectivity: createConnectivity(),
     transport: net.transport,
   });

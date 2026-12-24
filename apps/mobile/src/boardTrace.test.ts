@@ -24,7 +24,10 @@ const NO_SCREEN = new Set([
 const GUIDE_SCREENS = new Set([
   path.join("(app)", "event", "[id]", "review.tsx"),
   path.join("(app)", "host", "[id].tsx"),
+  path.join("(app)", "search.tsx"),
   path.join("(app)", "(tabs)", "saved.tsx"),
+  path.join("(onboarding)", "usage.tsx"),
+  path.join("(onboarding)", "location.tsx"),
 ]);
 
 function routeFiles(dir: string): string[] {

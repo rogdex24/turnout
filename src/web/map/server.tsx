@@ -32,7 +32,7 @@ const escapeAttr = (value: string): string => value.replaceAll("&", "&amp;").rep
 export function mapPage(db: Database, url: URL, now: NowFn, assetsIn: { js: string; css: string } | null): Response {
   const windows = mapWindows(now());
   const { fromIso, toIso } = mapWindow(null, null, now);
-  const data = loadMap(db, fromIso, toIso);
+  const data = loadMap(db, fromIso, toIso, now);
   let assets = assetsIn;
   const preview = url.searchParams.get("state");
   // ?state= previews a state for screenshots: empty drops every venue, error drops the client entirely.

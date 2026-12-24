@@ -27,7 +27,8 @@ const MESSAGE = {
 export function ErrorState({ kind = "other", message, onRetry, retrying = false }: ErrorStateProps) {
   const text = message ?? MESSAGE[kind];
   return (
-    <ScrollView contentContainerClassName="grow items-center justify-center px-6 py-4">
+    // On the search screen the keyboard is up, and the first tap would only put it away.
+    <ScrollView contentContainerClassName="grow items-center justify-center px-6 py-4" keyboardShouldPersistTaps="handled">
       <View className="items-center" accessibilityRole="alert" accessible accessibilityLabel={`${common.errorTitle}. ${text}`}>
         <LitIcon icon={kind === "offline" ? WifiSlash : WarningCircle} calm />
         <Text variant="title-large" className="mt-1 text-center">

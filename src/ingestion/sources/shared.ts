@@ -14,6 +14,11 @@ export function readString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
+/** A host's name as the source spells it, less stray spaces ("Economictimes  Times"). */
+export function readHostName(value: unknown): string | null {
+  return readString(value)?.replace(/\s+/g, " ") ?? null;
+}
+
 export function readNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);

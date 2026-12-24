@@ -1,5 +1,5 @@
-import { colors, displayFaces, gutter, motion } from "@turnout/design-tokens";
-import { Image } from "expo-image";
+import type { AppViewSource } from "@turnout/contract/app/stats";
+import { colors, displayFaces, gutter } from "@turnout/design-tokens";
 import { useWindowDimensions, View } from "react-native";
 import { ZoomFrom, ZoomLink } from "@/screens/event/ZoomLink";
 import { CUT, SHADOW } from "@/screens/home/EventCard";
@@ -17,12 +17,8 @@ const NOTCH = 9;
 const TEAR = NOTCH * 2 + 2;
 const PAD = 16;
 const DASHES = Array.from({ length: 9 }, (_, i) => i);
-const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
-/** The words stand at the left, so it is darkest there. A photo can be white under them. */
-const SHADE = {
-  art: `linear-gradient(90deg, ${fade(stage, 0.66)}, ${fade(stage, 0.42)} 62%, ${fade(stage, 0)})`,
-  photo: `linear-gradient(90deg, ${fade(stage, 0.86)}, ${fade(stage, 0.66)} 70%, ${fade(stage, 0.3)})`,
-} as const;
+/** The words stand at the left, so it is darkest there. */
+const SHADE = `linear-gradient(90deg, ${fade(stage, 0.66)}, ${fade(stage, 0.42)} 62%, ${fade(stage, 0)})`;
 
 /** The strip the stub tears off along, with a bite at its top and its foot. */
 function Tear() {
@@ -43,24 +39,25 @@ function Tear() {
 
 export interface TicketRowProps {
   eventId: string;
+  /** The page it stands on, for the counts. */
+  from: AppViewSource;
   title: string;
   category: string;
   /** The day, time and place, in one line. */
   line: string;
   /** "Sat 12 Dec", set large on the stub. */
   day: string;
-  imageUrl?: string | null;
   onPress: () => void;
   testID: string;
 }
 
 /** An event as a ticket lying on its side: its poster art with the title, a tear line, and the day on the stub. */
-export function TicketRow({ eventId, title, category, line, day, imageUrl = null, onPress, testID }: TicketRowProps) {
+export function TicketRow({ eventId, from, title, category, line, day, onPress, testID }: TicketRowProps) {
   const window = useWindowDimensions();
   const size = fitDisplaySize(title, window.width - 2 * gutter.page - STUB - TEAR - 2 * PAD, "display-poster", 2, 62);
   const [weekday, date, month] = day.split(" ");
   return (
-    <ZoomLink eventId={eventId} onPress={onPress}>
+    <ZoomLink eventId={eventId} from={from} onPress={onPress}>
       {(open, onTouch) => (
         <TouchCard label={line ? `${title}, ${line}` : title} testID={testID} onPress={open} onTouch={onTouch} className="mx-4">
           {(touch) => (
@@ -68,17 +65,7 @@ export function TicketRow({ eventId, title, category, line, day, imageUrl = null
               <ZoomFrom>
                 <View className="flex-1 justify-end overflow-hidden rounded-l-card bg-stage-raised">
                   <PosterArt title={title} category={category} height={HEIGHT * 1.15} />
-                  {imageUrl ? (
-                    <Image
-                      source={{ uri: imageUrl }}
-                      recyclingKey={imageUrl}
-                      transition={{ duration: motion.swapMs }}
-                      contentFit="cover"
-                      style={FILL}
-                      accessible={false}
-                    />
-                  ) : null}
-                  <View className="absolute inset-0" style={{ backgroundImage: SHADE[imageUrl ? "photo" : "art"] }} />
+                  <View className="absolute inset-0" style={{ backgroundImage: SHADE }} />
                   <View className="py-3.5" style={{ paddingHorizontal: PAD }}>
                     <Text
                       variant="body"

@@ -7,10 +7,13 @@ import {
   afterRestore,
   appResponse,
   ConfigError,
+  countSiteView,
   createAppContext,
   OUTBOUND_PREFIX,
   outboundRedirect,
   RESTORE_MARKER_SUFFIX,
+  SEARCH_LOG_PATH,
+  searchLogResponse,
   startTicker,
 } from "./app-api/index.js";
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
@@ -19,7 +22,9 @@ import { runGeocode } from "./ingestion/geocode/runGeocode.js";
 import { runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
 import { openDb } from "./utils/openDb.js";
+import { istCalendarDate, startOfDayIst } from "./utils/time.js";
 import { isUuid } from "./utils/uuid.js";
+import { analyticsFromEnv } from "./web/analytics.js";
 import { appLinksFromEnv, rejectedAppLinkVars } from "./web/appLinks.js";
 import { siteResponse } from "./web/index.js";
 import { buildMapAssets } from "./web/map/assets.js";
@@ -59,9 +64,9 @@ function runMute(dbPath: string, args: string[]): void {
         return;
       }
       for (const rule of rules) {
-        const hidden = countMuted(db, rule.field, rule.value);
+        const hidden = countMuted(db, rule.field, rule.value, new Date());
         console.log(
-          `  ${rule.field}=${rule.value}  hides ${hidden} active event${hidden === 1 ? "" : "s"}${rule.note ? `  (${rule.note})` : ""}`,
+          `  ${rule.field}=${rule.value}  hides ${hidden} upcoming event${hidden === 1 ? "" : "s"}${rule.note ? `  (${rule.note})` : ""}`,
         );
       }
       return;
@@ -75,9 +80,9 @@ function runMute(dbPath: string, args: string[]): void {
     }
 
     if (action === "add") {
-      const hidden = countMuted(db, field, value);
+      const hidden = countMuted(db, field, value, new Date());
       addMuteRule(db, field, value, readFlag(args, "--note"));
-      console.log(`Muted ${field}="${value}". ${hidden} active event${hidden === 1 ? "" : "s"} will stop being served.`);
+      console.log(`Muted ${field}="${value}". ${hidden} upcoming event${hidden === 1 ? "" : "s"} will stop being served.`);
       return;
     }
     if (action === "remove") {
@@ -176,6 +181,7 @@ async function main(): Promise<void> {
       console.warn(`Not set, so random for this run (sessions end at a restart): ${app.config.ephemeral.join(", ")}`);
     }
     const appLinks = appLinksFromEnv(process.env);
+    const analytics = analyticsFromEnv(process.env);
     const rejectedLinks = rejectedAppLinkVars(process.env);
     if (rejectedLinks.length > 0) {
       console.warn(`Ignored a malformed value, so app link files may be 404: ${rejectedLinks.join(", ")}`);
@@ -196,10 +202,17 @@ async function main(): Promise<void> {
       idleTimeout: 255,
       fetch: (request, bunServer) => {
         const { pathname } = new URL(request.url);
-        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, bunServer.requestIP(request)?.address ?? null);
+        const peerIp = bunServer.requestIP(request)?.address ?? null;
+        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, peerIp);
         // Booking links record a click, so they take the writable handle the site does not have.
-        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request);
-        return siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks });
+        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request, peerIp);
+        if (pathname === SEARCH_LOG_PATH) return searchLogResponse(app, request, peerIp);
+        return siteResponse(siteDb, request, app.now, {
+          grievance: app.config.grievance,
+          appLinks,
+          analytics,
+          onView: (kind, id) => countSiteView(app, request, peerIp, kind, id),
+        });
       },
     });
     process.once("SIGTERM", () => {
@@ -238,13 +251,16 @@ async function main(): Promise<void> {
     if (Object.keys(result.sourceErrors).length) {
       console.error("Source errors:", result.sourceErrors);
     }
-    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active'").get() as {
+    const today = startOfDayIst(istCalendarDate(new Date()));
+    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active' AND starts_at >= ?").get(today) as {
       count: number;
     };
     const bySource = db
-      .prepare("SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' GROUP BY source ORDER BY source")
-      .all() as { source: string; count: number }[];
-    console.log(`Active events in ${dbPath}: ${row.count}`);
+      .prepare(
+        "SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' AND starts_at >= ? GROUP BY source ORDER BY source",
+      )
+      .all(today) as { source: string; count: number }[];
+    console.log(`Upcoming events in ${dbPath}: ${row.count}`);
     for (const entry of bySource) console.log(`  ${entry.source}: ${entry.count}`);
   } finally {
     db.close();

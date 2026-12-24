@@ -8,6 +8,7 @@ import {
   isSourceUrl,
   MAX_DAYS_FROM_NOW,
   MAX_DESCRIPTION_LENGTH,
+  readHostName,
   readNumber,
   readString,
 } from "./shared.js";
@@ -22,6 +23,8 @@ export const LISTING_URLS = [
 ];
 export const SITEMAP_URL = "https://cdn.district.in/sitemap/event-detail-pages.xml";
 const MAX_DETAIL_FETCHES = 250;
+/** More event pages without a date than this, and more than one in ten, is a page we can no longer read, not events still being planned. */
+const MAX_UNDATED = 5;
 
 export interface DistrictRawEvent {
   id: string;
@@ -36,6 +39,8 @@ export interface DistrictRawEvent {
   longitude: number | null;
   priceMin: number | null;
   imageUrl: string | null;
+  /** Read only from an event's own page (`shownHostName`). */
+  organiserName: string | null;
 }
 
 function extractJsonLdBlocks(html: string): Json[] {
@@ -49,6 +54,11 @@ function extractJsonLdBlocks(html: string): Json[] {
     }
   }
   return blocks;
+}
+
+/** A listing's URL is text from a page, so it is fetched only when it leads to District itself. */
+function isDistrictUrl(url: string): boolean {
+  return isSourceUrl(url) && new URL(url).origin === "https://www.district.in";
 }
 
 function slugFromUrl(url: string): string | null {
@@ -121,6 +131,7 @@ function eventFromJsonLd(event: Json): DistrictRawEvent | null {
     longitude: loc.longitude,
     priceMin: offerPriceMin(event.offers),
     imageUrl: firstImage(event.image),
+    organiserName: null,
   };
 }
 
@@ -147,10 +158,26 @@ export function parseListingPage(html: string): DistrictRawEvent[] {
   return out;
 }
 
+/**
+ * The host's name as District shows it, or none. The JSON-LD holds the account's legal name, which can be a private person's, so it
+ * is never stored. The data the page is drawn from has both in the event's `brand_id`, so the shown name is taken only from beside
+ * that same legal name.
+ */
+function shownHostName(html: string, legalName: string | null): string | null {
+  try {
+    const chunks = html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g);
+    const data = [...chunks].map((chunk) => JSON.parse(chunk[1]!) as string).join(""); // group 1 is mandatory in the pattern
+    const brand = asRecord(JSON.parse(/"brand_id":(\{(?:[^{}]|\{[^{}]*\})*\})/.exec(data)?.[1] ?? "null"));
+    return legalName !== null && readHostName(brand?.name) === legalName ? readHostName(brand?.display_name) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseEventDetailPage(html: string): DistrictRawEvent | null {
   for (const block of extractJsonLdBlocks(html)) {
     const parsed = eventFromJsonLd(block);
-    if (parsed) return parsed;
+    if (parsed) return { ...parsed, organiserName: shownHostName(html, readHostName(asRecord(block.organizer)?.name)) };
   }
   return null;
 }
@@ -197,6 +224,7 @@ export function toOccurrence(raw: DistrictRawEvent, now: Date = new Date()): Occ
     isFree,
     sourceUrl: raw.sourceUrl,
     imageUrl: httpsCover(raw.imageUrl),
+    organiser: raw.organiserName,
   };
 }
 
@@ -241,6 +269,7 @@ export async function fetchAllEvents(options: FetchAllOptions = {}): Promise<Dis
   }
 
   if (fetchDetails) {
+    const listed = [...byId.values()].filter((event) => event.startsAt && isHyderabadEvent(event));
     const sitemapXml = await fetchText(SITEMAP_URL, fetchImpl);
     if (sleepMs > 0) await Bun.sleep(sleepMs);
     const detailUrls = hyderabadSitemapUrls(parseSitemapEventUrls(sitemapXml)).filter((url) => {
@@ -249,15 +278,39 @@ export async function fetchAllEvents(options: FetchAllOptions = {}): Promise<Dis
     });
     // A partial crawl cannot authorize removal of previously stored events.
     if (detailUrls.length > maxDetailFetches) throw new Error(`District detail crawl exceeds limit ${maxDetailFetches}`);
+    let undated = 0;
     for (let i = 0; i < detailUrls.length; i += 1) {
       const url = detailUrls[i]!; // i < detailUrls.length
       const html = await fetchText(url, fetchImpl);
       const detail = parseEventDetailPage(html);
+      // District publishes some events before their date is set. Those cannot be listed yet, and one must not stop the whole run.
+      if (detail && detail.startsAt === null) {
+        undated += 1;
+        if (sleepMs > 0) await Bun.sleep(sleepMs);
+        continue;
+      }
       if (!detail?.startsAt || !Number.isFinite(Date.parse(detail.startsAt)))
         throw new Error(`District detail missing event or start date for ${url}`);
       const previous = byId.get(detail.id);
       byId.set(detail.id, previous ? mergeRaw(previous, detail) : detail);
       if (sleepMs > 0 && i < detailUrls.length - 1) await Bun.sleep(sleepMs);
+    }
+    if (undated > 0) {
+      const count = `${undated} of ${detailUrls.length} District event pages have no start date`;
+      console.warn(`${count}. Those events are skipped.`);
+      // A failed run delists nothing. Skipping them all would delist what we can no longer read.
+      if (undated > MAX_UNDATED && undated > detailUrls.length / 10) throw new Error(count);
+    }
+    // A listed event is complete but for its host, so a page that fails here costs the name and not the run.
+    for (const event of listed) {
+      if (!isDistrictUrl(event.sourceUrl)) continue;
+      if (sleepMs > 0) await Bun.sleep(sleepMs);
+      try {
+        const detail = parseEventDetailPage(await fetchText(event.sourceUrl, fetchImpl));
+        if (detail?.id === event.id) event.organiserName = detail.organiserName;
+      } catch (error) {
+        console.warn(`District host not read for ${event.sourceUrl}:`, String(error));
+      }
     }
   }
 
@@ -278,5 +331,6 @@ function mergeRaw(a: DistrictRawEvent, b: DistrictRawEvent): DistrictRawEvent {
     longitude: a.longitude ?? b.longitude,
     priceMin: a.priceMin ?? b.priceMin,
     imageUrl: a.imageUrl ?? b.imageUrl,
+    organiserName: a.organiserName ?? b.organiserName,
   };
 }

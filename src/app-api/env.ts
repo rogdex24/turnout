@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type CryptoKey, calculateJwkThumbprint, exportJWK, generateKeyPair, importPKCS8, importSPKI, type KeyObject } from "jose";
 import { DEFAULT_TUNABLES, type Tunables, tunables } from "../social/model/tunables.js";
+import { excludedMembers } from "../social/stats.js";
 import type { S3Config } from "../utils/objectStore.js";
 
 export const TURNOUT_ENVS = ["production", "staging", "development", "test"] as const;
@@ -55,6 +56,8 @@ export interface AppConfig {
   objectStore: "disk" | "s3" | "memory";
   filesDir: string;
   s3: S3Config | null;
+  /** Our own phones, by member id: their views, searches and booking clicks are accepted and not counted. The admin reads it too. */
+  statsExcludedMembers: readonly string[];
   tunables: Tunables;
   /** Names (never values) of the settings that were missing and filled with a random value for this run. */
   ephemeral: readonly string[];
@@ -312,6 +315,7 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     objectStore: store as AppConfig["objectStore"],
     filesDir: clean(env.FILES_DIR) ?? "data/files",
     s3,
+    statsExcludedMembers: excludedMembers(env),
     tunables: tunables({ otp: { dailyCap } }),
     ephemeral,
   };
