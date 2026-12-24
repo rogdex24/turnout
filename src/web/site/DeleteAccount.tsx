@@ -41,6 +41,9 @@ export function DeleteAccount({ grievance }: { grievance: GrievanceBlock | null 
       <p>
         <a className="link" href="/privacy">
           Privacy notice
+        </a>{" "}
+        <a className="link" href="/terms">
+          Terms of use
         </a>
       </p>
     </>

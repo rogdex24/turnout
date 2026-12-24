@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { you } from "@/copy/you";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { YouView, type YouViewProps } from "./YouView";
 
@@ -11,12 +10,12 @@ type Story = StoryObj;
 const noop = () => undefined;
 const base: YouViewProps = {
   firstName: "Ananya",
-  handleState: "approved",
-  womenOnly: { available: true, value: false },
+  location: true,
+  phoneLocationOff: false,
   usageData: true,
   noticeVersion: "2026-10-26",
   onOpen: noop,
-  onWomenOnly: noop,
+  onLocation: noop,
   onUsageData: noop,
   onSignOut: noop,
 };
@@ -29,13 +28,8 @@ function frame(props: Partial<YouViewProps>) {
   );
 }
 
-export const WomanWithWomenOnlyOff: Story = { render: () => frame({}) };
-export const WomenOnlyOn: Story = { render: () => frame({ womenOnly: { available: true, value: true } }) };
-export const WomenOnlySaving: Story = { render: () => frame({ womenOnly: { available: true, value: true, saving: true } }) };
-export const WomenOnlyFailed: Story = {
-  render: () => frame({ womenOnly: { available: true, value: false, error: you.womenOnly.errors.server } }),
-};
-export const NoWomenOnlyForAMan: Story = { render: () => frame({ womenOnly: { available: false, value: false } }) };
-export const HandleBeingChecked: Story = { render: () => frame({ handleState: "pending", usageData: false }) };
-export const HandleTurnedDown: Story = { render: () => frame({ handleState: "rejected" }) };
-export const Stopped: Story = { render: () => frame({ stopped: true }) };
+export const Default: Story = { render: () => frame({}) };
+export const UsageDataOff: Story = { render: () => frame({ usageData: false }) };
+export const LocationOff: Story = { render: () => frame({ location: false }) };
+export const PhoneLocationOff: Story = { render: () => frame({ location: false, phoneLocationOff: true }) };
+export const NoNameYet: Story = { render: () => frame({ firstName: null }) };

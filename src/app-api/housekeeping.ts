@@ -2,8 +2,7 @@ import type { Database } from "bun:sqlite";
 import { addDays } from "../social/dates.js";
 import { purgeErasedConsent } from "../social/deletion.js";
 import { allPhotoKeys } from "../social/profiles.js";
-import { deleteExpiredMessages } from "../social/thread.js";
-import { allTicketKeys } from "../social/tickets.js";
+import { deletePastSalts } from "../social/stats.js";
 import { sweepOrphans } from "../utils/objectStore.js";
 import { checkOtpSpend, OTP_SENDS_KEY } from "./alerts.js";
 import type { AppContext } from "./context.js";
@@ -14,17 +13,20 @@ import { windowFor } from "./rateLimit.js";
 const SEND_COUNTER_DAYS = 62;
 const SWEEP_MARKER_KEY = "sweep:files";
 /** The only prefixes the sweep looks at. */
+// "tickets/" stays swept so the go-together ticket files left in a store are deleted, now that no row points at them.
 const SWEPT_PREFIXES = ["photos/", "tickets/"] as const;
 
 /** Every file key a row points at. */
 function referencedFileKeys(db: Database): Set<string> {
-  return new Set([...allPhotoKeys(db), ...allTicketKeys(db)]);
+  return allPhotoKeys(db);
 }
 
 /** The audit trail of operator actions is kept a year. */
 const OPERATOR_ACTION_DAYS = 365;
-/** A sent alert only has to outlast the thing it was about, which is over within a day of the show. */
+/** A sent alert only has to outlast its hourly throttle. */
 const ALERT_SENT_DAYS = 30;
+/** A year, so one season can be compared with the next. The privacy notice says so. */
+const SEARCH_LOG_DAYS = 365;
 
 /** Rows that have done their job: old challenges, sessions long past their use, and counters whose window is over. */
 export function sweepRows(db: Database, now: Date, revokedRetentionDays: number, noticeRetentionDays = 30): void {
@@ -45,11 +47,7 @@ export function sweepRows(db: Database, now: Date, revokedRetentionDays: number,
   })();
   db.query("DELETE FROM alert_sent WHERE sent_at < ?").run(addDays(now, -ALERT_SENT_DAYS).toISOString());
   db.query("DELETE FROM operator_action WHERE created_at < ?").run(addDays(now, -OPERATOR_ACTION_DAYS).toISOString());
-}
-
-/** A closed report is kept `retentionDays` after it closed (a year), then deleted. An open one is never touched. Returns how many went. */
-export function purgeClosedReports(db: Database, now: Date, retentionDays: number): number {
-  return db.query("DELETE FROM report WHERE status = 'closed' AND closed_at < ?").run(addDays(now, -retentionDays).toISOString()).changes;
+  db.query("DELETE FROM search_log WHERE at < ?").run(addDays(now, -SEARCH_LOG_DAYS).toISOString());
 }
 
 /**
@@ -72,9 +70,9 @@ export async function housekeeping(app: AppContext): Promise<void> {
   const now = app.now();
   const steps: (() => unknown)[] = [
     () => sweepRows(app.db, now, app.config.tunables.session.revokedRetentionDays, app.config.tunables.noticeRetentionDays),
-    () => deleteExpiredMessages(app.db, now, app.config.tunables),
-    () => purgeClosedReports(app.db, now, app.config.tunables.report.retentionDays),
     () => purgeErasedConsent(app.db, now),
+    // On its own, so no other step can keep it from running: the privacy notice promises it.
+    () => deletePastSalts(app.db, now),
     () => checkOtpSpend(app.db, now, app.alerts, app.config.tunables),
     () => sweepFiles(app, now),
   ];

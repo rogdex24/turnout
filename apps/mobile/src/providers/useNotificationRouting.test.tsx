@@ -3,7 +3,6 @@ import { AppState, type AppStateStatus } from "react-native";
 import { type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
-import { planFixture, REVEAL_AT } from "@/model/planFixtures";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
 import { AppProviders } from "./AppProviders";
 import { createTestApp, meFixture } from "./testing";
@@ -11,10 +10,13 @@ import { useNotificationRouting } from "./useNotificationRouting";
 
 const mockNavigate = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ navigate: mockNavigate }) }));
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, track: mockTrack }) }));
 
 afterEach(() => {
   clearTestClients();
   mockNavigate.mockReset();
+  mockTrack.mockReset();
 });
 
 function fakeNative(over: Partial<PushNative> = {}) {
@@ -50,11 +52,6 @@ async function open(native: PushNative) {
     me: meFixture(),
     routes: {
       "GET /config": json(200, { ...SAMPLE_CONFIG, push: { android: true, ios: false } }),
-      "GET /plans": json(200, { plans: [] }),
-      "GET /plans/p1": json(
-        200,
-        planFixture({ id: "p1", state: "meet_card_live", group: { id: "g1", state: "live", size: 5, revealAt: REVEAL_AT } }),
-      ),
       "POST /devices": json(200, { deviceId: "d1" }),
     },
   });
@@ -75,23 +72,26 @@ describe("useNotificationRouting", () => {
     expect(native.setForegroundHandler).toHaveBeenCalled();
   });
 
-  it("opens the meet card for a tapped meet card push, reading the plan's group", async () => {
+  it("opens Home for a tapped notice while go-together is parked, and for data that is not ours", async () => {
     const { native, tap } = fakeNative();
     await open(native);
     await act(async () => tap({ kind: "meet_card_live", noticeId: "n1", planId: "p1" }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith("/groups/g1/meet"));
-  });
-
-  it("opens the plan for a tapped ticket push, and Home for data that is not ours", async () => {
-    const { native, tap } = fakeNative();
-    await open(native);
-    await act(async () => tap({ kind: "ticket_rejected", noticeId: "n2", planId: "p1" }));
-    await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/plans/p1/ticket"));
+    await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/"));
+    mockNavigate.mockClear();
     await act(async () => tap({ hello: "world" }));
     await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/"));
   });
 
-  it("never asks the system itself, and registers once the ticket page's question was answered yes", async () => {
+  it("opens the event as reached from a notice and says which kind was tapped, but nothing for data that is not ours", async () => {
+    const { native, tap } = fakeNative();
+    await open(native);
+    await act(async () => tap({ kind: "event_reminder", noticeId: "n1", planId: null, eventId: "e1" }));
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
+    await act(async () => tap({ hello: "world" }));
+    expect(mockTrack.mock.calls).toEqual([["notification_opened", { kind: "event_reminder" }]]);
+  });
+
+  it("never asks the system itself, and registers once the settings page's question was answered yes", async () => {
     let granted = false;
     const requestPermission = jest.fn(async () => ({ status: "granted" as const, canAskAgain: true }));
     const { native } = fakeNative({

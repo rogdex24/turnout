@@ -69,7 +69,7 @@ test("unknown or malformed sources are 400 and nothing is spawned", () => {
 
 test("409 while a sync_run is running, and the stale window frees the panel", () => {
   const { start, db, calls } = setup();
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES ('r1', '2026-09-12T09:00:00.000Z', 'running')").run();
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES ('r1', '2026-09-12T09:00:00.000Z', 'running')").run();
   expect(status(() => start({ sources: ["luma"] }))).toBe(409);
   expect(calls).toHaveLength(0);
 

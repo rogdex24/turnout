@@ -798,12 +798,16 @@ disabled, `aria-busy`, labelled "Locating…" until the browser answers (8 s at 
 with the dot, the circle and the slider. Denied: the toast under States and the Filters popover opens.
 
 **Filters popover.** The Filters pill opens a popover under it with Type as a shadcn Combobox
-(type to narrow; each option is the category icon and the word), Area as a native select, Apply and
-Clear all. Escape and a press outside close it, and focus returns to the pill. The pill is marked
-**primary** while a type or area is applied, and shows "Filters ·". The popover, its Combobox and the
+(type to narrow; each option is the category icon and the word), Area as a native select, Activity
+as a native select (one activity tag at a time, only the activities with events in the window), the
+two newcomer pills Solo-friendly and Beginner-friendly (the same choices as the app's Events chips;
+each is a `pill` with `aria-pressed`, **primary** while on, in a row with a `spacing.2` gap), Apply and
+Clear all. The URL carries them as `activity`, `solo=1` and `beginner=1`. Escape and a press outside
+close it, and focus returns to the pill. The pill is marked **primary** while a type, area, activity
+or newcomer pill is applied, and shows "Filters ·". The popover, its Combobox and the
 distance slider load on first use (the pill preloads them on hover or focus), so a visit that never
 opens them never downloads them. Without JavaScript the pill is a native disclosure around a GET
-form with the same fields.
+form with the same fields (the newcomer pills are checkboxes there).
 
 **Location dot** (`location-dot`): where you are, shown only after "Near me" is on and
 removed when it is turned off. A 20 px **primary** disc in a 3 px **surface** ring with e2,
@@ -901,6 +905,10 @@ hour before." It links to `https://go.<host>/e/<id>/go?src=web`, so a phone with
 lands on the fallback page below. The block renders only on an event that group rules accept now (see `groupEligibility`) and
 only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. "View source" stays
 the one primary button.
+
+**Past event** (event page `/e/<id>`): the page stays, for its reviews. A `lede` line under the title says "This event is over."
+The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
+stays as the credit to the source, and a tap on it is not counted as a booking.
 
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
@@ -1028,7 +1036,7 @@ justify it.
 The Turnout app (`apps/mobile`) has its own palette and type scale in this file, under the `app-` prefix. Every web and
 `/map` token above is unchanged; `primary` stays `#1f6f5c`. `src/web/map/tokens.ts` leaves the app tokens out of the page's
 CSS, and `scripts/build-mobile-tokens.ts` turns them into `packages/design-tokens` (`bun run tokens:mobile`). The reference
-mockups and the full spec are in `docs/design/mobile-final/`.
+mockups and the full spec are in `docs/product/design/mobile-final/`.
 
 Direction: Nightlife in Gallery Night. A warm near-black and a warm paper, ivory or ink for the one primary button,
 and a single orange that only ever means something is live. The app follows the system theme; there is no theme toggle.
@@ -1110,11 +1118,67 @@ Credit and privacy.
 
 - Every reel credits its source: under the show line, a text button with the Instagram glyph, "View on Instagram", opens
   the reel on Instagram. The crop still hides the creator's name in the embed; whether that meets Meta's embed terms is
-  the owner's call (docs/review/codebase-review-2026-12-09.md, R12).
+  the owner's call (docs/technical/review/codebase-review-2026-12-09.md, R12).
 - The embed keeps no third-party cookies and shares no cookies with the app. It contacts Instagram as soon as the tab
   is open, before a tap, which the privacy notice must say (S7).
 - Screen readers skip the embed's web content and the pane that is off screen. The video layer reads as playing or
   paused. Opening the show moves focus to its title; Android Back from the show returns to the reel.
+
+Questions before the app. Onboarding asks two things a person can turn down: to share usage data (after the notice) and to use
+their location (after the profile). Each is asked once per phone and per person, and any answer moves on.
+
+- Both screens share one layout: an icon in `app-muted`, the question in `display`, one or two sentences in `app-body`, then a
+  line in `app-muted` that says what happens on a no. The text scrolls and the buttons stay docked at the foot.
+- The usage question has two equal buttons, "Share" and "Not now": the same outlined button, the same size, one above the other.
+  Neither is the primary button, because neither answer is the one we push.
+- The location screen has one primary button, "Continue", and no other way on. It comes before the phone's own question, and Apple
+  allows one button there, never worded "Allow" ([Privacy](https://developer.apple.com/design/human-interface-guidelines/privacy)).
+  The person says no in the phone's question.
+- When the phone will not ask, because it answered already for the person who used it before, the location screen has two equal
+  buttons like the usage question, "Continue" and "Not now", and leaves out "Your phone asks you next." Only the background shows until
+  the phone has said which form it is. A no holds whatever the phone allows, until the person taps Near me or the Location row.
+
+Near me. The first pill in Home's area row, before "All areas". It is one choice with the areas: picking it clears the area, and
+picking an area or "All areas" clears it.
+
+- It lists what is within 5 km, still by day and soonest first. Each card adds one line under the place, the distance to the
+  venue as "2.1 km" in `meta` and `app-muted`, with tabular figures. A venue with no exact point shows no distance. No card shows
+  one while the phone's own reading may be more than 500 m off, as it is when a person allows an approximate place only.
+- It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old, and only
+  then read the list again, so nothing is asked about a place we may not read any more. When we may not, "All areas" is on again.
+- While the phone looks for itself the pill dims to 40%, like a disabled button, and is marked busy. The list stays as it was.
+  Picking an area or "Clear filters" ends the looking.
+- When location is off for the whole phone, or the phone cannot find itself, a neutral note under the pills says so in one
+  sentence and the list stays. A person who has just said no to the phone's question sees nothing more.
+- A pill or a chip whose list cannot load without a network shows the offline state under the pills, never the last list. When Near
+  me is on already and the person has only moved, its last list stays.
+- On the You tab a Location row under Notifications says On or Off. It opens the phone's settings, or asks the phone's question
+  when it was never asked, because iOS has no switch for an app before that. For a person who said "Not now" on a phone that allows
+  it, a tap turns it on. When location is off for the whole phone, a tap shows the same neutral note under the row, and it goes once
+  location is on.
+
+Search. A button under Home's title opens a screen of its own.
+
+- The button has the look of a text field (its height, `app-outline` border and `app-surface`), with a magnifying glass and "Search
+  events, hosts or areas" in `app-muted`. To a screen reader it is a button.
+- On the search screen the back button and the field share the top row. The field takes the keyboard at once. Once it holds text, a
+  round clear button inside it empties it and leaves the keyboard up.
+- Under 2 letters the screen shows one line of help in `app-muted`.
+- Results are Home's tiles, two to a row, the best match first. There is no featured card and there are no day headings, so each tile's
+  time line carries its date: "Sat 7 Nov, 7:00 PM".
+- A line in `meta` and `app-muted` over the tiles says how many events there are, "Best 50 of 56 events" when more match than fit, or
+  "No exact match. Closest:". It is spoken when it changes, because the results change while the person types.
+- The last results stay up while the next ones load. The skeleton shows only when there were none before. New results start from the top.
+- Nothing at all is the empty state, and it says we have noted the search. It and the error state sit in the middle of the space the
+  keyboard leaves. A drag on the results puts the keyboard away, and one tap on a tile opens it with the keyboard still up.
+
+Reviews and hosts.
+
+- The review form can be reached from a notice by someone who has not said they went. It then shows the event page's own card, "Did you
+  go?" with the "I went" button, and no other way on. Once that is saved the form takes its place, with any answers given before.
+- A followed host can have nothing listed any more. Their page then says so, with "See events", and a member who follows them also gets
+  the host page's "Following" button at the foot, which stops following. After that tap the button is gone, because a host without a page
+  cannot be followed.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
@@ -1131,6 +1195,22 @@ Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every ro
 | marquee text on `app-marquee` | 14.57 | 14.28 | 4.5 |
 | `app-outline` on bg | 3.13 | 3.29 | 3 (SC 1.4.11) |
 | `app-signal` on bg (dot, ring) | 5.75 | 6.01 | 3 |
+
+Motion. The app moves in four named ways and no others. `src/ui/motion.ts` holds them; a screen never picks its own spring,
+offset or duration. The numbers are `motion` and `springs` in `packages/design-tokens/native.ts`.
+
+| Name | Use | Shape | With Reduce Motion |
+|---|---|---|---|
+| `enter` | A section or sheet arriving | Rises 12 dp on the `gentle` spring while it fades in over `base` | Fades in over `base`, no rise |
+| `press` | Any tappable surface | The pressed feedback: buttons, chips and icon buttons shrink to 0.97, rows, cards and links dim to 0.85, within 100 ms | The same: it is a state, not travel |
+| `reveal` | Items appearing in a list | Each rises 8 dp on the `reveal` spring and fades in over `base`, 40 ms after the one before; only the first 6 are staggered | Fades in over `base`, no rise, no stagger |
+| `celebrate` | A milestone: a review posted | Scales to 1.12 and back on the `snappy` spring, with the matching haptic moment | No scale and no haptic |
+
+- Springs for anything that travels, durations only for fades. Fades use `base` (250 ms) and the ease-out curve.
+- Only transform and opacity animate, on the native driver. Motion never blocks input: a tap during it goes through.
+- Haptics follow moments, not taps: `saved` (light), `booked` (medium), `reviewPosted` (success), the selection tick and the
+  error warning, all in `src/ui/moments.ts`.
+- `morph` (a poster opening into the event page) waits until the event screens are final.
 
 Type. The app takes its scale from the Typography table, with these additions and overrides:
 
@@ -1222,8 +1302,8 @@ to the first load. The limits, each with about 2% headroom over what S4 measured
 The phone chunks used to be counted as on demand, which hid that a phone fetches them at load; they now
 count against the phone line, which is the stricter one. Getting both lines under 580 KB took three
 trims, not a bigger budget: MapLibre's stylesheet loses the rules for controls we do not draw (zoom,
-compass, geolocate, fullscreen, globe, popup, scale, logo, group; 9.4 KB gzipped, the attribution
-button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
+compass, geolocate, fullscreen, globe, popup, scale, logo, group, the cooperative-gesture screen and
+pseudo-fullscreen; 9.6 KB gzipped, the attribution button's icon stays), and the when presets, Free and Group by are plain links in a `role="group"`
 instead of Base UI Toggle and Toggle Group (they were links already, with the toggle state removed and
 the tab stop forced), which drops Base UI's composite and floating-ui helpers from the first paint.
 
@@ -1238,6 +1318,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).
 - 2026-10-27 mobile app: `app-*` palette with dark twins, the display and title-large type styles and the display-face styles, and a Mobile app section (Colors, Typography, Mobile app).
 - 2026-10-11 category icons: Phosphor duotone from a static SVG sprite replace the system emoji; glyph colour is the tint mixed toward ink (light) or lifted with white (dark); the dark-mode light face for music and film is gone; native select options show the word only (Icons, Marker tile, Placeholder, Colors).
 - 2026-10-11 bundle: phone first load is its own 580 KB line; MapLibre CSS trimmed; presets and Group by are plain links (Bundle budget).

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 /**
- * The screenshot matrix of docs/map-states.md: `SHOTS=shots/map SHOTS_LIVE=1 bun run e2e e2e/shots.spec.ts`.
+ * The screenshot matrix of docs/technical/map-states.md: `SHOTS=shots/map SHOTS_LIVE=1 bun run e2e e2e/shots.spec.ts`.
  * File names are `<state>-<size>-<theme>.png`. Skipped in a normal run.
  * `shots/` is git-ignored: attach screenshots to the PR, never commit them.
  */
@@ -96,7 +96,6 @@ const shots: Shot[] = [
   { state: "listing", path: "/", plain: true, run: async () => {} },
   { state: "listing-filtered", path: "/?category=comedy&free=true", plain: true, run: async () => {} },
   { state: "event-page", path: "/e/e1", plain: true, run: async () => {} },
-  { state: "go-fallback", path: "/e/e1/go", plain: true, run: async () => {} },
   // The phone sheet at each detent.
   ...(["peek", "half", "full"] as const).map(
     (detent): Shot => ({

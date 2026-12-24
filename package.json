@@ -33,7 +33,6 @@
     "tokens:mobile": "bun scripts/build-mobile-tokens.ts",
     "e2e": "bun e2e/run.ts",
     "mobile:dev": "bun scripts/mobile-dev.ts",
-    "load-smoke": "bun scripts/load-smoke.ts",
     "lint": "biome check .",
     "prepare": "lefthook install"
   },
@@ -60,6 +59,7 @@
     "clsx": "2.1.1",
     "cn": "^0.4.0",
     "expo-server-sdk": "7.2.0",
+    "isbot": "5.2.5",
     "jose": "6.2.12",
     "libphonenumber-js": "1.13.15",
     "lucide-react": "1.57.0",

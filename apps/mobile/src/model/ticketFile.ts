@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { checkTicketFile, PDF_MIME_TYPE, type ProofKind } from "@turnout/contract/ticket";
 import type { ApiError } from "./apiError";
 

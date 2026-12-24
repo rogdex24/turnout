@@ -73,7 +73,6 @@ const KNOWN_CODES: ReadonlySet<string> = new Set(ERROR_CODES);
 
 const CODE_MESSAGES: Partial<Record<ErrorCode, string>> = {
   women_only: "women-only groups are for women and non-binary people",
-  bad_handle: "that is not a handle or profile link we can read",
 };
 
 /** A failed parse as a 400. The text says which field and what is wrong; it never repeats the value. */
@@ -142,6 +141,12 @@ export function clientIp(request: Request, header: string | null, peerIp: string
   }
   return peerIp ?? "unknown";
 }
+
+/**
+ * Routes whose log line names no member, because they write a row that must not lead back to one and has a time on it: a search holds
+ * its hour, and a booking click keeps the exact time after the account it belonged to is erased.
+ */
+const NO_MEMBER_IN_LOG: ReadonlySet<string> = new Set(["/stats", "/events/:eventId/click"]);
 
 function memberHash(memberId: string): string {
   return createHash("sha256").update(memberId).digest("hex").slice(0, 12);
@@ -241,11 +246,12 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       params: found.params,
       ip: clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies),
       member: null,
+      allowSuspended: found.route.allowSuspended === true,
       now,
     };
     if (found.route.auth === "member") {
-      context.member = await requireMember(context, found.route.allowSuspended === true);
-      member = memberHash(context.member.member.id);
+      context.member = await requireMember(context);
+      if (!NO_MEMBER_IN_LOG.has(route)) member = memberHash(context.member.member.id);
     }
     response = await found.route.handler(context);
   } catch (error) {

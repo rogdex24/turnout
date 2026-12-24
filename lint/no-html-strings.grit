@@ -1,4 +1,4 @@
-// No DOM built from strings under src/web (R3 in docs/plans/map-react-migration.md).
+// No DOM built from strings under src/web (R3 in docs/technical/plans/map-react-migration.md).
 // React renders markup; fixed server blocks go through src/web/ui/rawBlock.tsx.
 or {
   `$obj.innerHTML = $value`,

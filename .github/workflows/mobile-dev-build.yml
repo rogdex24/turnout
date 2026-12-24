@@ -1,7 +1,7 @@
 name: mobile-dev-build
 
 # Builds the development client by hand, with no Expo or Apple account: the Android APK for any phone or emulator and the app for the
-# iOS Simulator. Install one once, then `bun run mobile:dev` serves the JS to it with live reload (docs/mobile/try-the-app.md).
+# iOS Simulator. Install one once, then `bun run mobile:dev` serves the JS to it with live reload (docs/technical/mobile/try-the-app.md).
 # A real iPhone needs a signed build, which this workflow cannot make.
 
 on:

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS mute_rule (
   note TEXT,
   created_at TEXT NOT NULL,
   UNIQUE(field, value)
-);
+) STRICT;
 `;
 
 export function migrate(db: Database): void {

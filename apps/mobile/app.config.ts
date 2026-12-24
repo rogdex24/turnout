@@ -6,6 +6,30 @@ import { FONT_FAMILIES } from "./config/fonts.ts";
 import { withNoDataExtraction } from "./config/noDataExtraction.ts";
 import { assertReleaseEnv, parseVariant, resolveApiUrls, resolveMapsKey, VARIANT_CONFIG } from "./config/variants.ts";
 
+/**
+ * The iOS privacy manifest. Each reason is the one a library in the app declares in its own PrivacyInfo.xcprivacy: expo-constants,
+ * expo-notifications, expo-system-ui, expo-eas-client, React Native and Sentry (UserDefaults CA92.1); React Native, Folly, glog, boost,
+ * expo-application, react-native-maps and Sentry (FileTimestamp C617.1); expo-file-system (FileTimestamp 0A2A.1 and 3B52.1, DiskSpace
+ * E174.1 and 85F4.1); React Native, boost and Sentry (SystemBootTime 35F9.1). No tracking and no tracking domains.
+ */
+export const PRIVACY_MANIFEST = {
+  NSPrivacyTracking: false,
+  NSPrivacyTrackingDomains: [],
+  NSPrivacyAccessedAPITypes: [
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults", NSPrivacyAccessedAPITypeReasons: ["CA92.1"] },
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+      NSPrivacyAccessedAPITypeReasons: ["C617.1", "0A2A.1", "3B52.1"],
+    },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryDiskSpace", NSPrivacyAccessedAPITypeReasons: ["E174.1", "85F4.1"] },
+    { NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategorySystemBootTime", NSPrivacyAccessedAPITypeReasons: ["35F9.1"] },
+  ],
+};
+
+/** iOS shows this under its own location question. It says what the notice says. */
+export const LOCATION_PURPOSE =
+  "Turnout shows you events near you. It keeps the last place your phone gave, rounded to about 100 metres, to see which areas people use it in.";
+
 /** Font paths relative to the app folder, so the EAS fingerprint does not depend on where the repo is checked out. */
 const fontPath = (pkg: string, file: string) => path.relative(__dirname, require.resolve(`${pkg}/${file}`));
 
@@ -37,7 +61,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: v.name,
     slug: v.slug,
-    version: "0.1.0",
+    version: "0.2.0",
     scheme: v.scheme,
     orientation: "portrait",
     userInterfaceStyle: "automatic",
@@ -46,7 +70,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ios: {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
-      infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/fields.md, export compliance).
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false,
+        // PostHog's native part hooks notification taps at launch, before anyone has agreed to anything, unless this says no.
+        "com.posthog.posthog.CAPTURE_PUSH_NOTIFICATION_OPENED": false,
+      },
+      // Apple does not read the PrivacyInfo files inside static pods, so the app's manifest repeats the required-reason APIs its libraries
+      // declare (https://docs.expo.dev/guides/apple-privacy/). The list and where each entry comes from: store/app-store/privacy-manifest.md.
+      privacyManifests: PRIVACY_MANIFEST,
       // Universal Links for the same host and variant as the Android filters. The server's apple-app-site-association names the app
       // from APP_LINKS_IOS_APP_IDS (team id and bundle id), so nothing secret is here.
       ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
@@ -92,26 +124,20 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // allowBackup above stops cloud backup only; this also stops the device-to-device transfer from Android 12.
       withNoDataExtraction,
       "expo-image",
-      // The profile photo comes from the system picker, which needs no permission on Android. No camera and no microphone: both are blocked.
-      [
-        "expo-image-picker",
-        {
-          photosPermission: "Turnout uses the photo you choose as your profile picture, so your group can find you.",
-          cameraPermission: false,
-          microphonePermission: false,
-        },
-      ],
       // Android pushes arrive on `plans` unless the sender names another channel (the app makes `plans`, `show-day` and `thread`). iOS has no
       // remote push until an Apple account exists (GET /config push.ios is false), so the aps-environment entitlement is left out.
       ["expo-notifications", { color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false }],
-      // Foreground location only, for the walk time on the meet card. It never leaves the phone, and nothing runs in the background.
+      // Only while the app is open. Every text the plugin would add for more than that (always, motion, full accuracy) is turned off.
       [
         "expo-location",
         {
-          locationWhenInUsePermission:
-            "Turnout shows how far you are from your group's cafe while your meet card is live. Your location stays on your phone.",
-          isAndroidBackgroundLocationEnabled: false,
+          locationWhenInUsePermission: LOCATION_PURPOSE,
+          locationAlwaysPermission: false,
+          locationAlwaysAndWhenInUsePermission: false,
+          locationFullAccuracyPermission: false,
+          motionUsagePermission: false,
           isIosBackgroundLocationEnabled: false,
+          isAndroidBackgroundLocationEnabled: false,
         },
       ],
       // The WhatsApp one-tap code: the activity WhatsApp launches and the <queries> for both WhatsApp apps. Android only.

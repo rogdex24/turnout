@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { View } from "react-native";
 import { StatusStep } from "./StatusStep";

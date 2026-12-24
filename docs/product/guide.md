@@ -1,0 +1,73 @@
+# The community event guide
+
+Status: the vertical we launch with (decision [P4](decisions.md)). This is the product spec. The data model behind it is [`../technical/schema-target.md`](../technical/schema-target.md); the presentation plan is [`../technical/ui-experience.md`](../technical/ui-experience.md). Optional features to choose from later are in [`feature-options.md`](feature-options.md).
+
+## The promise
+
+"Find something in Hyderabad this weekend you can show up to alone, and know you'll be welcomed."
+
+Who it is for, first: people new to Hyderabad, or new to its social life, who live or work around Madhapur, Kondapur and Gachibowli. They have evenings and weekends free and no group to go with.
+
+What we are not: a ticketing site, a dating app, or a complete list of every concert in the city. Big ticketed shows stay out unless a host makes them a social event.
+
+## How it works
+
+Turnout runs in two halves.
+
+1. **Acquire.** Pull events from every source we are allowed to use, have hosts submit their own, and add what the operator finds by hand. Decide once, at ingest, what each event is: category, activity, area, venue point, organiser, and whether it repeats. Keep what each source said apart from what we decided.
+2. **Present.** Serve that one database through several surfaces, each its own reason to come back: the list, the map, the host pages, the reels, the weekly picks and, later, an assistant that answers in plain language.
+
+## Core features
+
+Built today (from the aggregator phase), reused as is or with small changes:
+
+| Feature | What the member gets | State |
+|---|---|---|
+| Listing by date, category, area, venue | Browse what's on, filtered | Built (web and app) |
+| Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
+| Event page | Time, place, price, how to book, link out | Built; booking opens the organiser's page in the in-app browser |
+| Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
+| Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
+| Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
+| Sign-in, account, notices, push | Phone sign-in, settings, deletion, inbox | Built; shared with go-together |
+
+To build for launch, in order:
+
+1. **Hosts (organisers).** A host page per organiser: who they are, their Instagram, their upcoming dates, their reels. The organiser is a reference, not a text field.
+2. **The newcomer details.** Per host, with per-event overrides. Turnout's differentiator, and what makes a member act:
+   - What happens when you arrive alone (who greets you, are you seated or partnered).
+   - Skill level and what to bring.
+   - Typical group size, how many come alone, the age and gender mix if the host shares it.
+   - Language, and whether the format is structured or free-flowing.
+3. **Recurring events (series).** "Every Saturday, 4 pm" is one series with many dates. Members follow a series or a host and hear when the next date is posted.
+4. **Saves and follows.** Save an event; follow a host or series. These drive the reminder ("tomorrow, 4 pm") and the "new date from a host you follow" notice.
+5. **Reviews and ratings.** After the date, ask members who saved the event or tapped "book": "Did you go?" If yes, a rating and a short review, with questions that serve the next newcomer:
+   - Was it newcomer-friendly? (yes, somewhat, no)
+   - Did someone welcome you?
+   - Would you go again?
+   - One line for the next person going alone.
+
+   Reviews attach to the event and roll up to the host and the series: "4.6 from 38 people who went alone". Hosts can reply once. Reviews come from members, never from the operator, which keeps [`go-to-market.md`](go-to-market.md) 7.3 ("curate, do not review") true.
+6. **Weekly picks.** Five weekend picks every Thursday, chosen by hand, published in the app, on Instagram and to the WhatsApp Channel. A shareable web page needs no install or sign-in.
+7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. This is the evidence organisers will pay for, and the day-90 measure.
+
+## Monetisation, later
+
+Nothing is charged at launch. The data model leaves room for it from day one, so adding it is a feature and not a migration.
+
+- **Hosts pay** (first): a labelled featured slot in the list, the map or the weekly picks; a fee per attributed booking once arrivals can be counted; a "partner host" tier with analytics (views, saves, book taps, review summary).
+- **Members pay** (only with proven repeat use): a supporter tier. Possible contents: early access to the weekly picks, a "plan my weekend" assistant, or go-together places when it returns.
+- **Gating rule:** product code asks "may this member or host use this feature", never "are they on plan X". Plans change; features don't. See [`../technical/schema-target.md`](../technical/schema-target.md), pricing and entitlements.
+
+## Measures
+
+- Weekly: book taps per host and channel, attributable arrivals (referral codes), saves, follows, review count and newcomer-friendly share.
+- The day-90 bar in [P4](decisions.md).
+- Leading signals: the share of members who open the weekly picks, and hosts posting their next date unprompted.
+
+## Rules
+
+- Every listing links to where the member books. We do not take payment for third-party events.
+- A source's terms decide whether we may use it. The source table records that status, and a restricted source is off.
+- No first-hand claims by the operator ([`go-to-market.md`](go-to-market.md) 7.3). Reviews are labelled as members' words.
+- The venue owns coordinates. Nothing outside the Hyderabad box is shown as exact.

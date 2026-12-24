@@ -3,7 +3,7 @@ import type { OtpChallengeResponse, OtpDeliveryStatus, OtpRequest, OtpVerifyRequ
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { banReason, isPhoneRefused } from "../social/bans.js";
 import { addMinutes } from "../social/dates.js";
-import { createMember, getMemberByPhone, markPhoneVerified, recordConsent } from "../social/members.js";
+import { createMember, getMemberByPhone, recordConsent } from "../social/members.js";
 import { normalizePhone } from "../social/model/phone.js";
 import type { RateRule } from "../social/model/tunables.js";
 import {
@@ -205,7 +205,7 @@ async function issueCode(
 export function challengeDeliveryStatus(app: AppContext, challengeId: string, now: Date): OtpDeliveryStatus | null {
   const row = getChallenge(app.db, challengeId);
   if (row === null || new Date(row.expires_at).getTime() <= now.getTime()) return null;
-  return row.delivery_status === "failed" || row.delivery_status === "undeliverable" ? "failed" : "sent";
+  return row.delivery_state === "failed" || row.delivery_state === "undeliverable" ? "failed" : "sent";
 }
 
 function sameHash(a: string, b: string): boolean {
@@ -300,12 +300,10 @@ export async function verifyOtp(app: AppContext, input: OtpVerifyRequest, now: D
     let member = getMemberByPhone(db, e164);
     if (member === null) {
       member = createMember(db, e164, now, banReason(db, config.banPepper, e164) === "downvote_stop");
-    } else if (member.status === "banned" || member.deleted_at !== null) {
+    } else if (member.state === "banned" || member.deleted_at !== null) {
       throw unavailable();
-    } else if (member.status === "suspended") {
+    } else if (member.state === "suspended") {
       throw new AppError(403, "account_suspended", "this account is suspended");
-    } else {
-      markPhoneVerified(db, member.id, now);
     }
     recordConsent(db, member.id, input.noticeVersion, now);
     return { memberId: member.id, ...startSession(app, member.id, now) };

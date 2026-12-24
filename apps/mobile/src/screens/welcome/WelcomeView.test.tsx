@@ -26,10 +26,21 @@ describe("WelcomeView", () => {
 
   it("says on every card what is checked, in the plan's words", async () => {
     await open();
-    expect(welcome.trust).toBe("Everyone signs in with a phone number, a real photo and a social profile we check.");
+    expect(welcome.trust).toBe("Everyone signs in with a phone number.");
     for (const n of [1, 2, 3]) {
       expect(screen.getByTestId(`welcome-card-${n}`).props.accessibilityLabel).toContain(welcome.trust);
     }
+  });
+
+  it("tells the guide promise: community events, newcomer details from hosts, reviews from people who went", () => {
+    const [events, hosts, reviews] = welcome.cards.map((card) => `${card.headline} ${card.body}`);
+    expect(events).toMatch(/board games/i);
+    expect(events).toMatch(/alone/i);
+    expect(hosts).toMatch(/hosts?\b/i);
+    expect(hosts).toMatch(/newcomer/i);
+    expect(reviews).toMatch(/reviews?\b/i);
+    expect(reviews).toMatch(/went/i);
+    expect(welcome.cards.map((card) => card.body).join(" ")).not.toMatch(/\b(gigs?|comedy|shows?|reels?|tickets?)\b/i);
   });
 
   it("Next moves along and the last card says Get started", async () => {

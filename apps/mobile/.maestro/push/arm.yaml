@@ -1,4 +1,4 @@
-# First half of the iOS push check (ci/ios-push-check.sh runs it, then sends push/handle-rejected.json with `xcrun simctl push`, then runs
+# First half of the iOS push check (ci/ios-push-check.sh runs it, then sends push/event-reminder.json with `xcrun simctl push`, then runs
 # tap.yaml). Signs in a seeded member, turns notifications on from the settings page and sends the app to the home screen, so
 # the push arrives as a banner and waits in Notification Center. Not part of config.yaml: a push needs the script between the two halves.
 # Written for CI; it has not run on a device yet.
@@ -35,7 +35,7 @@ env:
     visible:
       id: settings-notifications
     timeout: 10000
-# A device run that already asked (the ticket page asks after a first ticket) has no button, and the status says what it got.
+# A device run that already asked has no button, and the status says what it got.
 - runFlow:
     when:
       visible:

@@ -1,11 +1,27 @@
 import type { Database } from "bun:sqlite";
+import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
+import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS } from "../catalog/area.js";
+import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
-import { groupEligibility } from "./groupEligible.js";
-import { readCursor, readLimit } from "./input.js";
-import { cursorForEvent, emptyFilters, loadEligibleEvent, queryEventPage, queryListingEvents, readFilters } from "./queries.js";
+import { readCursor, readLimit, readSearch } from "./input.js";
+import {
+  cursorForEvent,
+  emptyFilters,
+  eventTagIds,
+  loadActiveSeries,
+  loadEligibleEvent,
+  loadNewcomerDetails,
+  loadPublicOrganiser,
+  ordersByDistance,
+  parseCategories,
+  queryEventPage,
+  queryListingEvents,
+  readFilters,
+} from "./queries.js";
+import { SEARCH_LIMIT, searchEvents } from "./search.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, NowFn } from "./types.js";
+import type { EventCard, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body, null, 2), {
@@ -31,7 +47,7 @@ export function whatsOnThisWeekendTool(db: Database, url: URL, now: NowFn): Resp
     city: "Hyderabad",
     window: { from, to },
     count: rows.length,
-    events: rows.map((row) => toApiEvent(row, url.origin, false, now())),
+    events: rows.map((row) => toApiEvent(row, url.origin, false)),
   });
 }
 
@@ -111,37 +127,107 @@ function areaLabel(slug: string): string {
     .join(" ");
 }
 
+/** An answer to an address that holds what someone typed or where they are: a phone must not keep it in its cache. */
+function personal(body: unknown): Response {
+  const response = jsonResponse(body);
+  response.headers.set("cache-control", "no-store");
+  return response;
+}
+
 export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   const filters = readFilters(url);
   const limit = readLimit(url);
-  const after = readCursor(url, filters.lat !== null);
+  const list = (rows: EventCard[], nextCursor: string | null) => ({
+    generated_at: now().toISOString(),
+    timezone: "Asia/Kolkata",
+    city: "Hyderabad",
+    count: rows.length,
+    next_cursor: nextCursor,
+    events: rows.map((row) => toApiEvent(row, url.origin, false)),
+  });
+  const q = readSearch(url);
+  if (q !== null) {
+    const { rows, total, match } = searchEvents(db, q, filters, now, Math.min(limit, SEARCH_LIMIT));
+    return personal({ ...list(rows, null), total, match });
+  }
+  const after = readCursor(url, ordersByDistance(filters));
   const candidates = queryEventPage(db, filters, now, limit + 1, after);
   const rows = candidates.slice(0, limit);
   const nextCursor =
     // candidates.length > limit means rows is non-empty
     candidates.length > limit ? Buffer.from(JSON.stringify(cursorForEvent(rows[rows.length - 1]!, filters))).toString("base64url") : null;
-  const generatedAt = now().toISOString();
-  const body = {
-    generated_at: generatedAt,
-    timezone: "Asia/Kolkata",
-    city: "Hyderabad",
-    count: rows.length,
-    next_cursor: nextCursor,
-    events: rows.map((row) => toApiEvent(row, url.origin, false, now())),
+  const body = list(rows, nextCursor);
+  return filters.lat === null ? jsonResponse(body) : personal(body);
+}
+
+export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
+  const row = loadEligibleEvent(db, publicId, now);
+  if (!row) {
+    return jsonResponse({ error: "not_found" }, 404);
+  }
+  const details = loadNewcomerDetails(db, row.id);
+  return jsonResponse({
+    ...toApiEvent(row, origin, true),
+    organiser:
+      details.organiserId === null
+        ? null
+        : {
+            id: details.organiserId,
+            slug: details.organiserSlug,
+            name: details.organiserName,
+            instagram: details.instagram,
+            website: details.website,
+          },
+    series: details.seriesId === null ? null : { id: details.seriesId, repeats: details.repeats },
+    newcomer: toNewcomer(details),
+    going_alone_count: goingAloneCount(db, row.id),
+  });
+}
+
+/**
+ * Active members going alone to an event, as the public sees it (0 below the minimum). `web` may not import `social`, which owns
+ * `going_alone`, so this is SQL only, as `catalog/reviews.ts` does for reviews. Rows are deleted once the event ends.
+ */
+function goingAloneCount(db: Database, eventId: string): number {
+  const row = db
+    .query("SELECT COUNT(*) AS n FROM going_alone g JOIN member m ON m.id = g.member_id AND m.state = 'active' WHERE g.event_id = ?")
+    .get(eventId) as { n: number };
+  return publicGoingAloneCount(row.n);
+}
+
+/** GET /api/organisers/:id: a host's public page as JSON, for the app's host screen. The same hosts the site's `/o/` page shows. */
+export function organiserApiDetail(db: Database, id: string, origin: string): Response {
+  const organiser = loadPublicOrganiser(db, id, "id");
+  if (!organiser) return jsonResponse({ error: "not_found" }, 404);
+  const body: OrganiserDetail = {
+    id: organiser.id,
+    slug: organiser.slug,
+    name: organiser.name,
+    url: `${origin}/o/${organiser.slug}`,
+    instagram: organiser.instagram,
+    website: organiser.website,
+    newcomer: toNewcomer(organiser),
+    series: loadActiveSeries(db, organiser.id),
+    rating: reviewRollup(db, "organiser", organiser.id),
   };
   return jsonResponse(body);
 }
 
-export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
-  const row = loadEligibleEvent(db, publicId);
-  if (!row) {
-    return jsonResponse({ error: "not_found" }, 404);
-  }
-  return jsonResponse(toApiEvent(row, origin, true, now()));
+type NewcomerFacts = Pick<NewcomerDetails | OrganiserPageRow, "newcomerNote" | "skillLevel" | "whatToBring" | "typicalSize" | "languages">;
+
+function toNewcomer(facts: NewcomerFacts): EventNewcomer {
+  return {
+    note: facts.newcomerNote,
+    // The table's CHECK keeps these to the contract's vocabularies.
+    skill_level: facts.skillLevel as EventNewcomer["skill_level"],
+    what_to_bring: facts.whatToBring,
+    typical_size: facts.typicalSize as EventNewcomer["typical_size"],
+    languages: parseCategories(facts.languages),
+  };
 }
 
-/** data-model.md §10.1 public event shape (list item; detail adds description + alternate_ticket_urls). */
-function toApiEvent(row: EventCard, origin: string, includeDescription: boolean, now: Date) {
+/** data-model.md §10.1 public event shape (list item; detail adds description, alternate_ticket_urls and the host's details). */
+function toApiEvent(row: EventCard, origin: string, includeDescription: boolean) {
   const path = `/e/${row.publicId}`;
   const event: Record<string, unknown> = {
     id: row.id,
@@ -165,7 +251,10 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean,
     source: { name: row.source, url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
     image_url: null,
-    group_eligible: groupEligibility(row, now).eligible,
+    // Go-together is parked: no event can have a group. Kept for app builds that still read it.
+    group_eligible: false,
+    tags: eventTagIds(row),
+    organiser: row.organiserId === null || row.organiserName === null ? null : { id: row.organiserId, name: row.organiserName },
   };
   if (includeDescription) {
     event.description = row.description;

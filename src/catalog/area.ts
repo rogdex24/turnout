@@ -122,7 +122,7 @@ export function nearestArea(lat: number, lng: number): Area {
  * 2) single-token neighbourhoods (beats broad mandal leftovers)
  * 3) broad west-Hyd mandal catch-alls last
  */
-const AREA_ALIASES: Array<[RegExp, Area]> = [
+export const AREA_ALIASES: ReadonlyArray<[RegExp, Area]> = [
   // Multi-word neighbourhoods
   [/\bfinancial\s*district\b|\bgachibowli\s*financial\b/i, "financial-district"],
   [/\bjubilee\s*hills\b/i, "jubilee-hills"],

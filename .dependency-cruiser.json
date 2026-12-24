@@ -126,11 +126,20 @@
       "to": { "path": "^bun:" }
     },
     {
-      "name": "web-reads-social-model-rules-only",
-      "comment": "The site may use the two pure rule files (eligibility and tunables) so group_eligible has one definition. It never reaches the DB layer or the rest of the model.",
+      "name": "web-never-imports-social",
+      "comment": "The site shows no go-together surface, so it needs nothing from the people tables or their rules.",
       "severity": "error",
       "from": { "path": "^src/web/" },
-      "to": { "path": "^src/social/", "pathNot": "^src/social/model/(eligibility|tunables)\\.ts$" }
+      "to": { "path": "^src/social/" }
+    },
+    {
+      "name": "parked-go-together-is-not-wired",
+      "comment": "The parked go-together rules stay in the tree with their tests, but no live code imports them (AGENTS.md, Parked: go-together).",
+      "severity": "error",
+      "from": { "path": "^src/", "pathNot": "^src/social/model/" },
+      "to": {
+        "path": "(^src/social/model/(eligibility|feedback|groupLoss|grouping|matchable|planState|schedule|threadWindow)|(^packages/contract|node_modules/@turnout/contract)/(ticket|app/(plans|groups|thread|feedback|reports)))\\.ts$"
+      }
     },
     {
       "name": "social-layer",

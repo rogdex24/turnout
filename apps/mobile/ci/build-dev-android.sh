@@ -8,7 +8,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 export APP_VARIANT=development
 export EXPO_PUBLIC_STORYBOOK=1
-export EXPO_PUBLIC_GROUPS_ENABLED=1
 abis="${ABIS:-armeabi-v7a,arm64-v8a,x86,x86_64}"
 
 bunx expo prebuild --platform android --no-install --clean

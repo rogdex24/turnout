@@ -64,6 +64,12 @@ export function startOfDayIst(date: string): string {
   return new Date(`${date}T00:00:00+05:30`).toISOString();
 }
 
+/** The start of the hour on an Indian clock, which is half past the hour in UTC. */
+export function startOfHourIst(now: Date): string {
+  const hour = 60 * 60 * 1000;
+  return new Date(Math.floor((now.getTime() + IST_OFFSET_MS) / hour) * hour - IST_OFFSET_MS).toISOString();
+}
+
 export function endOfDayIst(date: string): string {
   return new Date(`${date}T23:59:59.999+05:30`).toISOString();
 }

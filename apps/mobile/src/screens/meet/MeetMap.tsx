@@ -1,8 +1,10 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 import { meet as copy } from "@/copy/meet";
+import type { Point } from "@/model/distance";
 import { mapRegion } from "@/model/meetCard";
-import type { Point } from "@/model/walk";
 
 export interface MeetMapProps {
   cafe: { name: string; point: Point };

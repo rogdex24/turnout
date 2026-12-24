@@ -113,9 +113,15 @@ export interface Tunables {
     pushRetryMaxSeconds: number;
     /** One network call of a pass (a push send, a receipt read, a file delete) is given up after this many seconds. */
     networkTimeoutSeconds: number;
-    /** Health fails when the clock-driven step (grouping, the lock, the reveal) has not succeeded for this many seconds. */
+    /** Health fails when no ticker pass has finished for this many seconds. */
     healthStaleSeconds: number;
   };
+  /** One member's opens of one event, host, link or reel that count in an IST day. Hosts are shown opens, so nobody can add them up alone. */
+  memberOpensPerTargetDay: number;
+  /** A saved event's reminder is written when the event starts within this many hours. */
+  eventReminderHours: number;
+  /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
+  hostNamesLeadHours: number;
   /** A notice older than this many minutes is listed but no longer pushed. */
   noticeStaleMinutes: Readonly<Record<NoticeKind, number>>;
   /** `notice` and `push_delivery` rows are deleted after this many days. */
@@ -142,6 +148,24 @@ export interface Tunables {
     planCreatePerDay: RateRule;
     handleSubmitPerDay: RateRule;
     photoUploadPerMemberDay: RateRule;
+    /** Batches of views and searches (`POST /stats`). */
+    statsPerMemberMinute: RateRule;
+    /** `PUT` and `DELETE /me/location` together. */
+    locationPerMemberHour: RateRule;
+    /** Searches typed on the site's map (`POST /api/search-log`). */
+    searchLogPerIpMinute: RateRule;
+    /** Views of one page of the site, or taps on one `/go/` link, that count from one address. Past it both still work. */
+    siteCountPerIpTargetDay: RateRule;
+    /** Booking taps in the app that count from one member. Past it the app gets its usual answer. */
+    clickPerMemberHour: RateRule;
+  };
+  review: {
+    /** A review can be written or edited for this many days after the event ends. */
+    windowDays: number;
+    /** A timed event with no end time is taken to end this many hours after it starts. */
+    assumedDurationHours: number;
+    /** The review request goes out at this hour (IST) the morning after the event ends. */
+    requestHourIst: number;
   };
 }
 
@@ -153,6 +177,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   genderCaps: { 4: 3, 5: 3, 6: 4 },
   morningAfterHourIst: 10,
   feedbackWindowHours: 72,
+  review: { windowDays: 14, assumedDurationHours: 3, requestHourIst: 10 },
   stopRule: { voters: 3, shows: 3 },
   thread: { awayMinutes: 10, presenceWriteSeconds: 30, noticeEveryMinutes: 5 },
   report: { dueHours: 24, reAlertLeadHours: 4, retentionDays: 365, suspendAfterReporters: 2 },
@@ -193,6 +218,9 @@ export const DEFAULT_TUNABLES: Tunables = {
     networkTimeoutSeconds: 20,
     healthStaleSeconds: 5 * 60,
   },
+  memberOpensPerTargetDay: 20,
+  eventReminderHours: 24,
+  hostNamesLeadHours: 24,
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
     ticket_rejected: 6 * 60,
@@ -206,6 +234,10 @@ export const DEFAULT_TUNABLES: Tunables = {
     head_over: 20,
     thread_message: 30,
     morning_after: 12 * 60,
+    event_reminder: 6 * 60,
+    new_date_from_followed: 24 * 60,
+    review_request: 12 * 60,
+    host_reply: 24 * 60,
   },
   noticeRetentionDays: 30,
   fileLinkMinutes: 5,
@@ -230,6 +262,15 @@ export const DEFAULT_TUNABLES: Tunables = {
     planCreatePerDay: { limit: 10, window: "ist_day" },
     handleSubmitPerDay: { limit: 3, window: "ist_day" },
     photoUploadPerMemberDay: { limit: 10, window: "ist_day" },
+    // The app sends a batch at most every 5 seconds, so this only stops a loop.
+    statsPerMemberMinute: { limit: 60, window: { seconds: 60 } },
+    // The app sends one an hour.
+    locationPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
+    // Wide for the same reason as the sign-in limits: many people share one address.
+    searchLogPerIpMinute: { limit: 120, window: { seconds: 60 } },
+    // Hosts are shown these numbers, so one address cannot make up a crowd. A shared address passes it only on a very popular event.
+    siteCountPerIpTargetDay: { limit: 100, window: "ist_day" },
+    clickPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
   },
 };
 
@@ -247,6 +288,7 @@ export function tunables(overrides: DeepPartial<Tunables> = {}): Tunables {
     session: { ...base.session, ...overrides.session },
     plan: { ...base.plan, ...overrides.plan },
     ticker: { ...base.ticker, ...overrides.ticker },
+    review: { ...base.review, ...overrides.review },
     noticeStaleMinutes: { ...base.noticeStaleMinutes, ...(overrides.noticeStaleMinutes as Partial<Tunables["noticeStaleMinutes"]>) },
     rate: { ...base.rate, ...(overrides.rate as Partial<Tunables["rate"]>) },
   };

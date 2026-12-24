@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { HandleRejectReason } from "@turnout/contract/profile";
 import { HourglassMedium, Info } from "phosphor-react-native";
 import { useEffect, useRef } from "react";

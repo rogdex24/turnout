@@ -1,6 +1,6 @@
 /**
  * Fails when a tracked file holds a real-looking Indian mobile number or an email address that is not an example
- * address. Fixtures, docs and tests use 555-01xx numbers and example.com emails (docs/public-repo-checklist.md).
+ * address. Fixtures, docs and tests use 555-01xx numbers and example.com emails (docs/technical/public-repo-checklist.md).
  * `bun scripts/pii-scan.ts` scans every tracked and new unignored text file and prints path:line and the kind, never the value.
  * Public business contacts that are meant to be public go in scripts/pii-allowlist.json.
  */
@@ -109,7 +109,7 @@ if (import.meta.main) {
   const findings = scanFiles(root, trackedFiles(root));
   for (const f of findings) console.error(`${f.path}:${f.line}: ${f.kind} that is not a fictional or allowlisted value`);
   if (findings.length > 0) {
-    console.error(`${findings.length} finding(s). Use 555-01xx numbers and example.com emails (docs/public-repo-checklist.md).`);
+    console.error(`${findings.length} finding(s). Use 555-01xx numbers and example.com emails (docs/technical/public-repo-checklist.md).`);
     process.exit(1);
   }
   console.log("pii-scan: no real-looking phone numbers or emails in tracked files");

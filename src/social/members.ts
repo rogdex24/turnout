@@ -1,55 +1,45 @@
 import type { Database } from "bun:sqlite";
 import { ulid } from "../utils/ulid.js";
+import type { MEMBER_STATES } from "./schema.js";
 
-export type MemberStatus = "active" | "suspended" | "stopped" | "banned" | "deleted";
+export type MemberState = (typeof MEMBER_STATES)[number];
 
+/** The tombstone row plus the phone from `member_private`, which is null once the account is erased. */
 export interface MemberRow {
   id: string;
-  phone_e164: string | null;
-  status: MemberStatus;
-  status_reason: string | null;
-  phone_verified_at: string | null;
+  state: MemberState;
+  state_reason: string | null;
   created_at: string;
-  updated_at: string;
   deleted_at: string | null;
+  phone: string | null;
 }
 
+const SELECT_MEMBER = "SELECT m.*, p.phone FROM member m LEFT JOIN member_private p ON p.member_id = m.id";
+
 export function getMember(db: Database, id: string): MemberRow | null {
-  return db.query("SELECT * FROM member WHERE id = ?").get(id) as MemberRow | null;
+  return db.query(`${SELECT_MEMBER} WHERE m.id = ?`).get(id) as MemberRow | null;
 }
 
 export function getMemberByPhone(db: Database, phone: string): MemberRow | null {
-  return db.query("SELECT * FROM member WHERE phone_e164 = ?").get(phone) as MemberRow | null;
+  return db.query(`${SELECT_MEMBER} WHERE p.phone = ?`).get(phone) as MemberRow | null;
 }
 
 /**
- * True when the member row for this number has status `banned`. Nothing sets that status now: a ban erases the account (status
- * `deleted`, no phone) and writes the ban list, which sign-in reads through `isPhoneRefused` in `bans.ts`. This only checks the row,
- * for a status that an older database or a later change might still hold; it does not read the ban list.
- */
-export function isPhoneBanned(db: Database, phone: string): boolean {
-  return db.query("SELECT 1 FROM member WHERE phone_e164 = ? AND status = 'banned'").get(phone) !== null;
-}
-
-/**
- * A new member with an empty profile row. The caller has just proved the phone with a code. `stopped` makes the account start as
+ * A new member with its private row. The caller has just proved the phone with a code. `stopped` makes the account start as
  * `stopped` (the number is on the ban list for `downvote_stop`), so it can sign in and browse but is never put in a group.
  */
 export function createMember(db: Database, phone: string, now: Date, stopped = false): MemberRow {
-  const at = now.toISOString();
   const id = ulid(now);
   db.transaction(() => {
-    db.query(
-      "INSERT INTO member (id, phone_e164, status, status_reason, phone_verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(id, phone, stopped ? "stopped" : "active", stopped ? "downvote_stop" : null, at, at, at);
-    db.query("INSERT INTO profile (member_id, group_pref, created_at, updated_at) VALUES (?, 'open', ?, ?)").run(id, at, at);
+    db.query("INSERT INTO member (id, state, state_reason, created_at) VALUES (?, ?, ?, ?)").run(
+      id,
+      stopped ? "stopped" : "active",
+      stopped ? "downvote_stop" : null,
+      now.toISOString(),
+    );
+    db.query("INSERT INTO member_private (member_id, phone) VALUES (?, ?)").run(id, phone);
   })();
   return getMember(db, id) as MemberRow;
-}
-
-export function markPhoneVerified(db: Database, memberId: string, now: Date): void {
-  const at = now.toISOString();
-  db.query("UPDATE member SET phone_verified_at = ?, updated_at = ? WHERE id = ?").run(at, at, memberId);
 }
 
 export interface ConsentRow {

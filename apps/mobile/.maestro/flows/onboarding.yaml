@@ -1,7 +1,6 @@
-# A fresh install walks the Welcome cards with the Next button, reads and agrees to the notice, signs in a new seeded member with the
-# code from the server's test route, and fills the profile form up to the photo. Written for CI; it has not run on a device yet.
-# The system photo picker is not scripted: choosing a picture needs a device-specific picker, so the flow checks that Save asks
-# for the photo and stops there (the photo path is covered by the Jest tests for the profile screen).
+# A fresh install walks the Welcome cards with the Next button, reads and agrees to the notice, says Not now to sharing usage data, signs
+# in a new seeded member with the code from the server's test route, gives a first name (the only thing the guide asks for), taps
+# Continue on the location screen and lands on Events. Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: onboarding
 tags:
@@ -16,7 +15,7 @@ env:
       id: welcome
     timeout: 30000
 # On iOS the trust line is only part of the card's label, so match it anywhere in the text.
-- assertVisible: ".*Everyone signs in with a phone number, a real photo and a social profile we check.*"
+- assertVisible: ".*Everyone signs in with a phone number.*"
 - assertVisible: ".*1 of 3"
 - tapOn:
     id: welcome-next
@@ -50,6 +49,15 @@ env:
     id: agree
 - extendedWaitUntil:
     visible:
+      id: usage
+    timeout: 10000
+# Asked before sign-in, with two equal answers. Not now leaves everything off.
+- assertVisible: "Share how you use Turnout?"
+- assertVisible: "Share"
+- tapOn:
+    id: usage-no
+- extendedWaitUntil:
+    visible:
       id: sign-in
     timeout: 10000
 
@@ -77,68 +85,27 @@ env:
       id: profile
     timeout: 15000
 
-# Save with nothing filled says what is missing, next to each field.
+# Save with nothing filled asks for the name, and nothing else.
 - tapOn:
     id: save
 - assertVisible: "Enter your first name."
-- assertVisible: "Choose one."
-- assertVisible: "Add a photo of your face to continue."
-# At the real type sizes the form is longer than a small screen, so the last error line is below the fold.
-- scrollUntilVisible:
-    element: "Add your Instagram or LinkedIn."
-    direction: DOWN
-    centerElement: true
-- scrollUntilVisible:
-    element:
-      id: first-name
-    direction: UP
-    centerElement: true
-
-# The women-only switch appears for women and goes away for men. The error lines make the form longer than a small screen, and the
-# keyboard covers the lower half, so the flow closes the keyboard and scrolls to each control before it uses it.
+- assertNotVisible: "Choose one."
 - tapOn:
     id: first-name
 - inputText: "Ananya"
 # hideKeyboard fails on some iOS keyboards. A single-line field blurs on submit, so the return key closes the keyboard instead.
 - pressKey: Enter
-- scrollUntilVisible:
-    element:
-      id: gender-woman
-    direction: DOWN
-    centerElement: true
-- tapOn:
-    id: gender-woman
-- scrollUntilVisible:
-    element:
-      id: women-only
-    direction: DOWN
-    centerElement: true
-- scrollUntilVisible:
-    element:
-      id: gender-man
-    direction: UP
-    centerElement: true
-- tapOn:
-    id: gender-man
-- assertNotVisible:
-    id: women-only
-- tapOn:
-    id: gender-woman
-- scrollUntilVisible:
-    element:
-      id: handle
-    direction: DOWN
-    centerElement: true
-- tapOn:
-    id: handle
-- inputText: "https://www.instagram.com/ananya.k/"
-- pressKey: Enter
-- scrollUntilVisible:
-    element: "So we can check you're a real person. Others in your group never see it."
-    direction: DOWN
-    centerElement: true
 - tapOn:
     id: save
-- scrollUntilVisible:
-    element: "Add a photo of your face to continue."
-    direction: UP
+# A first name completes the profile. The location screen is the last step. launchApp gives every permission, so the phone does not ask.
+- extendedWaitUntil:
+    visible:
+      id: location
+    timeout: 15000
+- assertVisible: "See what's near you"
+- tapOn:
+    id: location-yes
+- extendedWaitUntil:
+    visible:
+      id: home
+    timeout: 15000

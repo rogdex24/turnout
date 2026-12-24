@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { MatchableItem, MeResponse } from "@turnout/contract/app/me";
 import type { GroupType } from "@turnout/contract/app/plans";
 import { canChooseWomenOnly } from "@turnout/contract/profile";

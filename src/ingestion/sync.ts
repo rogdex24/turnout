@@ -3,9 +3,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { inferArea } from "../catalog/area.js";
 import { classify } from "../catalog/category.js";
 import { groupDuplicates } from "../catalog/dedupe.js";
-import type { EventRow } from "../catalog/types.js";
+import { LIVE_LISTING_SQL } from "../catalog/listability.js";
+import { resolveOrganiserId } from "../catalog/organiser.js";
+import { eventTagWriter } from "../catalog/tag.js";
+import type { ListingRow } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import type { FetchLike } from "../utils/http.js";
+import { DAY_MS } from "../utils/time.js";
+import { ulid } from "../utils/ulid.js";
 import { checkSourceHealth, HEALTH_HISTORY_RUNS } from "./health.js";
 import { ABANDONED_RUN_HOURS } from "./schema.js";
 import { SOURCE_ADAPTERS } from "./sources/registry.js";
@@ -56,18 +61,22 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   // A killed run leaves its row 'running' for ever, so the history reads as
   // though a sync is still in flight. Close out the stale ones first, with a
   // window wide enough not to disturb a genuinely concurrent run.
-  db.prepare("UPDATE sync_run SET status = 'abandoned', finished_at = ? WHERE status = 'running' AND started_at < ?").run(
+  db.prepare("UPDATE sync_run SET state = 'abandoned', finished_at = ? WHERE state = 'running' AND started_at < ?").run(
     now().toISOString(),
     new Date(now().getTime() - ABANDONED_RUN_HOURS * 60 * 60 * 1000).toISOString(),
   );
 
-  db.prepare("INSERT INTO sync_run (id, started_at, status) VALUES (?, ?, 'running')").run(runId, now().toISOString());
+  db.prepare("INSERT INTO sync_run (id, started_at, state) VALUES (?, ?, 'running')").run(runId, now().toISOString());
 
   try {
     const adapters = options.adapters ?? SOURCE_ADAPTERS;
-    const { fetchedBySource, sourceErrors } = await gatherFetchedBySource(options, adapters, runId);
+    const asked = options.fetchedBySource
+      ? Object.keys(options.fetchedBySource)
+      : selectAdapters(adapters, options.sources).map((a) => a.name);
+    const disabled = disabledSources(db, asked);
+    const { fetchedBySource, sourceErrors } = await gatherFetchedBySource(options, adapters, runId, disabled);
     const fetched = Object.values(fetchedBySource).reduce((sum, items) => sum + items.length, 0);
-    const unhealthySources = assessSourceHealth(db, runId, fetchedBySource, sourceErrors);
+    const unhealthySources = assessSourceHealth(db, runId, fetchedBySource, sourceErrors, disabled);
     // Only sources that both succeeded and look healthy may delist their rows.
     // A parser that quietly matches nothing produces an empty list, not an
     // error, and reconciling on that wipes the source out within two runs.
@@ -75,22 +84,22 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     const succeededSources = Object.keys(fetchedBySource).filter((source) => !(source in unhealthySources) && !keepsRows.has(source));
 
     // Storing goes in batches of short transactions, so the serving process, which
-    // shares the file, never waits on one long write. A new row is stored hidden
-    // (not canonical) and only dedupe makes it visible, so a run that dies between
-    // batches shows nothing half-done. Reconciling, which is the only step that can
-    // delist, runs with dedupe in one last transaction once every batch is stored;
-    // a failed run never reaches it.
-    const { created, updated } = storeEvents(db, fetchedBySource, runId, now);
+    // shares the file, never waits on one long write. A new listing has no event
+    // until dedupe links it, so a run that dies between batches shows nothing
+    // half-done. Reconciling, which is the only step that can delist, runs with
+    // dedupe in one last transaction once every batch is stored; a failed run
+    // never reaches it.
+    const { created, updated } = storeListings(db, fetchedBySource, runId, now);
     const delisted = db.transaction(() => {
       const delistedCount = reconcileStale(db, runId, now, succeededSources);
-      dedupe(db);
+      resolveEvents(db, now);
       return delistedCount;
     })();
     db.transaction(() => pruneOldRawPayloads(db, now))();
 
     db.prepare(
-      `UPDATE sync_run SET finished_at = ?, status = 'success', events_fetched = ?,
-       events_created = ?, events_updated = ?, events_delisted = ?, error = ? WHERE id = ?`,
+      `UPDATE sync_run SET finished_at = ?, state = 'success', listings_fetched = ?,
+       listings_created = ?, listings_updated = ?, listings_delisted = ?, error = ? WHERE id = ?`,
     ).run(
       now().toISOString(),
       fetched,
@@ -103,7 +112,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
     return { runId, fetched, created, updated, delisted, sourceErrors, unhealthySources };
   } catch (error) {
-    db.prepare("UPDATE sync_run SET finished_at = ?, status = 'failed', error = ? WHERE id = ?").run(
+    db.prepare("UPDATE sync_run SET finished_at = ?, state = 'failed', error = ? WHERE id = ?").run(
       now().toISOString(),
       String(error),
       runId,
@@ -117,9 +126,13 @@ async function gatherFetchedBySource(
   options: SyncOptions,
   registry: SourceAdapter[],
   runId: string,
+  disabled: Set<string>,
 ): Promise<{ fetchedBySource: Record<string, FetchedItem[]>; sourceErrors: Record<string, string> }> {
-  if (options.fetchedBySource) return { fetchedBySource: options.fetchedBySource, sourceErrors: {} };
-  const adapters = selectAdapters(registry, options.sources);
+  if (options.fetchedBySource) {
+    const allowed = Object.entries(options.fetchedBySource).filter(([source]) => !disabled.has(source));
+    return { fetchedBySource: Object.fromEntries(allowed), sourceErrors: {} };
+  }
+  const adapters = selectAdapters(registry, options.sources).filter((adapter) => !disabled.has(adapter.name));
   const fetchedBySource: Record<string, FetchedItem[]> = {};
   const sourceErrors: Record<string, string> = {};
 
@@ -153,14 +166,15 @@ function assessSourceHealth(
   runId: string,
   fetchedBySource: Record<string, FetchedItem[]>,
   sourceErrors: Record<string, string>,
+  disabled: Set<string>,
 ): Record<string, string> {
   const recentHealthy = db.prepare(
     `SELECT occurrences FROM sync_run_source
-     WHERE source = ? AND status = 'ok'
+     WHERE source = ? AND outcome = 'ok'
      ORDER BY rowid DESC LIMIT ?`,
   );
   const record = db.prepare(
-    `INSERT INTO sync_run_source (sync_run_id, source, status, items_fetched, occurrences, missing_venue, error)
+    `INSERT INTO sync_run_source (sync_run_id, source, outcome, items_fetched, occurrences, missing_venue, error)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
 
@@ -169,6 +183,7 @@ function assessSourceHealth(
   for (const [source, error] of Object.entries(sourceErrors)) {
     record.run(runId, source, "failed", 0, 0, 0, error);
   }
+  for (const source of disabled) record.run(runId, source, "skipped", 0, 0, 0, "source is disabled");
 
   for (const [source, items] of Object.entries(fetchedBySource)) {
     const occurrences = items.reduce((sum, item) => sum + item.occurrences.length, 0);
@@ -189,7 +204,29 @@ function assessSourceHealth(
   return unhealthy;
 }
 
-function storeEvents(
+/**
+ * The source row for each key, created on first sight for a key the seed does not know (a new adapter or a test's), and the keys
+ * whose source is disabled. A disabled source is never fetched and never stored.
+ */
+function disabledSources(db: Database, keys: string[]): Set<string> {
+  // shortcut: an unseeded key is taken as an allowed scrape; seed it in SEEDED_SOURCES (ingestion/schema.ts) to decide its terms.
+  const ensure = db.prepare(
+    "INSERT INTO source (id, key, kind, terms_state, is_enabled) VALUES (?, ?, 'scrape', 'allowed', 1) ON CONFLICT(key) DO NOTHING",
+  );
+  const enabled = db.prepare("SELECT is_enabled FROM source WHERE key = ?");
+  const disabled = new Set<string>();
+  for (const key of keys) {
+    ensure.run(ulid(), key);
+    if ((enabled.get(key) as { is_enabled: number }).is_enabled === 0) disabled.add(key);
+  }
+  return disabled;
+}
+
+/**
+ * Upserts one listing per occurrence. A new listing has no event yet; only dedupe links it, so a run that dies between batches
+ * shows nothing half-done. A listing seen again keeps its event and comes back to active.
+ */
+function storeListings(
   db: Database,
   fetchedBySource: Record<string, FetchedItem[]>,
   runId: string,
@@ -201,44 +238,45 @@ function storeEvents(
   const latestPayloadHash = db.prepare(
     "SELECT content_hash FROM raw_payload WHERE source = ? AND source_event_id = ? ORDER BY fetched_at DESC, id DESC LIMIT 1",
   );
-  const findExisting = db.prepare("SELECT id FROM event WHERE source = ? AND source_event_id = ? AND source_slot_id = ?");
-  const upsertEvent = db.prepare(`
-    INSERT INTO event (
-      id, source, source_event_id, source_slot_id, slug, title, description, starts_at, ends_at, time_kind,
-      venue_id, venue_name, address, latitude, longitude, area, categories, category, tags, price_min, is_free,
-      source_url, image_url, organiser_name, content_hash, status, missed_runs, first_seen_at, last_seen_at, last_seen_run_id, updated_at,
-      is_canonical
+  const sourceId = db.prepare("SELECT id FROM source WHERE key = ?");
+  const findExisting = db.prepare("SELECT id FROM listing WHERE source_id = ? AND src_event_id = ? AND src_slot_id = ?");
+  const upsertListing = db.prepare(`
+    INSERT INTO listing (
+      id, source_id, src_event_id, src_slot_id, src_slug, src_title, src_description, src_starts_at, src_ends_at, src_time_kind,
+      src_venue_name, src_address, src_lat, src_lng, src_categories, src_tags, src_price_min, src_is_free, src_url, src_image_url,
+      src_organiser, venue_id, category, area, content_hash, state, missed_runs, first_seen_at, last_seen_at, last_seen_run_id,
+      updated_at
     ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?, 0
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?
     )
-    ON CONFLICT(source, source_event_id, source_slot_id) DO UPDATE SET
-      slug = excluded.slug,
-      title = excluded.title,
-      description = excluded.description,
-      starts_at = excluded.starts_at,
-      ends_at = excluded.ends_at,
-      time_kind = excluded.time_kind,
+    ON CONFLICT(source_id, src_event_id, src_slot_id) DO UPDATE SET
+      src_slug = excluded.src_slug,
+      src_title = excluded.src_title,
+      src_description = excluded.src_description,
+      src_starts_at = excluded.src_starts_at,
+      src_ends_at = excluded.src_ends_at,
+      src_time_kind = excluded.src_time_kind,
+      src_venue_name = excluded.src_venue_name,
+      src_address = excluded.src_address,
+      src_lat = excluded.src_lat,
+      src_lng = excluded.src_lng,
+      src_categories = excluded.src_categories,
+      src_tags = excluded.src_tags,
+      src_price_min = excluded.src_price_min,
+      src_is_free = excluded.src_is_free,
+      src_url = excluded.src_url,
+      src_image_url = excluded.src_image_url,
+      src_organiser = excluded.src_organiser,
       venue_id = excluded.venue_id,
-      venue_name = excluded.venue_name,
-      address = excluded.address,
-      latitude = excluded.latitude,
-      longitude = excluded.longitude,
-      area = excluded.area,
-      categories = excluded.categories,
       category = excluded.category,
-      tags = excluded.tags,
-      price_min = excluded.price_min,
-      is_free = excluded.is_free,
-      source_url = excluded.source_url,
-      image_url = excluded.image_url,
-      organiser_name = excluded.organiser_name,
+      area = excluded.area,
       content_hash = excluded.content_hash,
-      status = 'active',
+      state = 'active',
       missed_runs = 0,
       last_seen_at = excluded.last_seen_at,
       last_seen_run_id = excluded.last_seen_run_id,
-      updated_at = CASE WHEN event.content_hash = excluded.content_hash
-                        THEN event.updated_at ELSE excluded.updated_at END
+      updated_at = CASE WHEN listing.content_hash = excluded.content_hash
+                        THEN listing.updated_at ELSE excluded.updated_at END
   `);
 
   let created = 0;
@@ -255,10 +293,11 @@ function storeEvents(
     if (archived?.content_hash !== contentHash) {
       insertRawPayload.run(randomUUID(), runId, source, item.id, nowIso, body, contentHash);
     }
+    // disabledSources made the row for every key this run stores.
+    const { id: sourceRowId } = sourceId.get(source) as { id: string };
 
     for (const occurrence of item.occurrences) {
-      const existing = findExisting.get(source, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string } | null | undefined;
-      const id = existing?.id ?? randomUUID();
+      const existing = findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string } | null;
 
       const inferredArea = inferArea(occurrence.venueName, occurrence.address);
       const venueId = resolveVenueId(db, {
@@ -269,11 +308,11 @@ function storeEvents(
         longitude: occurrence.longitude,
         nowIso,
       });
-      // The venue may know the area when the event's own text did not.
+      // The venue may know the area when the listing's own text did not.
       const area = inferredArea !== "other" ? inferredArea : (venueArea(db, venueId) ?? "other");
-      upsertEvent.run(
-        id,
-        source,
+      upsertListing.run(
+        existing?.id ?? ulid(now()),
+        sourceRowId,
         occurrence.sourceEventId,
         occurrence.sourceSlotId,
         occurrence.slug,
@@ -282,20 +321,20 @@ function storeEvents(
         occurrence.startsAt,
         occurrence.endsAt,
         occurrence.timeKind,
-        venueId,
         occurrence.venueName,
         occurrence.address,
         occurrence.latitude,
         occurrence.longitude,
-        area,
         JSON.stringify(occurrence.categories),
-        classify(occurrence.categories, occurrence.title, occurrence.tags),
         JSON.stringify(occurrence.tags),
         occurrence.priceMin,
         occurrence.isFree ? 1 : 0,
         occurrence.sourceUrl,
         occurrence.imageUrl ?? null,
         occurrence.organiser ?? null,
+        venueId,
+        classify(occurrence.categories, occurrence.title, occurrence.tags),
+        area,
         contentHash,
         nowIso,
         nowIso,
@@ -318,21 +357,26 @@ function storeEvents(
   return { created, updated };
 }
 
-/** Events not seen in this run get one strike; a second consecutive miss delists them. Never deleted.
+/**
+ * Listings not seen in this run get one strike; a second consecutive miss delists them. Never deleted. A listing whose event has
+ * started gets none: sources drop what is over, so a miss then says nothing, and the event's page, reviews and host need it.
  * Only sources that succeeded this run are reconciled, so a dead adapter cannot delist its peers.
  */
 function reconcileStale(db: Database, runId: string, now: () => Date, succeededSources: string[]): number {
   if (succeededSources.length === 0) return 0;
+  const nowIso = now().toISOString();
   const placeholders = succeededSources.map(() => "?").join(", ");
   const stale = db
-    .prepare(`SELECT id, missed_runs FROM event WHERE status = 'active' AND last_seen_run_id != ? AND source IN (${placeholders})`)
-    .all(runId, ...succeededSources) as { id: string; missed_runs: number }[];
+    .prepare(
+      `SELECT l.id, l.missed_runs FROM listing l JOIN source s ON s.id = l.source_id
+       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})`,
+    )
+    .all(runId, nowIso, ...succeededSources) as { id: string; missed_runs: number }[];
 
-  const bump = db.prepare("UPDATE event SET missed_runs = missed_runs + 1, updated_at = ? WHERE id = ?");
-  const delist = db.prepare("UPDATE event SET status = 'delisted', updated_at = ? WHERE id = ?");
+  const bump = db.prepare("UPDATE listing SET missed_runs = missed_runs + 1, updated_at = ? WHERE id = ?");
+  const delist = db.prepare("UPDATE listing SET state = 'delisted', is_primary = 0, updated_at = ? WHERE id = ?");
 
   let delisted = 0;
-  const nowIso = now().toISOString();
   for (const row of stale) {
     if (row.missed_runs + 1 >= MISSED_RUNS_BEFORE_DELIST) {
       delist.run(nowIso, row.id);
@@ -344,22 +388,100 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
   return delisted;
 }
 
-function dedupe(db: Database): void {
+/**
+ * The live listings a run resolves: all but those of events that started and ended before ?1, which keep their event and primary, so
+ * the pass does not grow with every event there ever was. An event's listings are taken together or not at all. They are taken again
+ * when one moves to a new date, when the event is delisted (its source was off and is on again) and when its primary's source is off.
+ */
+const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_id IN (
+  SELECT id FROM event WHERE state != 'active' OR starts_at >= ?1 OR ends_at >= ?1
+  UNION SELECT event_id FROM listing WHERE src_starts_at >= ?1 OR src_ends_at >= ?1
+    OR (is_primary = 1 AND source_id IN (SELECT id FROM source WHERE is_enabled = 0))))`;
+
+/**
+ * Resolves the live listings (`TO_RESOLVE_SQL`) to events. Fuzzy dedupe groups the listings that are the same occurrence; each group
+ * keeps the event its primary listing already had (or any member's, or a new one), so an event's id survives re-ranking, and the
+ * primary listing's claims refresh the event. An event left with no live listing is delisted; a failed or unhealthy source's
+ * listings were not reconciled, so they still count and their events stay.
+ */
+function resolveEvents(db: Database, now: () => Date): void {
+  const nowIso = now().toISOString();
+  const cutoff = new Date(now().getTime() - DAY_MS).toISOString();
   const rows = db
     .prepare(
-      "SELECT id, source, source_event_id AS sourceEventId, title, venue_name AS venueName, starts_at AS startsAt, time_kind AS timeKind, first_seen_at AS firstSeenAt FROM event WHERE status = 'active'",
+      `SELECT l.id, s.key AS source, l.src_event_id AS sourceEventId, l.src_title AS title, l.src_venue_name AS venueName,
+              l.src_starts_at AS startsAt, l.src_time_kind AS timeKind, l.first_seen_at AS firstSeenAt, l.event_id AS eventId
+       FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL}`,
     )
-    .all() as EventRow[];
+    .all(cutoff) as (ListingRow & { eventId: string | null })[];
+  const eventOf = new Map(rows.map((row) => [row.id, row.eventId]));
 
-  const groups = groupDuplicates(rows);
+  const insertEvent = db.prepare(
+    `INSERT INTO event (id, title, starts_at, time_kind, category, area, is_free, origin, state, created_at, updated_at)
+     SELECT ?, src_title, src_starts_at, src_time_kind, category, area, src_is_free, 'source', 'active', ?, ? FROM listing WHERE id = ?`,
+  );
+  // The event shows its primary listing. updated_at moves only when something the event holds changed.
+  const refreshEvent = db.prepare(
+    `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, price_min, is_free,
+                       booking_url, image_url, state, updated_at) =
+       (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, src_price_min,
+               src_is_free, src_url, src_image_url, 'active', ?1 FROM listing WHERE id = ?2)
+     WHERE id = ?3 AND EXISTS (
+       SELECT 1 FROM listing l WHERE l.id = ?2 AND (
+         event.title IS NOT l.src_title OR event.description IS NOT l.src_description OR event.starts_at IS NOT l.src_starts_at
+         OR event.time_kind IS NOT l.src_time_kind OR event.ends_at IS NOT l.src_ends_at OR event.venue_id IS NOT l.venue_id
+         OR event.category IS NOT l.category OR event.area IS NOT l.area OR event.price_min IS NOT l.src_price_min
+         OR event.is_free IS NOT l.src_is_free OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
+         OR event.state != 'active'))`,
+  );
+  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run. The primary
+  // listing's name wins; when it names none (AllEvents often cannot say who runs an event), another live listing's does.
+  const hostless = db.prepare(
+    `SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.event_id = e.id JOIN source s ON s.id = l.source_id
+     WHERE e.id = ? AND e.organiser_id IS NULL AND l.src_organiser IS NOT NULL AND ${LIVE_LISTING_SQL}
+     ORDER BY l.is_primary DESC, l.id LIMIT 1`,
+  );
+  const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
+  const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
+  const primaryLabels = db.prepare("SELECT src_title, src_categories, src_tags FROM listing WHERE id = ?");
+  const writeTags = eventTagWriter(db);
+  const link = db.prepare("UPDATE listing SET event_id = ?, is_primary = ? WHERE id = ?");
 
-  db.prepare("UPDATE event SET is_canonical = 0, dedupe_group_id = NULL WHERE status = 'active'").run();
-  const setGroup = db.prepare("UPDATE event SET dedupe_group_id = ?, is_canonical = ? WHERE id = ?");
-  for (const [canonicalId, memberIds] of groups) {
-    for (const memberId of memberIds) {
-      setGroup.run(canonicalId, memberId === canonicalId ? 1 : 0, memberId);
+  // Primaries are chosen afresh each run, so clear them all before linking, or the one-primary index would trip mid-way.
+  db.prepare(
+    `UPDATE listing SET is_primary = 0 WHERE is_primary = 1 AND id IN (
+       SELECT l.id FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL})`,
+  ).run(cutoff);
+
+  const claimed = new Set<string>();
+  for (const [primaryId, memberIds] of groupDuplicates(rows)) {
+    const candidates = [primaryId, ...memberIds].map((id) => eventOf.get(id) ?? null);
+    let eventId = candidates.find((id): id is string => id !== null && !claimed.has(id));
+    if (!eventId) {
+      eventId = ulid(now());
+      insertEvent.run(eventId, nowIso, nowIso, primaryId);
     }
+    claimed.add(eventId);
+    clearPrimary.run(eventId);
+    for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
+    refreshEvent.run(nowIso, primaryId, eventId);
+    // Tags follow the primary listing, decided here like category and never re-derived when serving.
+    const primary = primaryLabels.get(primaryId) as { src_title: string; src_categories: string; src_tags: string };
+    writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
   }
+  // Only once every listing is linked: until then a listing of a later group can still point at an event it is leaving, and the
+  // host is never changed again.
+  for (const eventId of claimed) {
+    const host = hostless.get(eventId) as { name: string } | null;
+    const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
+    if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
+  }
+
+  db.prepare(
+    `UPDATE event SET state = 'delisted', updated_at = ?
+     WHERE state = 'active' AND origin = 'source' AND NOT EXISTS (
+       SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`,
+  ).run(nowIso);
 }
 
 /**
@@ -371,7 +493,7 @@ function pruneOldRawPayloads(db: Database, now: () => Date): void {
   const cutoff = new Date(now().getTime() - RAW_PAYLOAD_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   db.prepare(
     `DELETE FROM raw_payload
-     WHERE source IS NOT NULL AND fetched_at < ?
+     WHERE fetched_at < ?
        AND id NOT IN (SELECT id FROM raw_payload GROUP BY source, source_event_id HAVING fetched_at = MAX(fetched_at))`,
   ).run(cutoff);
 }

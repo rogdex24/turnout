@@ -1,4 +1,4 @@
-# A fresh install to the phone step: Skip on Welcome, then accept the notice. Run with runFlow from the flows that sign in.
+# A fresh install to the phone step: Skip on Welcome, then accept the notice and say Not now to sharing usage data. Run with runFlow from the flows that sign in.
 appId: com.turnout.app.e2e
 name: open sign-in
 ---
@@ -27,6 +27,12 @@ name: open sign-in
     timeout: 15000
 - tapOn:
     id: agree
+- extendedWaitUntil:
+    visible:
+      id: usage
+    timeout: 10000
+- tapOn:
+    id: usage-no
 - extendedWaitUntil:
     visible:
       id: sign-in

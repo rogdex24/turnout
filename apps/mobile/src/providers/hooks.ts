@@ -39,6 +39,8 @@ export function useGate(): Gate {
     welcomeSeen: flags.welcomeSeen,
     acceptedNotice: flags.acceptedNotice,
     noticeVersion: NOTICE_VERSION,
+    usageAnswered: flags.usageAnswer !== null,
+    locationAnswered: flags.locationAsked,
     me: { data: session.status === "signed_in" ? me.data : undefined, failed: me.isError || stalledOffline },
   });
 }

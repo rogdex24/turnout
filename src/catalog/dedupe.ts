@@ -1,6 +1,6 @@
 import { istCalendarDate } from "../utils/time.js";
 import { hasRealVenue, sourceTrustTier } from "./listability.js";
-import type { EventRow } from "./types.js";
+import type { ListingRow } from "./types.js";
 
 // data-model.md 8.2's "venue-name fallback" match rule (Phase 1 has no
 // resolved venue_id yet, so this is the applicable strong-match rule):
@@ -117,16 +117,16 @@ function venueSimilarity(a: string | null, b: string | null): number {
  * is what made an identically titled event at the identical minute fail to
  * match just because one listing left the field blank.
  */
-function venuePermitsMatch(a: EventRow, b: EventRow): boolean {
+function venuePermitsMatch(a: ListingRow, b: ListingRow): boolean {
   if (!hasRealVenue(a.venueName) || !hasRealVenue(b.venueName)) return true;
   return venueSimilarity(a.venueName, b.venueName) >= VENUE_NAME_THRESHOLD;
 }
 
-function isSameRawRecord(a: EventRow, b: EventRow): boolean {
+function isSameRawRecord(a: ListingRow, b: ListingRow): boolean {
   return a.source === b.source && a.sourceEventId === b.sourceEventId;
 }
 
-function withinMatchWindow(a: EventRow, b: EventRow): boolean {
+function withinMatchWindow(a: ListingRow, b: ListingRow): boolean {
   if (a.timeKind !== b.timeKind) return false;
   if (a.timeKind === "date-only")
     return istCalendarDate(new Date(a.startsAt)) === istCalendarDate(new Date(b.startsAt)) && venuePermitsMatch(a, b);
@@ -143,7 +143,7 @@ function withinMatchWindow(a: EventRow, b: EventRow): boolean {
  * Everything it skips would have failed withinMatchWindow anyway, so the
  * reachable pair set is unchanged; only the work to find it shrinks.
  */
-function matchWindowNeighbors(rows: EventRow[]): number[][] {
+function matchWindowNeighbors(rows: ListingRow[]): number[][] {
   // Every index below comes from rows.map, so startTimes, rows and neighbors
   // all have an entry for it.
   const startTimes = rows.map((row) => new Date(row.startsAt).getTime());
@@ -186,7 +186,7 @@ function matchWindowNeighbors(rows: EventRow[]): number[][] {
  * Candidate pairs come from matchWindowNeighbors, which bounds the scan to
  * the relevant time window rather than comparing every row against every other.
  */
-export function groupDuplicates(rows: EventRow[], titleThreshold: number = DEFAULT_TITLE_THRESHOLD): Map<string, string[]> {
+export function groupDuplicates(rows: ListingRow[], titleThreshold: number = DEFAULT_TITLE_THRESHOLD): Map<string, string[]> {
   const sorted = [...rows].sort(
     (a, b) =>
       Number(hasRealVenue(b.venueName)) - Number(hasRealVenue(a.venueName)) ||

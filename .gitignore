@@ -21,7 +21,7 @@ playwright-report/
 google-services.json
 
 # reference images for the design board: kept on the developer's machine
-docs/design/mobile-board/refs/
+docs/product/design/mobile-board/refs/
 
 # visual diff reports (scripts/visual-diff.ts)
 visual-diff-report/
@@ -40,4 +40,4 @@ apps/mobile/.maestro/visual-run/
 # screenshots: attach to the PR, never commit (history was rewritten on 2026-12-03 to remove 84 MB of them)
 shots/
 docs/screenshots/
-docs/review/**/*.png
+docs/technical/review/**/*.png

@@ -1,51 +1,32 @@
 # Screenshots
 
-Plan A27. The Play listing needs 2 to 8 phone screenshots. They come from the same pinned device runs as the visual
-baselines, so the listing shows the real screens drawn from Storybook fixtures (made-up people, made-up shows), never a
-real person, a real ticket or a real phone number.
+Both stores take the same shots. Play needs 2 to 8 phone screenshots; the App Store needs at least one 6.9 inch (1320 by 2868) or 6.5 inch iPhone set, up to 10 (https://developer.apple.com/help/app-store-connect/reference/screenshot-specifications). They come from the pinned device runs that make the visual baselines, so they show the real screens drawn from Storybook fixtures (made-up events, hosts and first names), never a real person, a real review or a real phone number.
 
 ## Where the pictures come from
 
-`apps/mobile/.maestro/visual/baselines/<target>/<story>/<theme>-<text>.png`, in Git LFS. A CI device run makes them and
-`bun scripts/visual-accept.ts <run-id>` commits them (`docs/plans/mobile-visual-testing.md`). Use the `android-large` target,
-`light-default.png` for the listing (the phone-sized, default text, light theme shot).
+`apps/mobile/.maestro/visual/baselines/<target>/<story>/<theme>-<text>.png`, in Git LFS. A CI device run makes them and `bun scripts/visual-accept.ts <run-id>` commits them (`docs/technical/plans/mobile-visual-testing.md`). Use `android-large` for Play and `ios-large` for the App Store, `light-default.png` (light theme, default text).
 
-State of the baselines on 2026-10-31: every target has a file for each story in `stories.json`, theme and text size (200
-per target). `docs/release-gate.md`, item 2, names the device runs they came from.
+## The list, in store order
 
-## The list, in the order Play shows them
+| # | What it shows | Story id | In `stories.json` today | Caption |
+| --- | --- | --- | --- | --- |
+| 1 | This week's events | `screens-home--loaded` | Yes | Find something on in Hyderabad this weekend |
+| 2 | One event, with the newcomer details | `screens-event--ready` | Yes | Know what happens when you arrive alone |
+| 3 | The going-alone count on an event | The going-alone story added by the going-alone branch on `Screens/Event` | No | See how many are going alone through Turnout |
+| 4 | Reviews on an event | `screens-eventreviews--three` | No | Reviews from people who went |
+| 5 | A host's page | `screens-host--loaded` | No | Follow a host and hear about new dates |
+| 6 | Saved events | `screens-saved--loaded` | No | Save an event and get a reminder |
+| 7 | Writing a review | `screens-reviewform--empty` | No | Leave one line for the next person |
+| 8 | Sign in | `screens-signinphone--empty` | Yes | A code on WhatsApp, no password |
 
-| # | What it shows | Story id (`screens-<screen>--<story>`) | Baseline folder | In `stories.json` | Caption for the listing |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Shows coming up | `screens-home--loaded` | `home` | Yes | Pick a show you have a ticket for |
-| 2 | One show, and how it works | `screens-show--ready` | `show` | Yes | See who else is going |
-| 3 | Plan with a confirmed group | `screens-plan--group-confirmed` | `plan-group-confirmed` | Yes | We put you in a small group |
-| 4 | Meet card three hours before | `screens-meet--open-to-check-in` | `meet-open` | Yes | See where to meet, and how far it is |
-| 5 | Group chat | `screens-thread--conversation` | `thread` | Yes | Chat with your group |
-| 6 | After the show | `screens-after--ready` | `after` | Yes | Tell us how it went. Only we see it |
-| 7 | Your profile | `screens-profile--filled` | `profile` | Yes | One photo, your first name |
-| 8 | Sign in | `screens-signinphone--empty` | `sign-in-phone` | Yes | A code on WhatsApp, no password |
+The first two are enough to submit if the others are not ready. Reels have no Storybook screen (the feed is an Instagram embed), so no reel shot goes in; a reel frame would also show someone else's video.
 
-The first two are the minimum if the others are not ready by Wed 11-11. The sign-in code and "not on WhatsApp" screens
-(`sign-in-code`, `sign-in-not-on-whatsapp`) are baselines too, but they are not selling shots, so they stay out of the
-listing.
-
-Story names above come from the `Screens/*` stories (for example `Screens/Plan` has `GroupConfirmed`, `Screens/Meet` has
-`OpenToCheckIn`, `Screens/Thread` has `Conversation`, `Screens/After` has `Ready`, `Screens/Profile` has `Filled`).
+Owner step before the shots exist: add the five "No" stories to `apps/mobile/.maestro/visual/stories.json`, run `mobile-device.yml` by hand on the release commit, and accept the run with `scripts/visual-accept.ts`. Adding them without accepting a run makes `visual-compare.sh` fail the target, so do both in one change.
 
 ## Rules for the images
 
-- Light theme, default text, `android-large`. The dark and largest-text shots stay baselines only.
-- Play's size rule: each side between 320 and 3840 pixels, and the long side no more than twice the short side (check the
-  current rule in Play Console on the day). The `android-large` shot is 1440 by 3120 and the `android-small` shot is
-  720 by 1520, both a little taller than 2 to 1. Crop the status bar and the bottom gesture bar so the long side fits
-  (1440 by 2880 works). The cropped file is a derived copy; do not commit it over a baseline.
+- Light theme, default text. The dark and largest-text shots stay baselines only.
+- Play: each side between 320 and 3840 pixels, and the long side no more than twice the short side. The `android-large` shot is 1440 by 3120, a little taller than 2 to 1, so crop the status bar and the gesture bar to 1440 by 2880. The App Store takes the `ios-large` shot as it is if it matches an accepted size; otherwise scale it to 1320 by 2868. The cropped or scaled file is a derived copy; do not commit it over a baseline.
 - The clock in every shot reads 9:41 (`device-run.sh` pins it).
-- No device frame is needed. If the owner adds one, do not hide the text.
-- Captions are plain, say what the screen does, and never say "verified" or "safe".
-- Also needed by Play, not drawn from baselines: a 512 by 512 icon and a 1024 by 500 feature graphic. Owner step.
-
-## Steps for the owner
-
-1. After the first accepted device run (`scripts/visual-accept.ts`), `git lfs pull` the `android-large` baselines.
-2. Crop to the Play aspect ratio and upload in the order above.
+- Captions are plain, say what the screen does, and never say "verified" or "safe". If the owner adds a caption band on the image, use the captions above as written.
+- Also needed: the Play 512 by 512 icon and 1024 by 500 feature graphic, and the App Store 1024 by 1024 icon. The brief is in `docs/product/launch-kit.md`.

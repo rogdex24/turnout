@@ -31,8 +31,16 @@ describe("reels", () => {
     const { feed } = await reelWorld();
     const body = await feed();
     expect(body.reels.map((r) => r.shortcode)).toEqual(["AAAAA3", "AAAAA2", "AAAAA1"]);
-    expect(body.reels[0]).toMatchObject({ source: "instagram", showId: "ev-soon", showTitle: "Soon show", saved: false });
+    expect(body.reels[0]).toMatchObject({ source: "instagram", eventId: "ev-soon", eventTitle: "Soon show", saved: false, hostId: null });
     expect(body.next).toBeNull();
+  });
+
+  test("a reel carries its event's host, so the app can say whose reel was watched", async () => {
+    const { t, feed } = await reelWorld();
+    const at = t.clock().toISOString();
+    t.db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES ('org-1', 'Club', 'club', ?, ?)").run(at, at);
+    t.db.query("UPDATE event SET organiser_id = 'org-1' WHERE id = 'ev-soon'").run();
+    expect((await feed()).reels.map((r) => r.hostId)).toEqual(["org-1", "org-1", "org-1"]);
   });
 
   test("pages on the cursor", async () => {
@@ -85,7 +93,7 @@ describe("reels", () => {
     seedShow(t.db, { id: "ev-day", title: "Day show", startsAt: "2026-10-26T18:30:00.000Z", timeKind: "date-only" });
     addReel(t.db, "ev-day", "DAYDAY", t.clock());
     const today = (await feed()).reels.find((r) => r.shortcode === "DAYDAY");
-    expect(today).toMatchObject({ showId: "ev-day", isAllDay: true });
+    expect(today).toMatchObject({ eventId: "ev-day", isAllDay: true });
     expect((await feed()).reels.find((r) => r.shortcode === "AAAAA1")?.isAllDay).toBe(false);
     t.clock.advance(13 * HOUR); // 00:30 IST on the 28th
     expect(listReels(t.db, me.memberId, undefined, t.clock()).reels.find((r) => r.shortcode === "DAYDAY")).toBeUndefined();

@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { activePlan, assertNever, badgeCount, groupPlans, isTerminal, needsPerson, othersCount, PLAN_POLL_MS, planPollMs } from "./plan";
 import { PLANS, planFixture } from "./planFixtures";
 

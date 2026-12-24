@@ -28,6 +28,21 @@ test("parses Luma geo discover page into raw Hyd events", () => {
   expect(shell?.startsAt).toBe("2026-09-08T08:30:00.000Z");
 });
 
+test("the host is the calendar, or the first named host when the calendar is a personal one", () => {
+  expect(parseDiscoverPage(page).events.map((event) => event.organiserName)).toEqual([
+    "Shell E4 - Energy Transition Track 2026",
+    "T-Hub",
+    "GPU Calendar",
+  ]);
+  const entry = page.entries[0];
+  const personal = { ...entry.calendar, name: "Personal", is_personal: true };
+  const hostOf = (overrides: object) => parseDiscoverEntry({ ...entry, ...overrides })?.organiserName;
+  expect(hostOf({ calendar: personal })).toBe("Example Host 1");
+  expect(hostOf({ calendar: personal, hosts: [{ name: " " }, { name: "Asha  Rao " }] })).toBe("Asha Rao");
+  expect(hostOf({ calendar: null })).toBe("Example Host 1");
+  expect(hostOf({ calendar: personal, hosts: [] })).toBeNull();
+});
+
 test("parseDiscoverEntry maps ticket_info.is_free", () => {
   const entry = JSON.parse(fs.readFileSync(path.join(fixturesDir, "luma-entry-sample.json"), "utf8"));
   const raw = parseDiscoverEntry(entry);
@@ -54,6 +69,7 @@ function raw(overrides: Partial<LumaRawEvent> = {}): LumaRawEvent {
     isFree: true,
     locationType: "offline",
     calendarName: "Hyd Builders",
+    organiserName: "Hyd Builders",
     ...overrides,
   };
 }
@@ -83,6 +99,7 @@ test("normalises a Luma event into one occurrence keyed by start day", () => {
   expect(occurrence?.isFree).toBe(true);
   expect(occurrence?.sourceUrl).toBe("https://luma.com/hyd-meetup");
   expect(occurrence?.categories).toEqual(["Hyd Builders"]);
+  expect(occurrence?.organiser).toBe("Hyd Builders");
 });
 
 test("sync stores Luma rows under source=luma without breaking sibling sources", async () => {
@@ -102,7 +119,7 @@ test("sync stores Luma rows under source=luma without breaking sibling sources",
   });
   expect(result.created).toBe(1);
   expect(result.sourceErrors).toEqual({});
-  const row = db.prepare("SELECT source, title, source_url AS sourceUrl FROM event WHERE status = 'active'").get() as {
+  const row = db.prepare("SELECT source, title, booking_url AS sourceUrl FROM event_summary WHERE state = 'active'").get() as {
     source: string;
     title: string;
     sourceUrl: string;

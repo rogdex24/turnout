@@ -1,16 +1,25 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
-import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
-import { type AppLinksConfig, goWithGroupLink } from "./appLinks.js";
-import { groupEligibility } from "./groupEligible.js";
+import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
+import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
-import { collapseRuns, facetCounts, loadEligibleEvent, queryListingEvents, readFilters } from "./queries.js";
-import { Detail, GoFallback, NotFound } from "./site/Detail.js";
+import {
+  ALL_DAYS,
+  collapseRuns,
+  facetCounts,
+  loadEligibleEvent,
+  loadNewcomerDetails,
+  loadPublicOrganiser,
+  queryListingEvents,
+  readFilters,
+} from "./queries.js";
+import { Detail, type DetailReviews, NotFound } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
+import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, FacetCounts, ListingFilters, NowFn } from "./types.js";
+import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 
 export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
@@ -178,26 +187,50 @@ export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog
   return htmlResponse(renderListing(rows, filters, facetCounts(db, filters, now, defaultDays), now, prog.title, prog.lede));
 }
 
-export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, appLinks?: AppLinksConfig): Response {
-  const row = loadEligibleEvent(db, publicId);
-  if (!row) return htmlResponse(notFoundPage(), 404);
-  // Only a show that group rules accept right now gets the link, so a free, closed or unplaced show shows nothing for it.
-  const groupLink = groupEligibility(row, now()).eligible ? goWithGroupLink(appLinks, row.publicId) : null;
-  return htmlResponse(renderDetail(row, origin, groupLink));
+/** Past the end its source gave, or a day past the start of one with no end, since some run late into the night. */
+function isOver(row: EventCard, now: Date): boolean {
+  const start = Date.parse(row.startsAt);
+  const end = row.endsAt ? Date.parse(row.endsAt) : Number.NaN;
+  return now.getTime() >= (end > start ? end : start + DAY_MS);
 }
 
-/** /e/<id>/go: the page a "Go with a group" link opens on a phone that does not have the app. */
-export function goFallbackPage(
-  db: Database,
-  publicId: string,
-  appLinks: AppLinksConfig | undefined,
-  contactEmail: string | null,
-): Response {
-  const row = loadEligibleEvent(db, publicId);
+export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView): Response {
+  const row = loadEligibleEvent(db, publicId, now);
   if (!row) return htmlResponse(notFoundPage(), 404);
-  const children = <GoFallback row={row} playStoreUrl={appLinks?.playStoreUrl ?? null} contactEmail={contactEmail} />;
-  return htmlResponse(renderDocument({ title: row.title, children }));
+  const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
+  const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
+    organiserId: string | null;
+    seriesId: string | null;
+  };
+  const rollups = {
+    rollup: reviewRollup(db, "event", row.id),
+    reviews,
+    host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
+    series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
+  };
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()));
+  onView?.("event", row.id);
+  return htmlResponse(html);
 }
+
+export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, onView?: OnView): Response {
+  const organiser = loadPublicOrganiser(db, slug);
+  if (!organiser) return htmlResponse(notFoundPage(), 404);
+  const filters = readFilters(url);
+  filters.organiserId = organiser.id;
+  const rows = queryListingEvents(db, filters, now, 200, ALL_DAYS);
+  const html = renderDocument({
+    title: organiser.name,
+    children: (
+      <OrganiserPage organiser={organiser} entries={collapseRuns(rows, now())} rating={reviewRollup(db, "organiser", organiser.id)} />
+    ),
+  });
+  onView?.("host", organiser.id);
+  return htmlResponse(html);
+}
+
+/** The latest visible reviews an event page shows under its rating. */
+const DETAIL_REVIEWS = 5;
 
 export function venuePage(db: Database, url: URL, now: NowFn, slug: string): Response {
   const nameKey = slug.replace(/-/g, " ");
@@ -222,16 +255,20 @@ function renderListing(
 ): string {
   return renderDocument({
     title: heading,
-    children: <Listing entries={collapseRuns(rows)} filters={filters} facets={facets} now={now()} heading={heading} lede={lede} />,
+    children: <Listing entries={collapseRuns(rows, now())} filters={filters} facets={facets} now={now()} heading={heading} lede={lede} />,
   });
 }
 
-function renderDetail(row: EventCard, origin: string, groupLink: string | null): string {
-  return renderDocument({ title: row.title, jsonLd: buildEventJsonLd(row, origin), children: <Detail row={row} groupLink={groupLink} /> });
+function renderDetail(row: EventCard, host: NewcomerDetails, origin: string, reviews: DetailReviews, over: boolean): string {
+  return renderDocument({
+    title: row.title,
+    jsonLd: buildEventJsonLd(row, host, origin, over),
+    children: <Detail row={row} host={host} reviews={reviews} over={over} />,
+  });
 }
 
 /** data-model.md §10.3 schema.org/Event — only for listing-eligible (active canonical) detail pages. */
-function buildEventJsonLd(row: EventCard, origin: string): object {
+function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string, over: boolean): object {
   const startLocal = row.timeKind === "date-only" ? istCalendarDate(new Date(row.startsAt)) : toIstOffset(row.startsAt);
   const offersUrl = publicSourceUrl(row.sourceUrl);
   const offers: Record<string, unknown> = {
@@ -279,8 +316,17 @@ function buildEventJsonLd(row: EventCard, origin: string): object {
     location: place,
     description: row.description ?? row.title,
     url: eventUrl,
-    offers,
   };
+  if (!over) jsonLd.offers = offers;
+  if (host.organiserName && host.organiserSlug) {
+    const sameAs = [host.instagram ? instagramUrl(host.instagram) : null, host.website].filter((link): link is string => link !== null);
+    jsonLd.organizer = {
+      "@type": "Organization",
+      name: host.organiserName,
+      url: `${origin}/o/${host.organiserSlug}`,
+      ...(sameAs.length ? { sameAs } : {}),
+    };
+  }
   // Omit endDate when missing or end ≤ start (invalid for schema.org/Event).
   if (row.endsAt) {
     const startMs = Date.parse(row.startsAt);

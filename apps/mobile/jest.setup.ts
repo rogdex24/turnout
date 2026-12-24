@@ -22,14 +22,22 @@ jest.mock("@/api/pushNative", () => ({
   },
 }));
 
-// Nor does the phone's location service; the meet card tests pass their own fake.
+// Nor does its location service: this phone was never asked, and has no place to give. A test puts its own answers on the mock.
 jest.mock("@/api/locationNative", () => ({
   nativeLocation: {
-    permission: async () => ({ status: "undetermined", canAskAgain: true }),
-    requestPermission: async () => ({ status: "denied", canAskAgain: false }),
-    watch: async () => () => undefined,
+    permission: jest.fn(async () => ({ status: "undetermined", canAskAgain: true })),
+    requestPermission: jest.fn(async () => ({ status: "denied", canAskAgain: false })),
+    enabled: jest.fn(async () => true),
+    lastKnown: jest.fn(async () => null),
+    current: jest.fn(async () => null),
   },
 }));
+
+// Nor its random source, which Node has. Loaded here and not per call: a batch of counts can be sent after its test has ended.
+jest.mock("expo-crypto", () => {
+  const { randomUUID } = require("node:crypto");
+  return { randomUUID };
+});
 
 // The map is a native view with no Jest build. This stand-in draws the map as a view and each pin as a view named by its title.
 jest.mock("react-native-maps", () => {

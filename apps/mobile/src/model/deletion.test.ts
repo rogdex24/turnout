@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { groupWillBeTold } from "./deletion";
 import { PLANS, REVEAL_AT, SHOW_STARTS_AT } from "./planFixtures";
 

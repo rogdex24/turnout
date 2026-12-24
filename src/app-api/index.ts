@@ -16,7 +16,9 @@ import { whatsappOtpSender } from "./vendors/whatsappOtp.js";
 
 export type { AppContext } from "./context.js";
 export { ConfigError } from "./env.js";
+export { OUTBOUND_PREFIX, outboundRedirect } from "./outbound.js";
 export { afterRestore, RESTORE_MARKER_SUFFIX } from "./restore.js";
+export { countSiteView, SEARCH_LOG_PATH, searchLogResponse } from "./siteStats.js";
 export { runTickerPass, startTicker } from "./ticker.js";
 
 /** Where the app API lives. `cli.ts` sends every path under it here and everything else to the site. */
@@ -50,7 +52,7 @@ function fakeSender(config: AppConfig): OtpSender {
 }
 
 const DISK_STORE_WARNING =
-  "Photos and ticket files are on the local disk (OBJECT_STORE=disk) and nothing backs them up. Set OBJECT_STORE=s3 (docs/deploy.md, File storage).";
+  "Photos and ticket files are on the local disk (OBJECT_STORE=disk) and nothing backs them up. Set OBJECT_STORE=s3 (docs/technical/deploy.md, File storage).";
 
 /** Reads the settings (refusing to start on a bad one) and builds everything a handler needs. */
 export async function createAppContext(options: AppContextOptions): Promise<AppContext> {

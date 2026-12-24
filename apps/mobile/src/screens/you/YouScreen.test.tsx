@@ -1,103 +1,208 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { AppState, type AppStateStatus, Linking } from "react-native";
+import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
-import { clearTestClients, json, type RouteReply } from "@/api/testing";
-import { common } from "@/copy/common";
+import { clearTestClients, json, tokenPairBody } from "@/api/testing";
+import { home } from "@/copy/home";
 import { you } from "@/copy/you";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { YouScreen } from "./YouScreen";
 
 const mockSetConsent = jest.fn();
-jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: mockSetConsent }) }));
+jest.mock("@/analytics", () => ({
+  telemetry: () => ({ start: () => undefined, setConsent: mockSetConsent, track: () => undefined, setArea: () => undefined }),
+}));
 
 afterEach(() => {
   clearTestClients();
   mockSetConsent.mockClear();
 });
 
-async function open(me: MeResponse, routes: Record<string, RouteReply | RouteReply[]> = {}) {
+async function open(me: MeResponse) {
   const onOpen = jest.fn();
   const onSignOut = jest.fn();
-  const app = await createTestApp({ me, welcomeSeen: true, routes });
+  const app = await createTestApp({ me, welcomeSeen: true, routes: { "PUT /me/location": json(200, { area: "abids" }) } });
   app.queryClient.setQueryData(["me"], me);
-  await render(
+  const tab = (front: boolean) => (
     <AppProviders deps={app.deps}>
-      <YouScreen onOpen={onOpen} onSignOut={onSignOut} />
-    </AppProviders>,
+      <YouScreen front={front} onOpen={onOpen} onSignOut={onSignOut} />
+    </AppProviders>
   );
-  return { ...app, onOpen, onSignOut };
+  const { rerender } = await render(tab(true));
+  return { ...app, onOpen, onSignOut, setFront: (front: boolean) => rerender(tab(front)) };
 }
 
 describe("YouScreen", () => {
-  it("shows the handle check state, the notice version and a row for each page", async () => {
+  it("shows the first name, the notice version and a row for each page", async () => {
     const app = await open(meFixture());
-    expect(screen.getByText(you.social.state.pending)).toBeOnTheScreen();
+    expect(screen.getByText("Ananya")).toBeOnTheScreen();
     expect(screen.getByText(you.privacy.sub(NOTICE_VERSION))).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("you-blocked"));
-    expect(app.onOpen).toHaveBeenCalledWith("blocked");
-    await fireEvent.press(screen.getByTestId("you-grievance"));
-    expect(app.onOpen).toHaveBeenCalledWith("grievance");
-    await fireEvent.press(screen.getByTestId("you-delete-account"));
-    expect(app.onOpen).toHaveBeenCalledWith("deleteAccount");
+    for (const [id, target] of [
+      ["you-profile", "profile"],
+      ["you-notifications", "notifications"],
+      ["you-privacy", "privacy"],
+      ["you-terms", "terms"],
+      ["you-grievance", "grievance"],
+      ["you-delete-account", "deleteAccount"],
+    ] as const) {
+      await fireEvent.press(screen.getByTestId(id));
+      expect(app.onOpen).toHaveBeenLastCalledWith(target);
+    }
     await fireEvent.press(screen.getByTestId("you-sign-out"));
     expect(app.onSignOut).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the handle was approved", async () => {
-    await open(meFixture({ handle: { state: "approved" } }));
-    expect(screen.getByText(you.social.state.approved)).toBeOnTheScreen();
-  });
+  describe("Location", () => {
+    const phone = nativeLocation as jest.Mocked<typeof nativeLocation>;
+    const openSettings = jest.spyOn(Linking, "openSettings");
+    const on = `${you.location.title}, ${you.location.on}`;
+    const off = `${you.location.title}, ${you.location.off}`;
+    const row = (label: string) => screen.findByRole("button", { name: label });
 
-  it("offers women-only to a woman, and saves it at once with the whole profile", async () => {
-    const saved = meFixture({ profile: { groupPref: "women_only" } });
-    const app = await open(meFixture(), { "PATCH /me/profile": json(200, saved) });
-    expect(screen.getByText(you.womenOnly.sub)).toBeOnTheScreen();
-    await fireEvent(screen.getByTestId("you-women-only"), "valueChange", true);
-    await waitFor(() => expect(app.transport.callsTo("PATCH /me/profile")).toHaveLength(1));
-    expect(JSON.parse(String(app.transport.callsTo("PATCH /me/profile")[0]?.body))).toEqual({
-      firstName: "Ananya",
-      gender: "woman",
-      groupPref: "women_only",
+    let heard: ((state: AppStateStatus) => void)[] = [];
+    const listen = jest.mocked(AppState.addEventListener).getMockImplementation();
+    /** The person goes to the phone's settings and comes back. */
+    const back = () =>
+      act(async () => {
+        for (const state of ["background", "active"] as const) for (const listener of heard) listener(state);
+      });
+
+    beforeEach(() => {
+      openSettings.mockReset().mockResolvedValue(undefined);
+      heard = [];
+      jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+        heard.push(listener as (state: AppStateStatus) => void);
+        return { remove: () => undefined };
+      });
     });
-    await waitFor(() => expect(app.queryClient.getQueryData<MeResponse>(["me"])?.profile.groupPref).toBe("women_only"));
+    afterEach(() => {
+      jest.mocked(AppState.addEventListener).mockImplementation(listen);
+      phone.enabled.mockReset().mockResolvedValue(true);
+      phone.permission.mockReset().mockResolvedValue({ status: "undetermined", canAskAgain: true });
+      phone.requestPermission.mockReset().mockResolvedValue({ status: "denied", canAskAgain: false });
+    });
+
+    it("says On when the person and the phone both allow it, and opens the phone's settings", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      await open(meFixture());
+      await fireEvent.press(await row(on));
+      await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it("says Off to a person who said no on a phone that allows it, and a tap turns it on without the phone's question", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await fireEvent.press(await row(off));
+      expect(await row(on)).toBeOnTheScreen();
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("does not take a tap for the yes of the next person on this phone", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.transport.set("POST /auth/sign-out", { status: 204, text: "", retryAfter: null });
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await row(off);
+      let answer: () => void = () => undefined;
+      phone.enabled.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve(true);
+        }),
+      );
+      await fireEvent.press(await row(off));
+      await act(async () => {
+        await app.deps.session.signOut();
+        await app.deps.session.signIn(tokenPairBody("member-2", "next", 15 * 60_000, Date.now()));
+        answer();
+      });
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+      expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBeUndefined();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("asks the phone's question when it was never asked, then says On", async () => {
+      phone.requestPermission.mockImplementation(async () => {
+        phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+        return { status: "granted", canAskAgain: true };
+      });
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      expect(await row(on)).toBeOnTheScreen();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("stays Off after a fresh no, and opens the phone's settings once the phone will not ask again", async () => {
+      phone.requestPermission.mockImplementation(async () => {
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        return { status: "denied", canAskAgain: false };
+      });
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      await waitFor(() => expect(phone.requestPermission).toHaveBeenCalledTimes(1));
+      expect(openSettings).not.toHaveBeenCalled();
+      await fireEvent.press(await row(off));
+      await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+      expect(phone.requestPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it("says location is off for the whole phone, opens nothing, and the note goes once it is on", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      phone.enabled.mockResolvedValue(false);
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      expect(await screen.findByText(home.near.off)).toBeOnTheScreen();
+      expect(openSettings).not.toHaveBeenCalled();
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+      phone.enabled.mockResolvedValue(true);
+      await back();
+      expect(await row(on)).toBeOnTheScreen();
+      expect(screen.queryByText(home.near.off)).toBeNull();
+    });
+
+    it("says On when the person turned on Near me in another tab", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await row(off);
+      await app.setFront(false);
+      app.deps.localFlags.answerLocation(true);
+      await app.setFront(true);
+      expect(await row(on)).toBeOnTheScreen();
+    });
+
+    it("reads the phone again when the person comes back from its settings", async () => {
+      phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+      await open(meFixture());
+      expect(await row(off)).toBeOnTheScreen();
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      await back();
+      expect(await row(on)).toBeOnTheScreen();
+    });
   });
 
-  it("does not offer women-only to a man", async () => {
-    await open(meFixture({ profile: { gender: "man" } }));
-    expect(screen.queryByTestId("you-women-only")).toBeNull();
-  });
-
-  it("says so when the choice did not save, and keeps it off", async () => {
-    const app = await open(meFixture(), { "PATCH /me/profile": json(500, { error: { code: "server_error", message: "No." } }) });
-    await fireEvent(screen.getByTestId("you-women-only"), "valueChange", true);
-    expect(await screen.findByText(you.womenOnly.errors.server)).toBeOnTheScreen();
-    expect(app.queryClient.getQueryData<MeResponse>(["me"])?.profile.groupPref).toBe("open");
+  // The handle row, the women-only switch, blocked people, safety and how matching works left with go-together.
+  it("has no go-together rows, and no stopped line for a stopped member", async () => {
+    await open(meFixture({ status: "stopped" }));
+    for (const id of ["you-social", "you-women-only", "you-blocked", "you-safety", "you-how-matching", "you-stopped"]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
   });
 
   it("turns usage data off for PostHog, and on again", async () => {
     const app = await open(meFixture());
-    app.prefs.set(PREF_KEYS.analyticsConsent, "1");
+    app.prefs.set(PREF_KEYS.usageConsent, "1");
     await fireEvent(screen.getByTestId("you-usage"), "valueChange", false);
     expect(mockSetConsent).toHaveBeenLastCalledWith(false);
     await fireEvent(screen.getByTestId("you-usage"), "valueChange", true);
     expect(mockSetConsent).toHaveBeenLastCalledWith(true);
-  });
-
-  it("tells a stopped member that grouping has stopped, and keeps every row working", async () => {
-    const app = await open(meFixture({ status: "stopped" }));
-    expect(screen.getByText(common.groupingStopped)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("you-profile"));
-    expect(app.onOpen).toHaveBeenCalledWith("profile");
-    await fireEvent.press(screen.getByTestId("you-delete-account"));
-    expect(app.onOpen).toHaveBeenCalledWith("deleteAccount");
-    await fireEvent.press(screen.getByTestId("you-sign-out"));
-    expect(app.onSignOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not show the stopped line to an active member", async () => {
-    await open(meFixture());
-    expect(screen.queryByText(common.groupingStopped)).toBeNull();
   });
 });

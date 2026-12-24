@@ -25,10 +25,10 @@ let built: MapAssets | null = null;
 /**
  * MapLibre's stylesheet carries data-URI icons for controls we do not use (zoom, compass, fullscreen, geolocate, globe), the
  * popup, the scale and the control group. The map's chrome is ours (DESIGN.md, Chrome layout), so those rules go: about 7 KB
- * gzipped. What stays is the map, canvas, markers, attribution (its info button is an icon) and the control corners.
+ * gzipped. What stays is the map, canvas, markers, attribution (its info button is an icon) and its corner, the bottom right.
  */
 const UNUSED_MAPLIBRE_RULE =
-  /popup|scale|ctrl-logo|ctrl-group|ctrl-icon|ctrl-zoom|ctrl-compass|ctrl-geolocate|ctrl-fullscreen|ctrl-shrink|ctrl-globe|ctrl-terrain|ctrl-pitch|user-location|-ctrl button/;
+  /popup|scale|ctrl-logo|ctrl-group|ctrl-icon|ctrl-zoom|ctrl-compass|ctrl-geolocate|ctrl-fullscreen|ctrl-shrink|ctrl-globe|ctrl-terrain|ctrl-pitch|user-location|-ctrl button|cooperative-gesture|pseudo-fullscreen|^(?!.*ctrl-bottom-right).*ctrl-(?:top|bottom-left)/s;
 export const trimMaplibreCss = (css: string): string =>
   css.replace(/([^{}]+)\{([^{}]*)\}/g, (rule, selector: string) => (UNUSED_MAPLIBRE_RULE.test(selector) ? "" : rule));
 const trimMaplibre: BunPlugin = {

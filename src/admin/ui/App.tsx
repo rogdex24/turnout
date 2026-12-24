@@ -2,15 +2,15 @@ import {
   Ban,
   BellOff,
   CalendarDays,
+  ChartColumn,
   Clapperboard,
   Database,
-  Flag,
-  Funnel,
+  Hand,
   History,
-  IdCard,
-  Ticket,
+  MessageSquareText,
+  Search,
   UserCog,
-  Users,
+  UsersRound,
   VolumeX,
 } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -30,34 +30,34 @@ import {
 import { ThemeToggle } from "./components/theme-toggle";
 import { AccountPage, AccountsPage } from "./pages/accounts";
 import { BansPage } from "./pages/bans";
+import { ComingAlonePage } from "./pages/coming-alone";
 import { EventsPage } from "./pages/events";
-import { FunnelPage } from "./pages/funnel";
-import { HandlesPage } from "./pages/handles";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
+import { HostNumbersPage, NumbersPage } from "./pages/numbers";
+import { OrganisersPage } from "./pages/organisers";
 import { ReelsPage } from "./pages/reels";
-import { ReportsPage } from "./pages/reports";
+import { ReviewsPage } from "./pages/reviews";
 import { RunDetailPage } from "./pages/run-detail";
 import { RunsPage } from "./pages/runs";
-import { ShowsPage } from "./pages/shows";
+import { SearchesPage } from "./pages/searches";
 import { SourcesPage } from "./pages/sources";
-import { TicketsPage } from "./pages/tickets";
 import { Link, navigate, useLocation } from "./router";
 
 const NAV = [
   { to: "/runs", label: "Runs", icon: History },
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
+  { to: "/organisers", label: "Hosts", icon: UsersRound },
+  { to: "/numbers", label: "Numbers", icon: ChartColumn },
+  { to: "/searches", label: "Searches", icon: Search },
   { to: "/mutes", label: "Mutes", icon: VolumeX },
-  { to: "/tickets", label: "Tickets", icon: Ticket },
-  { to: "/handles", label: "Handles", icon: IdCard },
-  { to: "/shows", label: "Shows", icon: Users },
-  { to: "/reports", label: "Reports", icon: Flag },
   { to: "/accounts", label: "Accounts", icon: UserCog },
   { to: "/bans", label: "Ban list", icon: Ban },
   { to: "/notices", label: "Failed notices", icon: BellOff },
   { to: "/reels", label: "Reels", icon: Clapperboard },
-  { to: "/funnel", label: "Funnel", icon: Funnel },
+  { to: "/reviews", label: "Reviews", icon: MessageSquareText },
+  { to: "/coming-alone", label: "Coming alone", icon: Hand },
 ];
 
 function Page({ path }: { path: string }): ReactNode {
@@ -66,6 +66,8 @@ function Page({ path }: { path: string }): ReactNode {
   if (run) return <RunDetailPage key={run[1]} id={decodeURIComponent(run[1]!)} />;
   const account = /^\/accounts\/([^/]+)$/.exec(path);
   if (account) return <AccountPage key={account[1]} id={decodeURIComponent(account[1]!)} />;
+  const host = /^\/numbers\/([^/]+)$/.exec(path);
+  if (host) return <HostNumbersPage key={host[1]} id={decodeURIComponent(host[1]!)} />;
   switch (path.replace(/\/+$/, "")) {
     case "/runs":
       return <RunsPage />;
@@ -73,16 +75,14 @@ function Page({ path }: { path: string }): ReactNode {
       return <SourcesPage />;
     case "/events":
       return <EventsPage />;
+    case "/organisers":
+      return <OrganisersPage />;
+    case "/numbers":
+      return <NumbersPage />;
+    case "/searches":
+      return <SearchesPage />;
     case "/mutes":
       return <MutesPage />;
-    case "/tickets":
-      return <TicketsPage />;
-    case "/handles":
-      return <HandlesPage />;
-    case "/shows":
-      return <ShowsPage />;
-    case "/reports":
-      return <ReportsPage />;
     case "/accounts":
       return <AccountsPage />;
     case "/bans":
@@ -91,8 +91,10 @@ function Page({ path }: { path: string }): ReactNode {
       return <NoticesPage />;
     case "/reels":
       return <ReelsPage />;
-    case "/funnel":
-      return <FunnelPage />;
+    case "/reviews":
+      return <ReviewsPage />;
+    case "/coming-alone":
+      return <ComingAlonePage />;
     default:
       return <p className="text-muted-foreground text-sm">No such page. Pick one from the sidebar.</p>;
   }

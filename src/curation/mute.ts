@@ -8,6 +8,7 @@
 
 import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
+import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 
 export const MUTE_FIELDS = ["category", "source", "venue", "area", "title"] as const;
 export type MuteField = (typeof MUTE_FIELDS)[number];
@@ -67,16 +68,16 @@ export function removeMuteRule(db: Database, field: MuteField, value: string): b
   return db.prepare("DELETE FROM mute_rule WHERE field = ? AND value = ?").run(field, value.trim()).changes > 0;
 }
 
-/** How many active events each rule currently hides, for `mute list`. */
-export function countMuted(db: Database, field: MuteField, value: string): number {
+/** How many active events from today (IST) on a rule hides, for `mute list`. Past events stay active, so without the date the count would only grow. */
+export function countMuted(db: Database, field: MuteField, value: string, now: Date): number {
   // The rule may not exist yet (`mute add` previews its effect), so bind it as a
   // one-row table under the alias RULE_MATCHES_EVENT expects.
   return (
     db
       .prepare(
-        `SELECT COUNT(*) c FROM event, (SELECT ? AS field, ? AS value) r
-         WHERE event.status = 'active' AND ${RULE_MATCHES_EVENT}`,
+        `SELECT COUNT(*) c FROM event_summary AS event, (SELECT ? AS field, ? AS value) r
+         WHERE event.state = 'active' AND event.starts_at >= ? AND ${RULE_MATCHES_EVENT}`,
       )
-      .get(field, value) as { c: number }
+      .get(field, value, startOfDayIst(istCalendarDate(now))) as { c: number }
   ).c;
 }

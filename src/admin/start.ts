@@ -1,4 +1,5 @@
 import path from "node:path";
+import { excludedMembers } from "../social/stats.js";
 import { markSvg } from "../utils/brandMark.js";
 import { openDb } from "../utils/openDb.js";
 import { adminFilesFromEnv } from "./files.js";
@@ -14,6 +15,7 @@ const PAGES = [
   "/runs/:id",
   "/sources",
   "/events",
+  "/organisers",
   "/mutes",
   "/tickets",
   "/shows",
@@ -24,6 +26,11 @@ const PAGES = [
   "/bans",
   "/notices",
   "/reels",
+  "/reviews",
+  "/coming-alone",
+  "/numbers",
+  "/numbers/:id",
+  "/searches",
   "/funnel",
 ];
 
@@ -49,6 +56,7 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
     token: bind.token,
     files: adminFilesFromEnv(env),
     banPepper: env.BAN_PEPPER?.trim() || null,
+    excludedMembers: excludedMembers(env),
     agentRunsDir: path.join(dataDir, "agent-runs"),
     startRun: createRunStarter({ db: read, dbPath: path.resolve(dbPath), logDir: path.join(dataDir, "admin-runs") }),
   };

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
+import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import * as Clipboard from "expo-clipboard";
 import { SECRET_KEYS } from "@/api/secureStorage";
 import { json, type RouteReply, tokenPairBody } from "@/api/testing";
@@ -48,7 +49,7 @@ describe("CodeScreen", () => {
       challengeId: "c-1",
       phone: TEST_PHONE,
       code: "482913",
-      noticeVersion: "2026-12-09",
+      noticeVersion: NOTICE_VERSION,
     });
     expect(await secure.get(SECRET_KEYS.refreshToken)).not.toBeNull();
   });

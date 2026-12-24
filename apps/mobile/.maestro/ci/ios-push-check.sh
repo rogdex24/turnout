@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks on the iOS simulator that a push opens the screen its kind names. There is no APNs here: `xcrun simctl push` hands a sample
-# payload (push/handle-rejected.json, in the shape the Expo push service sends) to the booted simulator, and the app routes the tap
+# payload (push/event-reminder.json, in the shape the Expo push service sends) to the booted simulator, and the app routes the tap
 # as it would a real one. This proves the handler, not delivery.
 #   ios-push-check.sh
 # Needs on PATH: maestro and xcrun, with the e2e app installed on the booted simulator. Environment:
@@ -13,7 +13,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id="$(sed -n 's/^appId: //p' "$here/push/arm.yaml")"
-payload="$here/push/handle-rejected.json"
+payload="$here/push/event-reminder.json"
 debug="$HOME/.maestro/tests/ios-push"
 
 # The notification has to be readable in Notification Center, so the light theme and the default text size come back.

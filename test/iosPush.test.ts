@@ -13,8 +13,8 @@ describe("the iOS push check", () => {
     expect(arm).toBeGreaterThan(-1);
     expect(push).toBeGreaterThan(arm);
     expect(tap).toBeGreaterThan(push);
-    expect(script).toContain('payload="$here/push/handle-rejected.json"');
-    expect(await Bun.file(`${mobile}/.maestro/push/handle-rejected.json`).exists()).toBe(true);
+    expect(script).toContain('payload="$here/push/event-reminder.json"');
+    expect(await Bun.file(`${mobile}/.maestro/push/event-reminder.json`).exists()).toBe(true);
   });
 
   test("the flows are not in the workspace, which would run them without a push", async () => {

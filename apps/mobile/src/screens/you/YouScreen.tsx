@@ -1,68 +1,75 @@
+import { useQuery } from "@tanstack/react-query";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { useState } from "react";
+import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
+import { queryKeys } from "@/api/keys";
+import { locationAllowed, sameMember } from "@/api/location";
+import { nativeLocation } from "@/api/locationNative";
 import { analyticsConsent } from "@/api/prefs";
-import { runSave, SaveError } from "@/api/saveProfile";
-import { you } from "@/copy/you";
-import { draftFromMe, saveSteps, womenOnlyAvailable } from "@/model/profileForm";
 import { useDeps } from "@/providers/AppProviders";
-import { useApi, useMe } from "@/providers/hooks";
+import { useMe } from "@/providers/hooks";
+import { askForLocation, shareLocation } from "@/providers/location";
 import { type YouTarget, YouView } from "./YouView";
 
-const copy = you.womenOnly.errors;
-
-/** What a refused save of the women-only choice says. Only the choice is in play here, so a validation refusal names the rule. */
-function womenOnlyError(error: unknown): string {
-  if (!(error instanceof SaveError)) return copy.server;
-  if (error.reason.kind === "offline") return copy.offline;
-  if (error.reason.kind === "validation") return copy.invalid;
-  return copy.server;
+export interface YouScreenProps {
+  onOpen: (target: YouTarget) => void;
+  onSignOut: () => void;
+  /** False while another tab is in front: this one stays mounted, and Near me on Home can change what it says. */
+  front?: boolean;
 }
 
 /**
- * The You tab on the real account. The women-only switch saves at once with `PATCH /me/profile` (the profile and the choice go
- * together, so the body is built from the cached `me`), and the cached `me` is updated by the save so the switch follows the server.
- * "Share usage data" is a choice kept on this phone; turning it off stops PostHog and Sentry at once.
+ * The You tab on the real account. "Share usage data" is a choice kept on this phone; turning it off stops PostHog and Sentry.
+ * Location reads what the phone allows when the tab opens and each time the person comes back from the phone's settings.
  */
-export function YouScreen({ onOpen, onSignOut }: { onOpen: (target: YouTarget) => void; onSignOut: () => void }) {
-  const api = useApi();
-  const { queryClient, prefs } = useDeps();
+export function YouScreen({ onOpen, onSignOut, front = true }: YouScreenProps) {
+  const deps = useDeps();
+  const { prefs } = deps;
   const me = useMe().data;
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [usageData, setUsageData] = useState(() => analyticsConsent(prefs));
 
-  const draft = draftFromMe(me);
+  const { data: access, refetch } = useQuery({
+    queryKey: queryKeys.locationAccess(),
+    queryFn: async () => ({ allowed: await locationAllowed(prefs, nativeLocation), phoneOn: await nativeLocation.enabled() }),
+    networkMode: "always",
+    subscribed: front,
+  });
+  const [tapped, setTapped] = useState(false);
 
-  const setWomenOnly = async (next: boolean) => {
-    if (saving || draft.gender === null) return;
-    setSaving(true);
-    setError(null);
-    try {
-      const steps = saveSteps({ ...draft, groupPref: next ? "women_only" : "open" }, me, false);
-      await runSave({ api, queryClient, loadPhoto: () => Promise.reject(new Error("no photo")) }, steps);
-    } catch (failure) {
-      setError(womenOnlyError(failure));
-    } finally {
-      setSaving(false);
+  /** On, the row opens the phone's settings, the one place to turn it off. Off, it asks first: iOS has no switch there for an app that never asked. */
+  const onLocation = async () => {
+    setTapped(true);
+    const same = sameMember(prefs);
+    const before = (await refetch()).data;
+    // This tap is no yes from the next person on the phone.
+    if (!same()) return;
+    // The phone's own switch is not on this app's settings page, so the screen says where it is.
+    if (before?.phoneOn === false) return;
+    if (before?.allowed !== true) {
+      const asked = await askForLocation(deps, nativeLocation);
+      const allowed = (await refetch()).data?.allowed === true;
+      if (allowed) void shareLocation(deps, nativeLocation);
+      if (allowed || asked === "refused") return;
     }
+    await Linking.openSettings();
   };
 
   const setUsage = (next: boolean) => {
     setUsageData(next);
     telemetry(prefs).setConsent(next);
+    deps.localFlags.refresh();
   };
 
   return (
     <YouView
       firstName={me?.profile.firstName ?? null}
-      handleState={me?.handle.state ?? "missing"}
-      womenOnly={{ available: womenOnlyAvailable(draft), value: draft.groupPref === "women_only", saving, error }}
-      stopped={me?.status === "stopped"}
+      location={access?.allowed ?? null}
+      phoneLocationOff={tapped && access?.phoneOn === false}
       usageData={usageData}
       noticeVersion={me?.consent.noticeVersion ?? NOTICE_VERSION}
       onOpen={onOpen}
-      onWomenOnly={(next) => void setWomenOnly(next)}
+      onLocation={() => void onLocation().catch(() => undefined)}
       onUsageData={setUsage}
       onSignOut={onSignOut}
     />

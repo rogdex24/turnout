@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { render } from "@testing-library/react-native";
 import { MeetMap } from "./MeetMap";
 

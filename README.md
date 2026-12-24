@@ -77,8 +77,9 @@ curl 'http://localhost:3000/llms.txt'
 ```
 
 `GET /api/events` returns listing-eligible rows only (canonical, non-empty
-venue) in the `docs/data-model.md` §10.1 shape. Filters match the HTML site
-(`area`, `category`, `free`, `from`, `to`) plus `max_price`, `limit`
+venue) in the `docs/technical/data-model.md` §10.1 shape. Filters match the HTML site
+(`area`, `category`, `free`, `from`, `to`, and one tag per facet such as
+`skill=beginner` or `language=telugu`) plus `max_price`, `limit`
 (default 50, max 200), and optional `lat`/`lng`/`radius_km` distance sort.
 Detail pages emit `schema.org/Event` JSON-LD (omits `endDate` when end≤start; omits empty `streetAddress`). `robots.txt` and a real
 `sitemap.xml` (programmatic + event URLs) are served. `/free`,
@@ -130,11 +131,13 @@ reconciliation, using an in-memory SQLite database (`bun:sqlite` + `bun:test`).
    `(source, source_event_id, source_slot_id)`, which is the primary,
    exact-key dedupe: the same Communitie occurrence can never be stored
    twice, no matter how many times the sync runs.
-5. **Reconcile.** Any previously-active event not seen in the current run
-   gets one strike (`missed_runs += 1`); a second consecutive miss flips it
-   to `status = 'delisted'`. Rows are never deleted, matching
-   `data-model.md`'s audit-trail requirement. See `reconcileStale` in
-   `src/ingestion/sync.ts`.
+5. **Reconcile.** An active listing that has not started and is not in the
+   current run gets one strike (`missed_runs += 1`); a second miss in a row
+   sets `state = 'delisted'`. A source stops printing an event once it has
+   happened, so a listing that has started gets no strike and stays listed.
+   A source that failed or looks unhealthy gives no strikes. Rows are never
+   deleted, matching `data-model.md`'s audit-trail requirement. See
+   `reconcileStale` in `src/ingestion/sync.ts`.
 6. **Dedupe (secondary, fuzzy).** Active events on the same calendar day, at
    the same normalized venue name, with similar-enough titles (Jaccard
    token-set similarity) are grouped into a `dedupe_group_id`, with the
@@ -154,9 +157,9 @@ Each module owns its tables in a `schema.ts` (`catalog`, `ingestion`, `curation`
   counts and an error column if the run failed.
 
 Prices are stored in rupees. Multi-source adapters live under `src/ingestion/sources/`.
-See `docs/data-model.md` for the fuller Phase 2+ target shape.
+See `docs/technical/data-model.md` for the fuller Phase 2+ target shape.
 
 ## Research
 
-See `docs/research-communitie-sync.md` for the upsert, reconciliation and
+See `docs/technical/research/communitie-sync.md` for the upsert, reconciliation and
 dedupe patterns this implementation follows, and why.

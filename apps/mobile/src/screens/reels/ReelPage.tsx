@@ -15,9 +15,12 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SafeAreaView as TabSafeArea } from "react-native-screens/experimental";
+import { telemetry } from "@/analytics";
 import { reels } from "@/copy/reels";
 import { istDay, istWhen } from "@/model/planTime";
 import { reelInstagramUrl } from "@/model/reelEmbed";
+import { reelPlace } from "@/model/reelWatch";
+import { useDeps } from "@/providers/AppProviders";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { dimOnPress } from "@/ui/primitives/press";
@@ -27,9 +30,12 @@ import { useReduceMotion } from "@/ui/reduceMotion";
 import { useColors } from "@/ui/theme";
 import { HeartBurst } from "./HeartBurst";
 import { InstagramEmbed } from "./InstagramEmbed";
+import { useReelVisit } from "./useReelVisit";
 
-export interface ShowPageProps {
-  publicId: string;
+export interface EventPageProps {
+  eventId: string;
+  /** The show has settled on screen. Before that the page is only prepared, as the finger drags towards it. */
+  open: boolean;
   onBack: () => void;
 }
 
@@ -39,13 +45,18 @@ export interface ReelPageProps {
   height: number;
   /** The reel on screen. */
   active: boolean;
+  /** Its place in the feed, 0 for the first, and that of the reel that last settled on screen, which this may be. */
+  index: number;
+  settledIndex: number;
+  /** The Reels tab is what the person sees. */
+  onTab: boolean;
   /** Loaded: the reel on screen and the next one, while the tab is in front. */
   near: boolean;
   /** Buffer the video while it is not on screen (the next reel, once the one on screen has played a while). */
   prime: boolean;
   onToggleSave: (reel: Reel) => void;
   /** The show's page, drawn beside the reel: swiping left brings it in. It gets a way back to the reel. */
-  ShowPage: ComponentType<ShowPageProps>;
+  EventPage: ComponentType<EventPageProps>;
 }
 
 /** The clear top of the foot's gradient, where it fades into the video (DESIGN.md, Reels). */
@@ -79,7 +90,7 @@ const openOnInstagram = (shortcode: string) => void Linking.openURL(reelInstagra
  * One reel, one screen tall, the video filling it with the show's line on a scrim at the foot, with the show it is about one swipe to the left. The reel and the show's page are two pages of a
  * sideways pager, so the swipe follows the finger and a swipe right (or the show's back button) returns to the reel.
  */
-export function ReelPage({ reel, width, height, active, near, prime, onToggleSave, ShowPage }: ReelPageProps) {
+export function ReelPage({ reel, width, height, active, index, settledIndex, onTab, near, prime, onToggleSave, EventPage }: ReelPageProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
@@ -88,7 +99,7 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
   // Which reel the show is open for: a recycled page that now holds another reel reads as closed without a reset.
   const [openFor, setOpenFor] = useState<string | null>(null);
   const showOpen = openFor === reel.id;
-  // The show's page is mounted once the member starts towards it, so a reel that is only watched fetches and logs nothing.
+  // The show's page is mounted once the member starts towards it, so a reel that is only watched fetches nothing.
   const [showFor, setShowFor] = useState<string | null>(null);
   const [embed, setEmbed] = useState(() => healthy(reel.id));
   if (embed.reelId !== reel.id) setEmbed(healthy(reel.id));
@@ -157,6 +168,16 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
     return () => subscription.remove();
   }, [active, showOpen]);
 
+  // The show beside a reel is not a route, so its screen is named here, and the reel's again on the way back.
+  const { prefs } = useDeps();
+  const onShow = active && showOpen;
+  const wasOnShow = useRef(false);
+  useEffect(() => {
+    if (onShow) telemetry(prefs).screen("reels/event");
+    else if (active && wasOnShow.current) telemetry(prefs).screen("reels");
+    wasOnShow.current = onShow;
+  }, [active, onShow, prefs]);
+
   // A screen reader lands on the show's title when the show slides in.
   useEffect(() => {
     if (showOpen && showHeading.current) AccessibilityInfo.sendAccessibilityEvent(showHeading.current, "focus");
@@ -169,6 +190,8 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
     );
   const retryEmbed = () => setEmbed((was) => ({ ...was, mount: was.mount + 1, restarts: 0, failed: false }));
   const playing = active && !showOpen && !paused;
+  const [running, setRunning] = useState(false);
+  useReelVisit({ reel, position: index + 1, place: reelPlace({ index, settledIndex, onTab, eventOpen: showOpen }), running });
 
   return (
     <ScrollView
@@ -199,6 +222,7 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
                 active={playing}
                 prime={prime}
                 onFail={onEmbedFail}
+                onRunning={setRunning}
                 onGone={onEmbedGone}
               />
             ) : null}
@@ -238,14 +262,14 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
                   <Pressable
                     className="min-w-0 flex-1"
                     accessibilityRole="button"
-                    accessibilityLabel={reels.about(reel.showTitle, when)}
+                    accessibilityLabel={reels.about(reel.eventTitle, when)}
                     accessibilityHint={reels.openShow}
                     onPress={openShow}
                     style={dimOnPress}
                     testID="reel-show-line"
                   >
                     <Text variant="title" className="text-on-photo" numberOfLines={2}>
-                      {reel.showTitle}
+                      {reel.eventTitle}
                     </Text>
                     <Text variant="meta" tabular className="text-on-photo">
                       {when}
@@ -293,11 +317,11 @@ export function ReelPage({ reel, width, height, active, near, prime, onToggleSav
           ref={showHeading}
           accessible
           accessibilityRole="header"
-          accessibilityLabel={reel.showTitle}
+          accessibilityLabel={reel.eventTitle}
           className="absolute left-0 top-0"
           style={{ width: 1, height: 1 }}
         />
-        {showFor === reel.id || showOpen ? <ShowPage publicId={reel.showId} onBack={back} /> : null}
+        {showFor === reel.id || showOpen ? <EventPage eventId={reel.eventId} open={showOpen} onBack={back} /> : null}
       </View>
     </ScrollView>
   );

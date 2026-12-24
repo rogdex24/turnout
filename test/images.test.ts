@@ -1,9 +1,7 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { normalizeEvent, type RawEvent } from "../src/ingestion/sources/communitie.js";
 import { httpsCover } from "../src/ingestion/sources/shared.js";
 import { runSync } from "../src/ingestion/sync.js";
-import { migrate } from "../src/migrate.js";
 import { siteResponse } from "../src/web/index.js";
 import type { MapCollection } from "../src/web/map/types.js";
 import { communitieItems, memoryDb } from "./helpers.js";
@@ -56,17 +54,6 @@ test("Communitie prefers landscape, then preview, then portrait, and keeps the h
   expect(normalizeEvent(raw({ ...all, landscapeImageUrl: null }))[0]!.imageUrl).toBe("https://i.example/p.jpg");
   expect(normalizeEvent(raw({ portraitImageUrl: "https://i.example/v.jpg" }))[0]!.imageUrl).toBe("https://i.example/v.jpg");
   expect(normalizeEvent(raw({ landscapeImageUrl: "http://i.example/l.jpg" }))[0]).toMatchObject({ imageUrl: null, organiser: null });
-});
-
-test("a database from before image_url and organiser_name upgrades in place", () => {
-  const db = new Database(":memory:", { strict: true });
-  migrate(db);
-  db.exec("ALTER TABLE event DROP COLUMN image_url; ALTER TABLE event DROP COLUMN organiser_name;");
-  migrate(db);
-  const cols = (db.prepare("PRAGMA table_info(event)").all() as { name: string }[]).map((c) => c.name);
-  expect(cols).toContain("image_url");
-  expect(cols).toContain("organiser_name");
-  db.close();
 });
 
 test("/api/map carries imageUrl, organiser and our own trust counts", async () => {

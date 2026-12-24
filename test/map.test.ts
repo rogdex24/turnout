@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
+import { resolveOrganiserId } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { addMuteRule } from "../src/curation/mute.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import { siteResponse } from "../src/web/index.js";
 import type { MapCollection } from "../src/web/map/types.js";
 import { memoryDb } from "./helpers.js";
@@ -13,40 +15,27 @@ function seed() {
   const exact = resolveVenueId(db, { name: "Exact Hall", area: "other", latitude: 17.4165, longitude: 78.4392 })!;
   const rough = resolveVenueId(db, { name: "Rough Hall", area: "gachibowli" })!;
   const nowhere = resolveVenueId(db, { name: "Nowhere Hall", area: "other" })!;
-  const insert = db.prepare(
-    `INSERT INTO event (id, source_event_id, source_slot_id, title, starts_at, venue_id, venue_name, category, status, is_canonical,
-       source_url, content_hash, first_seen_at, last_seen_at, last_seen_run_id, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'comedy', ?, ?, 'u', 'h', ?, ?, 'r', ?)`,
-  );
-  const add = (
-    id: string,
-    venueId: string,
-    venueName: string,
-    startsAt: string,
-    opts: { status?: string; canonical?: number; run?: string } = {},
-  ) =>
-    insert.run(
+  const add = (id: string, venueId: string, venueName: string, startsAt: string, opts: { state?: "delisted"; run?: string } = {}) =>
+    putEvent(db, {
       id,
-      opts.run ?? id,
-      `slot-${id}`,
-      `Title ${id}`,
+      sourceEventId: opts.run ?? id,
+      slotId: `slot-${id}`,
+      title: `Title ${id}`,
       startsAt,
       venueId,
       venueName,
-      opts.status ?? "active",
-      opts.canonical ?? 1,
-      at(0),
-      at(0),
-      at(0),
-    );
+      category: "comedy",
+      url: "u",
+      state: opts.state,
+      at: at(0),
+    });
   add("a", exact, "Exact Hall", at(1));
   add("b", rough, "Rough Hall", at(2));
   add("run1", exact, "Exact Hall", at(2), { run: "run" });
   add("run2", exact, "Exact Hall", at(3), { run: "run" });
   add("lost", nowhere, "Nowhere Hall", at(1));
   add("late", exact, "Exact Hall", at(20));
-  add("gone", exact, "Exact Hall", at(1), { status: "delisted" });
-  add("dup", exact, "Exact Hall", at(1), { canonical: 0 });
+  add("gone", exact, "Exact Hall", at(1), { state: "delisted" });
   add("muted", exact, "Exact Hall", at(1), { run: "muted" });
   db.prepare("UPDATE event SET title = 'Muted show' WHERE id = 'muted'").run();
   addMuteRule(db, "title", "Muted show");
@@ -68,7 +57,49 @@ test("the map lists venues with listed events in the window and flags approximat
   db.close();
 });
 
-test("muted, duplicate, delisted and out-of-window events never appear", async () => {
+test("each event carries the tag ids decided at ingest, for the newcomer and activity filters", async () => {
+  const db = seed();
+  db.prepare("INSERT INTO event_tag (event_id, tag_id) VALUES ('a', 'audience:solo-friendly'), ('a', 'activity:quiz')").run();
+  const events = (await get(db)).features.flatMap((f) => f.properties.events);
+  expect(events.find((e) => e.id === "a")!.tags.sort()).toEqual(["activity:quiz", "audience:solo-friendly"]);
+  expect(events.find((e) => e.id === "b")!.tags).toEqual([]);
+  db.close();
+});
+
+test("an event names its host, as the site and the API do, never the name its listing printed", async () => {
+  const db = memoryDb();
+  const venueId = resolveVenueId(db, { name: "Exact Hall", area: "other", latitude: 17.4165, longitude: 78.4392 })!;
+  const add = (id: string, organiser: string, days: number) =>
+    putEvent(db, {
+      id,
+      title: `Title ${id}`,
+      venueId,
+      venueName: "Exact Hall",
+      category: "comedy",
+      startsAt: at(days),
+      at: at(0),
+      organiser,
+    });
+  add("own", "BOARD ROOM CLUB PVT LTD", 1);
+  add("other", "Board Room", 2);
+  add("copied", "An account that lists other people's events", 3);
+  // The operator names the host, gives it both of its events, and takes the third off the account that is not one.
+  const host = resolveOrganiserId(db, "Board Room Club", at(0));
+  db.query("UPDATE event SET organiser_id = ? WHERE id IN ('own', 'other')").run(host);
+  db.query("UPDATE event SET organiser_id = NULL WHERE id = 'copied'").run();
+
+  const map = await get(db);
+  const events = map.features.flatMap((f) => f.properties.events);
+  expect(Object.fromEntries(events.map((event) => [event.id, event.organiser]))).toEqual({
+    own: "Board Room Club",
+    other: "Board Room Club",
+    copied: null,
+  });
+  expect(map.organisers).toEqual({ "Board Room Club": { events: 2, sources: 1 } });
+  db.close();
+});
+
+test("muted, delisted and out-of-window events never appear", async () => {
   const db = seed();
   const ids = (await get(db)).features.flatMap((f) => f.properties.events.map((e) => e.id));
   expect(ids.sort()).toEqual(["a", "b", "run1"]);

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type CryptoKey, calculateJwkThumbprint, exportJWK, generateKeyPair, importPKCS8, importSPKI, type KeyObject } from "jose";
 import { DEFAULT_TUNABLES, type Tunables, tunables } from "../social/model/tunables.js";
+import { excludedMembers } from "../social/stats.js";
 import type { S3Config } from "../utils/objectStore.js";
 
 export const TURNOUT_ENVS = ["production", "staging", "development", "test"] as const;
@@ -55,6 +56,8 @@ export interface AppConfig {
   objectStore: "disk" | "s3" | "memory";
   filesDir: string;
   s3: S3Config | null;
+  /** Our own phones, by member id: their views, searches and booking clicks are accepted and not counted. The admin reads it too. */
+  statsExcludedMembers: readonly string[];
   tunables: Tunables;
   /** Names (never values) of the settings that were missing and filled with a random value for this run. */
   ephemeral: readonly string[];
@@ -71,6 +74,9 @@ export const STAGING_TEST_TOKEN_MIN_LENGTH = 32;
 const REVIEWER_PHONE = /^\+1\d{3}55501\d{2}$/;
 const E164 = /^\+[1-9]\d{6,14}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
+
+/** The oldest app build the server answers by default: the guide app. */
+export const DEFAULT_MIN_APP_VERSION = "0.2.0";
 
 function clean(value: string | undefined): string | undefined {
   const text = value?.trim();
@@ -230,8 +236,9 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     if (!/^\d{1,6}$/.test(capText)) problems.push("OTP_DAILY_CAP must be a whole number");
     else dailyCap = Number(capText);
   }
-  // Nothing is blocked until an operator sets a minimum: the app enforces it (apps/mobile model/appVersion.ts).
-  const minAppVersion = clean(env.MIN_APP_VERSION) ?? "0.0.0";
+  // The app enforces it (apps/mobile model/appVersion.ts). 0.2.0 is the guide app: older builds read the reels' old field names
+  // and the go-together screens. An operator can still set MIN_APP_VERSION higher.
+  const minAppVersion = clean(env.MIN_APP_VERSION) ?? DEFAULT_MIN_APP_VERSION;
   if (!VERSION.test(minAppVersion)) problems.push("MIN_APP_VERSION must look like 1.0.0");
   const platforms = (clean(env.PUSH_PLATFORMS) ?? "android").split(",").map((p) => p.trim());
   for (const platform of platforms)
@@ -308,6 +315,7 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     objectStore: store as AppConfig["objectStore"],
     filesDir: clean(env.FILES_DIR) ?? "data/files",
     s3,
+    statsExcludedMembers: excludedMembers(env),
     tunables: tunables({ otp: { dailyCap } }),
     ephemeral,
   };

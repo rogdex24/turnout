@@ -1,3 +1,5 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import { View } from "react-native";
 import { plan as copy } from "@/copy/plan";
 import type { StepState, PlanSteps as Steps } from "@/model/planSteps";

@@ -66,6 +66,13 @@ describe("each environment is its own user with its own data", () => {
     expect(read("deploy/litestream.yml")).toContain("- path: /data/production/production.db");
   });
 
+  test("the env template and the deploy steps name all three reviewer values: the server refuses to start on two", () => {
+    const step = /^4\. Add the production values[\s\S]*?^5\./m.exec(read("docs/technical/deploy.md"))?.[0];
+    const template = /# Add: .*/.exec(read("deploy/setup.sh"))?.[0];
+    for (const text of [step, template])
+      for (const name of ["REVIEWER_PHONE", "REVIEWER_OTP", "REVIEWER_UNTIL"]) expect(text).toContain(name);
+  });
+
   test("the restore runs as root before the app and leaves the marker the app acts on", () => {
     expect(directive(unit("turnout@.service"), "ExecStartPre")).toEqual(["+/srv/turnout/current/deploy/prestart.sh %i"]);
     const prestart = read("deploy/prestart.sh");

@@ -117,7 +117,7 @@ export function recordPushResults(
 ): NoticePushState | null {
   const at = now.toISOString();
   const insert = db.query(
-    `INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, status, error_code, created_at)
+    `INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, state, error_code, created_at)
      SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM notice WHERE id = ?) AND EXISTS (SELECT 1 FROM device WHERE id = ?)`,
   );
   return db
@@ -139,7 +139,7 @@ export function recordPushResults(
       if (state === "pending") {
         const tries = (
           db
-            .query("SELECT COUNT(DISTINCT created_at) AS n FROM push_delivery WHERE notice_id = ? AND status = 'failed'")
+            .query("SELECT COUNT(DISTINCT created_at) AS n FROM push_delivery WHERE notice_id = ? AND state = 'failed'")
             .get(claim.noticeId) as { n: number }
         ).n;
         const wait = Math.min(retry.maxSeconds, retry.baseSeconds * 2 ** Math.max(0, tries - 1));
@@ -167,7 +167,7 @@ export function receiptsDue(db: Database, now: Date, delayMinutes: number, limit
   return db
     .query(
       `SELECT id AS deliveryId, expo_ticket_id AS ticketId, device_id AS deviceId FROM push_delivery
-       WHERE status = 'ticketed' AND expo_ticket_id IS NOT NULL AND created_at <= ? ORDER BY created_at, id LIMIT ?`,
+       WHERE state = 'ticketed' AND expo_ticket_id IS NOT NULL AND created_at <= ? ORDER BY created_at, id LIMIT ?`,
     )
     .all(addMinutes(now, -delayMinutes).toISOString(), limit) as ReceiptDue[];
 }
@@ -181,13 +181,13 @@ export function recordReceipt(
   const at = now.toISOString();
   db.transaction(() => {
     if (outcome.ok) {
-      db.query("UPDATE push_delivery SET status = 'delivered', receipt_checked_at = ? WHERE id = ? AND status = 'ticketed'").run(
+      db.query("UPDATE push_delivery SET state = 'delivered', receipt_checked_at = ? WHERE id = ? AND state = 'ticketed'").run(
         at,
         due.deliveryId,
       );
       return;
     }
-    db.query("UPDATE push_delivery SET status = ?, error_code = ?, receipt_checked_at = ? WHERE id = ? AND status = 'ticketed'").run(
+    db.query("UPDATE push_delivery SET state = ?, error_code = ?, receipt_checked_at = ? WHERE id = ? AND state = 'ticketed'").run(
       outcome.gone ? "device_gone" : "failed",
       outcome.errorCode,
       at,
@@ -201,7 +201,7 @@ export function recordReceipt(
 export function expireReceipts(db: Database, now: Date): number {
   return db
     .query(
-      "UPDATE push_delivery SET status = 'failed', error_code = 'no_receipt', receipt_checked_at = ? WHERE status = 'ticketed' AND created_at < ?",
+      "UPDATE push_delivery SET state = 'failed', error_code = 'no_receipt', receipt_checked_at = ? WHERE state = 'ticketed' AND created_at < ?",
     )
     .run(now.toISOString(), addDays(now, -2).toISOString()).changes;
 }

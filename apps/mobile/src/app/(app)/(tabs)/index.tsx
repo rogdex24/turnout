@@ -6,9 +6,8 @@ export default function Home() {
   const router = useRouter();
   return (
     <HomeScreen
-      onOpenShow={(publicId) => router.push({ pathname: "/show/[publicId]", params: { publicId } })}
-      onOpenPlan={(planId) => router.push({ pathname: "/plans/[planId]", params: { planId } })}
-      onChangeHandle={() => router.push("/settings/social")}
+      onOpenEvent={(id) => router.push({ pathname: "/event/[id]", params: { id, from: "home" } })}
+      onSearch={() => router.push("/search")}
     />
   );
 }

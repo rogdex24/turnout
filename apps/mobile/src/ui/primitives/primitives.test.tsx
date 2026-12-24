@@ -75,6 +75,13 @@ describe("Chip", () => {
 });
 
 describe("Field", () => {
+  it("keeps a hidden label as the accessible name, and draws what goes after the input", async () => {
+    await render(<Field label="Search" hideLabel suffix={<Text>Clear</Text>} />);
+    expect(screen.getByLabelText("Search")).toBeOnTheScreen();
+    expect(screen.queryByText("Search")).toBeNull();
+    expect(screen.getByText("Clear")).toBeOnTheScreen();
+  });
+
   it("names the input by its label and shows help", async () => {
     await render(<Field label="First name" help="Your group sees this." />);
     expect(screen.getByLabelText("First name")).toBeTruthy();

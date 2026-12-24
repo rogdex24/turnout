@@ -1,5 +1,5 @@
 /**
- * Mobile tokens that DESIGN.md cannot hold, written by hand from docs/design/mobile-final/spec.md (sections 1 and 2).
+ * Mobile tokens that DESIGN.md cannot hold, written by hand from docs/product/design/mobile-final/spec.md (sections 1 and 2).
  * Data only: no React, no React Native, no Reanimated. Colors and type styles are generated (tokens.generated.ts).
  * test/mobileTokens.test.ts pins the font scaling caps and the pressed feedback below.
  */
@@ -76,6 +76,19 @@ export const springs = {
   snappy: { damping: 20, stiffness: 320, mass: 1 },
   gentle: { damping: 22, stiffness: 140, mass: 1 },
   reveal: { damping: 18, stiffness: 120, mass: 1 },
+} as const;
+
+/**
+ * The motion vocabulary's numbers (DESIGN.md, Mobile app, Motion): `enter` rises `enterOffset`, `reveal` rises `revealOffset` and
+ * staggers the first `revealCap` items by `revealStaggerMs`, `celebrate` scales to `celebrateScale`. Fades take `fadeMs` (`base`).
+ */
+export const motion = {
+  fadeMs: 250,
+  enterOffset: 12,
+  revealOffset: 8,
+  revealStaggerMs: 40,
+  revealCap: 6,
+  celebrateScale: 1.12,
 } as const;
 
 /** Loops (the finding pulse, the marquee bulbs, the equalizer) play a few times and stop. */

@@ -1,5 +1,8 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { GroupMember } from "@turnout/contract/app/groups";
-import { type Point, walkTo } from "./walk";
+import type { Point } from "./distance";
+import { walkTo } from "./walk";
 
 const MINUTE = 60_000;
 const IST_OFFSET_MS = 330 * MINUTE;

@@ -1,6 +1,8 @@
+// Parked: go-together
+// Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { MEMBERS } from "@/api/groupFixtures";
 import type { ThreadItem } from "@/model/thread";
+import { MEMBERS } from "@/screens/meet/fixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { type ThreadReady, ThreadView, type ThreadViewProps } from "./ThreadView";
 
