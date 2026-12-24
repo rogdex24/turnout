@@ -51,7 +51,7 @@ Everything the app keeps on the phone, where, and what removes it:
 | Cache key (`turnout.cacheKey`) | Same | 24 random bytes from `expo-crypto`, kept as 32 base64 characters, made once | Stays until uninstall; the file it protects is deleted at sign-out |
 | Access token | Memory only (`src/api/auth.ts`) | Never written to disk | Sign-out, process death |
 | Query cache (`turnout-query-cache` in the `turnout-cache` MMKV file) | MMKV, AES-256 | Key above | Sign-out, deletion |
-| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `analyticsConsent`, `locationAsked`, `locationSent` (when a place was last sent, never the place), `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names or locates a person beyond the random member id; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
+| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `usageConsent`, `locationAnswer`, `locationSent` (when a place was last sent, never the place), `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names or locates a person beyond the random member id; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
 | PostHog's own file (`turnout-posthog` MMKV, plain), only after a yes to usage data: its random ids, the member id, the area on the person, events not sent yet | MMKV, not encrypted | Every event in it has passed `before_send` (text scrubbed, no place, no person). An event can hold what was typed in search | Turning usage data off drops the events. Sign-out and deletion remove the events, the member and the ids. The app version last counted as an install and PostHog's project settings can stay |
 | Screen recordings not sent yet, only after a yes | PostHog's native part, in its own folder | Text, pictures and web views are hidden before a frame is made | Sent within minutes, then removed by the SDK. Turning usage data off, a sign-out and a deletion do not remove the ones still waiting, because the SDK has no call for it. They go within about half a minute, or in a later run once somebody says yes |
 | The place the phone was last at, the last search, views and searches waiting to be counted | Memory only (`src/api/location.ts`, `src/api/stats.ts`, the query cache under `events/near` and `events/search`) | Never written by the app. See STORAGE-2 for the system's HTTP cache | Sign-out, process death |
@@ -70,9 +70,9 @@ from memory when the screen closes. The ticket and the photo go from the system 
 into app storage.
 
 What sign-out and deletion wipe (`src/api/signOut.ts`, `createLocalWipe`), in this order: stop Sentry and PostHog and
-empty PostHog's file; the counts not sent yet; the place in memory; `queryClient.clear()`; `persister.removeClient()`
+empty PostHog's file; the counts not sent yet; `queryClient.clear()`; `persister.removeClient()`
 (deletes the encrypted cache entry); `prefs.clearAll()`, then the welcome flag is put back unless this is a deletion;
-`flags.refresh()` so the router leaves the signed-in screens; the image cache (memory and disk); picked files; delivered
+the place in memory and any lookup under way; `flags.refresh()` so the router leaves the signed-in screens; the image cache (memory and disk); picked files; delivered
 notifications. The two answers, usage data and location, go with the prefs, so the next person on the phone is asked. Then the session removes the refresh token from the keychain and the member id from
 prefs. Sign-out also deletes the push device on the server and revokes the session first, then wipes (`src/api/auth.ts`
 `endSession`). A failure to clear images does not keep the person signed in.
@@ -106,6 +106,8 @@ from a device-to-device transfer, in every variant". Status: **Met (config)**. i
   onboarding or on the You tab. Turning it off stops new events, recordings and Sentry at once and drops the events that
   were waiting. The last part of a recording already made may still be sent. After a sign-out PostHog's native part makes
   one more request, for feature flags, under a new random id. Seen on an iPhone simulator on 2026-12-24, it held no member id.
+  From a no on, Sentry's three hooks drop every breadcrumb and report and its scopes are empty, and a later yes waits until
+  the SDK has closed, so it starts with nothing from before (`src/analytics/sentry.ts`).
   - PostHog knows the person by the member id. It gets route patterns, taps by test id (never the text on a button), typed
     events, what was typed in search, the area name, the phone's model, system, language and time zone, answers to surveys,
     and recordings of the screen. `src/analytics/events.ts` drops an event whose property looks like a place, a handle or a
@@ -113,12 +115,13 @@ from a device-to-device transfer, in every variant". Status: **Met (config)**. i
     a URL.
   - Recordings are made by the native part and do not pass `before_send`. So they hide all text, every picture and every
     web view (`maskAllTextInputs`, `maskAllImages`, `maskAllSandboxedViews`), and take no console lines and no request
-    addresses. PostHog never gets the push token and does not listen for notification taps at launch.
+    addresses. The last of the three is read on iPhone only; on Android the first two hide a web view as well (read in the
+    source of posthog-android 3.74.2, `maskRule` in `PostHogReplayIntegration.kt`). PostHog never gets the push token and does not listen for notification taps at launch.
   - Sentry runs with `sendDefaultPii: false`, no user, no replay and `attachScreenshot: false`. It times one screen load
     in ten; request addresses lose their query first (`scrubSentryTransaction`), because a search and a place are in it.
     On iPhone its native part would list each request with the query, so that list is off (`enableNetworkBreadcrumbs`).
-  - Tests: `src/analytics/scrub.test.ts`, `sentry.test.ts`, `posthog.test.ts`, `posthogServer.test.ts` (the real SDK
-    against a local server: what is sent, and the masks the recorder is given), `telemetry.test.ts` (builds no client and
+  - Tests: `src/analytics/scrub.test.ts`, `sentry.test.ts`, `posthog.test.ts`, `sentryReal.test.ts` (the real SDK: what a
+    report holds after a no and a later yes), `posthogServer.test.ts` (the real SDK against a local server: what is sent, and the masks the recorder is given), `telemetry.test.ts` (builds no client and
     sends nothing without consent; opts out and stops Sentry when sharing is turned off; drops an event that carries a
     location, handle or person), `events.test.ts`. A recording from an iPhone simulator, watched on 2026-12-24, showed all
     text, pictures, fields, the code boxes and the Instagram embed as black. **Owner step:** watch one from an Android phone
@@ -177,6 +180,10 @@ short-lived access token and a rotating refresh token. The app:
 - retries a 401 once with a new token and signs out on a second 401 (`src/api/client.test.ts`: "a 401 refreshes once and
   retries with the new token", "a second 401 signs the person out and fails as unauthorised", "a 401 when the refresh was
   refused stops without a second request");
+- ties each signed-in call to the session it began in. A sign-out while it waits ends it as unauthorised: it is not sent
+  again with the next person's token, and its answer reaches no screen (`src/api/signOut.test.ts`, "the next person on
+  this phone"). The undo of a failed save, follow or going-alone change is tied to the cached list it changed
+  (`changeCached` in `src/api/queryClient.ts`);
 - sends no token on public routes (test "public routes send no token and never ask the session for one").
 
 Authorization is on the server and is not trusted to the app. The S19 matrix (`test/appAuthz.test.ts`) runs every route as

@@ -79,7 +79,7 @@ describe("the reel routes need the token", () => {
 });
 
 describe("reels", () => {
-  test("the operator adds a reel by link, sees it listed, and takes it down; each write leaves an action row", async () => {
+  test("the operator adds a reel by link, sees it on the feed, and takes it down; each write leaves an action row", async () => {
     const r = rig();
     seedShow(r.db, { id: "ev-reel", title: "Reel show" });
     const member = seedMember(r.db, NOW);
@@ -89,9 +89,9 @@ describe("reels", () => {
     const { reelId } = (await added.json()) as { reelId: string };
     expect(listReels(r.db, member, undefined, NOW).reels.map((x) => x.shortcode)).toEqual(["ABCDE12"]);
     const listed = (await (await r.authed("GET", "/api/reels")).json()) as {
-      reels: { id: string; listed: boolean; unpublishedAt: string | null }[];
+      reels: { id: string; onFeed: boolean; unpublishedAt: string | null }[];
     };
-    expect(listed.reels).toEqual([expect.objectContaining({ id: reelId, listed: true, unpublishedAt: null })]);
+    expect(listed.reels).toEqual([expect.objectContaining({ id: reelId, onFeed: true, unpublishedAt: null })]);
     setReelSaved(r.db, member, reelId, true, NOW);
 
     expect((await r.authed("POST", `/api/reels/${reelId}/unpublish`)).status).toBe(200);

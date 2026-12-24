@@ -24,10 +24,19 @@ function briefly(app: AppContext, write: () => void): void {
 }
 
 /** Whether a person's browser made this request: it names itself, is not a known bot, and is not loading a page ahead of a click. */
-export function isPerson(request: Request): boolean {
+function isPerson(request: Request): boolean {
   const userAgent = request.headers.get("user-agent");
   if (!userAgent || isbot(userAgent)) return false;
   return !["sec-purpose", "purpose"].some((name) => request.headers.get(name)?.toLowerCase().includes("prefetch"));
+}
+
+/**
+ * Whether a person opened this address themselves. Another site can load it as an image, with fetch or in a frame nobody sees, in
+ * its readers' browsers, and the `Sec-Fetch-` headers tell those apart. A browser too old to send them is taken at its word.
+ */
+export function isVisit(request: Request): boolean {
+  const is = (header: string, value: string) => (request.headers.get(header) ?? value) === value;
+  return request.method === "GET" && is("sec-fetch-mode", "navigate") && is("sec-fetch-dest", "document") && isPerson(request);
 }
 
 const visitorIp = (app: AppContext, request: Request, peerIp: string | null): string =>
@@ -76,7 +85,7 @@ export function countVisit(
 
 /** Counts an event or host page the site served to a person. */
 export function countSiteView(app: AppContext, request: Request, peerIp: string | null, kind: "event" | "host", id: string): void {
-  if (request.method !== "GET" || !isPerson(request)) return;
+  if (!isVisit(request)) return;
   countVisit(app, request, peerIp, "site-view", `${kind}|${id}`, (ip) =>
     recordSiteView(app.db, kind, id, { ip, userAgent: request.headers.get("user-agent") ?? "" }, app.now()),
   );
@@ -97,11 +106,10 @@ export async function searchLogResponse(app: AppContext, request: Request, peerI
     if (request.method !== "POST") throw new AppError(405, "method_not_allowed", "method not allowed", { allow: "POST" });
     if (!sameOrigin(request)) throw new AppError(403, "forbidden", "only the site sends searches");
     if (isPerson(request)) {
-      const now = app.now();
       const limit = app.config.tunables.rate.searchLogPerIpMinute;
-      briefly(app, () => enforce(app.db, app.config.otpPepper, "search-log:ip", visitorIp(app, request, peerIp), limit, now));
+      briefly(app, () => enforce(app.db, app.config.otpPepper, "search-log:ip", visitorIp(app, request, peerIp), limit, app.now()));
       const search = await parseBody(request, searchLogSchema, MAX_SEARCH_LOG_BYTES);
-      briefly(app, () => recordSearch(app.db, search, "map", null, now));
+      briefly(app, () => recordSearch(app.db, search, "map", null, app.now()));
     }
     return new Response(null, { status: 204 });
   } catch (error) {

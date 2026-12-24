@@ -6,18 +6,23 @@ import path from "node:path";
 import { followsResponseSchema, savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { noticeListResponseSchema } from "@turnout/contract/app/notices";
 import { createAlerts } from "../src/app-api/alerts.js";
+import { sweepRows } from "../src/app-api/housekeeping.js";
 import { countSiteView, outboundRedirect, runTickerPass, searchLogResponse } from "../src/app-api/index.js";
+import { addMuteRule } from "../src/curation/mute.js";
 import { migrate } from "../src/migrate.js";
 import { queueEventReminders, queueNewDateNotices } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { openDb } from "../src/utils/openDb.js";
-import { type TestApp, testApp } from "./appHelpers.js";
+import { heldBody, type TestApp, testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
 import { seedShow } from "./helpers/socialFixture.js";
 
 const HOUR = 3_600_000;
 const at = (t: TestApp, hours: number) => new Date(t.clock().getTime() + hours * HOUR).toISOString();
 const BROWSER = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
+/** Puts an event on the page of org-1 and of its series: a follow needs a host the member can see. */
+const hostOf = (db: Database, eventId: string, seriesId: string | null = null) =>
+  db.query("UPDATE event SET organiser_id = 'org-1', series_id = ? WHERE id = ?").run(seriesId, eventId);
 /** A booking link opened by a person's browser. */
 const go = (path: string, headers: Record<string, string> = {}, method = "GET") =>
   new Request(`http://localhost/go/${path}`, { method, headers: { "user-agent": BROWSER, ...headers } });
@@ -80,12 +85,30 @@ describe("saves", () => {
 });
 
 describe("follows", () => {
+  test("a host or a series with no listed event cannot be followed, as it has no page, and can still be unfollowed", async () => {
+    const { t, me } = await world();
+    seedHost(t.db, "organiser", "org-1");
+    seedHost(t.db, "series", "ser-1");
+    const paths = ["/organisers/org-1/follow", "/series/ser-1/follow"];
+    const all = async (method: string) => Promise.all(paths.map(async (path) => (await t.call(method, path, { token: me.token })).status));
+    const follows = () => count(t.db, "SELECT COUNT(*) AS n FROM follow");
+    expect(await all("PUT")).toEqual([404, 404]);
+    hostOf(t.db, "ev-past", "ser-1");
+    expect(await all("PUT")).toEqual([204, 204]);
+    expect(follows()).toBe(2);
+    t.db.query("UPDATE event SET state = 'delisted' WHERE id = 'ev-past'").run();
+    expect(await all("PUT")).toEqual([404, 404]);
+    expect(await all("DELETE")).toEqual([204, 204]);
+    expect(follows()).toBe(0);
+  });
+
   test("follow and unfollow an organiser or a series; an unknown one is a 404; each follow carries its name", async () => {
     const { t, me } = await world();
     seedHost(t.db, "organiser", "org-1");
     seedHost(t.db, "series", "ser-1");
     t.db.query("UPDATE organiser SET name = 'Board Room Club' WHERE id = 'org-1'").run();
     t.db.query("UPDATE series SET title = 'Saturday games' WHERE id = 'ser-1'").run();
+    hostOf(t.db, "ev-soon", "ser-1");
     const follows = async () => followsResponseSchema.parse(await (await t.call("GET", "/follows", { token: me.token })).json()).follows;
     expect((await t.call("PUT", "/organisers/org-1/follow", { token: me.token })).status).toBe(204);
     t.clock.advance(1000);
@@ -212,13 +235,26 @@ describe("outbound clicks", () => {
     }
   });
 
-  test("a bot, a request with no user agent, a prefetch and a HEAD get the redirect, with no click and no cookie", async () => {
+  test("a tap's time cannot be matched to a member: its log line names nobody, and it is the time the tap was in", async () => {
+    const { t, me } = await world();
+    await t.call("GET", "/me", { token: me.token });
+    expect(t.logs.at(-1)?.member).toMatch(/^[0-9a-f]{12}$/);
+    const rawBody = heldBody("{}", () => t.clock.advance(60_000));
+    expect((await t.call("POST", "/events/ev-soon/click", { token: me.token, rawBody })).status).toBe(204);
+    expect(t.logs.at(-1)).toMatchObject({ route: "/events/:eventId/click", status: 204, member: undefined });
+    expect(t.db.query("SELECT at FROM outbound_click").all()).toEqual([{ at: at(t, 0) }]);
+  });
+
+  test("a bot, a request with no user agent, a prefetch, an image, a fetch, a frame and a HEAD get the redirect, with no click and no cookie", async () => {
     const { t } = await world();
     const requests = [
       go("ev-soon", { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" }),
       go("ev-soon", { "user-agent": "WhatsApp/2.23.20.0 A" }),
       go("ev-soon", { "user-agent": "" }),
       go("ev-soon", { "sec-purpose": "prefetch" }),
+      go("ev-soon", { "sec-fetch-mode": "no-cors" }),
+      go("ev-soon", { "sec-fetch-mode": "cors" }),
+      go("ev-soon", { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" }),
       go("ev-soon", {}, "HEAD"),
     ];
     for (const request of requests) {
@@ -229,6 +265,8 @@ describe("outbound clicks", () => {
     }
     expect(outboundRedirect(t.app, go("nope", {}, "HEAD"), null).status).toBe(404);
     expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(0);
+    outboundRedirect(t.app, go("ev-soon", { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" }), null);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(1);
   });
 
   test("/go refuses an unknown event, an event with no web link, and a write method, and records nothing", async () => {
@@ -276,11 +314,11 @@ describe("guide notices", () => {
     const other = await memberSession(t, 1);
     seedHost(t.db, "organiser", "org-1");
     seedHost(t.db, "series", "ser-1");
+    // ev-soon was there before the follow: not new.
+    hostOf(t.db, "ev-soon", "ser-1");
     await t.call("PUT", "/organisers/org-1/follow", { token: me.token });
     await t.call("PUT", "/series/ser-1/follow", { token: me.token });
     await t.call("PUT", "/series/ser-1/follow", { token: other.token });
-    // ev-soon was there before the follow: not new.
-    t.db.query("UPDATE event SET organiser_id = 'org-1' WHERE id = 'ev-soon'").run();
     expect(queueNewDateNotices(t.db, t.clock())).toBe(0);
     t.clock.advance(HOUR);
     seedShow(t.db, { id: "ev-new", startsAt: at(t, 72) });
@@ -291,12 +329,58 @@ describe("guide notices", () => {
       [me.memberId, other.memberId].sort().map((member_id) => ({ member_id, event_id: "ev-new" })),
     );
   });
+
+  test("a muted or cancelled event sends no reminder and no new date; one with only a date sends both the day before", async () => {
+    const { t, me } = await world();
+    seedHost(t.db, "organiser", "org-1");
+    hostOf(t.db, "ev-soon");
+    await t.call("PUT", "/organisers/org-1/follow", { token: me.token });
+    t.clock.advance(60_000);
+    // It is 11:31 IST on the 27th, and the event with only a date is stored at the start of the 29th.
+    for (const id of ["ev-muted", "ev-cancelled", "ev-day"]) {
+      const day = id === "ev-day";
+      seedShow(t.db, { id, title: id, startsAt: day ? "2026-10-28T18:30:00.000Z" : at(t, 30), timeKind: day ? "date-only" : "timed" });
+      hostOf(t.db, id);
+      t.db.query("UPDATE event SET created_at = ? WHERE id = ?").run(at(t, 0), id);
+      expect((await t.call("PUT", `/events/${id}/save`, { token: me.token })).status).toBe(204);
+    }
+    addMuteRule(t.db, "title", "ev-muted");
+    t.db.exec("UPDATE event SET state = 'cancelled' WHERE id = 'ev-cancelled'");
+    t.clock.advance(13 * HOUR);
+    expect([queueNewDateNotices(t.db, t.clock()), queueEventReminders(t.db, t.clock())]).toEqual([1, 1]);
+    expect(t.db.query("SELECT DISTINCT event_id AS id FROM notice").all()).toEqual([{ id: "ev-day" }]);
+  });
+
+  test("a new date months ahead is not told again once its notice is swept", async () => {
+    const { t, me } = await world();
+    seedHost(t.db, "organiser", "org-1");
+    hostOf(t.db, "ev-soon");
+    await t.call("PUT", "/organisers/org-1/follow", { token: me.token });
+    t.clock.advance(HOUR);
+    seedShow(t.db, { id: "ev-far", startsAt: at(t, 24 * 60) });
+    hostOf(t.db, "ev-far");
+    t.db.query("UPDATE event SET created_at = ? WHERE id = 'ev-far'").run(at(t, 0));
+    const notices = () => count(t.db, "SELECT COUNT(*) AS n FROM notice WHERE kind = 'new_date_from_followed'");
+    const { noticeRetentionDays, session, review } = t.app.config.tunables;
+    // One pass a day, each after the sweep, for longer than a notice is kept.
+    let written = 0;
+    for (let day = 0; day <= noticeRetentionDays + 1; day++) {
+      sweepRows(t.db, t.clock(), session.revokedRetentionDays, noticeRetentionDays);
+      written += queueNewDateNotices(t.db, t.clock());
+      t.clock.advance(24 * HOUR);
+    }
+    expect(written).toBe(1);
+    expect(notices()).toBe(0);
+    // The review request leans on its notice row too, so its window has to close before the row can go.
+    expect(review.windowDays).toBeLessThan(noticeRetentionDays);
+  });
 });
 
 describe("erasure", () => {
   test("removes saves and follows and keeps clicks with no member", async () => {
     const { t, me } = await world();
     seedHost(t.db, "organiser", "org-1");
+    hostOf(t.db, "ev-soon");
     await t.call("PUT", "/events/ev-soon/save", { token: me.token });
     await t.call("PUT", "/organisers/org-1/follow", { token: me.token });
     await t.call("POST", "/events/ev-soon/click", { token: me.token, body: {} });

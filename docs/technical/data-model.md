@@ -29,7 +29,7 @@ stable; do not renumber.
   image, organiser) are optional, because real sources are incomplete and
   holding an event back for a missing end time is worse than publishing
   without one.
-- **Never delete.** Listings that vanish from a source, and events with no live
+- **Never delete.** Listings that vanish from a source before they start, and events with no live
   listing left, are marked `state = 'delisted'`, not removed. Deleting loses the audit trail and breaks
   already-shared links.
 
@@ -75,7 +75,7 @@ fields are copied from it. `listing` and `source` live in
 | `event_id` | text | yes | FK `event.id`. The dedupe decision. Null only between storing and resolving in one run. |
 | `is_primary` | int | no | 0/1. At most one per event (partial unique index), and only with an `event_id` (`CHECK`). |
 | `state` | text | no | `active` or `delisted` |
-| `src_slug`, `src_title`, `src_description` | text | | As the source wrote them. The slug is not unique; an event page resolves a slug only when exactly one event's primary listing holds it. |
+| `src_slug`, `src_title`, `src_description` | text | | As the source wrote them. The slug is not unique; a page looked up by slug is the one date still to come, or the last one when all are over, and a 404 when two or more are to come. |
 | `src_starts_at`, `src_time_kind`, `src_ends_at` | text | | UTC ISO 8601. A date-only show starts at IST midnight and has no end (`CHECK`). |
 | `src_venue_name`, `src_address` | text | yes | |
 | `src_lat`, `src_lng` | real | yes | The source's point. Only venue resolution reads it; the map and "near me" read the venue's point. |
@@ -85,7 +85,7 @@ fields are copied from it. `listing` and `source` live in
 | `venue_id` | text | yes | FK `venue.id`, resolved at ingest from the venue name |
 | `category`, `area` | text | no | Sections 4.1 and 4.2, decided once at ingest |
 | `content_hash` | text | no | Hash of the stored fields, so `updated_at` moves only when the record changed |
-| `missed_runs` | int | no | Successful runs of its source in a row that did not list it |
+| `missed_runs` | int | no | Successful runs of its source in a row that did not list it, counted only until it starts |
 | `first_seen_at`, `last_seen_at`, `last_seen_run_id`, `updated_at` | text | no | `last_seen_run_id` is FK `sync_run.id` |
 
 ### `event`
@@ -108,13 +108,17 @@ fields are copied from it. `listing` and `source` live in
 
 **State semantics.** A listing is `active` while its source lists it. After two
 successful, healthy runs of that source without it, sync marks it `delisted`. A
-source that failed or is unhealthy never delists its listings. A listing is
+source that failed or is unhealthy never delists its listings. Sources stop
+printing an event once it has happened, so a listing that has started is left
+as it is, and one that started more than a day ago is not resolved again unless
+it moves to a new date. A past event stays listed for its reviews, and every
+list and count of what is to come has its own date. A listing is
 **live** when it is active and its source is enabled. A `source` event is
 `delisted` only when no live listing remains, and comes back under the same id
 when a source lists it again.
 
 **Views.** `event_summary` (`src/web/schema.ts`) is each event with its primary
-listing's source key, slug, venue name, address, labels and organiser.
+listing's source key, slug, venue name, address and labels. A page names the host from `organiser`, never the name the listing printed (`src_organiser`).
 `listable_event` is `event_summary` filtered to what the public may see: state
 `active`, a venue, at least one live listing, and not muted. Every public
 surface reads `listable_event`, and `src/admin/reasons.ts` names the rule that
@@ -335,7 +339,7 @@ so any stage can be replayed from `raw_payload`.
 5. **dedupe.** Section 8.
 6. **review.** Phase 3 only. Rows with `review_state = 'pending'` stop here.
 7. **store.** Upsert the listing on `(source_id, src_event_id, src_slot_id)`. Bump `last_seen_at`. Any
-   listing not seen for two consecutive runs on a source that succeeded gets
+   listing that has not started and was not seen for two consecutive runs on a source that succeeded gets
    `state = 'delisted'`. Then resolve: dedupe links every live listing to an
    event (section 8), and an event with no live listing left is delisted.
 8. **publish.** Recompute the ISR pages, sitemap, JSON feed and ICS feeds.
@@ -443,7 +447,7 @@ Rules:
 (`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
 an event must carry every one given, an unknown slug is a 400), `organiser` (a host id),
 `q`, `sort`, `limit` (default 50, max 200), `cursor`. Without `to` the list covers a week; with `organiser` it
-covers 400 days, as the host's page does. `group_eligible` is still accepted and ignored.
+covers 400 days, as the host's page does. A `from` before today means today. `group_eligible` is still accepted and ignored.
 
 `lat`, `lng` and `radius_km` go together and order the list by distance. With `sort=time`, the only value it takes, the list
 keeps the radius and stays in time order.
@@ -541,7 +545,7 @@ as a `Place` with a nested `PostalAddress` including `addressLocality:
 `url`, plus `organizer` and `performer` when known.
 
 Validate against the Rich Results test before declaring Phase 2 done. Do not emit
-JSON-LD for `held` or `delisted` events.
+JSON-LD for `held` or `delisted` events. An event that is over has no `offers`.
 
 ### 10.4 HTTP tools
 

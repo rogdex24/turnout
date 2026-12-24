@@ -175,7 +175,7 @@ Order:
    `FAKE_UNDELIVERABLE_PHONES` in `staging.env` and restart `turnout@staging`. Check
    `https://staging.<domain>/api/app/v1/health`.
 4. Add the production values to `/etc/turnout/production.env`: `GRIEVANCE_*`, `SUPPORT_EMAIL`,
-   `WHATSAPP_*`, `REVIEWER_PHONE`, `REVIEWER_OTP`, and later `APP_LINKS_ANDROID_*` and
+   `WHATSAPP_*`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL`, and later `APP_LINKS_ANDROID_*` and
    `PLAY_STORE_URL`. Run `deploy/deploy.sh <ref>` again; production, the admin, Litestream and the
    sync timer start.
 5. Register the WhatsApp webhook (`docs/technical/meta-setup.md`) and send a code to a team phone.

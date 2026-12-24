@@ -13,9 +13,9 @@ export const goingAloneRoutes: Route[] = [
     method: "GET",
     pattern: "/events/:eventId/going-alone",
     auth: "member",
-    handler: ({ app, params, member, url }) => {
-      parseQuery(url, goingAloneEmptySchema);
-      const mine = myGoingAlone(app.db, authed(member).member.id, params.eventId as string);
+    handler: (context) => {
+      parseQuery(context.url, goingAloneEmptySchema);
+      const mine = myGoingAlone(context.app.db, authed(context).member.id, context.params.eventId as string);
       if (mine === null) throw notFound();
       return ok(mine satisfies GoingAloneResponse);
     },
@@ -24,10 +24,11 @@ export const goingAloneRoutes: Route[] = [
     method: "PUT",
     pattern: "/events/:eventId/going-alone",
     auth: "member",
-    handler: async ({ app, params, member, now, url, request }) => {
-      const { member: row } = authed(member);
+    handler: async (context) => {
+      const { app, params, now, url, request } = context;
       parseQuery(url, goingAloneEmptySchema);
       const { tellHost } = await parseBody(request, goingAloneRequestSchema);
+      const { member: row } = authed(context);
       const result = setGoingAlone(app.db, row.id, params.eventId as string, tellHost, now, app.config.tunables);
       if (!result.ok) throw result.error === "not_found" ? notFound() : new AppError(409, "outside_window", "the event has ended");
       return noContent();
@@ -37,11 +38,10 @@ export const goingAloneRoutes: Route[] = [
     method: "DELETE",
     pattern: "/events/:eventId/going-alone",
     auth: "member",
-    handler: async ({ app, params, member, url, request }) => {
-      const { member: row } = authed(member);
-      parseQuery(url, goingAloneEmptySchema);
-      await parseEmptyBody(request, goingAloneEmptySchema);
-      if (!clearGoingAlone(app.db, row.id, params.eventId as string)) throw notFound();
+    handler: async (context) => {
+      parseQuery(context.url, goingAloneEmptySchema);
+      await parseEmptyBody(context.request, goingAloneEmptySchema);
+      if (!clearGoingAlone(context.app.db, authed(context).member.id, context.params.eventId as string)) throw notFound();
       return noContent();
     },
   },

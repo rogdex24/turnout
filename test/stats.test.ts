@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import type { SearchLog, View } from "@turnout/contract/app/stats";
 import { countSiteView, searchLogResponse } from "../src/app-api/index.js";
+import { addReel } from "../src/social/reels.js";
 import { deletePastSalts } from "../src/social/stats.js";
 import { siteResponse } from "../src/web/index.js";
-import { indianMobile, type TestApp, testApp } from "./appHelpers.js";
+import { heldBody, indianMobile, type TestApp, testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
 import { seedShow } from "./helpers/socialFixture.js";
 
@@ -39,6 +40,7 @@ async function world(env: Record<string, string> = {}) {
   t.db
     .query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES ('org-1', 'Board Room Club', 'board-room', ?, ?)")
     .run(at, at);
+  t.db.query("UPDATE organiser SET website = 'https://club.example', instagram = 'boardroom' WHERE id = 'org-1'").run();
   t.db.query("UPDATE event SET organiser_id = 'org-1', booking_url = 'https://tickets.example/ev-1' WHERE id = 'ev-1'").run();
   t.db.query("INSERT INTO reel (id, event_id, source, shortcode, created_at) VALUES ('reel-1', 'ev-1', 'instagram', 'AAAA1', ?)").run(at);
   const me = await memberSession(t, 0);
@@ -118,6 +120,65 @@ describe("POST /stats, views", () => {
     ]);
   });
 
+  test("a view of what we do not show adds nothing: an unlisted event, a link the host does not have, a reel taken down", async () => {
+    const { t, send } = await world();
+    const batch: View[] = [
+      eventView,
+      { kind: "host_website", id: "org-1", source: "host" },
+      { kind: "host_instagram", id: "org-1", source: "host" },
+      { kind: "reel_seen", id: "reel-1", source: "reel" },
+      { kind: "reel_watched", id: "reel-1", source: "reel" },
+      { kind: "host", id: "org-1", source: "event" },
+    ];
+    t.db.exec("UPDATE event SET state = 'delisted' WHERE id = 'ev-1'");
+    t.db.exec("UPDATE organiser SET website = NULL WHERE id = 'org-1'");
+    t.db.query("UPDATE reel SET unpublished_at = ? WHERE id = 'reel-1'").run(t.clock().toISOString());
+    expect((await send({ views: batch })).status).toBe(204);
+    expect(views(t).map((row) => row.kind)).toEqual(["host", "host_instagram"]);
+    // The other link gone, and the rest back.
+    t.db.exec("UPDATE event SET state = 'active' WHERE id = 'ev-1'");
+    t.db.exec("UPDATE organiser SET website = 'https://club.example', instagram = NULL WHERE id = 'org-1'");
+    addReel(t.db, "ev-1", "AAAA1", t.clock());
+    expect((await send({ views: batch })).status).toBe(204);
+    expect(views(t).map((row) => `${row.kind} ${row.n}`)).toEqual([
+      "event 1",
+      "host 2",
+      "host_instagram 1",
+      "host_website 1",
+      "reel_seen 1",
+      "reel_watched 1",
+    ]);
+  });
+
+  test("one member's opens of one thing stop at 20 a day, whatever the source, and the batch is answered as usual", async () => {
+    const { t, me, send } = await world();
+    const many = (view: View, n: number) => Array.from({ length: n }, () => view);
+    expect((await send({ views: many(eventView, 15) })).status).toBe(204);
+    expect(
+      (await send({ views: [...many({ ...eventView, source: "reel" }, 85), { ...eventView, kind: "host", id: "org-1" }] })).status,
+    ).toBe(204);
+    expect(totals(t, "event", "ev-1")).toEqual({ people: 1, opens: 20 });
+    // Another thing, another person and another day have their own count.
+    expect(totals(t, "host", "org-1")).toEqual({ people: 1, opens: 1 });
+    await send({ views: many(eventView, 25) }, (await memberSession(t, 1)).token);
+    expect(totals(t, "event", "ev-1")).toEqual({ people: 2, opens: 40 });
+    t.clock.advance(24 * HOUR);
+    await send({ views: [eventView] }, (await t.signIn(me.phone)).accessToken);
+    expect(totals(t, "event", "ev-1")).toEqual({ people: 3, opens: 41 });
+  });
+
+  test("a batch that arrives after midnight in India counts on the new day, and brings back no old salt", async () => {
+    const { t, me } = await world();
+    t.clock.set(new Date("2026-10-27T18:29:50Z"));
+    const { accessToken } = await t.signIn(me.phone);
+    const body = JSON.stringify({ id: crypto.randomUUID(), views: [eventView], searches: [search()] });
+    const rawBody = heldBody(body, () => t.clock.set(new Date("2026-10-27T18:30:10Z")));
+    expect((await t.call("POST", "/stats", { token: accessToken, rawBody })).status).toBe(204);
+    expect(views(t).map((row) => row.day)).toEqual(["2026-10-28"]);
+    expect(all(t, "SELECT day FROM view_salt")).toEqual([{ day: "2026-10-28" }]);
+    expect(searches(t).map((row) => row.at)).toEqual(["2026-10-27T18:30:00.000Z"]);
+  });
+
   test("a row names no member: the viewer is a hash with the day's salt, and once the day is over the salt is gone", async () => {
     const { t, me, send } = await world();
     await send({ views: [eventView] });
@@ -179,6 +240,9 @@ describe("POST /stats, views", () => {
       {},
     ])
       expect((await t.call("POST", "/stats", { token: me.token, body })).status).toBe(400);
+    // No query either, and a refused one uses up nothing.
+    for (let i = 0; i < 61; i++)
+      expect((await t.call("POST", "/stats?x=1", { token: me.token, body: { id, views: [], searches: [] } })).status).toBe(400);
     const statuses = new Set<number>();
     for (let i = 0; i < 61; i++) statuses.add((await send({})).status);
     expect([...statuses]).toEqual([204, 429]);
@@ -304,6 +368,32 @@ describe("site pages", () => {
     expect(views(t)).toEqual([]);
   });
 
+  test("a page another site loads as an image, with fetch or in a frame counts nothing and is the same page; one a person opens counts", async () => {
+    const { t } = await world();
+    const page = await visit(t, "/e/ev-1", { "user-agent": GOOGLEBOT }).text();
+    // What Chromium sends for each. A frame is a navigation too, so only its destination tells it apart.
+    for (const [mode, dest] of [
+      ["no-cors", "image"],
+      ["cors", "empty"],
+      ["same-origin", "empty"],
+      ["navigate", "iframe"],
+      ["navigate", "embed"],
+      ["navigate", "object"],
+    ] as const) {
+      const headers = { "sec-fetch-mode": mode, "sec-fetch-dest": dest };
+      const response = visit(t, "/e/ev-1", headers);
+      expect([response.status, (await response.text()) === page]).toEqual([200, true]);
+      expect(visit(t, "/o/board-room", headers).status).toBe(200);
+    }
+    expect(views(t)).toEqual([]);
+    visit(t, "/e/ev-1", { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" });
+    visit(t, "/o/board-room", { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" });
+    expect([totals(t, "event", "ev-1"), totals(t, "host", "org-1")]).toEqual([
+      { people: 1, opens: 1 },
+      { people: 1, opens: 1 },
+    ]);
+  });
+
   test("a write that fails leaves the page as it was and tells the operator", async () => {
     const { t } = await world();
     const before = await visit(t, "/e/ev-1", { "user-agent": GOOGLEBOT }).text();
@@ -355,10 +445,21 @@ describe("POST /api/search-log", () => {
 
   test("writes a search typed on the map, and the event it led to", async () => {
     const { t } = await world();
-    expect((await post(t, search({ text: "jazz", results: 1 }))).status).toBe(204);
+    const fetched = { "sec-fetch-mode": "cors" };
+    expect((await post(t, search({ text: "jazz", results: 1 }), fetched)).status).toBe(204);
     // A beacon is sent as text/plain.
     expect((await post(t, search({ text: "jazz", results: 1, openedEventId: "ev-1" }), { "content-type": "text/plain" })).status).toBe(204);
     expect(searches(t)).toMatchObject([{ text: "jazz", results: 1, place: "map", searcher_area: null, opened_event_id: "ev-1" }]);
+  });
+
+  test("a search that arrives after the hour ends is in the hour it arrived in", async () => {
+    const { t } = await world();
+    t.clock.set(new Date("2026-10-27T18:29:50Z"));
+    const body = heldBody(JSON.stringify(search()), () => t.clock.set(new Date("2026-10-27T18:30:10Z")));
+    const headers = { "user-agent": BROWSER, "sec-fetch-site": "same-origin" };
+    const request = new Request("http://turnout.example/api/search-log", { method: "POST", headers, body });
+    expect((await searchLogResponse(t.app, request, "127.0.0.1")).status).toBe(204);
+    expect(searches(t).map((row) => row.at)).toEqual(["2026-10-27T18:30:00.000Z"]);
   });
 
   test("only our own pages may send one: Sec-Fetch-Site decides, else the Origin's host", async () => {

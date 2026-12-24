@@ -30,6 +30,7 @@ function world() {
     ["org-2", "Lakeside Runners"],
   ] as const)
     db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES (?1, ?2, ?1, ?3, ?3)").run(id, name, stamp);
+  db.exec("UPDATE organiser SET website = 'https://club.example', instagram = 'boardroom' WHERE id = 'org-1'");
   db.query("INSERT INTO series (id, organiser_id, title, created_at, updated_at) VALUES ('ser-1', 'org-1', 'Saturdays', ?1, ?1)").run(
     stamp,
   );

@@ -9,7 +9,7 @@ import { CATEGORIES } from "../category.js";
 /**
  * PUT and DELETE /events/:eventId/save, PUT and DELETE /organisers/:organiserId/follow and /series/:seriesId/follow take no
  * query and an empty body (or `{}`), and answer 204 with no body, the first time and on a repeat. A save needs an event the
- * catalogue lists and a follow needs a target that exists; taking either back only needs the id.
+ * catalogue lists and a follow needs a target with at least one such event; taking either back only needs the id.
  */
 export const activityToggleRequestSchema = z.object({}).strict();
 

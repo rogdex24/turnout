@@ -69,6 +69,14 @@ describe("GET /api/events?q=", () => {
     expect((await find(db, "quiz")).found).toEqual(["Quiz early", "Quiz middle", "Quiz late"]);
   });
 
+  test("the title counts for the most in a small guide too, where a word most events have weighs next to nothing", async () => {
+    const db = memoryDb();
+    list(db, { title: "Making bowls", about: "All about pottery.", startsAt: hours(5) });
+    list(db, { title: "Clay evening", venueName: "Pottery Lab", startsAt: hours(30) });
+    list(db, { title: "Pottery for beginners", startsAt: hours(200) });
+    expect((await find(db, "pottery")).found).toEqual(["Pottery for beginners", "Clay evening", "Making bowls"]);
+  });
+
   test("matches word endings, a half typed last word, and compounds written either way", async () => {
     const db = guide();
     expect((await find(db, "trek")).found).toEqual(["Weekend trekking"]);

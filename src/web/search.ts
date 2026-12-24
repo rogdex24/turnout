@@ -50,7 +50,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS temp.search_words USING fts5(
   id UNINDEXED, title, joined, host, venue, place, kind, about, tokenize = 'porter unicode61 remove_diacritics 2');
 DELETE FROM temp.search_words;`;
 /** How well a row matches, by the columns above in order: the title most, the description least. Lower is better. */
-const RANK = "ROUND(bm25(search_words, 0, 10, 4, 6, 4, 3, 2, 0.2), 3)";
+const RANK = "bm25(search_words, 0, 10, 4, 6, 4, 3, 2, 0.2)";
 
 type IndexedRow = Record<"id" | "title" | "area" | "category", string> &
   Record<"venue" | "description" | "host" | "tagIds", string | null> & { isFree: number };
@@ -180,7 +180,8 @@ function rankWords(db: Database, match: string): Ranks {
     id: string;
     rank: number;
   }>;
-  return new Map(rows.map((row) => [row.id, row.rank]));
+  // Rounded, so a hair's difference is a tie. To digits, not decimals: a word most events have is weighed in millionths.
+  return new Map(rows.map((row) => [row.id, Number(row.rank.toPrecision(3))]));
 }
 
 /** How many letters to add, drop or change to turn one word into the other. */

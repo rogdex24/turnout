@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
-import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
+import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
 import {
   ALL_DAYS,
@@ -187,8 +187,15 @@ export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog
   return htmlResponse(renderListing(rows, filters, facetCounts(db, filters, now, defaultDays), now, prog.title, prog.lede));
 }
 
-export function detailPage(db: Database, publicId: string, origin: string, onView?: OnView): Response {
-  const row = loadEligibleEvent(db, publicId);
+/** Past the end its source gave, or a day past the start of one with no end, since some run late into the night. */
+function isOver(row: EventCard, now: Date): boolean {
+  const start = Date.parse(row.startsAt);
+  const end = row.endsAt ? Date.parse(row.endsAt) : Number.NaN;
+  return now.getTime() >= (end > start ? end : start + DAY_MS);
+}
+
+export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView): Response {
+  const row = loadEligibleEvent(db, publicId, now);
   if (!row) return htmlResponse(notFoundPage(), 404);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
   const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
@@ -201,7 +208,7 @@ export function detailPage(db: Database, publicId: string, origin: string, onVie
     host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
     series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
   };
-  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups);
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()));
   onView?.("event", row.id);
   return htmlResponse(html);
 }
@@ -250,16 +257,16 @@ function renderListing(
   });
 }
 
-function renderDetail(row: EventCard, host: NewcomerDetails, origin: string, reviews: DetailReviews): string {
+function renderDetail(row: EventCard, host: NewcomerDetails, origin: string, reviews: DetailReviews, over: boolean): string {
   return renderDocument({
     title: row.title,
-    jsonLd: buildEventJsonLd(row, host, origin),
-    children: <Detail row={row} host={host} reviews={reviews} />,
+    jsonLd: buildEventJsonLd(row, host, origin, over),
+    children: <Detail row={row} host={host} reviews={reviews} over={over} />,
   });
 }
 
 /** data-model.md §10.3 schema.org/Event — only for listing-eligible (active canonical) detail pages. */
-function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string): object {
+function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string, over: boolean): object {
   const startLocal = row.timeKind === "date-only" ? istCalendarDate(new Date(row.startsAt)) : toIstOffset(row.startsAt);
   const offersUrl = publicSourceUrl(row.sourceUrl);
   const offers: Record<string, unknown> = {
@@ -307,8 +314,8 @@ function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string)
     location: place,
     description: row.description ?? row.title,
     url: eventUrl,
-    offers,
   };
+  if (!over) jsonLd.offers = offers;
   if (host.organiserName && host.organiserSlug) {
     const sameAs = [host.instagram ? instagramUrl(host.instagram) : null, host.website].filter((link): link is string => link !== null);
     jsonLd.organizer = {

@@ -7,7 +7,7 @@ import type { NumbersResponse } from "../types";
 
 /** The rule every page here counts by. */
 export const PEOPLE_RULE =
-  "One person counts once a day: opening an event twice today is one person, and coming back tomorrow counts again. Opens and taps count every time.";
+  "One person counts once a day: opening an event twice today is one person, and coming back tomorrow counts again. Opens and taps count every time, up to a limit.";
 
 export const number = (n: number): string => n.toLocaleString("en-IN");
 

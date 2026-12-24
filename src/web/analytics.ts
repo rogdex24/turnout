@@ -22,7 +22,8 @@ const literal = (value: string): string => JSON.stringify(value).replace(/</g, "
  * The inline script for the head of a page. `cookieless_mode` stores nothing in the browser and turns surveys off, and the PostHog
  * project must have cookieless tracking switched on too, or it drops these events. `capture_pageview: true` is one view per page
  * load: the default since 2025 also counts each URL change, and /map changes its URL on every filter.
- * The text of a map search (`q`) goes only to our own `search_log`, so `before_send` takes it out of every URL and link. No page uses
+ * The text of a map search (`q`, or `%71`, the same letter encoded) goes only to our own `search_log`, so `before_send` takes it out of
+ * every URL and link. It reads the decoded strings: in the JSON text a backslash is two characters. No page uses
  * a feature flag, and the request for them is billed and carries the first URL past `before_send`, so it is off.
  */
 export function analyticsJs({ key, host }: WebAnalytics): string {
@@ -37,7 +38,9 @@ posthog.init(${literal(key)}, {
   disable_session_recording: true,
   advanced_disable_feature_flags: true,
   before_send: function (event) {
-    if (event) event.properties = JSON.parse(JSON.stringify(event.properties).replace(/([?&]q=)[^&#"\\\\]*/g, "$1"));
+    if (event) event.properties = JSON.parse(JSON.stringify(event.properties), function (key, value) {
+      return typeof value === "string" ? value.replace(/([?&](?:q|%71)=)[^&#"]*/g, "$1") : value;
+    });
     return event;
   },
 });`;

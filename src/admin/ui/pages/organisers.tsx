@@ -162,7 +162,7 @@ export function OrganisersPage() {
     },
     { header: "Slug", cell: (organiser) => <code className="text-xs">/o/{organiser.slug}</code>, className: "max-w-48 truncate" },
     { header: "Newcomer note", cell: (organiser) => organiser.newcomerNote ?? "-", className: "max-w-64 truncate" },
-    { header: "Active events", cell: (organiser) => organiser.activeEvents, className: "text-right" },
+    { header: "Upcoming events", cell: (organiser) => organiser.upcomingEvents, className: "text-right" },
     {
       header: "",
       className: "text-right",
@@ -181,7 +181,7 @@ export function OrganisersPage() {
     { header: "Title", cell: (series) => <span className="font-medium">{series.title}</span> },
     { header: "Host", cell: (series) => hostName.get(series.organiserId) ?? series.organiserId },
     { header: "Repeats", cell: (series) => series.ruleText ?? "-" },
-    { header: "Active events", cell: (series) => series.activeEvents, className: "text-right" },
+    { header: "Upcoming events", cell: (series) => series.upcomingEvents, className: "text-right" },
     {
       header: "State",
       cell: (series) => (

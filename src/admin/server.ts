@@ -136,7 +136,7 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/events$/, (c, _r, url) => json(listEvents(c.read, url.searchParams))],
   ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id))],
   ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
-  ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read))],
+  ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read, clock(c)()))],
   ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
   [
     "PUT",
@@ -145,8 +145,8 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ],
   ["POST", /^\/api\/series$/, async (c, r) => json(createSeriesAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/series\/([^/]+)$/, async (c, r, _u, [id]) => json(updateSeriesAction(c.write, id, await readJson(r), clock(c)()))],
-  ["GET", /^\/api\/mutes$/, (c) => json(listMutes(c.read))],
-  ["POST", /^\/api\/mutes$/, async (c, r) => json(createMute(c.write, await readJson(r)), 201)],
+  ["GET", /^\/api\/mutes$/, (c) => json(listMutes(c.read, clock(c)()))],
+  ["POST", /^\/api\/mutes$/, async (c, r) => json(createMute(c.write, await readJson(r), clock(c)()), 201)],
   [
     "DELETE",
     /^\/api\/mutes\/([^/]+)$/,
@@ -179,7 +179,7 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
     (c, _r, url, [id]) => json(getHostNumbers(c.read, id, url.searchParams, clock(c)(), c.excludedMembers ?? [])),
   ],
   ["GET", /^\/api\/searches$/, (c, _r, url) => json(getSearches(c.read, url.searchParams, clock(c)()))],
-  ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read))],
+  ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read, clock(c)()))],
   ["POST", /^\/api\/reels$/, async (c, r) => json(addReelAction(c.write, await readJson(r), clock(c)()), 201)],
   ["POST", /^\/api\/reels\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishReelAction(c.write, id, clock(c)()))],
   ["GET", /^\/api\/reviews$/, (c, _r, url) => json(listAdminReviews(c.read, url.searchParams))],

@@ -48,7 +48,8 @@ export const STATS_MAX_VIEWS = 100;
 export const STATS_MAX_SEARCHES = 20;
 
 /**
- * POST /stats: a batch from the app. Answers 204. An id that no longer exists is skipped, so one stale row never loses the batch.
+ * POST /stats: a batch from the app. Answers 204. A view of something we do not show, or past the daily limit, is
+ * skipped, so one stale row never loses the batch.
  * `id` is the batch's own: the app sends a batch again under the same id when no answer came, and the server counts it once.
  */
 export const statsRequestSchema = z
@@ -59,3 +60,6 @@ export const statsRequestSchema = z
   })
   .strict();
 export type StatsRequest = z.infer<typeof statsRequestSchema>;
+
+/** POST /stats takes no query. */
+export const statsQuerySchema = z.object({}).strict();

@@ -2,7 +2,7 @@ import { refCodeSchema } from "@turnout/contract/app/activity";
 import { withReferral } from "@turnout/contract/referral";
 import { bookingLink, recordClick } from "../social/activity.js";
 import type { AppContext } from "./context.js";
-import { countVisit, isPerson } from "./siteStats.js";
+import { countVisit, isVisit } from "./siteStats.js";
 
 /** The public site's booking links go through here. Served beside the site, on the app API's writable handle. */
 export const OUTBOUND_PREFIX = "/go/";
@@ -22,9 +22,10 @@ function anonFromCookie(header: string | null): string | null {
 /**
  * GET /go/:eventId[?ref=code]: counts one opened booking link, then 302s to the event's booking link. The visitor gets a random id
  * in a cookie scoped to /go, so repeat clicks can be told apart without knowing who anyone is. A ref code that is not one we
- * could have issued is dropped. An event that is not listed or has no web link is a 404 and nothing is recorded. A bot, a prefetch
- * and a HEAD get the redirect with no click and no cookie: clicks are what a host pays for. An address past its daily limit, and a
- * click that cannot be written, still get the redirect. The link says it came from us.
+ * could have issued is dropped. An event that is not listed or has no web link is a 404 and nothing is recorded. What is not a
+ * visit (`isVisit`: a bot, a prefetch, a HEAD, another site's image or frame) gets the redirect with no click and no cookie: clicks
+ * are what a host pays for. An address past its daily limit, and a click that cannot be written, still get the redirect. The link
+ * says it came from us.
  */
 export function outboundRedirect(app: AppContext, request: Request, peerIp: string | null): Response {
   const url = new URL(request.url);
@@ -40,10 +41,10 @@ export function outboundRedirect(app: AppContext, request: Request, peerIp: stri
   const ref = refCodeSchema.safeParse(url.searchParams.get("ref"));
   const known = anonFromCookie(request.headers.get("cookie"));
   const anonId = known ?? crypto.randomUUID();
-  const counted = request.method === "GET" && isPerson(request);
+  const counted = isVisit(request);
   if (counted) {
     const click = { eventId, channel: "web", memberId: null, anonId, refCode: ref.success ? ref.data : null, now: app.now() } as const;
-    countVisit(app, request, peerIp, "go", eventId, () => recordClick(app.db, click));
+    countVisit(app, request, peerIp, "go", eventId, () => recordClick(app.db, click, app.config.tunables));
   }
   const headers: Record<string, string> = { location: withReferral(target), "cache-control": "no-store" };
   if (counted && known === null)

@@ -142,6 +142,12 @@ export function clientIp(request: Request, header: string | null, peerIp: string
   return peerIp ?? "unknown";
 }
 
+/**
+ * Routes whose log line names no member, because they write a row that must not lead back to one and has a time on it: a search holds
+ * its hour, and a booking click keeps the exact time after the account it belonged to is erased.
+ */
+const NO_MEMBER_IN_LOG: ReadonlySet<string> = new Set(["/stats", "/events/:eventId/click"]);
+
 function memberHash(memberId: string): string {
   return createHash("sha256").update(memberId).digest("hex").slice(0, 12);
 }
@@ -240,12 +246,12 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       params: found.params,
       ip: clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies),
       member: null,
+      allowSuspended: found.route.allowSuspended === true,
       now,
     };
     if (found.route.auth === "member") {
-      context.member = await requireMember(context, found.route.allowSuspended === true);
-      // A search row has the hour it was typed in and no member, so the line of the request that brought it names none either.
-      if (route !== "/stats") member = memberHash(context.member.member.id);
+      context.member = await requireMember(context);
+      if (!NO_MEMBER_IN_LOG.has(route)) member = memberHash(context.member.member.id);
     }
     response = await found.route.handler(context);
   } catch (error) {

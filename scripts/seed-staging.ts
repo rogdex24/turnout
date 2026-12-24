@@ -413,7 +413,7 @@ async function upsertMember(db: Database, store: ObjectStore, entry: SeedMember,
   db.transaction(() => {
     db.query(
       `INSERT INTO member (id, state, state_reason, created_at) VALUES (?1, ?2, ?3, ?4)
-       ON CONFLICT(id) DO UPDATE SET state = excluded.state, state_reason = excluded.state_reason`,
+       ON CONFLICT(id) DO UPDATE SET state = excluded.state, state_reason = excluded.state_reason, deleted_at = NULL`,
     ).run(id, entry.status, entry.statusReason ?? null, at);
     db.query(
       `INSERT INTO member_private (member_id, phone, first_name, gender, group_kind_pref, photo_key) VALUES (?1, ?2, ?3, ?4, ?5, ?6)

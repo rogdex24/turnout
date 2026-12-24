@@ -39,7 +39,7 @@ export interface DistrictRawEvent {
   longitude: number | null;
   priceMin: number | null;
   imageUrl: string | null;
-  /** Only an event's own page names its host; the city pages leave it out. */
+  /** Read only from an event's own page (`shownHostName`). */
   organiserName: string | null;
 }
 
@@ -54,6 +54,11 @@ function extractJsonLdBlocks(html: string): Json[] {
     }
   }
   return blocks;
+}
+
+/** A listing's URL is text from a page, so it is fetched only when it leads to District itself. */
+function isDistrictUrl(url: string): boolean {
+  return isSourceUrl(url) && new URL(url).origin === "https://www.district.in";
 }
 
 function slugFromUrl(url: string): string | null {
@@ -126,7 +131,7 @@ function eventFromJsonLd(event: Json): DistrictRawEvent | null {
     longitude: loc.longitude,
     priceMin: offerPriceMin(event.offers),
     imageUrl: firstImage(event.image),
-    organiserName: readHostName(asRecord(event.organizer)?.name),
+    organiserName: null,
   };
 }
 
@@ -154,24 +159,25 @@ export function parseListingPage(html: string): DistrictRawEvent[] {
 }
 
 /**
- * The host's name as District shows it. The JSON-LD holds the account's legal name, which can be a private person's. The data the
- * page is drawn from has both in the event's `brand_id`, so the shown name is taken only from beside that same legal name.
+ * The host's name as District shows it, or none. The JSON-LD holds the account's legal name, which can be a private person's, so it
+ * is never stored. The data the page is drawn from has both in the event's `brand_id`, so the shown name is taken only from beside
+ * that same legal name.
  */
 function shownHostName(html: string, legalName: string | null): string | null {
   try {
     const chunks = html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g);
     const data = [...chunks].map((chunk) => JSON.parse(chunk[1]!) as string).join(""); // group 1 is mandatory in the pattern
     const brand = asRecord(JSON.parse(/"brand_id":(\{(?:[^{}]|\{[^{}]*\})*\})/.exec(data)?.[1] ?? "null"));
-    return (readHostName(brand?.name) === legalName && readHostName(brand?.display_name)) || legalName;
+    return legalName !== null && readHostName(brand?.name) === legalName ? readHostName(brand?.display_name) : null;
   } catch {
-    return legalName;
+    return null;
   }
 }
 
 export function parseEventDetailPage(html: string): DistrictRawEvent | null {
   for (const block of extractJsonLdBlocks(html)) {
     const parsed = eventFromJsonLd(block);
-    if (parsed) return { ...parsed, organiserName: shownHostName(html, parsed.organiserName) };
+    if (parsed) return { ...parsed, organiserName: shownHostName(html, readHostName(asRecord(block.organizer)?.name)) };
   }
   return null;
 }
@@ -297,10 +303,11 @@ export async function fetchAllEvents(options: FetchAllOptions = {}): Promise<Dis
     }
     // A listed event is complete but for its host, so a page that fails here costs the name and not the run.
     for (const event of listed) {
+      if (!isDistrictUrl(event.sourceUrl)) continue;
       if (sleepMs > 0) await Bun.sleep(sleepMs);
       try {
         const detail = parseEventDetailPage(await fetchText(event.sourceUrl, fetchImpl));
-        event.organiserName = detail?.organiserName ?? null;
+        if (detail?.id === event.id) event.organiserName = detail.organiserName;
       } catch (error) {
         console.warn(`District host not read for ${event.sourceUrl}:`, String(error));
       }

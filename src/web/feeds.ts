@@ -134,8 +134,8 @@ export function categoryOrAreaIcsFeed(db: Database, slug: string, url: URL, now:
   });
 }
 
-export function eventIcs(db: Database, publicId: string, origin: string): Response {
-  const row = loadEligibleEvent(db, publicId);
+export function eventIcs(db: Database, publicId: string, origin: string, now: NowFn): Response {
+  const row = loadEligibleEvent(db, publicId, now);
   if (!row) {
     return new Response("Not found", {
       status: 404,

@@ -181,7 +181,7 @@ export function writeReview(
 }
 
 /**
- * The ticker's pass: a `review_request` notice the morning after an event, to each active member who said they went, saved it
+ * The ticker's pass: a `review_request` notice the morning after a listed event, to each active member who said they went, saved it
  * or tapped to book it, and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per
  * event, however often it runs.
  * shortcut: scans every attendance, save and member click row whose event is not long over; add an index-driven bound when they
@@ -196,9 +196,10 @@ export function queueReviewRequests(db: Database, now: Date, t: Tunables): numbe
              UNION SELECT member_id, event_id FROM outbound_click WHERE member_id IS NOT NULL) a
        JOIN event e ON e.id = a.event_id
        JOIN member m ON m.id = a.member_id AND m.state = 'active'
-       WHERE e.starts_at <= ?1 AND COALESCE(e.ends_at, e.starts_at) >= ?2
+       WHERE e.starts_at <= ?1 AND (e.starts_at >= ?2 OR e.ends_at >= ?2)
          AND NOT EXISTS (SELECT 1 FROM review r WHERE r.event_id = a.event_id AND r.member_id = a.member_id)
-         AND NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'review_request:' || a.event_id || ':' || a.member_id)`,
+         AND NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'review_request:' || a.event_id || ':' || a.member_id)
+         AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id)`,
     )
     .all(now.toISOString(), oldestEnd) as (EventTimes & { memberId: string; eventId: string })[];
   let added = 0;

@@ -118,11 +118,17 @@ export function emptyFilters(): ListingFilters {
   };
 }
 
+/** The start of an IST day, or of today when that day is gone by: events stay listed once they are over, and no list shows those. */
+export function dayFrom(date: string, now: Date): string {
+  const today = istCalendarDate(now);
+  return startOfDayIst(date > today ? date : today);
+}
+
 /** The date range a listing covers, from explicit bounds or the default window. */
 function listingWindow(filters: ListingFilters, now: NowFn, defaultDays: number): { fromIso: string; toIso: string } {
   const start = now();
   return {
-    fromIso: filters.fromIso ?? (filters.from ? startOfDayIst(filters.from) : start.toISOString()),
+    fromIso: filters.fromIso ?? (filters.from ? dayFrom(filters.from, start) : start.toISOString()),
     toIso:
       filters.toIso ??
       (filters.to ? endOfDayIst(filters.to) : new Date(start.getTime() + Math.max(defaultDays, 0) * 24 * 60 * 60 * 1000).toISOString()),
@@ -278,14 +284,19 @@ export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, d
   return { category, source: countBy("source"), area: countBy("area"), tags: countBy("tag_id"), total };
 }
 
-export function loadEligibleEvent(db: Database, publicId: string): EventCard | null {
-  return db
-    .prepare(
-      `${EVENT_SELECT}
-       WHERE id = ? OR (slug = ? AND (SELECT COUNT(*) FROM event_summary WHERE slug = ?) = 1)
-       LIMIT 1`,
-    )
-    .get(publicId, publicId, publicId) as EventCard | null;
+/**
+ * The listed event with this id or slug. The dates of a weekly event can all have one slug, and stay listed once they are over: the
+ * one still to come is meant, or the last one when none is. With two still to come the slug does not say which, so it finds none.
+ */
+export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): EventCard | null {
+  const byId = db.prepare(`${EVENT_SELECT} WHERE id = ?`).get(publicId) as EventCard | null;
+  if (byId) return byId;
+  const nowIso = now().toISOString();
+  const today = startOfDayIst(istCalendarDate(now()));
+  const dates = db.prepare(`${EVENT_SELECT} WHERE slug = ? ORDER BY starts_at, id`).all(publicId) as EventCard[];
+  const ahead = dates.filter((date) => date.startsAt >= (date.timeKind === "date-only" ? today : nowIso));
+  const meant = ahead.length > 0 ? ahead : dates.slice(-1);
+  return meant.length === 1 ? meant[0]! : null; // length is 1
 }
 
 /** The newcomer details for a listed event. The event's note overrides its host's. */

@@ -116,6 +116,8 @@ export interface Tunables {
     /** Health fails when no ticker pass has finished for this many seconds. */
     healthStaleSeconds: number;
   };
+  /** One member's opens of one event, host, link or reel that count in an IST day. Hosts are shown opens, so nobody can add them up alone. */
+  memberOpensPerTargetDay: number;
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
   /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
@@ -216,6 +218,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     networkTimeoutSeconds: 20,
     healthStaleSeconds: 5 * 60,
   },
+  memberOpensPerTargetDay: 20,
   eventReminderHours: 24,
   hostNamesLeadHours: 24,
   noticeStaleMinutes: {

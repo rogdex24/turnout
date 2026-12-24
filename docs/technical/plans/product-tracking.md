@@ -37,7 +37,7 @@ Measured on 2026-12-23 by running these three sources into a new file: 282 of 48
 | District | 105 of 105 |
 | Luma | 9 of 9 |
 
-AllEvents is low because 226 of its 389 events that day came from "Event Navigator", an account that copies other people's events. That account and three more like it are left out by account number (`LISTING_ACCOUNTS` in `allEvents.ts`), so those events have no host until the operator sets one. District now makes about 17 more requests a run, one per event page. Its host is the name District shows on the page, not the legal name of the account. A District run fails when more than 5 event pages, and more than one in ten, have no date we can read, so a change to their pages delists nothing.
+AllEvents is low because 226 of its 389 events that day came from "Event Navigator", an account that copies other people's events. That account and three more like it are left out by account number (`LISTING_ACCOUNTS` in `allEvents.ts`), so those events have no host until the operator sets one. District now makes about 17 more requests a run, one per event page. Its host is the name District shows on the page, never the legal name of the account: a page with no shown name gives no host. A District run fails when more than 5 event pages, and more than one in ten, have no date we can read, so a change to their pages delists nothing.
 
 ### Counting (`src/social/stats.ts`)
 
@@ -46,9 +46,10 @@ One row in `view_log` per day in India, thing, viewer and where they came from. 
 - **What is counted.** Event pages and host pages opened, reels that settled on screen, reels played for 3 seconds, and taps on a host's website or Instagram. A view beside a reel counts only once the swipe has settled, so a half-swipe adds nothing.
 - **Who a viewer is.** A hash of the day's random value and the member id, or on the website the IP address and browser name. The random value is deleted when the day is over. After that nobody can tell who it was, except from a backup, which holds it 7 more days.
 - **Where the app sends from.** `src/api/stats.ts` holds rows in memory and sends a batch every 5 seconds, at 50 rows, or when the app goes to the background. Rows not sent are lost if the app is killed. A batch that got no answer goes again under its own id, and the server counts it once. Every push to an event or a host passes `from`; a missing one counts as `link`.
-- **The website.** The server counts the page when it serves it. Bots (`isbot`), prefetches and HEAD requests are not counted. A count that fails never fails the page; it is logged and alerts the operator at most once an hour. A page or a booking link waits about 0.2 s for a lock and then goes out uncounted.
-- **Booking links.** `/go/` skips bots in the same way, because clicks are what a host pays for. Booking links and a host's website link carry `utm_source=turnout&utm_medium=referral`, so a host sees us in their own tools. Instagram links do not.
-- **Limits.** One address counts at most 100 times a day for one page, and the same for one booking link. A member's booking taps count up to 60 an hour. Past a limit the person still gets the page or the link.
+- **The website.** The server counts the page when it serves it. Bots (`isbot`), prefetches and HEAD requests are not counted, and neither is a page that another site loads as an image, with fetch or in a frame (`Sec-Fetch-Mode`, `Sec-Fetch-Dest`). A count that fails never fails the page; it is logged and alerts the operator at most once an hour. A page or a booking link waits about 0.2 s for a lock and then goes out uncounted.
+- **Booking links.** `/go/` skips the same requests, and a click once the event is over, because clicks are what a host pays for. Booking links and a host's website link carry `utm_source=turnout&utm_medium=referral`, so a host sees us in their own tools. Instagram links do not.
+- **Limits.** One address counts at most 100 times a day for one page, and the same for one booking link. A member's booking taps count up to 60 an hour, and their opens of one event, host, link or reel up to 20 a day. Past a limit the person still gets the page or the link.
+- **What the app may count.** Only what we show: a listed event, a website or Instagram link the host has, a reel that is not taken down. Anything else in a batch is dropped without an error.
 - **Our own phones.** Members in `STATS_EXCLUDED_MEMBERS` are not counted, and their saves, follows and "I went" are left out of the admin's numbers. Their reviews stay in, as on the host's public page.
 
 ### Search

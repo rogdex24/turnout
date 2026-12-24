@@ -271,11 +271,11 @@ A member follows one organiser or one series. It drives the notice for a new dat
 | `follow.member_id` | The member | Shows the member what they follow and sends the new-date notice | The member | Until the member unfollows or is deleted |
 | `follow.organiser_id` | The organiser, or null for a series follow | Same | The member | Same |
 | `follow.series_id` | The series, or null for an organiser follow | Same | The member | Same |
-| `follow.created_at` | When they followed | Only events created after the follow count as new | The member | Same |
+| `follow.created_at` | When they followed | Only events created after the follow, and in the last 30 days, count as new | The member | Same |
 
 ### `outbound_click`
 
-One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing. Bots, prefetches, requests with no browser name and the accounts in `STATS_EXCLUDED_MEMBERS` get their normal answer and leave no row. So does a click past the limit: 100 a day for one event from one address on the site, and 60 an hour for one member in the app. The link we send people to carries `utm_source=turnout` and `utm_medium=referral`, and nothing about the person.
+One opened booking link, from the public site's `/go/<event>` or from the app. Attribution: the day-90 measure and the basis of host billing. Bots, prefetches, links that another site loads as an image, with fetch or in a frame, requests with no browser name and the accounts in `STATS_EXCLUDED_MEMBERS` get their normal answer and leave no row. So does a click once the event is over, and one past the limit: 100 a day for one event from one address on the site, and 60 an hour for one member in the app. The link we send people to carries `utm_source=turnout` and `utm_medium=referral`, and nothing about the person.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
@@ -285,7 +285,7 @@ One opened booking link, from the public site's `/go/<event>` or from the app. A
 | `outbound_click.anon_id` | A random id from a cookie scoped to `/go`, for a web click | Tells repeat clicks apart without knowing who anyone is | Server | Kept |
 | `outbound_click.channel` | `web` or `app` | Where the click came from | Operator | Kept |
 | `outbound_click.ref_code` | A short code carried on the link (a partner or a campaign) | Attribution | Operator | Kept |
-| `outbound_click.at` | When | Counts per period | Operator | Kept |
+| `outbound_click.at` | When. The request log line of an app click names no member, so after an erase the two cannot be joined | Counts per period | Operator | Kept |
 
 ### `member_location`
 
@@ -302,7 +302,7 @@ The last place a member's phone gave us, one row per member (`src/social/stats.t
 
 ### `view_log`
 
-Who looked at what, counted for everyone, whatever they answered about usage data. One row per day in India, thing, viewer and where they came from. No row names a member. Rows come from the app (`POST /stats`) and from the event and host pages the site serves. Known bots, prefetches and the accounts in `STATS_EXCLUDED_MEMBERS` are not counted, and one address counts at most 100 times a day for one page of the site.
+Who looked at what, counted for everyone, whatever they answered about usage data. One row per day in India, thing, viewer and where they came from. No row names a member. Rows come from the app (`POST /stats`) and from the event and host pages the site serves. Known bots, prefetches, pages that another site loads as an image, with fetch or in a frame, and the accounts in `STATS_EXCLUDED_MEMBERS` are not counted. Only what we show counts: a listed event, a host's link the host has, a reel that is not taken down. One address counts at most 100 times a day for one page of the site, and one member at most 20 times a day for one thing in the app.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
@@ -388,7 +388,7 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 | `city` | One row per city we cover: slug, name, timezone, bounding box and centre. Hyderabad only for now | None | Kept |
 | `venue` | Venue name, address, area, the one point the map and "near me" use, and how that point was found | None | Kept |
 | `source` | One row per feed: its key, kind, terms state (`allowed`, `partner`, `restricted`) and whether it is enabled | None | Kept |
-| `listing` | One row per occurrence a source printed, as it printed it (`src_*`), and the event it was resolved to | An organiser's or promoter's name as the source printed it (`src_organiser`), which is public listing text | Kept; a listing that drops off its source is marked delisted, not deleted |
+| `listing` | One row per occurrence a source printed, as it printed it (`src_*`), and the event it was resolved to | An organiser's or promoter's name as the source printed it (`src_organiser`), which is public listing text | Kept; a listing that drops off its source before it starts is marked delisted, not deleted |
 | `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, booking link, image link, its host and series, and the operator's newcomer note | None | Kept; an event with no live listing left is marked delisted, not deleted |
 | `tag`, `event_tag` | The tag vocabulary (facet, slug, label), seeded from `src/catalog/tagVocabulary.ts`, and which tags each event has | None | Kept; an event's tags are replaced each sync |
 | `organiser` | One row per host: name, slug, Instagram handle, website, partner flag and the newcomer details. Public on `/o/<slug>` | A host's public name and handle, as the host publishes them | Kept |
@@ -400,7 +400,7 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 
 ## Logs and alerts
 
-- **Request log.** One JSON line per request to the process output (`LogEntry` in `src/app-api/context.ts`): time, method, route pattern, status, milliseconds, a short SHA-256 of the member id when the caller was signed in (never for `POST /stats`, see `search_log`), and an error class name for a failure nobody expected. It never holds a URL with an id, a body, a phone, a handle, a token or a message. The ticker's failure line has the same shape. How long the lines last is the host's log rotation (owner step in `docs/technical/security/masvs-server.md`). `test/appAudit.test.ts` and `test/auth.test.ts` check that no line holds these.
+- **Request log.** One JSON line per request to the process output (`LogEntry` in `src/app-api/context.ts`): time, method, route pattern, status, milliseconds, a short SHA-256 of the member id when the caller was signed in (never for `POST /stats`, see `search_log`, nor for `POST /events/:eventId/click`, see `outbound_click`), and an error class name for a failure nobody expected. It never holds a URL with an id, a body, a phone, a handle, a token or a message. The ticker's failure line has the same shape. How long the lines last is the host's log rotation (owner step in `docs/technical/security/masvs-server.md`). `test/appAudit.test.ts` and `test/auth.test.ts` check that no line holds these.
 - **Proxy.** Caddy writes no access log: `deploy/Caddyfile` has no `log` line. Keep it so, or drop the query first. The address of `GET /api/events` holds what a person searches for (`q`) and, for Near me, their rounded place (`lat`, `lng`). When Caddy cannot reach the app it logs that error with the address and the IP in it, so keep the journal short.
 - **Alert webhook.** When `OPERATOR_ALERT_WEBHOOK_URL` is set, an operator alert is posted to it as `{ "text": "..." }`. The text names a kind and, at most, a report id or a spend level (cap reached, spend level, code delivery failure, report due, handle review due, counting failed) and never a phone, a name or a member id. Without the setting, or when the webhook fails, the same text goes to the process error output. So whoever runs the webhook (Slack or similar) sees no personal data. The same kind of alert is sent at most once an hour.
 - **Errors.** The server sends nothing to Sentry. Only the mobile app has Sentry. A server error is a status and a class name in the request log.

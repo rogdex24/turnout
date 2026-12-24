@@ -7,11 +7,11 @@ import { ok, parseEmptyBody, parseQuery } from "../http.js";
 
 const save =
   (saved: boolean) =>
-  async ({ app, params, member, now, url, request }: RequestContext): Promise<Response> => {
-    const { member: row } = authed(member);
-    parseQuery(url, reelSaveRequestSchema);
-    await parseEmptyBody(request, reelSaveRequestSchema);
-    if (!setReelSaved(app.db, row.id, params.reelId as string, saved, now)) throw notFound();
+  async (context: RequestContext): Promise<Response> => {
+    parseQuery(context.url, reelSaveRequestSchema);
+    await parseEmptyBody(context.request, reelSaveRequestSchema);
+    const { member: row } = authed(context);
+    if (!setReelSaved(context.app.db, row.id, context.params.reelId as string, saved, context.now)) throw notFound();
     return new Response(null, { status: 204 });
   };
 
@@ -20,10 +20,9 @@ export const reelRoutes: Route[] = [
     method: "GET",
     pattern: "/reels",
     auth: "member",
-    handler: ({ app, url, member, now }) => {
-      const { member: row } = authed(member);
-      const query = parseQuery(url, reelFeedQuerySchema);
-      return ok(listReels(app.db, row.id, query.after, now) satisfies ReelFeedResponse);
+    handler: (context) => {
+      const query = parseQuery(context.url, reelFeedQuerySchema);
+      return ok(listReels(context.app.db, authed(context).member.id, query.after, context.now) satisfies ReelFeedResponse);
     },
   },
   { method: "PUT", pattern: "/reels/:reelId/save", auth: "member", handler: save(true) },

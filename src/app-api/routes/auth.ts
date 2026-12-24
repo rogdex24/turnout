@@ -61,8 +61,9 @@ export const authRoutes: Route[] = [
     method: "POST",
     pattern: "/auth/sign-out",
     auth: "member",
-    handler: ({ app, member, now }) => {
-      const { sessionId } = authed(member);
+    handler: (context) => {
+      const { app, now } = context;
+      const { sessionId } = authed(context);
       // The session's push token goes with it, so a signed-out phone gets no more notices.
       app.db.transaction(() => {
         revokeSession(app.db, sessionId, now);

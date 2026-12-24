@@ -1263,7 +1263,8 @@ test("the map page and /api/map refuse unsafe source URLs too", async () => {
   await runSync({ db, fetchedBySource: { district: [fetchedItem("unsafe")] } });
   db.exec("UPDATE event SET booking_url = 'javascript:alert(1)'");
   const id = (db.query("SELECT id FROM event").get() as { id: string }).id;
-  const when = () => new Date("2026-10-12T00:00:00Z");
+  // Before the event: the map starts from today, whatever the link says.
+  const when = () => new Date("2026-09-12T00:00:00Z");
   const wide = "from=2020-01-01&to=2099-01-01";
   const api = (await siteResponse(db, new Request(`http://localhost/api/map?${wide}`), when).json()) as {
     features: Array<{ properties: { events: Array<{ sourceUrl: string | null }> } }>;

@@ -11,10 +11,11 @@ import {
   type ViewKind,
   type ViewSource,
 } from "@turnout/contract/app/stats";
-import { scrubText } from "@turnout/contract/scrub";
+import { scrubTyped } from "@turnout/contract/scrub";
 import { nearestArea } from "../catalog/area.js";
 import { inHyderabad } from "../catalog/venue.js";
 import { istCalendarDate, startOfHourIst } from "../utils/time.js";
+import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 
 /** Our own accounts, by member id (`STATS_EXCLUDED_MEMBERS`, comma separated): what they do is in no number a host is shown. */
 export const excludedMembers = (env: Record<string, string | undefined>): string[] =>
@@ -98,34 +99,37 @@ function viewerCode(db: Database, who: string, now: Date): string {
   return createHash("sha256").update(`${row.salt}${who}`).digest("hex").slice(0, 32);
 }
 
-const TARGET_TABLE: Readonly<Record<ViewKind, "event" | "organiser" | "reel">> = {
-  event: "event",
-  host: "organiser",
-  host_website: "organiser",
-  host_instagram: "organiser",
-  reel_seen: "reel",
-  reel_watched: "reel",
+/** Where a target of each kind is found (?3 is its id). Nobody can have opened an event, a link or a reel we do not show. */
+const TARGET: Readonly<Record<ViewKind, string>> = {
+  event: "listable_event WHERE id = ?3",
+  host: "organiser WHERE id = ?3",
+  host_website: "organiser WHERE id = ?3 AND website IS NOT NULL",
+  host_instagram: "organiser WHERE id = ?3 AND instagram IS NOT NULL",
+  reel_seen: "reel WHERE id = ?3 AND unpublished_at IS NULL",
+  reel_watched: "reel WHERE id = ?3 AND unpublished_at IS NULL",
 };
 
-/** Adds one view, or one more open to a view already there. A target that does not exist adds nothing. */
+/**
+ * Adds one view, or one more open to a view already there. A target we do not show adds nothing, and neither does a viewer who has
+ * `maxOpens` of this kind and target for the day.
+ */
 function addView(
   db: Database,
   view: { kind: ViewKind; id: string; source: ViewSource },
   viewer: string,
   area: string | null,
   now: Date,
+  maxOpens: number | null,
 ): void {
-  // The table name comes from ViewKind, our own closed set.
+  // The target comes from ViewKind, our own closed set.
   db.query(
     `INSERT INTO view_log (day, kind, target_id, viewer, source, viewer_area)
-     SELECT ?1, ?2, id, ?4, ?5, ?6 FROM ${TARGET_TABLE[view.kind]} WHERE id = ?3
+     SELECT ?1, ?2, id, ?4, ?5, ?6 FROM ${TARGET[view.kind]}
+       AND (?7 IS NULL OR ?7 > (SELECT COALESCE(SUM(n), 0) FROM view_log WHERE day = ?1 AND kind = ?2 AND target_id = ?3 AND viewer = ?4))
      ON CONFLICT (day, kind, target_id, viewer, source)
      DO UPDATE SET n = n + 1, viewer_area = COALESCE(excluded.viewer_area, viewer_area)`,
-  ).run(istCalendarDate(now), view.kind, view.id, viewer, view.source, area);
+  ).run(istCalendarDate(now), view.kind, view.id, viewer, view.source, area, maxOpens);
 }
-
-/** Ten or more digits in any script, also with letters joined to them. `scrubText` finds only 0 to 9 standing alone. */
-const LONG_NUMBER = /[+(]?\p{Nd}(?:[\s().-]{0,2}\p{Nd}){9,}/gu;
 
 /**
  * Writes one search, or the newer version of it: the text, the results and the opened event take the newest value, `at` stays the
@@ -137,27 +141,24 @@ export function recordSearch(db: Database, search: SearchLog, place: SearchPlace
      VALUES (?, ?, ?, ?, ?, ?, (SELECT id FROM event WHERE id = ?))
      ON CONFLICT (id) DO UPDATE SET text = excluded.text, results = excluded.results,
        opened_event_id = COALESCE(excluded.opened_event_id, opened_event_id)`,
-  ).run(
-    search.id,
-    startOfHourIst(now),
-    // In this order: an email with a phone number in it goes whole.
-    scrubText(search.text).replace(LONG_NUMBER, "[phone]"),
-    search.results,
-    place,
-    area,
-    search.openedEventId,
-  );
+  ).run(search.id, startOfHourIst(now), scrubTyped(search.text), search.results, place, area, search.openedEventId);
 }
 
 /** A batch from the app, in one transaction. The member decides the viewer code and the area, and is on no row. */
-export function recordMemberStats(db: Database, memberId: string, { views, searches }: Omit<StatsRequest, "id">, now: Date): void {
+export function recordMemberStats(
+  db: Database,
+  memberId: string,
+  { views, searches }: Omit<StatsRequest, "id">,
+  now: Date,
+  t: Pick<Tunables, "memberOpensPerTargetDay"> = DEFAULT_TUNABLES,
+): void {
   if (views.length === 0 && searches.length === 0) return;
   db.transaction(() => {
     const at = db.query("SELECT area FROM member_location WHERE member_id = ?").get(memberId) as { area: string } | null;
     const area = at?.area ?? null;
     if (views.length > 0) {
       const viewer = viewerCode(db, `m:${memberId}`, now);
-      for (const view of views) addView(db, view, viewer, area, now);
+      for (const view of views) addView(db, view, viewer, area, now, t.memberOpensPerTargetDay);
     }
     for (const search of searches) recordSearch(db, search, "app", area, now);
   }).immediate();
@@ -173,7 +174,8 @@ export function recordSiteView(
 ): void {
   db.transaction(() => {
     const viewer = viewerCode(db, `w:${visitor.ip}|${visitor.userAgent}`, now);
-    addView(db, { kind, id, source: "site" }, viewer, null, now);
+    // The route counts by address already, and one address and browser can be many people.
+    addView(db, { kind, id, source: "site" }, viewer, null, now, null);
   }).immediate();
 }
 

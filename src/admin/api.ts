@@ -340,21 +340,21 @@ interface MuteRow {
   created_at: string;
 }
 
-const muteView = (db: Database, row: MuteRow) => ({
+const muteView = (db: Database, row: MuteRow, now: Date) => ({
   id: row.id,
   field: row.field,
   value: row.value,
   note: row.note,
   createdAt: row.created_at,
-  hides: countMuted(db, row.field, row.value),
+  hides: countMuted(db, row.field, row.value, now),
 });
 
-export function listMutes(db: Database) {
+export function listMutes(db: Database, now: Date) {
   const rows = db.prepare("SELECT id, field, value, note, created_at FROM mute_rule ORDER BY field, value").all() as MuteRow[];
-  return { mutes: rows.map((row) => muteView(db, row)) };
+  return { mutes: rows.map((row) => muteView(db, row, now)) };
 }
 
-export function createMute(db: Database, body: unknown) {
+export function createMute(db: Database, body: unknown, now: Date) {
   if (typeof body !== "object" || body === null) throw bad("body must be a JSON object");
   const { field, value, note } = body as Record<string, unknown>;
   if (typeof field !== "string" || !isMuteField(field)) throw bad(`field must be one of ${MUTE_FIELDS.join(", ")}`);
@@ -366,7 +366,7 @@ export function createMute(db: Database, body: unknown) {
   const row = db
     .prepare("SELECT id, field, value, note, created_at FROM mute_rule WHERE field = ? AND value = ?")
     .get(field, value.trim()) as MuteRow;
-  return muteView(db, row);
+  return muteView(db, row, now);
 }
 
 export function deleteMute(db: Database, id: string): void {
@@ -478,13 +478,13 @@ export function listFailedNotices(db: Database, params: URLSearchParams) {
 export const listComingAlone = (db: Database, now: Date) => ({ events: comingAloneForHosts(db, now) });
 
 /** Every reel, published or not, with its show. */
-export const listAdminReels = (db: Database) => ({ reels: reelList(db) });
+export const listAdminReels = (db: Database, now: Date) => ({ reels: reelList(db, now) });
 
 const reelBody = z.strictObject({ eventId: z.string().trim().min(1).max(100), link: z.string().trim().min(1).max(300) });
 
 const REEL_ERRORS = {
   bad_link: bad("link is not an Instagram reel or post link, or a shortcode"),
-  not_listable: new HttpError(409, "that event is not listed, so its reel would never reach the feed"),
+  not_listable: new HttpError(409, "that event is over or not listed, so its reel would never be on the feed"),
   other_show: new HttpError(409, "that reel is already on another show"),
 } as const;
 
@@ -515,7 +515,7 @@ interface OrganiserRow {
   typicalSize: TypicalSize | null;
   languages: string;
   updatedAt: string;
-  activeEvents: number;
+  upcomingEvents: number;
 }
 
 interface SeriesRow {
@@ -525,27 +525,28 @@ interface SeriesRow {
   ruleText: string | null;
   defaultVenueId: string | null;
   state: (typeof SERIES_STATES)[number];
-  activeEvents: number;
+  upcomingEvents: number;
 }
 
-/** Every host with its counts and series, plus the vocabularies the edit form offers. Contacts are not part of it. */
-export function listOrganisers(db: Database) {
+/** Every host with its events still to come and its series, plus the vocabularies the edit form offers. Contacts are not part of it. */
+export function listOrganisers(db: Database, now: Date) {
+  const today = startOfDayIst(istCalendarDate(now));
   const organisers = db
     .prepare(
       `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
               o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
               o.updated_at AS updatedAt,
-              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active') AS activeEvents
+              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active' AND e.starts_at >= ?) AS upcomingEvents
        FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
     )
-    .all() as OrganiserRow[];
+    .all(today) as OrganiserRow[];
   const series = db
     .prepare(
       `SELECT s.id, s.organiser_id AS organiserId, s.title, s.rule_text AS ruleText, s.default_venue_id AS defaultVenueId, s.state,
-              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active') AS activeEvents
+              (SELECT COUNT(*) FROM event e WHERE e.series_id = s.id AND e.state = 'active' AND e.starts_at >= ?) AS upcomingEvents
        FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
     )
-    .all() as SeriesRow[];
+    .all(today) as SeriesRow[];
   return {
     organisers: organisers.map((row) => ({ ...row, isPartner: row.isPartner === 1, languages: parseList(row.languages).map(String) })),
     series,

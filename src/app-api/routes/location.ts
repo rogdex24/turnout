@@ -5,12 +5,11 @@ import type { RequestContext, Route } from "../context.js";
 import { ok, parseBody, parseEmptyBody, parseQuery } from "../http.js";
 import { enforce } from "../rateLimit.js";
 
-/** The caller's id, once the query is empty and the limit has room. */
-function caller({ app, member, now, url }: RequestContext): string {
-  const { member: row } = authed(member);
+/** Refuses a query and a member over the limit, before the body is read. */
+function admit(context: RequestContext): void {
+  const { app, now, url } = context;
   parseQuery(url, locationEmptySchema);
-  enforce(app.db, app.config.otpPepper, "location", row.id, app.config.tunables.rate.locationPerMemberHour, now);
-  return row.id;
+  enforce(app.db, app.config.otpPepper, "location", authed(context).member.id, app.config.tunables.rate.locationPerMemberHour, now);
 }
 
 /** Where the member's phone is now (`@turnout/contract/app/location`). Only the latest is kept, and no route reads it back. */
@@ -20,9 +19,9 @@ export const locationRoutes: Route[] = [
     pattern: "/me/location",
     auth: "member",
     handler: async (context) => {
-      const memberId = caller(context);
+      admit(context);
       const input = await parseBody(context.request, locationRequestSchema);
-      return ok({ area: setLocation(context.app.db, memberId, input, context.now) } satisfies LocationResponse);
+      return ok({ area: setLocation(context.app.db, authed(context).member.id, input, context.now) } satisfies LocationResponse);
     },
   },
   {
@@ -30,9 +29,9 @@ export const locationRoutes: Route[] = [
     pattern: "/me/location",
     auth: "member",
     handler: async (context) => {
-      const memberId = caller(context);
+      admit(context);
       await parseEmptyBody(context.request, locationEmptySchema);
-      forgetLocation(context.app.db, memberId);
+      forgetLocation(context.app.db, authed(context).member.id);
       return new Response(null, { status: 204 });
     },
   },

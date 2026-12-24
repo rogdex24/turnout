@@ -160,8 +160,8 @@ export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   return filters.lat === null ? jsonResponse(body) : personal(body);
 }
 
-export function eventsApiDetail(db: Database, publicId: string, origin: string): Response {
-  const row = loadEligibleEvent(db, publicId);
+export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
+  const row = loadEligibleEvent(db, publicId, now);
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }

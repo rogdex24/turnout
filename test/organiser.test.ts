@@ -115,6 +115,21 @@ test("an event takes its host from another listing of it when its primary listin
   both.close();
 });
 
+test("a listing that splits off into its own event takes its host with it, and the event it leaves stays hostless", async () => {
+  const db = memoryDb();
+  // Two sources list one show and neither names a host.
+  await runSync({ db, now: NOW, fetchedBySource: { communitie: [hosted("a", null)], district: [hosted("a", null)] } });
+  expect(db.query("SELECT COUNT(*) AS n FROM event").get()).toEqual({ n: 1 });
+
+  // District's record was another show at that venue all along, and now says so.
+  const other = hosted("a", "Clay House");
+  other.occurrences[0]!.title = "Pottery evening b";
+  await runSync({ db, now: NOW, fetchedBySource: { communitie: [hosted("a", null)], district: [other] } });
+  expect(organiserOf(db, "Pottery evening b")).toMatchObject({ name: "Clay House" });
+  expect(organiserOf(db, "Board games a")).toBeNull();
+  db.close();
+});
+
 test("an event in a series has that series' organiser", () => {
   const db = memoryDb();
   const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });

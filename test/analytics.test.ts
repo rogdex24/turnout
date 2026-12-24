@@ -93,6 +93,26 @@ test("the text of a map search leaves no trace in what PostHog gets", () => {
   expect(send(null)).toBeNull();
 });
 
+test("a map search with a backslash in it, or with its key written %71, leaves no trace either", () => {
+  const send = run(analyticsJs(ON)).config.before_send as (event: object | null) => object | null;
+  const properties = {
+    $current_url: "http://localhost/map?q=my\\secret&event=e1",
+    $referrer: "http://localhost/map?area=other&%71=my%20secret#top",
+    $elements_chain: 'a.row:attr__href="/map?q=my\\secret\\"nth-child="1";a:attr__href="/map?%71=secret&free=1"',
+    // Other keys that end in q, and a sentence, stay.
+    $el_text: "faq=1 100%71 ?",
+  };
+  expect(send({ event: "$autocapture", properties })).toEqual({
+    event: "$autocapture",
+    properties: {
+      $current_url: "http://localhost/map?q=&event=e1",
+      $referrer: "http://localhost/map?area=other&%71=#top",
+      $elements_chain: 'a.row:attr__href="/map?q="nth-child="1";a:attr__href="/map?%71=&free=1"',
+      $el_text: "faq=1 100%71 ?",
+    },
+  });
+});
+
 test("a key or host cannot close the script or leave its string", () => {
   const key = '</script><script>alert(1)//"\\';
   const js = analyticsJs({ key, host: "https://x.test/</script>" });

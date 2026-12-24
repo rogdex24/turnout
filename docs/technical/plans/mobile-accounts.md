@@ -51,7 +51,7 @@ PRs need approval to run, and nothing runs `pull_request_target` with PR code.
 | `BAN_PEPPER`, `FILE_LINK_SECRET`, the ES256 key pair that signs access tokens | Host environment | The repo, EAS, CI | Server only |
 | `STAGING_TEST_TOKEN` | Staging host environment only | The production route table | Guards `POST /__test/otp` and `POST /__test/clock` |
 | `OPERATOR_ALERT_WEBHOOK_URL`, `GRIEVANCE_*` | Host environment | The repo | Production refuses to start without `GRIEVANCE_*` |
-| `REVIEWER_PHONE`, `REVIEWER_OTP` | Host environment, and Play Console app access | The repo | For Google's review; values are given by the user on Wed 11-11 |
+| `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL` | Host environment, and Play Console app access | The repo | For Google's review; values are given by the user on Wed 11-11 |
 | `APP_LINKS_ANDROID_PACKAGE`, `APP_LINKS_ANDROID_SHA256`, `APP_LINKS_IOS_APP_IDS` | Host environment | n/a | Feed `/.well-known/assetlinks.json`. The package is `com.turnout.app`; the SHA-256 is the Play App Signing one, not secret, set after the first Play upload (needs owner). The iOS ids stay empty until the Apple account exists |
 | `APP_LINKS_HOST` | EAS environment variable (plain text), production build only | n/a | The `go.<domain>` host the Android intent filter claims. Unset means no filter, and links work only through the `turnout://` scheme (needs owner: pick the domain and point `go.<domain>` DNS at the server) |
 | `SENTRY_DSN` | Host environment for the server | The repo | |
@@ -107,7 +107,7 @@ Names only; no value is written here.
 | Privacy policy review | Read `docs/product/privacy-policy.md` (the `/privacy` page) and confirm it with whoever advises on the DPDP Act before launch | `docs/product/privacy-policy.md` | pending: user |
 | Alert destination | Pick a chat webhook or a mailbox for `OPERATOR_ALERT_WEBHOOK_URL` | `docs/technical/runbook.md` | pending: user |
 | Google Cloud, Firebase, Maps key, budget | Steps 1 to 7 | `docs/technical/google-setup.md` | pending: user |
-| Reviewer login | Choose `REVIEWER_PHONE` and `REVIEWER_OTP` for Google's review and enter them in Play app access | `docs/technical/deploy.md` | pending: user |
+| Reviewer login | Choose `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` for Google's review and enter the number and the code in Play app access | `docs/technical/deploy.md` | pending: user |
 | Staging token | Generate `STAGING_TEST_TOKEN` on the staging host only | `docs/technical/deploy.md` | blocked: host slot |
 | Photo backup choice | Decide whether to back up the files directory, since photos are outside the Litestream backup | `docs/technical/deploy.md` | pending: user |
 | HEIC check on a real phone | Upload an iPhone HEIC photo through the app. The server sniffs it and decodes with `Bun.Image`, which could not be exercised on the Linux build machine | `DECISIONS.md` | pending: user |

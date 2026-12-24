@@ -22,6 +22,7 @@ import { runGeocode } from "./ingestion/geocode/runGeocode.js";
 import { runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
 import { openDb } from "./utils/openDb.js";
+import { istCalendarDate, startOfDayIst } from "./utils/time.js";
 import { isUuid } from "./utils/uuid.js";
 import { analyticsFromEnv } from "./web/analytics.js";
 import { appLinksFromEnv, rejectedAppLinkVars } from "./web/appLinks.js";
@@ -63,9 +64,9 @@ function runMute(dbPath: string, args: string[]): void {
         return;
       }
       for (const rule of rules) {
-        const hidden = countMuted(db, rule.field, rule.value);
+        const hidden = countMuted(db, rule.field, rule.value, new Date());
         console.log(
-          `  ${rule.field}=${rule.value}  hides ${hidden} active event${hidden === 1 ? "" : "s"}${rule.note ? `  (${rule.note})` : ""}`,
+          `  ${rule.field}=${rule.value}  hides ${hidden} upcoming event${hidden === 1 ? "" : "s"}${rule.note ? `  (${rule.note})` : ""}`,
         );
       }
       return;
@@ -79,9 +80,9 @@ function runMute(dbPath: string, args: string[]): void {
     }
 
     if (action === "add") {
-      const hidden = countMuted(db, field, value);
+      const hidden = countMuted(db, field, value, new Date());
       addMuteRule(db, field, value, readFlag(args, "--note"));
-      console.log(`Muted ${field}="${value}". ${hidden} active event${hidden === 1 ? "" : "s"} will stop being served.`);
+      console.log(`Muted ${field}="${value}". ${hidden} upcoming event${hidden === 1 ? "" : "s"} will stop being served.`);
       return;
     }
     if (action === "remove") {
@@ -250,13 +251,16 @@ async function main(): Promise<void> {
     if (Object.keys(result.sourceErrors).length) {
       console.error("Source errors:", result.sourceErrors);
     }
-    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active'").get() as {
+    const today = startOfDayIst(istCalendarDate(new Date()));
+    const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active' AND starts_at >= ?").get(today) as {
       count: number;
     };
     const bySource = db
-      .prepare("SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' GROUP BY source ORDER BY source")
-      .all() as { source: string; count: number }[];
-    console.log(`Active events in ${dbPath}: ${row.count}`);
+      .prepare(
+        "SELECT source, COUNT(*) AS count FROM event_summary WHERE state = 'active' AND starts_at >= ? GROUP BY source ORDER BY source",
+      )
+      .all(today) as { source: string; count: number }[];
+    console.log(`Upcoming events in ${dbPath}: ${row.count}`);
     for (const entry of bySource) console.log(`  ${entry.source}: ${entry.count}`);
   } finally {
     db.close();

@@ -7,6 +7,8 @@ import { SOURCE_ADAPTERS } from "../src/ingestion/sources/registry.js";
 import { seedAdmin } from "./adminHelpers.js";
 import { memoryDb } from "./helpers.js";
 
+/** The day before the first fixture event. */
+const NOW = new Date("2026-09-12T00:00:00.000Z");
 const q = (query = "") => new URLSearchParams(query);
 const status = (fn: () => unknown): number | "ok" => {
   try {
@@ -114,10 +116,10 @@ test("getEvent returns reasons, the listings and the newest raw payload", async 
 
 test("mutes: create validates, lists a hide count, delete is by id", async () => {
   const db = await seedAdmin();
-  const created = createMute(db, { field: "category", value: " comedy ", note: "n" });
+  const created = createMute(db, { field: "category", value: " comedy ", note: "n" }, NOW);
   expect(created).toMatchObject({ field: "category", value: "comedy", note: "n", hides: 1 });
-  expect(createMute(db, { field: "category", value: "comedy" }).id).toBe(created.id); // idempotent
-  expect(listMutes(db).mutes).toHaveLength(1);
+  expect(createMute(db, { field: "category", value: "comedy" }, NOW).id).toBe(created.id); // idempotent
+  expect(listMutes(db, NOW).mutes).toHaveLength(1);
   expect(listEvents(db, q("visibility=hidden")).events.find((e) => e.title === "Standup Night")?.hiddenReasons).toEqual([
     "muted by category=comedy",
   ]);
@@ -131,11 +133,11 @@ test("mutes: create validates, lists a hide count, delete is by id", async () =>
     { field: "title", value: "x".repeat(201) },
     { field: "title", value: "x", note: 5 },
   ]) {
-    expect({ body, result: status(() => createMute(db, body)) }).toEqual({ body, result: 400 });
+    expect({ body, result: status(() => createMute(db, body, NOW)) }).toEqual({ body, result: 400 });
   }
   expect(status(() => deleteMute(db, "nope"))).toBe(404);
   deleteMute(db, created.id);
-  expect(listMutes(db).mutes).toEqual([]);
+  expect(listMutes(db, NOW).mutes).toEqual([]);
   db.close();
 });
 
