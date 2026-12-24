@@ -14,17 +14,16 @@ const PAGES = [
   "/runs/:id",
   "/sources",
   "/events",
+  "/organisers",
   "/mutes",
-  "/tickets",
-  "/shows",
-  "/handles",
-  "/reports",
   "/accounts",
   "/accounts/:id",
   "/bans",
   "/notices",
   "/reels",
-  "/funnel",
+  "/reviews",
+  "/leads",
+  "/coming-alone",
 ];
 
 export interface AdminOptions {

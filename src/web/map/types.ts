@@ -12,7 +12,7 @@ export interface MapEvent {
   isFree: boolean;
   /** Further dates of the same run, beyond startsAt. */
   moreDates: number;
-  /** Source key, for the "View on <source>" button and credits. */
+  /** Source key, or "WhatsApp" or "Instagram" for an event with no booking page. For the "View on <source>" button and credits. */
   source: string;
   /** The source page, only when it passes the public link check; null otherwise. */
   sourceUrl: string | null;

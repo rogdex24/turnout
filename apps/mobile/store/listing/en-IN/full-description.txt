@@ -8,7 +8,7 @@ What you can do
 - Follow a host or a weekly series and hear when a new date is posted.
 - Watch the host's Instagram reels to see what the room is like.
 - Say you are going alone. The event shows how many people are going alone through Turnout, as a number, never names. If you choose, we pass your first name to the host so someone can greet you.
-- Book on the host's own page. Turnout does not sell tickets or take payment.
+- Book on the host's own page. When a host only takes messages, say you're coming and message them on WhatsApp or Instagram. Turnout does not sell tickets or take payment.
 - After you go, rate the event and leave one line for the next person going alone. Reviews are members' words, shown with a first name only.
 
 What we ask for
@@ -16,8 +16,8 @@ What we ask for
 - Your first name. That is the whole profile.
 
 Your privacy
-- Nobody else sees your phone number, your saves or your follows.
-- We tell hosts how many people Turnout sent them, never names. If you book, the ticket site may show the host that you came from Turnout.
+- Nobody else sees your saves or your follows. We give a host your phone number only if you agree, for that event.
+- We tell hosts how many people Turnout sent them. We give them names only of people who chose to share theirs. If you book, the ticket site may show the host that you came from Turnout.
 - Usage data and crash reports are off until you turn them on.
 - We do not sell your data and there is no advertising.
 - You can delete your account in the app at any time, on the You tab.

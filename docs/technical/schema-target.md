@@ -69,6 +69,7 @@ Hot indexes:
 | `reel_save` | As today | |
 | `outbound_click` | `event_id`, `member_id` (nullable), `anon_id`, `channel`, `ref_code`, `at` | Attribution: the day-90 measure and the basis of host billing. Index `(event_id, at)`. |
 | `booking_answer` | `member_id`, `event_id`, PK both; `is_booked` (0 or 1), `answered_at` | "Did you book?" after a tap on Book. The member's word, never proof of payment; `booking` stays free for selling tickets ourselves. |
+| `rsvp` | `member_id`, `event_id`, PK both; `instagram`, `created_at`, `host_id`, `day`, `shared_at`, `passed_at`, `left_at` | "I'm coming" to an event with no booking page. `shared_at` is the consent to give the host the details, for that `host_id` and `day` only, `passed_at` the hand-over, `left_at` coming off the list after it. Not a booking. |
 | `attendance` | `event_id`, `member_id`, `method` (self_report, door_code, host_marked), `at`; UNIQUE (`event_id`, `member_id`) | "Did you go?" and the passport. A door code makes it verified. |
 | `review` | `event_id`, `member_id`, `attendance_id`, `rating` 1 to 5, `newcomer_friendly` (yes, somewhat, no), `was_welcomed`, `would_return`, `body` (up to 500 characters), `state` (visible, hidden, removed), `host_reply`, `host_replied_at`; UNIQUE (`event_id`, `member_id`) | Requires an attendance row, so only people who went can review. Hidden and removed reviews are kept for moderation. |
 

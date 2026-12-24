@@ -10,6 +10,7 @@ import { meRoutes } from "./me.js";
 import { noticeRoutes } from "./notices.js";
 import { reelRoutes } from "./reels.js";
 import { reviewRoutes } from "./reviews.js";
+import { rsvpRoutes } from "./rsvp.js";
 import { testOnlyRoutes } from "./testOnly.js";
 import { whatsappWebhookRoutes } from "./whatsappWebhook.js";
 
@@ -31,6 +32,7 @@ export function appRoutes(app: AppContext): Route[] {
     ...deviceRoutes,
     ...activityRoutes,
     ...goingAloneRoutes,
+    ...rsvpRoutes,
   ];
   if (app.config.env !== "production" && app.config.stagingTestToken !== null) routes.push(...testOnlyRoutes);
   if (app.extraRoutes) routes.push(...app.extraRoutes);

@@ -1,4 +1,5 @@
 import type { ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
+import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { ArrowSquareOut, BookmarkSimple, CaretLeft, Compass, Repeat, UsersThree } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
@@ -45,6 +46,8 @@ export interface EventViewProps {
   started: boolean;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
   bookingAnswer?: ReactNode;
+  /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
+  rsvpAction?: ReactNode;
   /** "I'm going alone" and the public count. Owned by the screen, like the review action. */
   goingAloneAction?: ReactNode;
   /** "I went" and the way to the review form. Owned by the screen, so the view stays data in, taps out. */
@@ -126,15 +129,19 @@ function Facts({ event }: { event: ApiEventDetail }) {
   );
 }
 
-/** The ticket stub: venue and price over a dashed tear line, then Book (opens the browser tab) and Save until the event starts. */
+/**
+ * The ticket stub: venue and price over a dashed tear line, then Book (opens the browser tab) and Save until the event starts. With no
+ * booking page, "I'm coming" is in Book's place.
+ */
 function TicketStub({
   event,
   saved,
   started,
   bookingAnswer,
+  rsvpAction,
   onBook,
   onToggleSave,
-}: Pick<EventViewProps, "saved" | "started" | "bookingAnswer" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
+}: Pick<EventViewProps, "saved" | "started" | "bookingAnswer" | "rsvpAction" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
   const ticketUrl = safeWebUrl(event.ticket_url);
   const source = event.source.name;
   return (
@@ -144,16 +151,20 @@ function TicketStub({
         <>
           <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
           <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
-            {bookingAnswer}
-            {ticketUrl ? (
-              <Button
-                title={source ? copy.book(source) : copy.bookFallback}
-                accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
-                icon={ArrowSquareOut}
-                onPress={() => onBook(ticketUrl)}
-                testID="event-book"
-              />
-            ) : null}
+            {rsvpAction ?? (
+              <>
+                {bookingAnswer}
+                {ticketUrl ? (
+                  <Button
+                    title={source ? copy.book(source) : copy.bookFallback}
+                    accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
+                    icon={ArrowSquareOut}
+                    onPress={() => onBook(ticketUrl)}
+                    testID="event-book"
+                  />
+                ) : null}
+              </>
+            )}
             <Button
               variant="secondary"
               title={saved ? copy.saved : copy.save}
@@ -222,29 +233,31 @@ function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
 
 function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url: string) => void }) {
   const sourceUrl = safeWebUrl(event.source.url);
-  if (!event.source.name) return null;
+  const app = hostApp(sourceUrl);
+  const name = app ? HOST_APP_NAMES[app] : event.source.name;
+  if (!name) return null;
   if (!sourceUrl) {
     return (
       <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
-        {copy.credit(event.source.name)}
+        {copy.credit(name)}
       </Text>
     );
   }
   return (
     <View className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
       <Text variant="meta" className="text-muted">
-        {copy.creditPrefix}
+        {app ? copy.hostCreditPrefix : copy.creditPrefix}
       </Text>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={copy.creditLabel(event.source.name)}
+        accessibilityLabel={app ? copy.hostCreditLabel(name) : copy.creditLabel(name)}
         onPress={() => onOpenLink(sourceUrl)}
         className="min-h-11 justify-center"
         style={dimOnPress}
         testID="event-source"
       >
         <Text variant="meta" className="underline">
-          {event.source.name}
+          {name}
         </Text>
       </Pressable>
     </View>
@@ -292,11 +305,17 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
             </View>
           ) : null}
           <TagChips tags={event.tags} />
+          {props.rsvpAction && event.description ? (
+            <Text variant="body" testID="event-description">
+              {event.description}
+            </Text>
+          ) : null}
           <TicketStub
             event={event}
             saved={props.saved}
             started={props.started}
             bookingAnswer={props.bookingAnswer}
+            rsvpAction={props.rsvpAction}
             onBook={props.onBook}
             onToggleSave={props.onToggleSave}
           />
@@ -313,7 +332,7 @@ function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetai
   );
 }
 
-/** The event page: poster, date band, host, tags, ticket stub with Book and Save, the going-alone notes, reviews and the credit. */
+/** The event page: poster, date band, host, tags, ticket stub with Book (or "I'm coming") and Save, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   if (detail.status === "ready") {

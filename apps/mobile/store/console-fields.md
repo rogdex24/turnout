@@ -30,7 +30,7 @@ What to try:
 5. The account has one past event marked as attended: open it from Saved and write a review.
 6. The You tab has the privacy notice, the terms of use, the grievance officer and Delete account.
 
-No permission is needed. Notifications are optional. Booking opens the host's own page in the phone's browser tab; Turnout takes no payment.
+No permission is needed. Notifications are optional. Booking opens the host's own page in the phone's browser tab. When a host has no page, "I'm coming" puts you on a list and asks if the host may have your name and number; you can say no and still be on it. Turnout takes no payment.
 ```
 
 Owner steps for this to be true (the "reviewer login" item in `docs/technical/release-gate.md`):

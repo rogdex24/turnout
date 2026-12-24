@@ -71,7 +71,7 @@ Do not put on any graphic: "verified", "safe", "trusted", a star rating we have 
 
 Use as is, or cut from the end.
 
-> Turnout is a free app for finding community events in Hyderabad that you can go to on your own: board game nights, run clubs, pottery and art workshops, quiz nights and meetups around Madhapur, Kondapur and Gachibowli. Each listing says what happens when you arrive alone, as the host describes it: who greets you, whether you are paired up, what to bring. Members can say they are going alone, and the event shows how many others are, as a count. If they choose, Turnout passes their first name to the host's team the day before so someone can greet them. After the event, members leave a short review for the next person going alone. Turnout links to each host's own booking page and takes no payment and no commission. It launches on Android and iPhone in December 2026. Contact: <email>.
+> Turnout is a free app for finding community events in Hyderabad that you can go to on your own: board game nights, run clubs, pottery and art workshops, quiz nights and meetups around Madhapur, Kondapur and Gachibowli. Each listing says what happens when you arrive alone, as the host describes it: who greets you, whether you are paired up, what to bring. Members can say they are going alone, and the event shows how many others are, as a count. If they choose, Turnout passes their first name to the host's team the day before so someone can greet them. After the event, members leave a short review for the next person going alone. Turnout links to each host's own booking page, or their WhatsApp or Instagram, and takes no payment and no commission. It launches on Android and iPhone in December 2026. Contact: <email>.
 
 One-line version: "Turnout is a free Hyderabad app that lists community events you can go to alone, and tells you what happens when you walk in."
 
@@ -107,7 +107,7 @@ Every listing tells you what happens when you walk in: who greets you, whether y
 
 Say you're going alone and the event shows how many others are. If you like, we pass your first name to the host the day before, so someone looks out for you.
 
-Booking is always on the host's own page. We take no payment.
+Booking is on the host's own page, or over their WhatsApp or Instagram. We take no payment.
 
 Picks for this weekend every Thursday, here and in the app. Link in bio.
 
@@ -121,13 +121,16 @@ Send to each host whose events are listed, by Instagram DM or WhatsApp, from the
 ```text
 Hi <host name>, I'm <name> from Turnout, a free app that lists community events in Hyderabad that people can go to on their own.
 
-Your <event or series> is listed here: <host page link>. It's free, and every listing links to your own booking page. We take no commission.
+Your <event or series> is listed here: <host page link>. It's free, and every listing links to your own booking page, or to your WhatsApp or Instagram if you don't have one. We take no commission.
 
-Two things I'd love your help with:
+A couple of things I'd love your help with:
 
 1. Your newcomer details. A few lines on what happens when someone arrives alone: who greets them, whether they're paired up, the skill level, what to bring. People decide to come based on this. Reply here and I'll add them.
 
 2. Names before the event. Members can tell us they're coming alone and choose to share their first name with you. From 24 hours before your event, I can send you those first names (no phone numbers, nothing else) so someone can say hello at the door. Would you like that? Who on your team should get them?
+
+<Only for a host with no booking page:>
+3. People who say they're coming. People can tell us in the app that they're coming to your event. I can tell you how many, and send you the name and number of those who agreed to share them. Would you like that?
 
 If anything on your page is wrong, or you'd rather not be listed, tell me and I'll fix it or take it down the same day.
 

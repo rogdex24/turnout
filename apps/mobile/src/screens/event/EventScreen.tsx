@@ -1,12 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
+import { hostApp } from "@turnout/contract/hostLink";
 import { useEffect } from "react";
 import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { askBooked } from "@/api/booking";
 import { openInApp } from "@/api/browser";
 import { eventDetailQuery } from "@/api/events";
+import { rsvp } from "@/copy/rsvp";
 import { isApiError, pendingRead } from "@/model/apiError";
-import { eventStarted } from "@/model/eventTime";
+import { eventStarted, formatEventWhen } from "@/model/eventTime";
+import { withFirstMessage } from "@/model/hostMessage";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
@@ -16,6 +19,7 @@ import { BookingAnswer } from "./BookingAnswer";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
 import { GoingAloneAction } from "./GoingAloneAction";
+import { RsvpAction } from "./RsvpAction";
 import { SeriesFollow } from "./SeriesFollow";
 import { ShareEventButton } from "./ShareEventButton";
 
@@ -48,6 +52,16 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
   else if (isApiError(query.error) && query.error.kind === "not_found") detail = { status: "not_found" };
   else detail = pendingRead(query);
 
+  /** Out to the booking page or the host's chat. Counted on the server for the host; it opens without waiting for that. */
+  const leaveFor = (url: string) => {
+    telemetry(prefs).track("book_tapped", { event_id: eventId });
+    moments.booked();
+    recordClick(api, eventId);
+    return openInApp(url);
+  };
+  const event = query.data;
+  const chat = hostApp(event?.ticket_url);
+
   return (
     <EventView
       detail={detail}
@@ -56,16 +70,23 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
       onSeeEvents={onSeeEvents}
       onOpenLink={(url) => void openInApp(url)}
       onOpenHost={onOpenHost}
-      onBook={(url) => {
-        telemetry(prefs).track("book_tapped", { event_id: eventId });
-        moments.booked();
-        // Counted on the server for the host; the browser tab opens without waiting for it.
-        recordClick(api, eventId);
-        void openInApp(url).then((opened) => (opened ? askBooked(api, queryClient, eventId) : undefined));
-      }}
+      onBook={(url) => void leaveFor(url).then((opened) => (opened ? askBooked(api, queryClient, eventId) : undefined))}
       saved={saved}
       started={query.data ? eventStarted(query.data, now) : false}
       bookingAnswer={<BookingAnswer eventId={eventId} />}
+      rsvpAction={
+        event && chat ? (
+          <RsvpAction
+            eventId={eventId}
+            app={chat}
+            host={event.organiser?.name ?? null}
+            onMessage={() => {
+              const text = rsvp.firstMessage(event.title, formatEventWhen(event.starts_at_local));
+              void leaveFor(withFirstMessage(event.ticket_url, text));
+            }}
+          />
+        ) : undefined
+      }
       onToggleSave={() => {
         if (!query.data) return;
         const next = !saved;

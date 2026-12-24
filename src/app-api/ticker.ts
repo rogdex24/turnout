@@ -12,6 +12,7 @@ import {
   releaseClaims,
 } from "../social/pushes.js";
 import { queueReviewRequests } from "../social/reviews.js";
+import { clearStartedRsvpDetails } from "../social/rsvp.js";
 import { acquireLease, finishLease, HEALTH_STEP, recordStep, TICK_LEASE } from "../social/tick.js";
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
@@ -145,6 +146,8 @@ export async function runTickerPass(app: AppContext, holder: string): Promise<Pa
     ["review-requests", () => ({ added: queueReviewRequests(app.db, app.now(), t) })],
     // No first name is kept once its event has ended.
     ["going-alone-cleanup", () => ({ removed: deleteEndedGoingAlone(app.db, app.now(), t) })],
+    // Nor the Instagram name given for its host.
+    ["rsvp-cleanup", () => ({ cleared: clearStartedRsvpDetails(app.db, app.now()) })],
     ["push", () => sendPushes(app, app.now(), timeoutMs)],
     ["receipts", () => readReceipts(app, app.now(), timeoutMs)],
     [HEALTH_STEP, () => housekeeping(app)],

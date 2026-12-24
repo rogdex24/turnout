@@ -1,6 +1,6 @@
 # App Store privacy labels
 
-The answers for App Store Connect, App Privacy (https://developer.apple.com/app-store/app-privacy-details/). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. They say the same as the Play form in `../data-safety.md`; if one changes, change both. Traced 2026-12-23 against notice version 2026-12-23.
+The answers for App Store Connect, App Privacy (https://developer.apple.com/app-store/app-privacy-details/). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. They say the same as the Play form in `../data-safety.md`; if one changes, change both. Traced 2026-12-24 against notice version 2026-12-24.
 
 Apple's words, used below: "collected" means sent off the device and kept longer than needed to serve the request. "Linked to you" means tied to the account. "Tracking" means linking our data with other companies' data for advertising, or sharing it with a data broker. Optional data still has to be declared (Apple: "Optional disclosure" applies only to data that is rare, not part of the main purpose, and clearly opted into each time; usage data does not qualify, so it is declared).
 
@@ -17,10 +17,10 @@ Apple's words, used below: "collected" means sent off the device and kept longer
 
 | Apple category and type | Collected | Linked to you | Used for tracking | Purposes to tick | Cited rows in `docs/technical/data-map.md` |
 | --- | --- | --- | --- | --- | --- |
-| Contact Info > Phone Number | Yes | Yes | No | App Functionality | `member_private.phone`; `otp_challenge.phone_hash`; `ban.phone_hash` (banned numbers only, one-way). Meta delivers the sign-in code on WhatsApp (Third parties) |
-| Contact Info > Name | Yes (first name) | Yes | No | App Functionality | `member_private.first_name`; `review.member_id` (the name shown with a public review); `going_alone.tell_host` and `going_alone.member_id` (passed to the host only when the member asks) |
-| Identifiers > User ID | Yes | Yes | No | App Functionality | `member.id`; `auth_session.member_id`; `consent_record.given_at` (proof of the notice the account agreed to) |
-| Usage Data > Product Interaction | Yes | Yes | No | App Functionality, Analytics | `event_save.event_id`; `follow.organiser_id`; `follow.series_id`; `reel_save.reel_id`; `outbound_click.member_id`; `going_alone.event_id`; `attendance.event_id`; `notice.kind`. Analytics: PostHog events after "Share usage data", with no person id (Third parties) |
+| Contact Info > Phone Number | Yes | Yes | No | App Functionality | `member_private.phone`; `otp_challenge.phone_hash`; `ban.phone_hash` (banned numbers only, one-way); `rsvp.shared_at` (sent to an event's host only when the member agrees). Meta delivers the sign-in code on WhatsApp (Third parties) |
+| Contact Info > Name | Yes (first name) | Yes | No | App Functionality | `member_private.first_name`; `review.member_id` (the name shown with a public review); `going_alone.tell_host` and `going_alone.member_id` (passed to the host only when the member asks); `rsvp.shared_at` (the same, for an event with no booking page) |
+| Identifiers > User ID | Yes | Yes | No | App Functionality | `member.id`; `rsvp.instagram` (optional, for one event's host, deleted when the event starts); `auth_session.member_id`; `consent_record.given_at` (proof of the notice the account agreed to) |
+| Usage Data > Product Interaction | Yes | Yes | No | App Functionality, Analytics | `event_save.event_id`; `follow.organiser_id`; `follow.series_id`; `reel_save.reel_id`; `outbound_click.member_id`; `going_alone.event_id`; `rsvp.event_id`; `attendance.event_id`; `notice.kind`. Analytics: PostHog events after "Share usage data", with no person id (Third parties) |
 | Purchases > Purchase History | Yes, a yes or no per event only | Yes | No | App Functionality, Analytics | `booking_answer.event_id`; `booking_answer.is_booked` (the answer to "Did you book?"; no price, order or payment detail) |
 | User Content > Other User Content | Yes | Yes | No | App Functionality | `review.rating`; `review.newcomer_friendly`; `review.was_welcomed`; `review.would_return`; `review.body`; `review.state` |
 | Diagnostics > Crash Data | Yes, after "Share usage data" | No | No | App Functionality | Third parties: Sentry, `sendDefaultPii: false`, no screenshots or replay |

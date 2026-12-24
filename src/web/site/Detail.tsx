@@ -1,4 +1,5 @@
 import type { PublicReview, ReviewRollup } from "@turnout/contract/app/reviews";
+import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
@@ -19,6 +20,7 @@ const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
  */
 export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerDetails; reviews?: DetailReviews }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
+  const chat = hostApp(sourceUrl);
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "Price TBA";
   return (
@@ -72,7 +74,7 @@ export function Detail({ row, host, reviews }: { row: EventCard; host: NewcomerD
       <p className="actions">
         {sourceUrl ? (
           <a className="button primary source" href={`/go/${encodeURIComponent(row.publicId)}`} rel="nofollow noopener noreferrer">
-            View source
+            {chat ? `Message the host on ${HOST_APP_NAMES[chat]}` : "View source"}
             <Glyph as={ExternalLink} />
           </a>
         ) : null}

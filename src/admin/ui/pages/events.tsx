@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
+import { ManualEventDialog } from "@/components/manual-event";
 import { ErrorAlert, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,8 +39,9 @@ export function EventsPage() {
   const apiQuery = new URLSearchParams(search);
   apiQuery.delete("event");
   apiQuery.set("pageSize", String(PAGE_SIZE));
-  const { data, error, loading } = useApi<EventsResponse>(`/api/events?${apiQuery}`);
+  const { data, error, loading, reload } = useApi<EventsResponse>(`/api/events?${apiQuery}`);
   const { data: sources } = useApi<SourcesResponse>("/api/sources");
+  const [added, setAdded] = useState(0);
 
   const set = (changes: Record<string, string | undefined>) => navigate(withParams(search, changes), { replace: true });
 
@@ -67,6 +69,16 @@ export function EventsPage() {
   return (
     <>
       <PageHeader title="Events" description="Every event in the database, with the reason it is or is not public." />
+      <div className="mb-4">
+        {/* A new key after each save, so the next event starts from an empty form. */}
+        <ManualEventDialog
+          key={added}
+          saved={() => {
+            setAdded(added + 1);
+            reload();
+          }}
+        />
+      </div>
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <SearchBox value={search.get("q") ?? ""} onCommit={(q) => set({ q })} />
         <Filter
@@ -141,6 +153,7 @@ export function EventsPage() {
         id={selected}
         onClose={() => navigate(withParams(search, { event: undefined }, true))}
         onOpen={(id) => navigate(withParams(search, { event: id }, true))}
+        onSaved={reload}
       />
     </>
   );
@@ -202,8 +215,18 @@ const SearchBox = ({ value, onCommit }: { value: string; onCommit: (value: strin
   </div>
 );
 
-function EventSheet({ id, onClose, onOpen }: { id: string | null; onClose: () => void; onOpen: (id: string) => void }) {
-  const { data, error } = useApi<EventDetail>(id ? `/api/events/${encodeURIComponent(id)}` : null);
+function EventSheet({
+  id,
+  onClose,
+  onOpen,
+  onSaved,
+}: {
+  id: string | null;
+  onClose: () => void;
+  onOpen: (id: string) => void;
+  onSaved: () => void;
+}) {
+  const { data, error, reload } = useApi<EventDetail>(id ? `/api/events/${encodeURIComponent(id)}` : null);
   const event = data?.event as Record<string, unknown> | undefined;
   return (
     <Sheet open={id !== null} onOpenChange={(open) => !open && onClose()}>
@@ -217,6 +240,16 @@ function EventSheet({ id, onClose, onOpen }: { id: string | null; onClose: () =>
         {error && <ErrorAlert error={error} />}
         {data && event && (
           <div className="space-y-5 px-4 pb-6 text-sm">
+            {event.source === "manual" && (
+              <ManualEventDialog
+                key={String(event.updated_at)}
+                event={event}
+                saved={() => {
+                  reload();
+                  onSaved();
+                }}
+              />
+            )}
             <section>
               <h3 className="mb-1 font-semibold">Visibility</h3>
               {data.listed ? (

@@ -29,6 +29,8 @@ export const queryKeys = {
   goingAlone: (eventId: string) => ["goingAlone", eventId] as const,
   /** GET /events/:id/booking, whether to ask "Did you book?". */
   booking: (eventId: string) => ["booking", eventId] as const,
+  /** GET /events/:id/rsvp, the caller's own "I'm coming". */
+  rsvp: (eventId: string) => ["rsvp", eventId] as const,
 };
 
 /** How long an answer is fresh, by key prefix. A screen that polls sets its own interval. */
@@ -45,6 +47,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["reels"], staleTime: 5 * MINUTE },
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
   { prefix: ["booking"], staleTime: 5 * MINUTE },
+  { prefix: ["rsvp"], staleTime: MINUTE },
 ];
 
 /**

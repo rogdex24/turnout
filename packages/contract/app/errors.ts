@@ -55,6 +55,8 @@ export const ERROR_CODES = [
   "screenshot_required",
   "bad_ticket",
   "outside_window",
+  // "I'm coming" to an event that is booked on a page.
+  "has_booking_page",
 ] as const;
 
 export const errorCodeSchema = z.enum(ERROR_CODES);

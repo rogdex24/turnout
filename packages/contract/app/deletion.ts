@@ -8,6 +8,7 @@ export const DELETION_ERASED = [
   "Your saved events and reels, and the hosts and series you follow",
   "The events you said you were going to alone, and whether you asked us to tell the host",
   "Whether you told us you booked an event",
+  "The events you said you were coming to, and what you let the host have",
   "The events you said you went to, and your reviews",
   "Your notifications and the phones signed in to your account",
   "A photo, gender or handle you gave an earlier version of the app",
@@ -15,6 +16,7 @@ export const DELETION_ERASED = [
 
 export const DELETION_KEPT = [
   "A record that you agreed to our notice. It stays for one year under a number that doesn't name you.",
-  "The booking links you opened, as counts that don't name you.",
+  "The booking links and host chats you opened, as counts that don't name you.",
+  "Details a host already has because you agreed to share them. We ask hosts to delete them after the event, but we can't do it for them.",
   "A scrambled one-way form of your phone number, only if the account was banned. It cannot be turned back into the number.",
 ] as const;

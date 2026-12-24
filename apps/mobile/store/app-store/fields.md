@@ -73,7 +73,7 @@ What to try:
 5. Saved, past events: one event is marked as attended. Open it and write a review. Reviews are public with a first name only, and our team removes ones that break the rules in the terms.
 6. You tab: privacy notice, terms of use, grievance officer, "Share usage data" (off by default) and Delete account, which deletes the account in the app after a code.
 
-Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the phone's browser tab; Turnout sells nothing and takes no payment.
+Why this is more than a website: an account keeps your saves, follows and going-alone choices, sends reminders and new-date notices, and lets you review events you attended. Booking opens the host's own page in the phone's browser tab. When a host has no page, "I'm coming" puts you on a list and asks if the host may have your name and number; you can say no and still be on it. Turnout sells nothing and takes no payment.
 
 To report a review: tap Report under it on the event page. Your email app opens a message to the grievance officer with the review and the event named. We acknowledge within 24 hours.
 ```

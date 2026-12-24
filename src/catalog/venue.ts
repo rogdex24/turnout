@@ -227,6 +227,35 @@ export function resolveVenueId(db: Database, input: VenueResolveInput): string |
   return id;
 }
 
+/**
+ * Starts a venue over from the address an event was corrected to, so its area and point follow. A venue placed by hand, or one that
+ * other events use too, keeps what it has: venues are told apart by name alone, and theirs may be the right one.
+ */
+export function correctVenueAddress(
+  db: Database,
+  venueId: string,
+  corrected: { eventId: string; address: string; area: string },
+  nowIso: string,
+): void {
+  const placement = placeVenue(null, { lat: null, lng: null }, corrected.area);
+  db.query(
+    `UPDATE venue SET address = ?1, area = ?2, lat = ?3, lng = ?4, geocode_state = ?5, geocode_source = ?6, geocoded_at = ?7, updated_at = ?8
+     WHERE id = ?9 AND geocode_state <> 'manual' AND NOT EXISTS (
+       SELECT 1 FROM listing l WHERE l.venue_id = venue.id AND l.event_id IS NOT ?10)`,
+  ).run(
+    corrected.address,
+    corrected.area,
+    placement.lat,
+    placement.lng,
+    placement.state,
+    placement.source,
+    placement.source ? nowIso : null,
+    nowIso,
+    venueId,
+    corrected.eventId,
+  );
+}
+
 /** The area a venue holds, so an event can take it when its own text named none. */
 export function venueArea(db: Database, venueId: string | null): string | null {
   if (!venueId) return null;

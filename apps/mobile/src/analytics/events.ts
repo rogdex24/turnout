@@ -7,7 +7,7 @@ import { scrubText } from "./scrub";
 export interface EventProps {
   app_opened: Record<string, never>;
   event_viewed: { event_id: string };
-  /** The booking link was opened. */
+  /** The booking link was opened, or the host's WhatsApp or Instagram when there is no booking page. */
   book_tapped: { event_id: string };
   /** `saved` false is an unsave. */
   event_saved: { event_id: string; saved: boolean };
@@ -15,6 +15,8 @@ export interface EventProps {
   review_posted: { event_id: string; rating: number };
   /** "I'm going alone" marked (`going` true) or taken back, with whether the host may know the first name. */
   going_alone_set: { event_id: string; going: boolean; tell_host: boolean };
+  /** "I'm coming" to an event with no booking page, or taken back (`coming` false), with whether the host may have the details. */
+  coming_set: { event_id: string; coming: boolean; shared: boolean };
   /** The share sheet was completed (Android always reports completed). */
   event_shared: { event_id: string };
   host_shared: { host_id: string };
@@ -31,6 +33,7 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   host_followed: ["host_id", "followed"],
   review_posted: ["event_id", "rating"],
   going_alone_set: ["event_id", "going", "tell_host"],
+  coming_set: ["event_id", "coming", "shared"],
   event_shared: ["event_id"],
   host_shared: ["host_id"],
 };

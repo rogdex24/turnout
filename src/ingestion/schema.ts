@@ -21,6 +21,8 @@ export const SEEDED_SOURCES: readonly { key: string; kind: (typeof SOURCE_KINDS)
   { key: "bookmyshow", kind: "api", terms: "restricted" },
   { key: "growezy", kind: "api", terms: "allowed" },
   { key: "agent:grok", kind: "scrape", terms: "allowed" },
+  // Events the operator adds by hand in the admin, for hosts no site lists. It has no adapter, so no sync fetches or delists it.
+  { key: "manual", kind: "manual", terms: "allowed" },
 ];
 
 const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");

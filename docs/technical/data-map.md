@@ -35,8 +35,8 @@ Everything personal about a member, one row per live account. Erasure deletes th
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
 | `member_private.member_id` | Owner | Links the row to a member | Server | Until deletion |
-| `member_private.phone` | Phone number, E.164 | The sign-in identity and where the code is sent | The member, the operator. Never a co-member | Until deletion |
-| `member_private.first_name` | First name, the only profile field the guide app asks for | Shown with the member's public reviews; shown to a group from three hours before the show (go-together, parked) | The member; co-members from T-3h; operator | Until deletion |
+| `member_private.phone` | Phone number, E.164 | The sign-in identity and where the code is sent | The member, the operator; an event's host only when the member agreed (`rsvp.shared_at`). Never a co-member | Until deletion |
+| `member_private.first_name` | First name, the only profile field the guide app asks for | Shown with the member's public reviews; shown to a group from three hours before the show (go-together, parked) | The member; co-members from T-3h; operator; an event's host only when the member asked (`going_alone.tell_host`) or agreed (`rsvp.shared_at`) | Until deletion |
 | `member_private.gender` | `woman`, `man` or `non_binary` | Women-only groups and the mix cap | The member, operator. Never shown to co-members | Until deletion |
 | `member_private.group_kind_pref` | `open` or `women_only` | Which groups the person can join | The member, operator | Until deletion |
 | `member_private.photo_key` | Key of the photo in the object store | Co-members see a face from T-3h | Server; the file goes only to the owner, the operator and co-members from T-3h through a 5 minute link | Until deletion or replacement |
@@ -298,6 +298,22 @@ A member's own answer to "Did you book?", asked after they open a booking link i
 | `booking_answer.is_booked` | 1 for "Yes, I booked", 0 for "Not yet" or a yes taken back | Attribution: how many of the people we sent say they booked | The member; the operator, as counts | Same; a later answer replaces it |
 | `booking_answer.answered_at` | When they answered | We ask again only after a newer tap on Book | Server | Same |
 
+### `rsvp`
+
+"I'm coming" to an event whose host has no booking page. Our own list: the host has confirmed nothing. The operator sees counts on the admin's Leads page. When a host wants the list, the operator writes the message there, and it holds the first name, phone number (both from `member_private`) and Instagram name of the members who agreed, and nobody else. Each hand-over is an `operator_action` row with a count and no names.
+
+| Column | What | Why | Who sees it | How long |
+| --- | --- | --- | --- | --- |
+| `rsvp.member_id` | The member | Shows the member their own answer; through it, the name and number of a member who agreed | The member; the operator and that event's host as a count, and as a name and number only with `shared_at` set, until the event starts | Until the member takes it back (after a hand-over, until they are deleted) or is deleted |
+| `rsvp.event_id` | The event | The list and the counts are per event | The member; the operator and the host, as counts | Same |
+| `rsvp.instagram` | The Instagram name the member typed for this host, or null | The host can tell who is writing to them | The member; that event's host, only with `shared_at` set | Until the event starts (the ticker clears it) or the member stops sharing |
+| `rsvp.created_at` | When they said it | Order on the list | Server | Until the member takes it back or is deleted |
+| `rsvp.host_id` | The event's host when they answered | An agreement counts only for that host | Server | Same |
+| `rsvp.day` | The event's day when they answered | An agreement counts only for that day | Server | Same |
+| `rsvp.shared_at` | When the member last agreed that this host may have the details; null means nothing goes to the host | The record of the consent | The member; the operator, as counts | Same; null again when the member stops sharing |
+| `rsvp.passed_at` | When the operator first wrote the message for the host | The app tells the member the host has their details | The member; the operator, as counts | Until the member is deleted |
+| `rsvp.left_at` | When a member whose details were handed over came off the list | Keeps the fact that the host has the details, if they say they are coming again | Server | Until the member says they are coming again or is deleted |
+
 ### `attendance`
 
 "I went": one row per member per event. Only a member's own report today (`self_report`); door codes and host marks come later.
@@ -382,6 +398,6 @@ The database is copied continuously by Litestream to the replica the host slot g
 | Meta (WhatsApp Cloud API) | The phone number and the sign-in code | To deliver the code. The app's privacy notice says so |
 | Expo (push service) and Google FCM behind it | The device's push token and a generic title and body with the notice kind and two ids. No name, cafe, show title or reason | To wake the app. Only sent to platforms in `PUSH_PLATFORMS` |
 | Sentry (from the app only) | Crash reports with `sendDefaultPii: false`, scrubbed, no screenshots or replay | Fix crashes. Only after the member turns on "Share usage data" |
-| PostHog (from the app only) | Nine typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
+| PostHog (from the app only) | Ten typed events with an event or host id, a flag or a rating; no person id, no autocapture | Usage counts. Only after the member turns on "Share usage data" |
 | The host or ticket site, from the member's phone | A tag on the booking link that says the visit came from Turnout. Nothing about the person. They get what the person types there from the person, and Luma shows the host our tag next to the guest | So hosts can see us in their own numbers |
 | Instagram (Meta), from the member's phone | The device's IP address and the reels viewed, when the Reels tab loads an embed | Reels are Instagram's own embed; we send Instagram nothing |
