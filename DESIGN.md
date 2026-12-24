@@ -1116,6 +1116,19 @@ the system's own look: no bar color, no custom buttons, so the address and the p
 - A yes turns the question into one `app-body` line with a text button to take it back. Not yet removes it until the next Book tap.
 - It never blocks the page: no sheet, no dialog, no badge. It goes with Book when the event starts.
 
+No booking page. When an event's link opens WhatsApp or Instagram, the host has nothing to book, so the ticket stub has "I'm coming"
+in Book's place and Save under it.
+
+- Before: one `meta` line in `app-muted` saying there is no booking page, then the primary button "I'm coming". It opens a pushed
+  screen, not a sheet: the event in `app-title` with its time in `meta`, the question "Can we give the host your details?", the name
+  and number in an `app-surface-raised` card as read-only lines, one optional Instagram field, then two full-width buttons, share
+  (primary) and don't share (secondary). Both put the person on the list. Nothing is switched on in advance.
+- After: an `app-title` line "You're on our list", one `app-body` line saying what the host has or gets, a `meta` line that this is
+  not a booking, then the primary button, which opens the host's WhatsApp or Instagram. Two text buttons change what is shared and
+  take it back.
+- Never the words booked, confirmed, spot saved or "we're expecting you" here: the host has not agreed to anything.
+- The host's own description shows above the stub, because there is no booking page to read it on.
+
 Broken reels. A reel can fail to play: a login wall, a removed post, too many requests, or a renderer the system killed.
 
 - The app mounts the embed again after a dead renderer, twice per reel at most.
@@ -1327,6 +1340,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-24 mobile app: an event with no booking page has "I'm coming" and the host's WhatsApp or Instagram in Book's place (Mobile app, No booking page).
 - 2026-12-23 mobile app: Book opens the system's browser tab over the app, and the ticket stub asks "Did you book?" afterwards (Mobile app, Booking).
 - 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).
 - 2026-10-27 mobile app: `app-*` palette with dark twins, the display and title-large type styles and the display-face styles, and a Mobile app section (Colors, Typography, Mobile app).

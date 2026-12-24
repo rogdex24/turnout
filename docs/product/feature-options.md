@@ -27,7 +27,7 @@ The test for every option: would it make a good ad by itself? A feature that a 1
 
 ## Hosts want to be here
 
-13. **Free RSVP pages for small hosts.** Many clubs run on Instagram DMs and Google Forms. Give them an event page, a going list and reminders for free. They move their RSVPs to us, which gives us the supply and makes attendance countable. Cost: high (it is a host product). Risk: support load, and it is a second product.
+13. **Free RSVP pages for small hosts.** Many clubs run on Instagram DMs and Google Forms. Give them an event page, a going list and reminders for free. They move their RSVPs to us, which gives us the supply and makes attendance countable. Cost: high (it is a host product). Risk: support load, and it is a second product. The smallest piece is built (2026-12-24): "I'm coming" on an event with no booking page, and the list the operator takes to the host. The host product stays on hold.
 14. **"Welcoming host" badge.** Earned from newcomer reviews, displayed by the host on their own Instagram. A badge hosts want is a backlink to us. Cost: low. Risk: must be earned, never sold.
 15. **Host insights.** Views, saves, book taps and the review summary per date. This is the paid partner tier in [`guide.md`](guide.md). Cost: medium. Risk: none.
 

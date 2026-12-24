@@ -237,6 +237,9 @@ const GUIDE_EVENTS: readonly {
   category: string;
   priceMin: number | null;
   organiser: keyof typeof SEED_ORGANISER_SLUGS | null;
+  /** The host's Instagram, for an event with no booking page. Left out, the event has a page. */
+  url?: string;
+  description?: string;
 }[] = [
   {
     id: SEED_GUIDE_IDS.gamesSoon,
@@ -273,6 +276,8 @@ const GUIDE_EVENTS: readonly {
     category: "sports",
     priceMin: null,
     organiser: "run",
+    url: "https://www.instagram.com/seed.lakesiderun/",
+    description: "Five easy kilometres around the lake, then chai. Message us to join, or just show up at the gate.",
   },
   {
     id: SEED_GUIDE_IDS.runLater,
@@ -370,7 +375,8 @@ function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
       category: event.category,
       priceMin: event.priceMin,
       isFree: event.priceMin === null,
-      url: "https://example.com/e",
+      url: event.url ?? "https://example.com/e",
+      description: event.description ?? null,
       at,
     });
     if (event.organiser !== null) {

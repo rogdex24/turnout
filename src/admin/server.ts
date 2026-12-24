@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
   addReelAction,
   banAction,
+  createManualEventAction,
   createMute,
   createOrganiserAction,
   createSeriesAction,
@@ -24,14 +25,17 @@ import {
   listFailedNotices,
   listMutes,
   listOrganisers,
+  listRsvps,
   listRuns,
   listSources,
   moderateReviewAction,
+  passRsvpsAction,
   reinstateAction,
   replyToReviewAction,
   setEventHostAction,
   suspendAction,
   unpublishReelAction,
+  updateManualEventAction,
   updateOrganiserAction,
   updateSeriesAction,
 } from "./api.js";
@@ -136,6 +140,8 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/events$/, (c, _r, url) => json(listEvents(c.read, url.searchParams))],
   ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id))],
   ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
+  ["POST", /^\/api\/events$/, async (c, r) => json(createManualEventAction(c.write, await readJson(r), clock(c)()), 201)],
+  ["PUT", /^\/api\/events\/([^/]+)$/, async (c, r, _u, [id]) => json(updateManualEventAction(c.write, id, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read, clock(c)()))],
   ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
   [
@@ -172,6 +178,8 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/bans\/lift$/, async (c, r) => json(liftBanAction(c.write, c.banPepper, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/notices$/, (c, _r, url) => json(listFailedNotices(c.read, url.searchParams))],
   ["GET", /^\/api\/coming-alone$/, (c) => json(listComingAlone(c.read, clock(c)()))],
+  ["GET", /^\/api\/rsvps$/, (c) => json(listRsvps(c.read, clock(c)()))],
+  ["POST", /^\/api\/rsvps\/([^/]+)\/pass$/, (c, _r, _u, [id]) => json(passRsvpsAction(c.write, id, clock(c)()))],
   ["GET", /^\/api\/numbers$/, (c, _r, url) => json(getNumbers(c.read, url.searchParams, clock(c)(), c.excludedMembers ?? []))],
   [
     "GET",

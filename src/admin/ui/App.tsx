@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChartColumn,
   Clapperboard,
+  ClipboardList,
   Database,
   Hand,
   History,
@@ -32,6 +33,7 @@ import { AccountPage, AccountsPage } from "./pages/accounts";
 import { BansPage } from "./pages/bans";
 import { ComingAlonePage } from "./pages/coming-alone";
 import { EventsPage } from "./pages/events";
+import { LeadsPage } from "./pages/leads";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
 import { HostNumbersPage, NumbersPage } from "./pages/numbers";
@@ -57,6 +59,7 @@ const NAV = [
   { to: "/notices", label: "Failed notices", icon: BellOff },
   { to: "/reels", label: "Reels", icon: Clapperboard },
   { to: "/reviews", label: "Reviews", icon: MessageSquareText },
+  { to: "/leads", label: "Leads", icon: ClipboardList },
   { to: "/coming-alone", label: "Coming alone", icon: Hand },
 ];
 
@@ -93,6 +96,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <ReelsPage />;
     case "/reviews":
       return <ReviewsPage />;
+    case "/leads":
+      return <LeadsPage />;
     case "/coming-alone":
       return <ComingAlonePage />;
     default:

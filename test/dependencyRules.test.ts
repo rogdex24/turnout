@@ -55,7 +55,7 @@ const BAD: { rule: string; from: string; to: string; extra?: Record<string, stri
   { rule: "only-cli-imports-the-composition-root", from: "src/other1.ts", to: "./migrate.ts" },
   { rule: "only-cli-imports-admin", from: "src/other2.ts", to: "./admin/a0.ts" },
   { rule: "admin-never-imports-web", from: "src/admin/a1.ts", to: "../web/w0.ts" },
-  { rule: "admin-reads-ingestion-registry-only", from: "src/admin/a2.ts", to: "../ingestion/i0.ts" },
+  { rule: "admin-takes-little-from-ingestion", from: "src/admin/a2.ts", to: "../ingestion/i0.ts" },
   { rule: "admin-ui-is-browser-only", from: "src/admin/ui/x.ts", to: "../../catalog/c0.ts" },
   { rule: "web-ui-is-a-leaf", from: "src/web/ui/x.ts", to: "../w0.ts" },
   { rule: "contract-is-pure", from: "packages/contract/x.ts", to: "../../src/utils/u0.ts" },

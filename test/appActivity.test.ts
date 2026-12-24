@@ -371,6 +371,7 @@ describe("withReferral", () => {
     ["https://a.example/e?", `https://a.example/e?${TAG}`],
     ["https://a.example/e?id=1#buy", `https://a.example/e?id=1&${TAG}#buy`],
     ["https://a.example/e?utm_source=host", "https://a.example/e?utm_source=host"],
+    ["https://www.instagram.com/some.host/", "https://www.instagram.com/some.host/"],
   ])("%s", (link, tagged) => {
     expect(withReferral(link)).toBe(tagged);
     expect(withReferral(tagged)).toBe(tagged);

@@ -294,6 +294,8 @@ describe("a request in flight while its account is erased", () => {
     "DELETE /series/:seriesId/follow": { path: "/series/ser-1/follow", body: {} },
     "POST /events/:eventId/click": { path: "/events/ev-1/click", body: {} },
     "PUT /events/:eventId/booking": { path: "/events/ev-1/booking", body: { booked: true } },
+    "PUT /events/:eventId/rsvp": { path: "/events/ev-chat/rsvp", body: { share: true } },
+    "DELETE /events/:eventId/rsvp": { path: "/events/ev-chat/rsvp", body: {} },
     "PUT /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: { tellHost: true } },
     "DELETE /events/:eventId/going-alone": { path: "/events/ev-1/going-alone", body: {} },
     "POST /stats": {
@@ -311,6 +313,8 @@ describe("a request in flight while its account is erased", () => {
     seedShow(t.db, { id: "ev-1", startsAt: new Date(t.clock().getTime() + 48 * 60 * MINUTE).toISOString() });
     seedShow(t.db, { id: "ev-past", startsAt: new Date(t.clock().getTime() - 24 * 60 * MINUTE).toISOString() });
     t.db.exec("UPDATE event SET booking_url = 'https://tickets.example/ev-1' WHERE id = 'ev-1'");
+    seedShow(t.db, { id: "ev-chat", startsAt: new Date(t.clock().getTime() + 48 * 60 * MINUTE).toISOString() });
+    t.db.exec("UPDATE event SET booking_url = 'https://www.instagram.com/club' WHERE id = 'ev-chat'");
     t.db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES ('org-1', 'Club', 'club', ?1, ?1)").run(at);
     t.db.query("INSERT INTO series (id, organiser_id, title, created_at, updated_at) VALUES ('ser-1', 'org-1', 'S', ?1, ?1)").run(at);
     t.db.query("INSERT INTO reel (id, event_id, source, shortcode, created_at) VALUES ('reel-1', 'ev-1', 'instagram', 'AAAA1', ?)").run(at);

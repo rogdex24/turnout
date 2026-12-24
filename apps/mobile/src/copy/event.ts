@@ -45,6 +45,9 @@ export const event = {
   creditPrefix: "Listing from",
   credit: (source: string) => `Listing from ${source}`,
   creditLabel: (source: string) => `Listing from ${source}, opens the listing`,
+  /** An event added for a host with no site: the credit is the host's own WhatsApp or Instagram. */
+  hostCreditPrefix: "Details from the host's",
+  hostCreditLabel: (app: string) => `Details from the host's ${app}, opens ${app}`,
   loading: "Loading the event",
   notFound: {
     title: "This event isn't here any more",

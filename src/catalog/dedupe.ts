@@ -1,5 +1,5 @@
 import { istCalendarDate } from "../utils/time.js";
-import { hasRealVenue, sourceTrustTier } from "./listability.js";
+import { hasRealVenue, MANUAL_SOURCE, sourceTrustTier } from "./listability.js";
 import type { ListingRow } from "./types.js";
 
 // data-model.md 8.2's "venue-name fallback" match rule (Phase 1 has no
@@ -164,6 +164,8 @@ function matchWindowNeighbors(rows: ListingRow[]): number[][] {
       // identical title and venue; fuzzy dedupe must never second-guess that
       // and collapse a real, distinct, bookable occurrence out of existence.
       if (isSameRawRecord(rowI, rowJ)) continue;
+      // An event the operator added stays its own: people may be on its "I'm coming" list, for that host and that day.
+      if (rowI.source === MANUAL_SOURCE || rowJ.source === MANUAL_SOURCE) continue;
       if (!withinMatchWindow(rowI, rowJ)) continue;
       neighbors[i]!.push(j);
       neighbors[j]!.push(i);

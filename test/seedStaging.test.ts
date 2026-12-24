@@ -189,6 +189,8 @@ describe("the staging seed", () => {
     expect(organiserDetailSchema.parse(await site(`/api/organisers/${games?.organiser?.id}`)).series).toHaveLength(1);
 
     const { accessToken: token } = await t.signIn(phoneOf("ready"));
+    // The run club takes people over Instagram, so "I'm coming" can be tried on it.
+    expect((await t.call("PUT", `/events/${SEED_GUIDE_IDS.runSoon}/rsvp`, { token, body: { share: true } })).status).toBe(200);
     const reviews = eventReviewsResponseSchema.parse(
       await (await t.call("GET", `/events/${SEED_GUIDE_IDS.gamesPast}/reviews`, { token })).json(),
     );

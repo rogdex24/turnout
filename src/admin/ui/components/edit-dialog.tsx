@@ -4,12 +4,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { request } from "../api";
 import { ErrorAlert } from "./page";
 
-/** A button that opens a small form and saves it with a PUT. The server's message (a 409 included) shows in the dialog, and the dialog stays open. */
+/** A button that opens a small form and saves it, with a PUT unless told otherwise. The server's message (a 409 included) shows in the dialog, and the dialog stays open. */
 export function EditDialog({
   trigger,
   title,
   description,
   path,
+  method = "PUT",
   body,
   disabled,
   saved,
@@ -19,6 +20,7 @@ export function EditDialog({
   title: string;
   description: string;
   path: string;
+  method?: "POST" | "PUT";
   /** What to send, or null while the form is not valid. */
   body: () => unknown;
   disabled?: boolean;
@@ -33,7 +35,7 @@ export function EditDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await request(path, { method: "PUT", body: body() });
+      await request(path, { method, body: body() });
       setOpen(false);
       saved();
     } catch (caught) {
@@ -50,7 +52,7 @@ export function EditDialog({
           {trigger}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

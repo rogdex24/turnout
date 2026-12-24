@@ -33,6 +33,7 @@ const SOCIAL_TABLES = [
   "attendance",
   "review",
   "going_alone",
+  "rsvp",
   "view_log",
   "view_salt",
   "search_log",
