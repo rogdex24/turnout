@@ -10,11 +10,13 @@ export const DELETION_ERASED = [
   "Whether you told us you booked an event",
   "The events you said you went to, and your reviews",
   "Your notifications and the phones signed in to your account",
+  "The last place your phone gave us",
   "A photo, gender or handle you gave an earlier version of the app",
 ] as const;
 
 export const DELETION_KEPT = [
   "A record that you agreed to our notice. It stays for one year under a number that doesn't name you.",
   "The booking links you opened, as counts that don't name you.",
+  "If you shared usage data: what was already sent to PostHog, under your account number. You can write to the grievance officer to have it removed.",
   "A scrambled one-way form of your phone number, only if the account was banned. It cannot be turned back into the number.",
 ] as const;

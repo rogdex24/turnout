@@ -26,6 +26,10 @@ export const PRIVACY_MANIFEST = {
   ],
 };
 
+/** iOS shows this under its own location question. It says what the notice says. */
+export const LOCATION_PURPOSE =
+  "Turnout shows you events near you. It keeps the last place your phone gave, rounded to about 100 metres, to see which areas people use it in.";
+
 /** Font paths relative to the app folder, so the EAS fingerprint does not depend on where the repo is checked out. */
 const fontPath = (pkg: string, file: string) => path.relative(__dirname, require.resolve(`${pkg}/${file}`));
 
@@ -67,7 +71,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
       // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/fields.md, export compliance).
-      infoPlist: { ITSAppUsesNonExemptEncryption: false },
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false,
+        // PostHog's native part hooks notification taps at launch, before anyone has agreed to anything, unless this says no.
+        "com.posthog.posthog.CAPTURE_PUSH_NOTIFICATION_OPENED": false,
+      },
       // Apple does not read the PrivacyInfo files inside static pods, so the app's manifest repeats the required-reason APIs its libraries
       // declare (https://docs.expo.dev/guides/apple-privacy/). The list and where each entry comes from: store/app-store/privacy-manifest.md.
       privacyManifests: PRIVACY_MANIFEST,
@@ -119,6 +127,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Android pushes arrive on `plans` unless the sender names another channel (the app makes `plans`, `show-day` and `thread`). iOS has no
       // remote push until an Apple account exists (GET /config push.ios is false), so the aps-environment entitlement is left out.
       ["expo-notifications", { color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false }],
+      // Only while the app is open. Every text the plugin would add for more than that (always, motion, full accuracy) is turned off.
+      [
+        "expo-location",
+        {
+          locationWhenInUsePermission: LOCATION_PURPOSE,
+          locationAlwaysPermission: false,
+          locationAlwaysAndWhenInUsePermission: false,
+          locationFullAccuracyPermission: false,
+          motionUsagePermission: false,
+          isIosBackgroundLocationEnabled: false,
+          isAndroidBackgroundLocationEnabled: false,
+        },
+      ],
       // The WhatsApp one-tap code: the activity WhatsApp launches and the <queries> for both WhatsApp apps. Android only.
       "./modules/whatsapp-otp/app.plugin.js",
       [

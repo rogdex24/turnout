@@ -78,7 +78,8 @@ export function createSession({
   let rotation: Promise<RefreshOutcome> | null = null;
   // Keychain writes of a new pair, one after another. Sign-out waits for them, so a write never lands after the token is removed.
   let adoption: Promise<unknown> = Promise.resolve();
-  // Counts the endings of a session, so a refresh that was in the air when the person signed out does not sign them back in.
+  // Counts the endings of a session, so a refresh that was in the air when the person signed out does not sign them back in, and the
+  // client can tell a request of theirs from one of the next person.
   let ending = 0;
   const listeners = new Set<() => void>();
   const signedOutCallbacks: (() => void | Promise<void>)[] = [];
@@ -283,6 +284,7 @@ export function createSession({
         if (refresh !== null && retryRevoke) await revokeHeld({ access: null, expiresAt: 0, refresh }, retryRevoke);
       }),
     endLocal: () => endSession({ revokeOnServer: false }),
+    endings: () => ending,
   };
 }
 

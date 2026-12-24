@@ -1,13 +1,21 @@
 import { TAGS } from "@turnout/contract/tags";
+import type { Point } from "./distance";
 import { type EventFilters, istDate } from "./eventList";
 
+/** The person's own place, rounded. `exact` is false when the phone's reading is too rough to print a distance from. */
+export interface NearPlace extends Point {
+  exact: boolean;
+}
+
 /**
- * What Home is filtered by. The window is "this weekend" or everything upcoming; the area is one pill; Solo-friendly,
+ * What Home is filtered by. The window is "this weekend" or everything upcoming; the area or Near me is one pill; Solo-friendly,
  * Beginner-friendly and Welcoming to newcomers are independent chips; the activity is one chip at a time.
  */
 export interface HomeFilters {
   window: "weekend" | "upcoming";
   area: string | null;
+  /** Near me: where the person is. Never set together with an area. */
+  near: NearPlace | null;
   solo: boolean;
   beginner: boolean;
   /** Only events whose host meets the newcomer bar in members' reviews. */
@@ -19,11 +27,15 @@ export interface HomeFilters {
 export const DEFAULT_HOME_FILTERS: HomeFilters = {
   window: "upcoming",
   area: null,
+  near: null,
   solo: false,
   beginner: false,
   welcoming: false,
   activity: null,
 };
+
+/** How far "near me" reaches. */
+export const NEAR_RADIUS_KM = 5;
 
 const DAY_MS = 86_400_000;
 const IST_OFFSET_MS = 5.5 * 3_600_000;
@@ -51,12 +63,26 @@ export function toggleActivity(filters: HomeFilters, slug: string): HomeFilters 
   return { ...filters, activity: filters.activity === slug ? null : slug };
 }
 
-/** Anything narrower than the window: an area or a chip. */
-export function isNarrowed(filters: HomeFilters): boolean {
-  return filters.area !== null || filters.solo || filters.beginner || filters.welcoming || filters.activity !== null;
+/** Anything narrower than the window: an area, Near me or a chip. */
+export function isNarrowed({ area, near, solo, beginner, welcoming, activity }: HomeFilters): boolean {
+  return area !== null || near !== null || solo || beginner || welcoming || activity !== null;
 }
 
-/** "Clear filters" drops the area and the chips and keeps the window. */
+/** The names of the filters in use, for usage data. Never what one is set to: an area or a place says where the person is. */
+export function filterNames({ window, area, near, solo, beginner, welcoming, activity }: HomeFilters): string[] {
+  const on = {
+    weekend: window === "weekend",
+    area: area !== null,
+    near: near !== null,
+    solo,
+    beginner,
+    welcoming,
+    activity: activity !== null,
+  };
+  return Object.entries(on).flatMap(([name, used]) => (used ? [name] : []));
+}
+
+/** "Clear filters" drops the area or Near me and the chips and keeps the window. */
 export function clearFilters(filters: HomeFilters): HomeFilters {
   return { ...DEFAULT_HOME_FILTERS, window: filters.window };
 }
@@ -66,6 +92,7 @@ export function toEventFilters(filters: HomeFilters, now: number): EventFilters 
   return {
     ...(filters.window === "weekend" ? weekendRange(now) : {}),
     ...(filters.area === null ? {} : { area: filters.area }),
+    ...(filters.near === null ? {} : { lat: filters.near.lat, lng: filters.near.lng, radius_km: NEAR_RADIUS_KM, sort: "time" as const }),
     ...(filters.solo ? { audience: "solo-friendly" } : {}),
     ...(filters.beginner ? { skill: "beginner" } : {}),
     ...(filters.welcoming ? { newcomer_friendly: "1" as const } : {}),

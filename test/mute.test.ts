@@ -129,8 +129,8 @@ test("removing a rule that is not there reports it rather than throwing", async 
 
 test("countMuted reports what a rule would hide before it is added", async () => {
   const db = await seed();
-  expect(countMuted(db, "category", "comedy")).toBe(1);
-  expect(countMuted(db, "source", "luma")).toBe(2);
+  expect(countMuted(db, "category", "comedy", NOW())).toBe(1);
+  expect(countMuted(db, "source", "luma", NOW())).toBe(2);
   db.close();
 });
 
@@ -167,7 +167,7 @@ test("countMuted agrees with NOT_MUTED for every field, so the two cannot drift"
     ["venue", "clay"],
   ] as const) {
     const db = await seed();
-    const predicted = countMuted(db, field, value);
+    const predicted = countMuted(db, field, value, NOW());
     addMuteRule(db, field, value);
     const hidden = (
       db.prepare(`SELECT COUNT(*) c FROM event_summary AS event WHERE state = 'active' AND NOT ${NOT_MUTED}`).get() as { c: number }

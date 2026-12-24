@@ -1,17 +1,30 @@
 import type { Occurrence } from "../../catalog/types.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
-import { cleanTitle, isSourceUrl, MAX_DAYS_FROM_NOW } from "./shared.js";
+import { asRecord, cleanTitle, isSourceUrl, MAX_DAYS_FROM_NOW, readHostName } from "./shared.js";
 
 // AllEvents.in Hyderabad city listing: HTML page with embedded JSON-LD (title,
 // url, venue, geo) and a parallel event-card list (date text, price text) that
 // JSON-LD doesn't carry. We correlate the two by the numeric event id, which
-// appears both in the JSON-LD url and as the card's `data-eid` attribute.
+// appears both in the JSON-LD url and as the card's `data-eid` attribute. The
+// host comes from a third list, `_this.events_data` in the page's own script,
+// because JSON-LD names an organizer on only a few events.
 
 export const SOURCE_NAME = "allevents";
 const BASE_URL = "https://allevents.in/hyderabad/all";
 export const RATE_LIMIT_MS = 1100; // just over 1 req/sec, per SPEC.md 9.3
 const MAX_PAGES = 20;
 const MAX_VENUES_PER_TITLE = 12; // data-model.md 6.1 junk filter
+
+/**
+ * AllEvents accounts that list other people's events, as seen on 2026-12-23. The name says where AllEvents found the event and not
+ * who runs it, so an event of theirs has no host. By account number (`org_id`), since a real host may also be called "Momentum".
+ */
+const LISTING_ACCOUNTS = new Set([
+  "24815726", // Event Navigator: 231,300 events in every city, with BookMyShow's venue wording. 226 of our 389 that day.
+  "26919017", // Momentum: 14,100 events in every city, copied from District and linking to it.
+  "27456988", // RunnersDuniya.com: a calendar of running events across India.
+  "2600613", // Trade Fairs: the trade fair list of tradeindia.com.
+]);
 
 // data-model.md 6.1: reject known spam patterns before storage.
 const SPAM_TITLE_PATTERNS: RegExp[] = [
@@ -53,6 +66,8 @@ export interface AllEventsRawEvent {
   startsAtText: string | null;
   /** Raw scraped text: "Free", "INR 499", "INR 1.0k", or null when unknown. */
   priceText: string | null;
+  /** Who runs it; null when the page does not say or the account only lists other people's events. */
+  organiserName: string | null;
 }
 
 interface JsonLdEvent {
@@ -78,6 +93,23 @@ function extractJsonLdEvents(html: string): JsonLdEvent[] {
     }
   }
   return [];
+}
+
+/** Host names by event id. Empty when the page has no such list or it cannot be read: a missing host never costs the event. */
+function extractHosts(html: string): Map<string, string | null> {
+  const hosts = new Map<string, string | null>();
+  const list = html.match(/_this\.events_data = (\[\{.*\}\]);/)?.[1];
+  if (!list) return hosts;
+  try {
+    for (const item of JSON.parse(list) as unknown[]) {
+      const event = asRecord(item);
+      const organizer = asRecord(event?.organizer);
+      hosts.set(String(event?.event_id), LISTING_ACCOUNTS.has(String(organizer?.org_id)) ? null : readHostName(organizer?.name));
+    }
+  } catch {
+    // not JSON any more
+  }
+  return hosts;
 }
 
 function idFromUrl(url: string | undefined): string | null {
@@ -109,6 +141,7 @@ function extractPriceText(cardBlock: string): string | null {
 /** Parses one listing page's HTML into raw event records. Pure function, no I/O. */
 export function parseListingPage(html: string): AllEventsRawEvent[] {
   const events: AllEventsRawEvent[] = [];
+  const hosts = extractHosts(html);
 
   for (const raw of extractJsonLdEvents(html)) {
     const id = idFromUrl(raw.url);
@@ -127,6 +160,7 @@ export function parseListingPage(html: string): AllEventsRawEvent[] {
       longitude: Number.isFinite(longitude) ? longitude : null,
       startsAtText: cardBlock ? extractDateText(cardBlock) : null,
       priceText: cardBlock ? extractPriceText(cardBlock) : null,
+      organiserName: hosts.get(id) ?? null,
     });
   }
 
@@ -228,6 +262,7 @@ export function toOccurrence(raw: AllEventsRawEvent, now: Date = new Date()): Oc
     priceMin,
     isFree,
     sourceUrl: raw.sourceUrl,
+    organiser: raw.organiserName,
   };
 }
 

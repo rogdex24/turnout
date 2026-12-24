@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Share } from "react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Linking, Share } from "react-native";
 import { eventFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
@@ -35,7 +35,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]>) {
   const onSeeEvents = jest.fn();
   await render(
     <AppProviders deps={app.deps}>
-      <HostScreen hostId="org-1" onBack={jest.fn()} onOpenEvent={onOpenEvent} onSeeEvents={onSeeEvents} />
+      <HostScreen hostId="org-1" from="event" onBack={jest.fn()} onOpenEvent={onOpenEvent} onSeeEvents={onSeeEvents} />
     </AppProviders>,
   );
   return { ...app, onOpenEvent, onSeeEvents };
@@ -60,7 +60,8 @@ it("follows the host", async () => {
   });
   await fireEvent.press(await screen.findByLabelText(copy.followLabel("Boardroom Club")));
   expect(await screen.findByLabelText(copy.followingLabel("Boardroom Club"))).toBeOnTheScreen();
-  expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1);
+  // The button changes before the request goes out.
+  await waitFor(() => expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1));
   expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: true });
 });
 
@@ -75,6 +76,43 @@ it("shows the newcomer note from members' reviews, and shares the host's page", 
   share.mockRestore();
 });
 
+// The host page handed both links to the browser and kept no record of it.
+it("counts a tap on the host's website and Instagram, and marks only the website link as ours", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const app = await open({});
+  await fireEvent.press(await screen.findByLabelText(copy.linkLabel(copy.website)));
+  expect(openURL).toHaveBeenLastCalledWith("https://example.test?utm_source=turnout&utm_medium=referral");
+  await fireEvent.press(screen.getByLabelText(copy.linkLabel(copy.instagram)));
+  expect(openURL).toHaveBeenLastCalledWith("https://www.instagram.com/boardroomclub/");
+  expect(mockTrack.mock.calls).toEqual([
+    ["host_link_opened", { host_id: "org-1", link: "website" }],
+    ["host_link_opened", { host_id: "org-1", link: "instagram" }],
+  ]);
+  await app.deps.stats.flush();
+  const sent = app.transport.callsTo("POST /stats").map((call) => JSON.parse(call.body ?? ""));
+  expect(sent).toEqual([
+    {
+      id: expect.any(String),
+      views: [
+        { kind: "host", id: "org-1", source: "event" },
+        { kind: "host_website", id: "org-1", source: "host" },
+        { kind: "host_instagram", id: "org-1", source: "host" },
+      ],
+      searches: [],
+    },
+  ]);
+  openURL.mockRestore();
+});
+
+it("counts no tap on a website the app refuses to open", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await open({ "GET /api/organisers/org-1": json(200, hostFixture({ website: "intent://example.test" })) });
+  await fireEvent.press(await screen.findByLabelText(copy.linkLabel(copy.website)));
+  expect(openURL).not.toHaveBeenCalled();
+  expect(mockTrack).not.toHaveBeenCalled();
+  openURL.mockRestore();
+});
+
 it("says no dates are posted yet and invites a follow", async () => {
   await open({ "GET /api/events": json(200, eventPage([])) });
   expect(await screen.findByText(copy.noDates)).toBeOnTheScreen();
@@ -83,7 +121,24 @@ it("says no dates are posted yet and invites a follow", async () => {
 it("shows not found for a host with nothing listed", async () => {
   const app = await open({ "GET /api/organisers/org-1": json(404, { error: { code: "not_found", message: "x" } }) });
   await fireEvent.press(await screen.findByLabelText(copy.notFound.action));
+  // They do not follow this one, and it cannot be followed.
+  expect(screen.queryByTestId("host-follow")).toBeNull();
   expect(app.onSeeEvents).toHaveBeenCalled();
+});
+
+it("lets a member stop following a host whose page is gone, and offers no follow after that", async () => {
+  const followed = { kind: "organiser", id: "org-1", name: "Boardroom Club", followedAt: "2026-12-10T10:00:00.000Z" };
+  const app = await open({
+    "GET /api/organisers/org-1": json(404, { error: { code: "not_found", message: "x" } }),
+    "GET /follows": [json(200, { follows: [followed] }), json(200, { follows: [] })],
+    "DELETE /organisers/org-1/follow": NO_CONTENT,
+  });
+  await fireEvent.press(await screen.findByLabelText(copy.followingLabel("Boardroom Club")));
+  await waitFor(() => expect(app.transport.callsTo("DELETE /organisers/org-1/follow")).toHaveLength(1));
+  // The request can go out before the screen has drawn the change.
+  await waitFor(() => expect(screen.queryByTestId("host-follow")).toBeNull());
+  expect(screen.getByText(copy.notFound.title)).toBeOnTheScreen();
+  expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: false });
 });
 
 it("turns a stored handle into the Instagram address", () => {

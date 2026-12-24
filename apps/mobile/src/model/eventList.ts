@@ -3,7 +3,7 @@ import { parseLocal } from "./eventTime";
 
 /**
  * What a list of events is filtered by, as `/api/events` takes it: dates are IST days (YYYY-MM-DD), each tag facet one slug, and
- * `organiser` an organiser id. A field left out is not filtered on. Plain strings only, so the object is a stable query key.
+ * `organiser` an organiser id. A field left out is not filtered on. Plain strings and numbers only, so the object is a stable query key.
  */
 export interface EventFilters {
   area?: string;
@@ -17,6 +17,11 @@ export interface EventFilters {
   access?: string;
   organiser?: string;
   newcomer_friendly?: "1";
+  /** Around a point, in degrees, within this many km. `time` keeps the soonest first; the server's own order would be the nearest first. */
+  lat?: number;
+  lng?: number;
+  radius_km?: number;
+  sort?: "time";
 }
 
 const IST_OFFSET_MS = 5.5 * 3_600_000;
@@ -58,6 +63,17 @@ export type ListItem =
   | { kind: "featured"; key: string; event: ApiEvent }
   | { kind: "tiles"; key: string; events: [ApiEvent] | [ApiEvent, ApiEvent] };
 
+/** Events as tiles, two to a row, in the order given. */
+export function tileRows(events: readonly ApiEvent[]): Extract<ListItem, { kind: "tiles" }>[] {
+  const rows: Extract<ListItem, { kind: "tiles" }>[] = [];
+  for (let i = 0; i < events.length; i += 2) {
+    const a = events[i] as ApiEvent;
+    const b = events[i + 1];
+    rows.push({ kind: "tiles", key: `tiles-${a.id}`, events: b ? [a, b] : [a] });
+  }
+  return rows;
+}
+
 /** The flat rows of the list: a day label, the one featured ticket card (the soonest event), then tiles two to a row. */
 export function listItems(groups: readonly DayGroup[]): ListItem[] {
   const items: ListItem[] = [];
@@ -71,11 +87,7 @@ export function listItems(groups: readonly DayGroup[]): ListItem[] {
       items.push({ kind: "featured", key: `featured-${first.id}`, event: first });
       rest = group.events.slice(1);
     }
-    for (let i = 0; i < rest.length; i += 2) {
-      const a = rest[i] as ApiEvent;
-      const b = rest[i + 1];
-      items.push({ kind: "tiles", key: `tiles-${a.id}`, events: b ? [a, b] : [a] });
-    }
+    items.push(...tileRows(rest));
   }
   return items;
 }

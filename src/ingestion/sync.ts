@@ -9,6 +9,7 @@ import { eventTagWriter } from "../catalog/tag.js";
 import type { ListingRow } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import type { FetchLike } from "../utils/http.js";
+import { DAY_MS } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { checkSourceHealth, HEALTH_HISTORY_RUNS } from "./health.js";
 import { ABANDONED_RUN_HOURS } from "./schema.js";
@@ -356,24 +357,26 @@ function storeListings(
   return { created, updated };
 }
 
-/** Listings not seen in this run get one strike; a second consecutive miss delists them. Never deleted.
+/**
+ * Listings not seen in this run get one strike; a second consecutive miss delists them. Never deleted. A listing whose event has
+ * started gets none: sources drop what is over, so a miss then says nothing, and the event's page, reviews and host need it.
  * Only sources that succeeded this run are reconciled, so a dead adapter cannot delist its peers.
  */
 function reconcileStale(db: Database, runId: string, now: () => Date, succeededSources: string[]): number {
   if (succeededSources.length === 0) return 0;
+  const nowIso = now().toISOString();
   const placeholders = succeededSources.map(() => "?").join(", ");
   const stale = db
     .prepare(
       `SELECT l.id, l.missed_runs FROM listing l JOIN source s ON s.id = l.source_id
-       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND s.key IN (${placeholders})`,
+       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})`,
     )
-    .all(runId, ...succeededSources) as { id: string; missed_runs: number }[];
+    .all(runId, nowIso, ...succeededSources) as { id: string; missed_runs: number }[];
 
   const bump = db.prepare("UPDATE listing SET missed_runs = missed_runs + 1, updated_at = ? WHERE id = ?");
   const delist = db.prepare("UPDATE listing SET state = 'delisted', is_primary = 0, updated_at = ? WHERE id = ?");
 
   let delisted = 0;
-  const nowIso = now().toISOString();
   for (const row of stale) {
     if (row.missed_runs + 1 >= MISSED_RUNS_BEFORE_DELIST) {
       delist.run(nowIso, row.id);
@@ -386,20 +389,31 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
 }
 
 /**
- * Resolves every live listing to an event. Fuzzy dedupe groups the listings that are the same occurrence; each group keeps the
- * event its primary listing already had (or any member's, or a new one), so an event's id survives re-ranking, and the primary
- * listing's claims refresh the event. An event left with no live listing is delisted; a failed or unhealthy source's listings
- * were not reconciled, so they still count and their events stay.
+ * The live listings a run resolves: all but those of events that started and ended before ?1, which keep their event and primary, so
+ * the pass does not grow with every event there ever was. An event's listings are taken together or not at all. They are taken again
+ * when one moves to a new date, when the event is delisted (its source was off and is on again) and when its primary's source is off.
+ */
+const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_id IN (
+  SELECT id FROM event WHERE state != 'active' OR starts_at >= ?1 OR ends_at >= ?1
+  UNION SELECT event_id FROM listing WHERE src_starts_at >= ?1 OR src_ends_at >= ?1
+    OR (is_primary = 1 AND source_id IN (SELECT id FROM source WHERE is_enabled = 0))))`;
+
+/**
+ * Resolves the live listings (`TO_RESOLVE_SQL`) to events. Fuzzy dedupe groups the listings that are the same occurrence; each group
+ * keeps the event its primary listing already had (or any member's, or a new one), so an event's id survives re-ranking, and the
+ * primary listing's claims refresh the event. An event left with no live listing is delisted; a failed or unhealthy source's
+ * listings were not reconciled, so they still count and their events stay.
  */
 function resolveEvents(db: Database, now: () => Date): void {
   const nowIso = now().toISOString();
+  const cutoff = new Date(now().getTime() - DAY_MS).toISOString();
   const rows = db
     .prepare(
       `SELECT l.id, s.key AS source, l.src_event_id AS sourceEventId, l.src_title AS title, l.src_venue_name AS venueName,
               l.src_starts_at AS startsAt, l.src_time_kind AS timeKind, l.first_seen_at AS firstSeenAt, l.event_id AS eventId
-       FROM listing l JOIN source s ON s.id = l.source_id WHERE ${LIVE_LISTING_SQL}`,
+       FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL}`,
     )
-    .all() as (ListingRow & { eventId: string | null })[];
+    .all(cutoff) as (ListingRow & { eventId: string | null })[];
   const eventOf = new Map(rows.map((row) => [row.id, row.eventId]));
 
   const insertEvent = db.prepare(
@@ -420,9 +434,12 @@ function resolveEvents(db: Database, now: () => Date): void {
          OR event.is_free IS NOT l.src_is_free OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
          OR event.state != 'active'))`,
   );
-  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run.
+  // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run. The primary
+  // listing's name wins; when it names none (AllEvents often cannot say who runs an event), another live listing's does.
   const hostless = db.prepare(
-    "SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.id = ? WHERE e.id = ? AND e.organiser_id IS NULL",
+    `SELECT l.src_organiser AS name FROM event e JOIN listing l ON l.event_id = e.id JOIN source s ON s.id = l.source_id
+     WHERE e.id = ? AND e.organiser_id IS NULL AND l.src_organiser IS NOT NULL AND ${LIVE_LISTING_SQL}
+     ORDER BY l.is_primary DESC, l.id LIMIT 1`,
   );
   const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
@@ -433,8 +450,8 @@ function resolveEvents(db: Database, now: () => Date): void {
   // Primaries are chosen afresh each run, so clear them all before linking, or the one-primary index would trip mid-way.
   db.prepare(
     `UPDATE listing SET is_primary = 0 WHERE is_primary = 1 AND id IN (
-       SELECT l.id FROM listing l JOIN source s ON s.id = l.source_id WHERE ${LIVE_LISTING_SQL})`,
-  ).run();
+       SELECT l.id FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL})`,
+  ).run(cutoff);
 
   const claimed = new Set<string>();
   for (const [primaryId, memberIds] of groupDuplicates(rows)) {
@@ -451,7 +468,11 @@ function resolveEvents(db: Database, now: () => Date): void {
     // Tags follow the primary listing, decided here like category and never re-derived when serving.
     const primary = primaryLabels.get(primaryId) as { src_title: string; src_categories: string; src_tags: string };
     writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
-    const host = hostless.get(primaryId, eventId) as { name: string | null } | null;
+  }
+  // Only once every listing is linked: until then a listing of a later group can still point at an event it is leaving, and the
+  // host is never changed again.
+  for (const eventId of claimed) {
+    const host = hostless.get(eventId) as { name: string } | null;
     const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
     if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
   }

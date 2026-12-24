@@ -2,11 +2,13 @@ import {
   Ban,
   BellOff,
   CalendarDays,
+  ChartColumn,
   Clapperboard,
   Database,
   Hand,
   History,
   MessageSquareText,
+  Search,
   UserCog,
   UsersRound,
   VolumeX,
@@ -32,11 +34,13 @@ import { ComingAlonePage } from "./pages/coming-alone";
 import { EventsPage } from "./pages/events";
 import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
+import { HostNumbersPage, NumbersPage } from "./pages/numbers";
 import { OrganisersPage } from "./pages/organisers";
 import { ReelsPage } from "./pages/reels";
 import { ReviewsPage } from "./pages/reviews";
 import { RunDetailPage } from "./pages/run-detail";
 import { RunsPage } from "./pages/runs";
+import { SearchesPage } from "./pages/searches";
 import { SourcesPage } from "./pages/sources";
 import { Link, navigate, useLocation } from "./router";
 
@@ -45,6 +49,8 @@ const NAV = [
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
   { to: "/organisers", label: "Hosts", icon: UsersRound },
+  { to: "/numbers", label: "Numbers", icon: ChartColumn },
+  { to: "/searches", label: "Searches", icon: Search },
   { to: "/mutes", label: "Mutes", icon: VolumeX },
   { to: "/accounts", label: "Accounts", icon: UserCog },
   { to: "/bans", label: "Ban list", icon: Ban },
@@ -60,6 +66,8 @@ function Page({ path }: { path: string }): ReactNode {
   if (run) return <RunDetailPage key={run[1]} id={decodeURIComponent(run[1]!)} />;
   const account = /^\/accounts\/([^/]+)$/.exec(path);
   if (account) return <AccountPage key={account[1]} id={decodeURIComponent(account[1]!)} />;
+  const host = /^\/numbers\/([^/]+)$/.exec(path);
+  if (host) return <HostNumbersPage key={host[1]} id={decodeURIComponent(host[1]!)} />;
   switch (path.replace(/\/+$/, "")) {
     case "/runs":
       return <RunsPage />;
@@ -69,6 +77,10 @@ function Page({ path }: { path: string }): ReactNode {
       return <EventsPage />;
     case "/organisers":
       return <OrganisersPage />;
+    case "/numbers":
+      return <NumbersPage />;
+    case "/searches":
+      return <SearchesPage />;
     case "/mutes":
       return <MutesPage />;
     case "/accounts":

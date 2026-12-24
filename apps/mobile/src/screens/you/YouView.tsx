@@ -1,7 +1,9 @@
-import { Bell, ChartBar, FileText, Headset, Scroll, SignOut, Trash, UserCircle } from "phosphor-react-native";
+import { Bell, ChartBar, FileText, Headset, MapPin, MapPinLine, Scroll, SignOut, Trash, UserCircle } from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
+import { home } from "@/copy/home";
 import { you } from "@/copy/you";
+import { Note } from "@/ui/primitives/Note";
 import { Row } from "@/ui/primitives/Row";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
@@ -12,17 +14,23 @@ export type YouTarget = "profile" | "notifications" | "privacy" | "terms" | "gri
 export interface YouViewProps {
   /** The first name, or null before the profile is filled in. */
   firstName: string | null;
+  /** We may use the phone's location. Null until the phone has said. */
+  location: boolean | null;
+  /** The person tapped Location and it is off for the whole phone, which this app's settings page cannot change. */
+  phoneLocationOff: boolean;
   /** "Share usage data" is on. */
   usageData: boolean;
   /** The notice version this account agreed to. */
   noticeVersion: string;
   onOpen: (target: YouTarget) => void;
+  onLocation: () => void;
   onUsageData: (next: boolean) => void;
   onSignOut: () => void;
 }
 
 /** The You tab: the profile, what we hold and where to write, and the way out. Every row is one tap. */
-export function YouView({ firstName, usageData, noticeVersion, onOpen, onUsageData, onSignOut }: YouViewProps) {
+export function YouView(props: YouViewProps) {
+  const { firstName, location, phoneLocationOff, usageData, noticeVersion, onOpen, onLocation, onUsageData, onSignOut } = props;
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="you">
       <ScrollView className="flex-1" contentContainerClassName="pb-8" contentInsetAdjustmentBehavior="automatic">
@@ -40,6 +48,19 @@ export function YouView({ firstName, usageData, noticeVersion, onOpen, onUsageDa
             testID="you-profile"
           />
           <Row icon={Bell} title={you.notifications} caret onPress={() => onOpen("notifications")} testID="you-notifications" />
+          <Row
+            icon={MapPin}
+            title={you.location.title}
+            sub={location === null ? undefined : location ? you.location.on : you.location.off}
+            caret
+            onPress={onLocation}
+            testID="you-location"
+          />
+          {phoneLocationOff ? (
+            <Note icon={MapPinLine} live className="mx-4 mt-2">
+              {home.near.off}
+            </Note>
+          ) : null}
         </Section>
 
         <Section title={you.sections.about}>

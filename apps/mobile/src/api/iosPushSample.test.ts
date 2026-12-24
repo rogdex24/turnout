@@ -17,7 +17,7 @@ const sample = JSON.parse(read("push/event-reminder.json")) as {
 describe("the iOS push sample", () => {
   it("opens the reminder's event through the app's tap routing", () => {
     // expo-notifications gives a remote push's handler the `body` entry of the payload as its data (NotificationRecords.swift).
-    expect(resolveTapRoute(sample.body)).toBe("/event/seed-event-games-1");
+    expect(resolveTapRoute(sample.body)).toBe("/event/seed-event-games-1?from=notice");
   });
 
   it("is a visible alert, so the simulator shows a banner to tap", () => {

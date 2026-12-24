@@ -81,15 +81,17 @@ test("a changed field is reflected without creating a duplicate row", async () =
 
 test("events missing for one run get a strike but stay active; missing for two runs get delisted", async () => {
   const db = openDb();
-  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
-  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-2.json")) });
+  // Before the events start: a miss after that is no strike.
+  const now = () => new Date("2026-09-08T12:00:00Z");
+  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")), now });
+  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-2.json")), now });
   const afterSecondRun = db
     .prepare("SELECT state AS status, missed_runs FROM listing WHERE src_event_id = ?")
     .get("90a734a9-898a-43ab-8312-6eaa908d339c") as { status: string; missed_runs: number };
   expect(afterSecondRun.status).toBe("active");
   expect(afterSecondRun.missed_runs).toBe(1);
 
-  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-3.json")) });
+  await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-3.json")), now });
   const afterThirdRun = db
     .prepare("SELECT state AS status FROM listing WHERE src_event_id = ?")
     .get("90a734a9-898a-43ab-8312-6eaa908d339c") as {
@@ -245,13 +247,15 @@ describe("storing in batches", () => {
 
   test("a run that fails in a later batch delists nothing and shows none of its new rows", async () => {
     const db = openDb();
+    // Before the events start: one that has started is not delisted whatever a source says.
+    const now = () => new Date("2026-09-08T12:00:00Z");
     const first = Array.from({ length: 10 }, (_, n) => item(n));
-    await runSync({ db, fetchedBySource: { communitie: first } });
-    await runSync({ db, fetchedBySource: { communitie: first } });
+    await runSync({ db, fetchedBySource: { communitie: first }, now });
+    await runSync({ db, fetchedBySource: { communitie: first }, now });
     const fresh = Array.from({ length: STORE_BATCH_ITEMS + 10 }, (_, n) => item(100 + n));
     // A broken record in the second batch: starts_at may not be null.
     const broken = [...fresh, item(999, null)];
-    await expect(runSync({ db, fetchedBySource: { communitie: broken } })).rejects.toThrow();
+    await expect(runSync({ db, fetchedBySource: { communitie: broken }, now })).rejects.toThrow();
     expect(db.prepare("SELECT COUNT(*) AS n FROM listing WHERE src_event_id LIKE 'batch-1__'").get()).toEqual({
       n: STORE_BATCH_ITEMS,
     });

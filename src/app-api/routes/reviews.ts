@@ -27,11 +27,10 @@ export const reviewRoutes: Route[] = [
     method: "PUT",
     pattern: "/events/:eventId/attendance",
     auth: "member",
-    handler: async ({ app, params, member, now, url, request }) => {
-      const { member: row } = authed(member);
-      parseQuery(url, attendRequestSchema);
-      await parseEmptyBody(request, attendRequestSchema);
-      const result = markAttended(app.db, row.id, params.eventId as string, now);
+    handler: async (context) => {
+      parseQuery(context.url, attendRequestSchema);
+      await parseEmptyBody(context.request, attendRequestSchema);
+      const result = markAttended(context.app.db, authed(context).member.id, context.params.eventId as string, context.now);
       if (!result.ok) throw result.error === "not_found" ? notFound() : outsideWindow("the event has not started yet");
       return new Response(null, { status: 204 });
     },
@@ -40,10 +39,10 @@ export const reviewRoutes: Route[] = [
     method: "PUT",
     pattern: "/events/:eventId/review",
     auth: "member",
-    handler: async ({ app, params, member, now, request }) => {
-      const { member: row } = authed(member);
-      const input = await parseBody(request, reviewWriteRequestSchema);
-      const result = writeReview(app.db, row.id, params.eventId as string, input, now, app.config.tunables);
+    handler: async (context) => {
+      const { app, params, now } = context;
+      const input = await parseBody(context.request, reviewWriteRequestSchema);
+      const result = writeReview(app.db, authed(context).member.id, params.eventId as string, input, now, app.config.tunables);
       if (!result.ok) throw WRITE_ERRORS[result.error]();
       return ok({ review: result.review } satisfies ReviewWriteResponse);
     },

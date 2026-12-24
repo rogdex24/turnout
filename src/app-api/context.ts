@@ -15,7 +15,7 @@ export interface LogEntry {
   route: string;
   status: number;
   ms: number;
-  /** A short SHA-256 of the member id, or absent when the request was not signed in. */
+  /** A short SHA-256 of the member id, or absent when the request was not signed in or was one of `NO_MEMBER_IN_LOG` (`http.ts`). */
   member?: string;
   /** For a failure nobody expected: the error's class name, nothing else. */
   error?: string;
@@ -59,8 +59,10 @@ export interface RequestContext {
   params: Record<string, string>;
   /** The caller's address as the limits see it (`unknown` when there is none). */
   ip: string;
-  /** Set on a route with `auth: "member"`. */
+  /** Set on a route with `auth: "member"`, as the request came in. A handler reads it through `authed`, which checks it again. */
   member: AuthedMember | null;
+  /** The route's own `allowSuspended`. */
+  allowSuspended: boolean;
   now: Date;
 }
 

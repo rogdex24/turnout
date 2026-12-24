@@ -46,15 +46,16 @@ export const meRoutes: Route[] = [
     method: "GET",
     pattern: "/me",
     auth: "member",
-    handler: ({ app, member, now }) => ok(buildMe(app, authed(member).member, now)),
+    handler: (context) => ok(buildMe(context.app, authed(context).member, context.now)),
   },
   {
     method: "PATCH",
     pattern: "/me/profile",
     auth: "member",
-    handler: async ({ app, request, member, now }) => {
-      const { member: row } = authed(member);
-      const patch = await parseBody(request, profilePatchSchema);
+    handler: async (context) => {
+      const { app, now } = context;
+      const patch = await parseBody(context.request, profilePatchSchema);
+      const { member: row } = authed(context);
       // `groupPref` sent without `gender` is checked against the stored gender, so the rule holds either way.
       const gender = patch.gender ?? getProfile(app.db, row.id)?.gender ?? null;
       if (patch.groupPref === "women_only" && (gender === null || !canChooseWomenOnly(gender))) {
@@ -68,10 +69,11 @@ export const meRoutes: Route[] = [
     method: "PUT",
     pattern: "/me/photo",
     auth: "member",
-    handler: async ({ app, request, member, now }) => {
-      const { member: row } = authed(member);
-      const bytes = await readBytes(request, MAX_PHOTO_BYTES, "file_too_large");
+    handler: async (context) => {
+      const { app, now } = context;
+      const bytes = await readBytes(context.request, MAX_PHOTO_BYTES, "file_too_large");
       if (sniffImage(bytes) === null) throw new AppError(400, "unsupported_type", "send a JPEG, PNG or HEIC picture");
+      const { member: row } = authed(context);
       enforce(app.db, app.config.otpPepper, "photo:upload", row.id, app.config.tunables.rate.photoUploadPerMemberDay, now);
       const jpeg = await reencodePhoto(bytes, app.config.tunables.photoMaxPixels);
       // The key says nothing about whose photo it is, so a link to it never carries a member id.
@@ -79,7 +81,7 @@ export const meRoutes: Route[] = [
       await app.store.put(key, jpeg, "image/jpeg");
       let replaced: ReturnType<typeof replacePhoto>;
       try {
-        replaced = replacePhoto(app.db, row.id, key);
+        replaced = replacePhoto(app.db, authed(context).member.id, key);
       } catch (error) {
         await app.store.delete(key).catch(() => {});
         throw error;
@@ -96,8 +98,9 @@ export const meRoutes: Route[] = [
     method: "GET",
     pattern: "/me/photo",
     auth: "member",
-    handler: ({ app, member, now }) => {
-      const key = getProfile(app.db, authed(member).member.id)?.photo_key;
+    handler: (context) => {
+      const { app, now } = context;
+      const key = getProfile(app.db, authed(context).member.id)?.photo_key;
       if (!key) throw notFound();
       return ok({ photo: fileLink(app, key, now) });
     },
@@ -106,12 +109,11 @@ export const meRoutes: Route[] = [
     method: "POST",
     pattern: "/me/consent",
     auth: "member",
-    handler: async ({ app, request, member, now }) => {
-      const { member: row } = authed(member);
-      const { noticeVersion } = await parseBody(request, consentRequestSchema);
+    handler: async (context) => {
+      const { noticeVersion } = await parseBody(context.request, consentRequestSchema);
       if (noticeVersion !== NOTICE_VERSION)
         throw new AppError(400, "unknown_notice_version", "the privacy notice has been updated, reload the app");
-      const given = recordConsent(app.db, row.id, noticeVersion, now);
+      const given = recordConsent(context.app.db, authed(context).member.id, noticeVersion, context.now);
       return ok({ noticeVersion: given.notice_version, givenAt: given.given_at });
     },
   },
@@ -120,11 +122,11 @@ export const meRoutes: Route[] = [
     pattern: "/me/delete-code",
     auth: "member",
     allowSuspended: true,
-    handler: async ({ app, request, member, ip, now }) => {
-      const { member: row } = authed(member);
-      await parseEmptyBody(request, deleteCodeRequestSchema);
+    handler: async (context) => {
+      await parseEmptyBody(context.request, deleteCodeRequestSchema);
+      const { member: row } = authed(context);
       if (row.phone === null) throw notFound();
-      return ok(await requestDeleteCode(app, row.phone, ip, now));
+      return ok(await requestDeleteCode(context.app, row.phone, context.ip, context.now));
     },
   },
   {
@@ -132,12 +134,13 @@ export const meRoutes: Route[] = [
     pattern: "/me",
     auth: "member",
     allowSuspended: true,
-    handler: async ({ app, request, member, now }) => {
-      const { member: row } = authed(member);
-      const input = await parseBody(request, deleteAccountRequestSchema);
+    handler: async (context) => {
+      const { app, now } = context;
+      const input = await parseBody(context.request, deleteAccountRequestSchema);
+      const { member: row } = authed(context);
       if (row.phone === null) throw notFound();
       await confirmDeleteCode(app, input, row.phone, now);
-      const erased = eraseMember(app.db, row.id, { kind: "self" }, now);
+      const erased = eraseMember(app.db, authed(context).member.id, { kind: "self" }, now);
       if (!erased.ok) throw notFound();
       await deleteFiles(app, erased.fileKeys);
       return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });

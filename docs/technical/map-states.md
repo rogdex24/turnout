@@ -20,8 +20,8 @@ that opens expanded; implies its venue), `state` (preview only).
 | 7 | Expanded event | One row open: 16:9 cover, title, meta, organiser block, "View on <source>", "Add to calendar", "Details" | Same inside the sheet at half or full | `?event=<publicId>`, or tap a row |
 | 8 | With image | Thumbnail (56 px) in the row, cover in the expanded view; vertical posters contained over a blurred copy | Same | An event whose `image_url` is set (BookMyShow, Communitie, District, MeraEvents) |
 | 9 | Without image | Neutral tint from the event id hash with the category glyph at 40% | Same | An event from AllEvents, Luma, Townscript or Growezy; or an image that fails to load |
-| 10 | With organiser | Avatar (initials on a tint), name, trust line "N events this month · on M sources" | Same | An expanded event with `organiser_name` (Communitie `hostName`) |
-| 11 | Without organiser | The block shows the venue instead, with the trust line for the venue | Same | Any expanded event without `organiser_name` |
+| 10 | With organiser | Avatar (initials on a tint), name, trust line "N events this month · on M sources" | Same | An expanded event with a host (`event.organiser_id`) |
+| 11 | Without organiser | The block shows the venue instead, with the trust line for the venue | Same | Any expanded event without a host |
 | 12 | Loading | Skeleton tiles at 40 px on the map, skeleton rows in the card, at most 1.5 s | Skeleton rows in the peek sheet | `?state=loading`, or a slow `/api/map` |
 | 13 | Empty | Map stays, card reads "No events match. Clear filters" with the action | Same in the sheet | `?state=empty`, or `?q=zzzz` |
 | 14 | Error | Server-rendered list stays, one line says the map could not load | Same | `?state=error`, or `/api/map` failing, or WebGL unavailable |

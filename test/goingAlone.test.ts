@@ -150,6 +150,22 @@ describe("the admin's coming alone page", () => {
       now: () => new Date(Date.parse(at(t, 25))),
       startRun: () => ({ runId: "r", logPath: "x" }),
     };
+    // An event that is called off or muted hands out no names: there is no host to tell.
+    const gone = (sql: string, back: string) => {
+      t.db.exec(sql);
+      const events = comingAloneForHosts(t.db, t.clock());
+      t.db.exec(back);
+      return events;
+    };
+    expect(gone("UPDATE event SET state = 'delisted' WHERE id = 'ev-tomorrow'", "UPDATE event SET state = 'active'")).toEqual([]);
+    expect(
+      gone(
+        "INSERT INTO mute_rule (id, field, value, created_at) VALUES ('m', 'title', 'Tomorrow', '2026-01-01T00:00:00.000Z')",
+        "DELETE FROM mute_rule",
+      ),
+    ).toEqual([]);
+    expect(comingAloneForHosts(t.db, t.clock())).toHaveLength(1);
+
     const response = await apiResponse(ctx, new Request("http://127.0.0.1:3001/api/coming-alone"));
     expect(response.status).toBe(200);
     // 25 h on: ev-soon (start at 48 h) is inside its window, ev-tomorrow is over.

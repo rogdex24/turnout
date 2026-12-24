@@ -27,7 +27,7 @@ below has been confirmed to the engineer yet.
 | Google Cloud project `turnout-maps` | Billing account used for Maps only; a Maps budget alert at 500 INR, alerts only (S27) | `owner` for the project, `billing` for the billing account | pending: user | The Maps key, F1 acceptance |
 | Firebase project `turnout-push` | Spark plan, never linked to billing. Opened when push work starts in M3 | `owner` | n/a until M3 | FCM V1 for Android push |
 | Sentry | Developer plan, free, 5,000 errors a month | `owner` | pending: user | Error reports, decided in M2 |
-| PostHog | Free tier, 1M events a month, no card | `owner` | pending: user | Analytics, decided in M2 |
+| PostHog | One project in the US region. Free tier, 1M events and 2,500 phone recordings a month, no card. Its switches are in `docs/technical/plans/product-tracking.md`, "At deploy" | `owner` | pending: user | Usage data from the app and page counts from the website |
 | Renovate GitHub app | Installed on the repo, config in `renovate.json` | `owner` (GitHub organisation or repository admin) | pending: user | F23 |
 | GitHub repository settings | After the public flip: ruleset with required check `ci-gate`, fork-PR approval, secret scanning, push protection | `owner` | pending: user | F21, F27 |
 | Meta Business portfolio | Business verification requested on day 1 (Mon 10-26); the dedicated number, the authentication template, the first UPI top-up and the system user token follow (S28) | `owner` for the portfolio, `billing` for the prepaid balance | pending: user | Real sign-in codes |
@@ -51,12 +51,13 @@ PRs need approval to run, and nothing runs `pull_request_target` with PR code.
 | `BAN_PEPPER`, `FILE_LINK_SECRET`, the ES256 key pair that signs access tokens | Host environment | The repo, EAS, CI | Server only |
 | `STAGING_TEST_TOKEN` | Staging host environment only | The production route table | Guards `POST /__test/otp` and `POST /__test/clock` |
 | `OPERATOR_ALERT_WEBHOOK_URL`, `GRIEVANCE_*` | Host environment | The repo | Production refuses to start without `GRIEVANCE_*` |
-| `REVIEWER_PHONE`, `REVIEWER_OTP` | Host environment, and Play Console app access | The repo | For Google's review; values are given by the user on Wed 11-11 |
+| `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL` | Host environment, and Play Console app access | The repo | For Google's review; values are given by the user on Wed 11-11 |
 | `APP_LINKS_ANDROID_PACKAGE`, `APP_LINKS_ANDROID_SHA256`, `APP_LINKS_IOS_APP_IDS` | Host environment | n/a | Feed `/.well-known/assetlinks.json`. The package is `com.turnout.app`; the SHA-256 is the Play App Signing one, not secret, set after the first Play upload (needs owner). The iOS ids stay empty until the Apple account exists |
 | `APP_LINKS_HOST` | EAS environment variable (plain text), production build only | n/a | The `go.<domain>` host the Android intent filter claims. Unset means no filter, and links work only through the `turnout://` scheme (needs owner: pick the domain and point `go.<domain>` DNS at the server) |
 | `SENTRY_DSN` | Host environment for the server | The repo | |
 | `EXPO_PUBLIC_SENTRY_DSN` | EAS environment variable (plain text) | The repo | The app's Sentry key. It is a client key, not a secret, but it stays out of the repo so each environment has its own |
-| `EXPO_PUBLIC_POSTHOG_KEY`, `EXPO_PUBLIC_POSTHOG_HOST` | EAS environment variables (plain text) | The repo | The PostHog project key and region host. Also a client key |
+| `EXPO_PUBLIC_POSTHOG_KEY`, `EXPO_PUBLIC_POSTHOG_HOST` | EAS environment variables (plain text) | The repo | The PostHog project key and region host. Also a client key. Leave the host unset: the default is `https://us.i.posthog.com`, which the privacy notice names as the United States |
+| `POSTHOG_WEB_KEY`, `POSTHOG_WEB_HOST` | Host environment for the server | The repo | The same project key, for the website. Unset means no page carries the script |
 
 ## Maps key restriction
 
@@ -106,7 +107,7 @@ Names only; no value is written here.
 | Privacy policy review | Read `docs/product/privacy-policy.md` (the `/privacy` page) and confirm it with whoever advises on the DPDP Act before launch | `docs/product/privacy-policy.md` | pending: user |
 | Alert destination | Pick a chat webhook or a mailbox for `OPERATOR_ALERT_WEBHOOK_URL` | `docs/technical/runbook.md` | pending: user |
 | Google Cloud, Firebase, Maps key, budget | Steps 1 to 7 | `docs/technical/google-setup.md` | pending: user |
-| Reviewer login | Choose `REVIEWER_PHONE` and `REVIEWER_OTP` for Google's review and enter them in Play app access | `docs/technical/deploy.md` | pending: user |
+| Reviewer login | Choose `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` for Google's review and enter the number and the code in Play app access | `docs/technical/deploy.md` | pending: user |
 | Staging token | Generate `STAGING_TEST_TOKEN` on the staging host only | `docs/technical/deploy.md` | blocked: host slot |
 | Photo backup choice | Decide whether to back up the files directory, since photos are outside the Litestream backup | `docs/technical/deploy.md` | pending: user |
 | HEIC check on a real phone | Upload an iPhone HEIC photo through the app. The server sniffs it and decodes with `Bun.Image`, which could not be exercised on the Linux build machine | `DECISIONS.md` | pending: user |
@@ -125,7 +126,7 @@ owner can do, and what stays off until it is done. Status values are as above.
 | API host | Decide the API host name. It is the value of `EXPO_PUBLIC_API_URL`. The plan leaves it open until the host slot is found (S21) | The variable above | needs owner |
 | Maps key and SHA-1s | Create the restricted key as in "Maps key restriction", then add the SHA-1 rows after the first EAS build | A working map on the `dev`, `preview` and production builds | needs owner |
 | `google-services.json` | Create the Firebase project `turnout-push` when M3 starts and add the file as an EAS file variable | Android push | needs owner (M3) |
-| Sentry and PostHog | Open both accounts and set `EXPO_PUBLIC_SENTRY_DSN`, `EXPO_PUBLIC_POSTHOG_KEY` and `EXPO_PUBLIC_POSTHOG_HOST` as EAS variables for `preview` and `production`. The code is in `apps/mobile/src/analytics`: with no key it does nothing, and with a key it still sends nothing until the person turns on "Share usage data" (the switch is built with Settings) | Error reports and analytics | needs owner (M2) |
+| Sentry and PostHog | Open both accounts and set `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_POSTHOG_KEY` as EAS variables for `preview` and `production`, and `POSTHOG_WEB_KEY` on the host. The code is in `apps/mobile/src/analytics`: with no key it does nothing, and with a key it still sends nothing until the person says yes, in onboarding or on the You tab | Error reports and analytics | needs owner (M2) |
 | WhatsApp one-tap sign-in | In the Meta authentication template, add the one-tap autofill button with the Android package name and the 11 character signature hash of each signing key (`apps/mobile/scripts/app-hash.sh` prints it). The Play app-signing key hash is only known once the first Play build is uploaded. Steps are in `docs/technical/mobile/whatsapp-autofill.md` | One-tap code fill on a real phone. Typing and paste work without it | needs owner |
 | Icons and store assets | Provide the app icon, the adaptive icon foreground and the splash mark. The scaffold has none, so `expo prebuild` uses the Expo defaults | Preview and store builds. Play listing assets are F25 | needs owner |
 | Git LFS on the repository | Confirm Git LFS is enabled for the GitHub repository and that its bandwidth allowance covers the visual baselines | `visual-compare.sh` once baselines exist | needs owner |

@@ -12,7 +12,7 @@ export function mapApi(db: Database, url: URL, now: NowFn): Response {
   if ((from && !DAY.test(from)) || (to && !DAY.test(to))) return jsonResponse({ error: "bad_date" }, 400);
   const { fromIso, toIso } = mapWindow(from, to, now);
   // Compact on purpose: the browser downloads this whole, so indentation is wasted bytes.
-  return new Response(JSON.stringify(loadMap(db, fromIso, toIso)), {
+  return new Response(JSON.stringify(loadMap(db, fromIso, toIso, now)), {
     headers: { "content-type": "application/geo+json; charset=utf-8", "cache-control": "public, max-age=60" },
   });
 }

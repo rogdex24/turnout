@@ -27,6 +27,7 @@ async function context(token?: string): Promise<AdminContext> {
     write: db,
     agentRunsDir: "/nonexistent",
     token,
+    now: () => new Date("2026-09-12T00:00:00.000Z"),
     startRun: (body) => {
       if ((body as { sources?: string[] })?.sources?.[0] === "busy") throw new HttpError(409, "a sync is already running");
       if ((body as { sources?: string[] })?.sources?.[0] === "nope") throw new HttpError(400, 'unknown source "nope"');

@@ -18,6 +18,7 @@ import { AppProviders, useDeps } from "@/providers/AppProviders";
 import { useApi, useGate, useMe, useSessionState } from "@/providers/hooks";
 import { holdSplash, releaseSplash } from "@/providers/splash";
 import { StepContext } from "@/providers/step";
+import { TelemetryRoot } from "@/providers/TelemetryRoot";
 import { useBoot } from "@/providers/useBoot";
 import { useLinkGate } from "@/providers/useHeldLink";
 import { StartFailed } from "@/screens/boot/StartFailed";
@@ -36,9 +37,11 @@ export default function RootLayout() {
       <StatusBar style="auto" />
       {boot.state === "ready" ? (
         <AppProviders deps={boot.deps}>
-          <ReleaseCheck>
-            <Routes />
-          </ReleaseCheck>
+          <TelemetryRoot>
+            <ReleaseCheck>
+              <Routes />
+            </ReleaseCheck>
+          </TelemetryRoot>
         </AppProviders>
       ) : boot.state === "failed" ? (
         <BootFailed onRetry={retry} />

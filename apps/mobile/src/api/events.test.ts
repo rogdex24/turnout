@@ -1,9 +1,9 @@
-import { InfiniteQueryObserver } from "@tanstack/react-query";
+import { focusManager, InfiniteQueryObserver, onlineManager } from "@tanstack/react-query";
 import { ApiError } from "../model/apiError";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
 import { areasBody, EVENTS, eventDetailFixture, eventPage } from "./eventFixtures";
-import { areasQuery, eventDetailQuery, eventsListQuery, refreshEventsList } from "./events";
+import { areasQuery, eventDetailQuery, eventsListQuery, refreshEventsList, searchQuery } from "./events";
 import { keyStartsWith, queryKeys } from "./keys";
 import { clearTestClients, json, routedTransport, testQueryClient } from "./testing";
 
@@ -20,6 +20,7 @@ function setup(routes: Parameters<typeof routedTransport>[0]) {
       },
       refreshAfterUnauthorised: async () => null,
       signOut: async () => undefined,
+      endings: () => 0,
     },
     connectivity: createConnectivity(),
     transport: net.transport,
@@ -95,6 +96,92 @@ describe("eventsListQuery", () => {
     const { api, queryClient } = setup({ "GET /api/events": json(200, { events: "nope" }) });
     queryClient.setQueryDefaults(queryKeys.eventsList({}), { retry: false });
     await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, {}))).rejects.toMatchObject({ kind: "server", code: "bad_response" });
+  });
+});
+
+describe("searchQuery", () => {
+  it("asks for the text alone, without a token, and says which text the answer is for", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 2)), match: "exact" }) });
+    const answer = await queryClient.fetchQuery(searchQuery(api, "jazz & blues"));
+    expect(answer).toEqual({ text: "jazz & blues", events: EVENTS.slice(0, 2), total: 2, closest: false });
+    expect(Object.fromEntries(new URL(net.calls[0]?.url ?? "").searchParams)).toEqual({ q: "jazz & blues" });
+    expect(net.calls[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("says when these are only near misses", async () => {
+    const { api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 1)), match: "closest" }) });
+    expect(await queryClient.fetchQuery(searchQuery(api, "badmintn"))).toMatchObject({ closest: true });
+  });
+});
+
+describe("a list around a place", () => {
+  const near = { lat: 17.44, lng: 78.35 };
+
+  it("asks before each request whether the place may still be read, the next page and a retry too", async () => {
+    const { net, api, queryClient } = setup({
+      "GET /api/events": [json(200, eventPage(EVENTS, "c1")), json(500, {}), json(200, eventPage(EVENTS))],
+    });
+    let allowed = true;
+    const query = { ...eventsListQuery(api, near, async () => allowed), retry: 1, retryDelay: 1 };
+    const observer = new InfiniteQueryObserver(queryClient, query);
+    const stop = observer.subscribe(() => undefined);
+    await observer.refetch({ cancelRefetch: false });
+    expect(net.calls).toHaveLength(1);
+    allowed = false;
+    expect((await observer.fetchNextPage()).isError).toBe(true);
+    await observer.refetch();
+    expect(net.calls).toHaveLength(1);
+    stop();
+  });
+
+  it("asks for nothing once the list was left while the permission was read", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    let answer: (may: boolean) => void = () => undefined;
+    const query = eventsListQuery(api, near, () => new Promise((resolve) => (answer = resolve)));
+    const leave = new InfiniteQueryObserver(queryClient, query).subscribe(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    leave();
+    answer(true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(net.calls).toHaveLength(0);
+  });
+
+  it("asks for nothing when nobody says the place may be read", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, near))).rejects.toThrow();
+    expect(net.calls).toHaveLength(0);
+  });
+});
+
+describe("a list that has gone old", () => {
+  afterEach(() => {
+    onlineManager.setOnline(true);
+    focusManager.setFocused(undefined);
+  });
+
+  it.each([
+    ["an area", { area: "gachibowli" }, 1],
+    // The phone may no longer allow the place, and only Home finds that out first.
+    ["a place", { lat: 17.44, lng: 78.35 }, 0],
+  ])("around %s", async (_name, filters, reads) => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    const query = eventsListQuery(api, filters, async () => true);
+    queryClient.mount();
+    const old = () => queryClient.setQueryData(query.queryKey, { pages: [eventPage(EVENTS)], pageParams: [null] }, { updatedAt: 1 });
+    old();
+    const stop = new InfiniteQueryObserver(queryClient, { ...query, staleTime: 1000, refetchOnMount: false }).subscribe(() => undefined);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    await settle();
+    expect(net.calls).toHaveLength(reads);
+    old();
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await settle();
+    expect(net.calls).toHaveLength(reads * 2);
+    stop();
+    queryClient.unmount();
   });
 });
 

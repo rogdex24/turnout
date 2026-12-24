@@ -9,7 +9,8 @@ import {
 } from "@turnout/contract/app/activity";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
-import { addMinutes } from "./dates.js";
+import { addDays, addMinutes } from "./dates.js";
+import { type EventTimes, eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
 
@@ -75,8 +76,8 @@ export function migrate(db: Database): void {
 const reminderHorizon = (now: Date, t: Tunables): string => addMinutes(now, t.eventReminderHours * 60).toISOString();
 
 /**
- * Saves or unsaves an event. A save needs an event the catalogue lists; an unsave only needs the event to exist, so a member can
- * always take a save back. False when there is no such event; a repeat is fine.
+ * Saves or unsaves an event. A save needs an event the catalogue lists that is not over; an unsave only needs the event to exist, so
+ * a member can always take a save back. False when there is no such event; a repeat is fine.
  */
 export function setEventSaved(
   db: Database,
@@ -91,10 +92,12 @@ export function setEventSaved(
     db.query("DELETE FROM event_save WHERE member_id = ? AND event_id = ?").run(memberId, eventId);
     return true;
   }
-  const event = db.query("SELECT starts_at FROM listable_event WHERE id = ?").get(eventId) as { starts_at: string } | null;
-  if (event === null) return false;
+  const event = db
+    .query("SELECT starts_at AS startsAt, ends_at AS endsAt, time_kind AS timeKind FROM listable_event WHERE id = ?")
+    .get(eventId) as EventTimes | null;
+  if (event === null || now.getTime() >= eventEndsAt(event, t).getTime()) return false;
   // A save made inside the reminder window counts as reminded: the member just looked at the event, so a push 30 s later is noise.
-  const remindedAt = event.starts_at <= reminderHorizon(now, t) ? now.toISOString() : null;
+  const remindedAt = event.startsAt <= reminderHorizon(now, t) ? now.toISOString() : null;
   db.query("INSERT OR IGNORE INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?, ?, ?, ?)").run(
     memberId,
     eventId,
@@ -145,11 +148,15 @@ export function listSavedEvents(db: Database, memberId: string, now: Date): Save
 
 const FOLLOW_COLUMN: Readonly<Record<FollowKind, "organiser_id" | "series_id">> = { organiser: "organiser_id", series: "series_id" };
 
-/** Follows or unfollows an organiser or a series. False when there is no such target; a repeat is fine. */
+/**
+ * Follows or unfollows an organiser or a series. A follow needs one listed event of it, as the host page does, so a name nobody can
+ * see stays unseen here too; an unfollow only needs the target to exist. False when there is no such target; a repeat is fine.
+ */
 export function setFollow(db: Database, memberId: string, kind: FollowKind, targetId: string, on: boolean, now: Date): boolean {
-  // The table name comes from FollowKind, our own closed set.
-  if (db.query(`SELECT 1 FROM ${kind} WHERE id = ?`).get(targetId) === null) return false;
   const column = FOLLOW_COLUMN[kind];
+  // The table and column names come from FollowKind, our own closed set.
+  const target = on ? `SELECT 1 FROM listable_event WHERE ${column} = ? LIMIT 1` : `SELECT 1 FROM ${kind} WHERE id = ?`;
+  if (db.query(target).get(targetId) === null) return false;
   if (on)
     db.query(`INSERT OR IGNORE INTO follow (member_id, ${column}, created_at) VALUES (?, ?, ?)`).run(memberId, targetId, now.toISOString());
   else db.query(`DELETE FROM follow WHERE member_id = ? AND ${column} = ?`).run(memberId, targetId);
@@ -182,14 +189,31 @@ export interface Click {
   now: Date;
 }
 
+type Bookable = EventTimes & { bookingUrl: string | null };
+
+/** A listed event's booking link and times, or null when it is not listed or has no web link. */
+function bookable(db: Database, eventId: string): { target: string; times: EventTimes } | null {
+  const row = db
+    .query(
+      "SELECT booking_url AS bookingUrl, starts_at AS startsAt, ends_at AS endsAt, time_kind AS timeKind FROM listable_event WHERE id = ?",
+    )
+    .get(eventId) as Bookable | null;
+  const target = row?.bookingUrl ?? null;
+  return row !== null && target !== null && /^https?:\/\//i.test(target) && URL.canParse(target) ? { target, times: row } : null;
+}
+
+/** An event's booking link when the event is listed and has a web link, else null. */
+export const bookingLink = (db: Database, eventId: string): string | null => bookable(db, eventId)?.target ?? null;
+
 /**
- * Records an opened booking link and returns where it goes: the event's booking link when the event is listed and has a web
- * link, else null and nothing is recorded.
+ * Records an opened booking link and returns where it goes. Null, and nothing recorded, when the event has no `bookingLink`. A tap
+ * once the event is over is not recorded either: old links are shared for good, and a host pays for taps that can book.
  */
-export function recordClick(db: Database, click: Click): string | null {
-  const row = db.query("SELECT booking_url FROM listable_event WHERE id = ?").get(click.eventId) as { booking_url: string | null } | null;
-  const target = row?.booking_url ?? null;
-  if (target === null || !/^https?:\/\//i.test(target) || !URL.canParse(target)) return null;
+export function recordClick(db: Database, click: Click, t: Pick<Tunables, "review"> = DEFAULT_TUNABLES): string | null {
+  const found = bookable(db, click.eventId);
+  if (found === null) return null;
+  const { target, times } = found;
+  if (click.now.getTime() >= eventEndsAt(times, t).getTime()) return target;
   db.query("INSERT INTO outbound_click (id, event_id, member_id, anon_id, channel, ref_code, at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     ulid(click.now),
     click.eventId,
@@ -282,25 +306,29 @@ export function queueEventReminders(db: Database, now: Date, t: Tunables = DEFAU
 /**
  * Writes a `new_date_from_followed` for each listed, upcoming event of a followed organiser or series that was created after the
  * follow, once per member and event (the notice's dedupe key, also checked in the filter so a pass skips what it already wrote).
+ * Notice rows are swept after `noticeRetentionDays`, so an event older than that is left out: its notice may be gone already.
  * Following both an event's organiser and its series still gives one notice. Returns how many notices were written.
  */
 export function queueNewDateNotices(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): number {
+  const oldest = addDays(now, -t.noticeRetentionDays).toISOString();
   return db.transaction(() => {
     const due = db
       .query(
         `WITH followed AS (
            SELECT f.member_id, e.id AS event_id FROM follow f
-           JOIN event e ON e.organiser_id = f.organiser_id AND e.state = 'active' AND e.starts_at > ?1 AND e.created_at > f.created_at
+           JOIN event e ON e.organiser_id = f.organiser_id AND e.state = 'active' AND e.starts_at > ?1
+             AND e.created_at > f.created_at AND e.created_at >= ?2
            UNION
            SELECT f.member_id, e.id FROM follow f
-           JOIN event e ON e.series_id = f.series_id AND e.state = 'active' AND e.starts_at > ?1 AND e.created_at > f.created_at
+           JOIN event e ON e.series_id = f.series_id AND e.state = 'active' AND e.starts_at > ?1
+             AND e.created_at > f.created_at AND e.created_at >= ?2
          )
          SELECT x.member_id, x.event_id FROM followed x
          JOIN member m ON m.id = x.member_id AND m.state = 'active'
          WHERE NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'new_date:' || x.member_id || ':' || x.event_id)
            AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = x.event_id)`,
       )
-      .all(now.toISOString()) as { member_id: string; event_id: string }[];
+      .all(now.toISOString(), oldest) as { member_id: string; event_id: string }[];
     let written = 0;
     for (const { member_id, event_id } of due) {
       const id = addNotice(

@@ -8,10 +8,13 @@ export interface EventTimes {
   timeKind: "timed" | "date-only";
 }
 
-/** When an event is over: its end time, the end of its IST day when it has only a date, or a fixed length after a timed start. */
+/**
+ * When an event is over: its end time, the end of its IST day when it has only a date, or a fixed length after a timed start. An
+ * end before the start is a source's mistake and counts as none.
+ */
 export function eventEndsAt(event: EventTimes, t: Pick<Tunables, "review">): Date {
-  if (event.endsAt !== null) return new Date(event.endsAt);
   const start = Date.parse(event.startsAt);
+  if (event.endsAt !== null && Date.parse(event.endsAt) > start) return new Date(event.endsAt);
   return new Date(event.timeKind === "date-only" ? start + DAY_MS : start + t.review.assumedDurationHours * 3_600_000);
 }
 

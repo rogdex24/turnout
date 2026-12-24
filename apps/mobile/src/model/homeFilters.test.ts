@@ -2,6 +2,7 @@ import {
   ACTIVITY_CHIPS,
   clearFilters,
   DEFAULT_HOME_FILTERS,
+  filterNames,
   isNarrowed,
   toEventFilters,
   toggleActivity,
@@ -39,7 +40,10 @@ describe("toEventFilters", () => {
 
   it("sends the weekend dates, the area and each chip as its facet", () => {
     expect(
-      toEventFilters({ window: "weekend", area: "hitec-city", solo: true, beginner: true, welcoming: true, activity: "running" }, now),
+      toEventFilters(
+        { window: "weekend", area: "hitec-city", near: null, solo: true, beginner: true, welcoming: true, activity: "running" },
+        now,
+      ),
     ).toEqual({
       from: "2026-10-30",
       to: "2026-11-01",
@@ -49,6 +53,31 @@ describe("toEventFilters", () => {
       newcomer_friendly: "1",
       activity: "running",
     });
+  });
+
+  it("asks for 5 km around the person for Near me, soonest first, and does not say how good the reading was", () => {
+    expect(toEventFilters({ ...DEFAULT_HOME_FILTERS, near: { lat: 17.385, lng: 78.487, exact: false } }, now)).toEqual({
+      lat: 17.385,
+      lng: 78.487,
+      radius_km: 5,
+      sort: "time",
+    });
+  });
+});
+
+describe("filterNames", () => {
+  it("names the filters in use and never says what they are set to", () => {
+    expect(filterNames(DEFAULT_HOME_FILTERS)).toEqual([]);
+    const all = { window: "weekend", area: "kondapur", near: { lat: 17.45, lng: 78.39, exact: true }, activity: "pottery" } as const;
+    expect(filterNames({ ...all, solo: true, beginner: true, welcoming: true })).toEqual([
+      "weekend",
+      "area",
+      "near",
+      "solo",
+      "beginner",
+      "welcoming",
+      "activity",
+    ]);
   });
 });
 
@@ -61,11 +90,14 @@ describe("chip rules", () => {
   });
 
   it("clears the area and chips but keeps the window", () => {
-    const narrowed = { window: "weekend" as const, area: null, solo: false, beginner: false, welcoming: true, activity: null };
+    const narrowed = { ...DEFAULT_HOME_FILTERS, window: "weekend" as const, welcoming: true };
     expect(isNarrowed(narrowed)).toBe(true);
     expect(clearFilters(narrowed)).toEqual({ ...DEFAULT_HOME_FILTERS, window: "weekend" });
     expect(isNarrowed(clearFilters(narrowed))).toBe(false);
     expect(isNarrowed({ ...DEFAULT_HOME_FILTERS, window: "weekend" })).toBe(false);
+    const near = { ...DEFAULT_HOME_FILTERS, near: { lat: 17.385, lng: 78.487, exact: true } };
+    expect(isNarrowed(near)).toBe(true);
+    expect(clearFilters(near)).toEqual(DEFAULT_HOME_FILTERS);
   });
 
   it("offers the activity tags in vocabulary order", () => {

@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, Linking } from "react-native";
+import { telemetry } from "@/analytics";
 import { onRegistrationChange, type PushPermission, permissionChanged, pushRegistration } from "@/api/notifications";
 import { nativePush } from "@/api/pushNative";
+import { useDeps } from "@/providers/AppProviders";
 import { NotificationsView } from "./NotificationsView";
 
 /**
@@ -11,6 +13,7 @@ import { NotificationsView } from "./NotificationsView";
  * the phone's settings alone could not turn them on.
  */
 export function NotificationsScreen({ onBack }: { onBack: () => void }) {
+  const { prefs } = useDeps();
   const [permission, setPermission] = useState<PushPermission | null>(null);
   const registration = useSyncExternalStore(onRegistrationChange, pushRegistration);
 
@@ -32,7 +35,9 @@ export function NotificationsScreen({ onBack }: { onBack: () => void }) {
 
   const ask = async () => {
     try {
-      setPermission(await nativePush.requestPermission());
+      const answer = await nativePush.requestPermission();
+      setPermission(answer);
+      telemetry(prefs).track("push_answered", { allowed: answer.status === "granted" });
       // The app layout registers this phone with the server again, so a fresh grant reaches it.
       permissionChanged();
     } catch {
