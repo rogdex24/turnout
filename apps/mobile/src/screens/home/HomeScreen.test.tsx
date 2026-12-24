@@ -408,6 +408,47 @@ describe("HomeScreen", () => {
         expect([last?.has("lat"), last?.has("from")]).toEqual([false, true]);
       });
 
+      it("does not read the last list again when a filter is picked while a pull looks for the place", async () => {
+        const app = await openNear();
+        forgetPlace();
+        let found: () => void = () => undefined;
+        phone.lastKnown.mockReturnValue(
+          new Promise((resolve) => {
+            found = () => resolve({ lat: 17.450_12, lng: 78.390_04, accuracyM: 20 });
+          }),
+        );
+        await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+        await settle();
+        await fireEvent.press(screen.getByTestId("window-weekend"));
+        await settle();
+        const before = eventCalls(app).length;
+        await act(async () => found());
+        await settle();
+        expect(selected("area-near")).toBe(true);
+        expect(
+          eventCalls(app)
+            .slice(before)
+            .filter((params) => !params.has("from")),
+        ).toEqual([]);
+      });
+
+      it("stays on when the permission could not be read for a list that was left", async () => {
+        await openNear();
+        let fail: () => void = () => undefined;
+        phone.permission.mockReturnValueOnce(
+          new Promise((_resolve, reject) => {
+            fail = () => reject(new Error("no service"));
+          }),
+        );
+        await fireEvent.press(screen.getByTestId("window-weekend"));
+        await settle();
+        await fireEvent.press(screen.getByTestId("window-upcoming"));
+        await settle();
+        await act(async () => fail());
+        await settle();
+        expect(selected("area-near")).toBe(true);
+      });
+
       it("asks nothing about the place a pull was looking for when the permission is gone by then", async () => {
         const app = await openNear();
         forgetPlace();

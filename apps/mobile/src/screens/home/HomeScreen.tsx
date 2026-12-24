@@ -35,6 +35,8 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   /** A pull that has not begun to read yet: the phone is still looking for itself. */
   const [pulled, setPulled] = useState(false);
   const search = useRef(0);
+  /** Counts the filters picked, apart from `search`: they do not end a tap on Near me that is still looking. */
+  const picks = useRef(0);
   const areas = useQuery(areasQuery(api));
   // The last area's list stays up while a new one loads, so the list and the pill row are not swapped for the loading view and reset.
   // Keyed on the IST day, not the minute, so the weekend dates (and the query key) change only when the day does.
@@ -42,9 +44,10 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   const eventFilters = (chosen: HomeFilters) => toEventFilters(chosen, Date.parse(`${today}T12:00:00+05:30`));
   const filters = eventFilters(homeFilters);
   /** Ends Near me when the answer is no: the phone's location can be switched off with the app in front, and no return tells us. */
-  const mayReadPlace = async () => {
+  const mayReadPlace = async (list: AbortSignal) => {
     const may = await locationAllowed(prefs, nativeLocation).catch(() => false);
-    if (!may) setHomeFilters((current) => (current.near === null ? current : { ...current, near: null }));
+    // The list on screen finds out for itself.
+    if (!may && !list.aborted) setHomeFilters((current) => (current.near === null ? current : { ...current, near: null }));
     return may;
   };
   const listQuery = (wanted: EventFilters) => eventsListQuery(api, wanted, mayReadPlace);
@@ -91,11 +94,11 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
 
   /**
    * Keeps a Near me that is on with the person, or ends it when we may not read their place any more, and answers with the filters of
-   * the list to read again after that. Null when a pill was tapped meanwhile: that choice wins and reads its own list.
+   * the list to read again after that. Null when a pill or a filter was tapped meanwhile: that choice wins and reads its own list.
    */
   const followNear = async (): Promise<EventFilters | null> => {
     if (homeFilters.near === null) return filters;
-    const mine = search.current;
+    const [mine, pick] = [search.current, picks.current];
     const found = await findNearMeAgain(deps, nativeLocation);
     let near: HomeFilters["near"] = homeFilters.near;
     if (found.kind !== "not_found") {
@@ -104,7 +107,7 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
       near = found.kind === "found" ? found.near : null;
       setHomeFilters((current) => (current.near === null ? current : { ...current, near }));
     }
-    return mine === search.current ? eventFilters({ ...homeFilters, near }) : null;
+    return mine === search.current && pick === picks.current ? eventFilters({ ...homeFilters, near }) : null;
   };
   /** Ends once the read has begun: without a network it would not end before the network is back, and the pull would spin until then. */
   const refresh = async () => {
@@ -134,7 +137,10 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
       list={list}
       areas={(areas.data?.areas ?? []).filter((entry) => entry.event_count > 0)}
       filters={homeFilters}
-      onChangeFilters={setHomeFilters}
+      onChangeFilters={(next) => {
+        picks.current += 1;
+        setHomeFilters(next);
+      }}
       onClear={() => leaveNear(clearFilters)}
       onArea={(area) => leaveNear((current) => ({ ...current, area, near: null }))}
       near={near}

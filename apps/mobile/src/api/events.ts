@@ -39,16 +39,21 @@ export function fetchEventsPage(api: ApiClient, filters: EventFilters | { q: str
 
 /**
  * `mayReadPlace` is asked before every request for a list around a place: a retry that waited for the network, and a page asked for
- * later, can go out after the person took their permission back. Without it such a list asks for nothing.
+ * later, can go out after the person took their permission back. It gets the signal that says the list was left. Without it such a
+ * list asks for nothing.
  */
-export const eventsListQuery = (api: ApiClient, filters: EventFilters, mayReadPlace: () => Promise<boolean> = async () => false) =>
+export const eventsListQuery = (
+  api: ApiClient,
+  filters: EventFilters,
+  mayReadPlace: (list: AbortSignal) => Promise<boolean> = async () => false,
+) =>
   infiniteQueryOptions({
     queryKey: queryKeys.eventsList(filters),
     queryFn: async (context) => {
       if (filters.lat !== undefined) {
         // Read before the wait: it has the query cancelled once no screen shows this list, or the person signs out.
         const { signal } = context;
-        if (!(await mayReadPlace()) || signal.aborted) throw new Error("the place may not be read any more");
+        if (!(await mayReadPlace(signal)) || signal.aborted) throw new Error("the place may not be read any more");
       }
       return fetchEventsPage(api, filters, context.pageParam);
     },
