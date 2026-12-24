@@ -21,6 +21,14 @@
       --color-poster-comedy: #6b2a0c;
       --color-poster-music: #2a2826;
       --color-poster-theatre: #3a2c22;
+      --color-lip: #6e5a4b;
+      --color-gleam: #ffffff2e;
+      --color-stage: #121212;
+      --color-stage-raised: #232323;
+      --color-stage-muted: #b3ada5;
+      --color-light-hot: #ffb36b;
+      --color-light-mid: #ea6e12;
+      --color-light-deep: #3a1a0a;
     }
 
     @variant dark {
@@ -43,6 +51,14 @@
       --color-poster-comedy: #6b2a0c;
       --color-poster-music: #2a2826;
       --color-poster-theatre: #3a2c22;
+      --color-lip: #a08c79;
+      --color-gleam: #ffffffcc;
+      --color-stage: #121212;
+      --color-stage-raised: #232323;
+      --color-stage-muted: #b3ada5;
+      --color-light-hot: #ffb36b;
+      --color-light-mid: #ea6e12;
+      --color-light-deep: #3a1a0a;
     }
   }
 }

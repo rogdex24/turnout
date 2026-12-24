@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryKeys } from "@/api/keys";
 import { clearTestClients, json } from "@/api/testing";
+import { invite } from "@/copy/invite";
 import { profile } from "@/copy/profile";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture, type TestAppOptions } from "@/providers/testing";
+import { Stage } from "@/ui/fx/Stage";
 import { newMember } from "./fixtures";
 import { ProfileScreen } from "./ProfileScreen";
 
@@ -52,6 +55,28 @@ describe("ProfileScreen, onboarding", () => {
   it("has no back button in onboarding", async () => {
     await open(newMember());
     expect(screen.queryByTestId("back")).toBeNull();
+  });
+});
+
+describe("ProfileScreen on the stage, the last step of signing up", () => {
+  it("prints the name on the invite as it is typed, and in Settings there is no invite", async () => {
+    const app = await createTestApp({ me: newMember(), welcomeSeen: true });
+    app.queryClient.setQueryData(queryKeys.me(), newMember());
+    await render(
+      <AppProviders deps={app.deps}>
+        <Stage>
+          <ProfileScreen />
+        </Stage>
+      </AppProviders>,
+      { wrapper: GestureHandlerRootView },
+    );
+    expect(screen.getByLabelText(invite.cardEmpty)).toBeOnTheScreen();
+    expect(screen.getByText(profile.lead)).toBeOnTheScreen();
+    await fireEvent.changeText(screen.getByTestId("first-name"), "Ananya");
+    expect(screen.getByLabelText(invite.cardLabel("Ananya"))).toBeOnTheScreen();
+    await screen.unmount();
+    await open(meFixture(), {}, jest.fn());
+    expect(screen.queryByTestId("invite-card")).toBeNull();
   });
 });
 

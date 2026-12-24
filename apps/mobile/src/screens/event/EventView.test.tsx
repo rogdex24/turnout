@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { Animated, Text } from "react-native";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { event as copy } from "@/copy/event";
 import { EventView, type EventViewProps } from "./EventView";
@@ -78,16 +78,21 @@ describe("EventView, a ready event", () => {
 
   it("credits the source and opens its listing", async () => {
     const props = await draw();
-    expect(screen.getByText(copy.creditPrefix)).toBeOnTheScreen();
+    expect(screen.getByText(copy.creditPrefix(false))).toBeOnTheScreen();
     const link = screen.getByTestId("event-source");
-    expect(link.props.accessibilityLabel).toBe(copy.creditLabel("BookMyShow"));
+    expect(link.props.accessibilityLabel).toBe(copy.creditLabel("BookMyShow", false));
     await fireEvent.press(link);
     expect(props.onOpenLink).toHaveBeenCalledWith("https://example.com/source/monsoon-theory");
   });
 
+  it("credits the photo too when there is one", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ image_url: "https://img.test/a.jpg" }) } });
+    expect(screen.getByText("Listing and photo from")).toBeOnTheScreen();
+  });
+
   it("shows the credit as plain text when its address is not a web page", async () => {
     await draw({ detail: { status: "ready", event: eventDetailFixture({ source: { name: "BookMyShow", url: "intent://x" } }) } });
-    expect(screen.getByText(copy.credit("BookMyShow"))).toBeOnTheScreen();
+    expect(screen.getByText(copy.credit("BookMyShow", false))).toBeOnTheScreen();
     expect(screen.queryByTestId("event-source")).toBeNull();
   });
 
@@ -95,6 +100,28 @@ describe("EventView, a ready event", () => {
     const props = await draw();
     await fireEvent.press(screen.getByTestId("back"));
     expect(props.onBack).toHaveBeenCalled();
+  });
+});
+
+describe("EventView, over the page", () => {
+  it("has Back and Share before the page in the element order", async () => {
+    await draw({ shareAction: <Text testID="share-event">share</Text> });
+    const ids = (JSON.stringify(screen.toJSON()).match(/"testID":"[^"]+"/g) ?? []).map((id) => id.slice(10, -1));
+    const at = (id: string) => ids.indexOf(id);
+    expect(at("back")).toBeGreaterThan(-1);
+    expect(at("back")).toBeLessThan(at("share-event"));
+    expect(at("share-event")).toBeLessThan(at("event-scroll"));
+  });
+
+  it("lets a name that is too long for the bar run out, and leaves a short one alone", async () => {
+    await draw();
+    const hidden = { includeHiddenElements: true };
+    const line = within(screen.getByTestId("event-top-bar", hidden)).getByTestId("event-bar-title", hidden);
+    await fireEvent(line, "layout", { nativeEvent: { layout: { width: 200 } } });
+    await fireEvent(line, "contentSizeChange", 180, 30);
+    expect(screen.queryByTestId("event-title-run-out", hidden)).toBeNull();
+    await fireEvent(line, "contentSizeChange", 320, 30);
+    expect(screen.getByTestId("event-title-run-out", hidden)).toBeTruthy();
   });
 });
 
@@ -188,5 +215,39 @@ describe("EventView, the other states", () => {
     const props = await draw({ detail: { status: "error", kind: "server" } });
     await fireEvent.press(screen.getByText("Try again"));
     expect(props.onRetry).toHaveBeenCalled();
+  });
+});
+
+describe("EventView, arriving", () => {
+  let timing: jest.SpyInstance;
+  beforeEach(() => {
+    timing = jest.spyOn(Animated, "timing");
+  });
+  afterEach(() => timing.mockRestore());
+
+  /** Whether the element fades in, by itself or with what is around it. */
+  const fades = (testID: string) => {
+    for (let node: ReturnType<typeof screen.getByTestId> | null = screen.getByTestId(testID); node; node = node.parent) {
+      if (JSON.stringify(node.props.style ?? null).includes("opacity")) return true;
+    }
+    return false;
+  };
+
+  it("fades from the placeholder to the page, with the back button outside the fade", async () => {
+    await draw({ detail: { status: "loading" } });
+    await screen.rerender(<EventView {...base()} />);
+    for (const part of ["event-marquee", "event-host", "event-ticket"]) expect([part, fades(part)]).toEqual([part, true]);
+    expect(fades("back")).toBe(false);
+  });
+
+  it("is still when the event is there at once", async () => {
+    await draw();
+    expect(timing).not.toHaveBeenCalled();
+  });
+
+  it("fades in only the rest when the top came from a list", async () => {
+    await draw({ detail: { status: "listed", event: eventDetailFixture(), read: { status: "loading" } } });
+    await screen.rerender(<EventView {...base()} />);
+    expect([fades("event-marquee"), fades("event-ticket")]).toEqual([false, true]);
   });
 });

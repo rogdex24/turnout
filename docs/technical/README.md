@@ -11,6 +11,8 @@ One Bun and TypeScript process serves the public site, the map, the JSON API, th
 - [`schema-target.md`](schema-target.md): the agreed next schema. It covers events and listings, hosts, series, tags, saves, follows, reviews, attribution, pricing and entitlements, and go-together when it returns.
 - [`ui-experience.md`](ui-experience.md): the motion, haptics and personal prompts plan.
 - [`plans/mobile-next.md`](plans/mobile-next.md): what the mobile app needs next.
+- [`plans/mobile-finding-events.md`](plans/mobile-finding-events.md): how the filters, prompts and photos on Home work, and the evidence behind them.
+- [`plans/mobile-interactions.md`](plans/mobile-interactions.md): how touch and motion work in the app, what is built and what waits. [`plans/mobile-premium-moments.md`](plans/mobile-premium-moments.md) holds the larger moments, mostly for go-together.
 - [`plans/product-tracking.md`](plans/product-tracking.md): counting, search, location and PostHog. Built; it says what is left and what to set at deploy.
 
 ## Discussions: how we decided

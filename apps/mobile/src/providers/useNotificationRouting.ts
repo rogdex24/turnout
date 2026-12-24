@@ -5,10 +5,12 @@ import { AppState } from "react-native";
 import { telemetry } from "@/analytics";
 import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
+import { queryKeys } from "@/api/keys";
 import { FOREGROUND, onPermissionChanged, type PushNative, pushRegistration, registerDevice, resolveTapRoute } from "@/api/notifications";
 import { parsePushData } from "@/model/notificationRoute";
 import { useDeps } from "./AppProviders";
 import { useSessionState } from "./hooks";
+import { startLanding } from "./landing";
 
 /**
  * Everything the phone's notifications need once a person is in the app: the Android channels, how a push is shown while the app
@@ -16,7 +18,7 @@ import { useSessionState } from "./hooks";
  * notifications settings page asks, and says so through `permissionChanged`, which runs the registration again.
  */
 export function useNotificationRouting(native: PushNative): void {
-  const { api, prefs, connectivity } = useDeps();
+  const { api, prefs, connectivity, queryClient } = useDeps();
   const router = useRouter();
   const { status, userId } = useSessionState();
   const signedIn = status === "signed_in";
@@ -41,14 +43,24 @@ export function useNotificationRouting(native: PushNative): void {
 
   useEffect(() => {
     void native.setUpChannels().catch(() => undefined);
-    native.setForegroundHandler(async () => FOREGROUND);
-    return native.onTap((data) => {
+    native.setForegroundHandler(async (data) => {
+      const push = parsePushData(data);
+      // The reply is on a review this phone may hold without it, on the page that is open or the one a tap on this push opens.
+      if (push?.kind === "host_reply" && push.eventId) void queryClient.invalidateQueries({ queryKey: queryKeys.reviews(push.eventId) });
+      return FOREGROUND;
+    });
+    // The tap that started the app is handed over before `onTap` returns; every later one comes after.
+    let starting = true;
+    const stop = native.onTap((data) => {
       const payload = parsePushData(data);
       if (payload !== null) telemetry(prefs).track("notification_opened", { kind: payload.kind });
+      if (starting && resolveTapRoute(data) !== "/") startLanding();
       closeInApp();
       router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]);
     });
-  }, [native, router, prefs]);
+    starting = false;
+    return stop;
+  }, [native, router, queryClient, prefs]);
 
   // `asked` re-runs this after the settings page's question, a new token, or a return to the app, so a fresh grant reaches the server.
   useEffect(() => {

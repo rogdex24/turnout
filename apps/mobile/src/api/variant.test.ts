@@ -1,11 +1,4 @@
-import { allowSeedNumbers, showsRealMap } from "./variant";
-
-describe("allowSeedNumbers", () => {
-  // The store reviewer signs in on the production build with REVIEWER_PHONE, which the server only accepts in the 555-01xx range.
-  it("is on in every build, so the store reviewer can type the review number", () => {
-    for (const variant of ["development", "e2e", "preview", "production"]) expect(allowSeedNumbers(variant)).toBe(true);
-  });
-});
+import { showsRealMap } from "./variant";
 
 describe("showsRealMap", () => {
   it("needs a Maps key on Android and none on iOS", () => {

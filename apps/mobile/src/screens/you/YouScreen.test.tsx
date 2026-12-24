@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { pressed } from "@turnout/design-tokens";
 import { AppState, type AppStateStatus, Linking } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json, tokenPairBody } from "@/api/testing";
@@ -31,7 +33,7 @@ async function open(me: MeResponse) {
       <YouScreen front={front} onOpen={onOpen} onSignOut={onSignOut} />
     </AppProviders>
   );
-  const { rerender } = await render(tab(true));
+  const { rerender } = await render(tab(true), { wrapper: GestureHandlerRootView });
   return { ...app, onOpen, onSignOut, setFront: (front: boolean) => rerender(tab(front)) };
 }
 
@@ -148,6 +150,8 @@ describe("YouScreen", () => {
       await fireEvent.press(await row(off));
       await waitFor(() => expect(phone.requestPermission).toHaveBeenCalledTimes(1));
       expect(openSettings).not.toHaveBeenCalled();
+      // A row takes one press at a time.
+      await act(() => new Promise((resolve) => setTimeout(resolve, pressed.againMs)));
       await fireEvent.press(await row(off));
       await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
       expect(phone.requestPermission).toHaveBeenCalledTimes(1);

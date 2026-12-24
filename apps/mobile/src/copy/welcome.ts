@@ -1,22 +1,24 @@
 export const welcome = {
   wordmark: "Turnout",
-  /** What every card says about who is on the app. Plain about what is checked, and it does not use the word for a passed check. */
+  /** What the last page says about who is on the app. Plain about what is checked, and it does not use the word for a passed check. */
   trust: "Everyone signs in with a phone number.",
   skip: "Skip",
   next: "Next",
-  start: "Get started",
+  /** The slide on the last page. */
+  start: "Slide to turn up",
   cards: [
     {
-      headline: "Find something this weekend.\nGo on your own.",
-      body: "Board games, run clubs, casual sport and workshops in Hyderabad, where people come alone.",
+      headline: "You're\ninvited",
+      // The last words stay together, so no line is one word.
+      body: "To board games, run clubs, casual sport and workshops in Hyderabad, where new\u00a0faces\u00a0are\u00a0the\u00a0point.",
     },
     {
-      headline: "Know what to expect.\nBefore you go.",
-      body: "Hosts tell newcomers where to find them, what to bring and how the first time works.",
+      headline: "Know before\nyou walk in",
+      body: "Hosts tell newcomers where to find them, what to bring and how the first time goes.",
     },
     {
-      headline: "Read the reviews.\nFrom people who went.",
-      body: "They say if they felt welcome as a newcomer and if they would go again.",
+      headline: "It starts when\nyou turn up",
+      body: "Read how it felt for people who went. Then go and meet yours.",
     },
   ],
 } as const;

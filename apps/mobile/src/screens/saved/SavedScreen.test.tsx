@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { SavedEvent } from "@turnout/contract/app/activity";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { common } from "@/copy/common";
 import { saved as copy } from "@/copy/saved";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { SavedScreen } from "./SavedScreen";
-import { savedLine } from "./SavedView";
+import { SavedView, savedLine } from "./SavedView";
 
 afterEach(() => clearTestClients());
 
@@ -76,4 +77,73 @@ it("gives each empty section its own line back to Events", async () => {
 it("writes the day in Indian time and the area when there is no venue", () => {
   expect(savedLine(quiz)).toBe("Sat 12 Dec, 7:00 PM, Kondapur");
   expect(savedLine({ ...quiz, isAllDay: true, venueName: "Lamakaan" })).toBe("Sat 12 Dec, Lamakaan");
+});
+
+it("keeps the error on screen, with the button busy, while Try again waits", async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failed = false;
+  await open({
+    "GET /saves": async () => {
+      if (!failed) {
+        failed = true;
+        return json(404, { error: { code: "not_found", message: "x" } });
+      }
+      await gate;
+      return json(200, { saves: [quiz] });
+    },
+    "GET /follows": json(200, { follows: [] }),
+  });
+  await fireEvent.press(await screen.findByRole("button", { name: common.retry }));
+  await waitFor(() => expect(screen.getByRole("button", { name: common.retry })).toBeBusy());
+  expect(screen.queryByLabelText(copy.loading)).toBeNull();
+  await act(async () => release());
+  expect(await screen.findByTestId("saved-event-ev-1")).toBeOnTheScreen();
+  expect(screen.queryByText(common.errorTitle)).toBeNull();
+});
+
+describe("an event changed on its own page", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("is on the page before it is opened again when it was just saved", async () => {
+    const front = jest.spyOn(require("expo-router/build/react-navigation/core/useIsFocused"), "useIsFocused");
+    front.mockReturnValue(false);
+    const none = {
+      onOpenEvent: jest.fn(),
+      onOpenHost: jest.fn(),
+      onUnfollowSeries: jest.fn(),
+      onFindEvents: jest.fn(),
+      onRetry: jest.fn(),
+    };
+    await render(<SavedView state={{ status: "ready", saves: [], hosts: [], series: [] }} {...none} />);
+    await screen.rerender(<SavedView state={{ status: "ready", saves: [quiz], hosts: [], series: [] }} {...none} />);
+    expect(screen.getByTestId("saved-event-ev-1")).toBeOnTheScreen();
+  });
+
+  it("is still there on the way back when it was taken out, and leaves once the page has arrived", async () => {
+    const front = jest.spyOn(require("expo-router/build/react-navigation/core/useIsFocused"), "useIsFocused");
+    const view = (saves: SavedEvent[]) => (
+      <SavedView
+        state={{ status: "ready", saves, hosts: [], series: [] }}
+        onOpenEvent={jest.fn()}
+        onOpenHost={jest.fn()}
+        onUnfollowSeries={jest.fn()}
+        onFindEvents={jest.fn()}
+        onRetry={jest.fn()}
+      />
+    );
+    front.mockReturnValue(true);
+    await render(view([quiz]));
+    front.mockReturnValue(false);
+    await screen.rerender(view([quiz]));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+    await screen.rerender(view([]));
+    expect(screen.getByTestId("saved-event-ev-1")).toBeOnTheScreen();
+    front.mockReturnValue(true);
+    await screen.rerender(view([]));
+    expect(screen.getByTestId("saved-event-ev-1")).toBeOnTheScreen();
+    await waitFor(() => expect(screen.queryByTestId("saved-event-ev-1")).toBeNull());
+  });
 });

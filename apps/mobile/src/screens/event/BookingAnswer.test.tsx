@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Animated } from "react-native";
+import { makeMutable } from "react-native-reanimated";
 import { askBooked } from "@/api/booking";
 import { queryKeys } from "@/api/keys";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { booking as copy } from "@/copy/booking";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
-import { BookingAnswer } from "./BookingAnswer";
+import { BookingAnswer, BookingAnswerView } from "./BookingAnswer";
+import { EventPageContext } from "./page";
 
 afterEach(clearTestClients);
 
@@ -109,4 +112,36 @@ it("signed out: asks neither the person nor the server", async () => {
   await act(() => askBooked(app.deps.api, app.queryClient, "ev-1"));
   expect(screen.queryByTestId("booking-answer")).toBeNull();
   expect(app.transport.callsTo(`GET ${PATH}`)).toHaveLength(0);
+});
+
+it("fades between the question and the answer, and the line that it did not save", async () => {
+  const timing = jest.spyOn(Animated, "timing");
+  const view = (props: Partial<Parameters<typeof BookingAnswerView>[0]>) => (
+    <BookingAnswerView state="ask" onAnswer={() => undefined} {...props} />
+  );
+  await render(view({}));
+  expect(timing).not.toHaveBeenCalled();
+  await screen.rerender(view({ failed: true }));
+  expect(timing).toHaveBeenCalledTimes(1);
+  await screen.rerender(view({ state: "booked" }));
+  expect(screen.getByText(copy.booked)).toBeOnTheScreen();
+  expect(timing).toHaveBeenCalledTimes(2);
+  timing.mockRestore();
+});
+
+it("sends the page's light out once for a yes given now, and not for one given before", async () => {
+  const wash = jest.fn();
+  const page = (state: Parameters<typeof BookingAnswerView>[0]["state"]) => (
+    <EventPageContext value={{ scroll: makeMutable(0), ended: makeMutable(false), content: { current: null }, wash }}>
+      <BookingAnswerView state={state} onAnswer={() => undefined} />
+    </EventPageContext>
+  );
+  await render(page("none"));
+  await screen.rerender(page("booked"));
+  expect(screen.getByTestId("booking-stamp", { includeHiddenElements: true })).toBeOnTheScreen();
+  expect(wash).not.toHaveBeenCalled();
+  await screen.rerender(page("ask"));
+  await screen.rerender(page("booked"));
+  await screen.rerender(page("booked"));
+  expect(wash).toHaveBeenCalledTimes(1);
 });

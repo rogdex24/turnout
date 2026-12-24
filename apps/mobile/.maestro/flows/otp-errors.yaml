@@ -1,5 +1,5 @@
 # What the code step does when things go wrong, against the seeded server (see README.md). The seed numbers are the fictional
-# +1 202 555 01xx members; the e2e build takes them whole. Codes come from the server's test route, so TEST_TOKEN must be set.
+# +1 202 555 01xx members; typed whole, they move the field to +1. Codes come from the server's test route, so TEST_TOKEN must be set.
 # Written for CI; it has not run on a device yet.
 appId: com.turnout.app.e2e
 name: otp-errors
@@ -10,7 +10,7 @@ env:
   BANNED_MEMBER: "+12025550112"
   NOT_ON_WHATSAPP: "+12025550113"
 ---
-# A wrong code says how many tries are left, and the boxes empty.
+# A wrong code says how many tries are left. Its digits stay in the boxes, muted, and the next key starts a new code.
 - runFlow: ../subflows/open-sign-in.yaml
 - runFlow:
     file: ../subflows/send-code.yaml
@@ -20,21 +20,34 @@ env:
     visible:
       id: code
     timeout: 10000
-- assertVisible: "Sent on WhatsApp to +12025550101"
+- assertVisible: "Sent on WhatsApp to +1 202 555 0101"
 - runFlow:
     file: ../subflows/enter-code.yaml
     env:
       CODE: "000000"
 - assertVisible: "That code isn't right. 4 tries left."
 
-# Four more wrong codes cancel it. Send again still waits out its 30 seconds, then sends a new code.
-- repeat:
-    times: 4
-    commands:
-      - runFlow:
-          file: ../subflows/enter-code.yaml
-          env:
-            CODE: "000000"
+# Four more wrong codes cancel it, each a different one: the app never sends a refused code twice. Typing does nothing while a code
+# is checked, so wait for each answer. Send again still waits out its 30 seconds, then sends a new code.
+- runFlow:
+    file: ../subflows/enter-code.yaml
+    env:
+      CODE: "000001"
+- assertVisible: "That code isn't right. 3 tries left."
+- runFlow:
+    file: ../subflows/enter-code.yaml
+    env:
+      CODE: "000002"
+- assertVisible: "That code isn't right. 2 tries left."
+- runFlow:
+    file: ../subflows/enter-code.yaml
+    env:
+      CODE: "000003"
+- assertVisible: "That code isn't right. 1 try left."
+- runFlow:
+    file: ../subflows/enter-code.yaml
+    env:
+      CODE: "000004"
 - assertVisible: "Too many wrong codes. Ask for a new one."
 - assertVisible: "Not there yet?"
 - extendedWaitUntil:

@@ -2,7 +2,7 @@ import { SECRET_KEYS, type SecretStore } from "@/api/secureStorage";
 
 /** One code that was asked for: who it went to and when the next one may be asked for. */
 export interface Challenge {
-  /** The full phone number, +91 and ten digits. */
+  /** The full phone number with its country code, as E.164. */
   phone: string;
   challengeId: string;
   sentAt: number;

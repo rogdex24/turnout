@@ -5,7 +5,7 @@ import { MESSAGE_MAX_CHARS } from "@turnout/contract/app/thread";
 import { spacing } from "@turnout/design-tokens";
 import { CalendarX, CaretLeft, ChatCircle, Flag, Hourglass, Lock, PaperPlaneRight } from "phosphor-react-native";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { common } from "@/copy/common";
 import { thread as copy } from "@/copy/thread";
 import type { ThreadItem } from "@/model/thread";
@@ -16,7 +16,7 @@ import { PersonAvatar } from "@/ui/PersonAvatar";
 import { Chip } from "@/ui/primitives/Chip";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { Note } from "@/ui/primitives/Note";
-import { dimOnPress } from "@/ui/primitives/press";
+import { Press } from "@/ui/primitives/press";
 import { Row } from "@/ui/primitives/Row";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Sheet } from "@/ui/primitives/Sheet";
@@ -111,7 +111,8 @@ function Message({
           {item.startsRun ? <PersonAvatar name={item.firstName} photoUrl={photoUrl} size="xs" memoryCacheKey={memoryCacheKey} /> : null}
         </View>
       )}
-      <Pressable
+      <Press
+        effect="dim"
         accessible
         accessibilityRole={failed ? "button" : "text"}
         accessibilityLabel={status ? `${label}. ${status}` : label}
@@ -123,7 +124,6 @@ function Message({
         onPress={failed ? onResend : undefined}
         onLongPress={item.isYou ? undefined : onHold}
         delayLongPress={400}
-        style={dimOnPress}
         className={item.isYou ? "max-w-[82%] items-end" : "max-w-[82%] flex-1 items-start"}
         testID={`thread-item-${item.key}`}
       >
@@ -141,7 +141,7 @@ function Message({
             </Text>
           ) : null}
         </View>
-      </Pressable>
+      </Press>
     </View>
   );
 }

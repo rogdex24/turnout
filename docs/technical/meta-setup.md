@@ -9,7 +9,8 @@ payloads. This file holds no token, no PIN and no phone number. Status values ar
 Why WhatsApp: sign-in needs WhatsApp on the number, and there is no SMS fallback in v1, so there is
 no SMS vendor and no DLT registration. One authentication message costs about 0.115 INR delivered,
 0.136 INR with GST (https://developers.facebook.com/docs/whatsapp/pricing/). At the 200 a day cap
-the worst case is about 820 INR a month.
+the worst case is about 820 INR a month if every code goes to an Indian number. Sign-in takes mobiles of any country since
+2026-12-24, and most countries cost more (`decisions.md`, 2026-12-24).
 
 ## Steps
 

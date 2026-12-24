@@ -250,7 +250,7 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean)
     currency: "INR",
     source: { name: row.source, url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
-    image_url: null,
+    image_url: row.imageUrl?.startsWith("https://") ? publicSourceUrl(row.imageUrl) : null,
     // Go-together is parked: no event can have a group. Kept for app builds that still read it.
     group_eligible: false,
     tags: eventTagIds(row),

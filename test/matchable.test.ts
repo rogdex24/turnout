@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { isMatchable, type MatchableInput, type MissingItem, missingItems } from "../src/social/model/matchable.js";
-import { normalizePhone, phoneLast4 } from "../src/social/model/phone.js";
+import { normalizePhone, phoneFromWhatsApp, phoneLast4 } from "../src/social/model/phone.js";
 import { indianMobile } from "./appHelpers.js";
 
 const READY: MatchableInput = {
@@ -63,11 +63,33 @@ describe("phone", () => {
     }
   });
 
-  test("landlines, foreign numbers, short numbers and junk are refused", () => {
-    for (const raw of ["+912227000000", "+442071838750", "12345", "", "abcdefghij", "+91"]) expect(normalizePhone(raw)).toBeNull();
+  test("landlines, short numbers and junk are refused, at home and abroad", () => {
+    for (const raw of ["+912227000000", "+442071838750", "+88165012345", "+447012345678", "12345", "", "abcdefghij", "+91", "+44"])
+      expect(normalizePhone(raw)).toBeNull();
   });
 
-  test("a foreign number passes only when written out exactly in the allowlist", () => {
+  test("a mobile of another country is accepted with its country code and comes out as E.164", () => {
+    // Australia keeps this number for fiction; nobody holds it.
+    const e164 = "+61491570006";
+    for (const raw of [e164, "+61 491 570 006", "+61 (0)491 570 006", "+610491570006"]) expect(normalizePhone(raw)).toBe(e164);
+    expect(normalizePhone("+971 50 000 0000")).toBe("+971500000000");
+  });
+
+  test("a second spelling of the same phone is refused, so it cannot be a second member or slip a ban", () => {
+    expect(normalizePhone("+52 55 0000 0000")).toBe("+525500000000");
+    expect(normalizePhone("+52 1 55 0000 0000")).toBeNull();
+    expect(normalizePhone("+55 11 0000 0000")).toBeNull();
+    expect(normalizePhone("+54 11 0000 0000")).toBeNull();
+  });
+
+  test("a number WhatsApp writes its own way reads as the one we hold", () => {
+    expect(phoneFromWhatsApp("5215500000000")).toBe("+525500000000");
+    expect(phoneFromWhatsApp("551160000000")).toBe("+5511960000000");
+    expect(phoneFromWhatsApp("5511960000000")).toBe("+5511960000000");
+    expect(phoneFromWhatsApp(indianMobile().slice(1))).toBe(indianMobile());
+  });
+
+  test("a fictional number passes only when written out exactly in the allowlist", () => {
     expect(normalizePhone("+12025550100")).toBeNull();
     expect(normalizePhone("+12025550100", ["+12025550100"])).toBe("+12025550100");
     expect(normalizePhone("+1 202 555 0100", ["+12025550100"])).toBe("+12025550100");

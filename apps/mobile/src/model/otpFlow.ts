@@ -1,6 +1,6 @@
 import type { OtpStatusResponse } from "@turnout/contract/app/auth";
 import { isApiError } from "./apiError";
-import { digitsOnly, type PhoneOptions } from "./phone";
+import { digitsOnly } from "./phone";
 
 export const OTP = {
   codeLength: 6,
@@ -15,22 +15,6 @@ export const OTP = {
 } as const;
 
 const DEFAULT_WAIT_SECONDS = 60;
-
-/**
- * The phone field as it is typed or pasted: digits only, a pasted +91, 91 or leading 0 dropped, ten digits at most, grouped in
- * fives. Dev and e2e builds keep a full +1 202 555 01xx seed number whole, and keep a lone + so the number can be typed one key at
- * a time, which is how Maestro enters it.
- */
-export function phoneFieldText(raw: string, options: PhoneOptions = {}): string {
-  const trimmed = raw.trim();
-  if (options.allowSeedNumbers && trimmed === "+") return trimmed;
-  if (options.allowSeedNumbers && trimmed.startsWith("+1")) return `+${digitsOnly(trimmed).slice(0, 11)}`;
-  let digits = digitsOnly(trimmed);
-  if (digits.length >= 12 && digits.startsWith("91")) digits = digits.slice(2);
-  else if (digits.length >= 11 && digits.startsWith("0")) digits = digits.slice(1);
-  digits = digits.slice(0, 10);
-  return digits.length > 5 ? `${digits.slice(0, 5)} ${digits.slice(5)}` : digits;
-}
 
 export function resendAt(sentAt: number, retryAfterSeconds: number | null = null): number {
   return sentAt + Math.max(OTP.resendWaitMs, (retryAfterSeconds ?? 0) * 1000);

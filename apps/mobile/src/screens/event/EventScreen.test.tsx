@@ -1,10 +1,13 @@
+import { dehydrate } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { openBrowserAsync } from "expo-web-browser";
 import { Linking, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
-import { eventDetailFixture } from "@/api/eventFixtures";
+import { eventDetailFixture, eventFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { CACHE_STORE_KEY, cacheBuster } from "@/api/persister";
+import { memoryKv } from "@/api/prefs";
+import { clearTestClients, json, type RouteReply, testQueryClient } from "@/api/testing";
 import { booking as bookingCopy } from "@/copy/booking";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
@@ -14,13 +17,13 @@ import { rsvp as rsvpCopy } from "@/copy/rsvp";
 import { formatEventWhen } from "@/model/eventTime";
 import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
-import { createTestApp, meFixture } from "@/providers/testing";
+import { createTestApp, meFixture, TEST_USER, type TestApp, type TestAppOptions } from "@/providers/testing";
 import { SAMPLE_CONFIG } from "../notice/fixtures";
 import { EventScreen } from "./EventScreen";
 
 const mockTrack = jest.fn();
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+jest.mock("expo-router", () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush }) }));
 jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: () => undefined, track: mockTrack }) }));
 
 const openTab = jest.mocked(openBrowserAsync);
@@ -47,13 +50,18 @@ const NO_CONTENT = { status: 204, text: "", retryAfter: null };
 /** Time for a question that should not be there to show up. */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
 
-async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, eventId = "monsoon-theory") {
+async function open(
+  routes: Record<string, RouteReply | RouteReply[]> = {},
+  { cacheStore, before }: Pick<TestAppOptions, "cacheStore"> & { before?: (app: TestApp) => void } = {},
+) {
+  const eventId = "monsoon-theory";
   const onBack = jest.fn();
   const onSeeEvents = jest.fn();
   const onOpenHost = jest.fn();
   const app = await createTestApp({
     me: meFixture({ handle: { state: "approved" } }),
     welcomeSeen: true,
+    cacheStore,
     routes: {
       [`GET /api/events/${eventId}`]: json(200, eventDetailFixture()),
       "GET /saves": json(200, { saves: [] }),
@@ -67,6 +75,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
       ...routes,
     },
   });
+  before?.(app);
   await render(
     <AppProviders deps={app.deps}>
       <EventScreen eventId={eventId} from="home" onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
@@ -74,6 +83,22 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
   );
   return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
 }
+
+const DETAIL = "GET /api/events/monsoon-theory";
+
+/** A reply that waits until the test lets it go. */
+function held(reply: ReturnType<typeof json>) {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { reply: () => gate.then(() => reply), release: () => release() };
+}
+
+/** Home's list as the phone holds it, with the event in it. */
+const LIST = { pages: [eventPage([eventFixture()])], pageParams: [null] };
+const listed = (app: TestApp) => void app.queryClient.setQueryData(queryKeys.eventsList({}), LIST);
+const views = () => mockTrack.mock.calls.filter(([name]) => name === "event_viewed");
 
 describe("EventScreen", () => {
   it("loads the show by its public id with no token, and shows it", async () => {
@@ -268,6 +293,20 @@ describe("EventScreen", () => {
     expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
   });
 
+  it("keeps the error up, its button busy, while Try again is under way", async () => {
+    const app = await open({ [DETAIL]: json(400, { error: "bad" }) });
+    await screen.findByText(common.errorGeneric);
+    const read = held(json(200, eventDetailFixture()));
+    app.transport.set(DETAIL, read.reply);
+    await fireEvent.press(screen.getByText(common.retry));
+    await settle();
+    expect(screen.getByText(common.errorGeneric)).toBeOnTheScreen();
+    expect(screen.getByLabelText(common.retry).props.accessibilityState).toMatchObject({ busy: true });
+    expect(screen.queryByTestId("event-loading")).toBeNull();
+    await act(async () => read.release());
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+  });
+
   it("goes back from the back button", async () => {
     const { onBack } = await open();
     // The loading view has its own back button, which the loaded show replaces; press the one that stays.
@@ -407,5 +446,111 @@ describe("EventScreen", () => {
     await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ going_alone_count: 4 })) });
     expect(await screen.findByText(goingAloneCopy.count(4))).toBeOnTheScreen();
     expect(await screen.findByLabelText(goingAloneCopy.action)).toBeOnTheScreen();
+  });
+});
+
+describe("Try again while the read waits for the network", () => {
+  it("asks the server at once, with the button busy", async () => {
+    const app = await open({ [DETAIL]: new Error("no network") });
+    // The first failure waits a second for its retry, and only then for the network.
+    await waitFor(() => expect(screen.getByText(common.errorOffline)).toBeOnTheScreen(), { timeout: 4000 });
+    expect(app.queryClient.getQueryState(queryKeys.eventDetail("monsoon-theory"))?.fetchStatus).toBe("paused");
+    const read = held(json(200, eventDetailFixture()));
+    app.transport.set(DETAIL, read.reply);
+    await fireEvent.press(screen.getByText(common.retry));
+    await waitFor(() => expect(screen.getByLabelText(common.retry).props.accessibilityState).toMatchObject({ busy: true }));
+    await act(async () => read.release());
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+    await act(async () => app.deps.connectivity.report(true));
+  });
+});
+
+describe("an event the phone has in a list", () => {
+  it("shows its top before the page is read, with nothing to press by mistake below, and counts one view when the page is in", async () => {
+    const read = held(json(200, eventDetailFixture({ going_alone_count: 4 })));
+    await open({ [DETAIL]: read.reply }, { before: listed });
+    expect(screen.getByTestId("event-marquee")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-host")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-loading")).toBeOnTheScreen();
+    await settle();
+    expect(screen.queryByTestId("event-ticket")).toBeNull();
+    expect(screen.queryByTestId("event-save")).toBeNull();
+    expect(views()).toHaveLength(0);
+    const marquee = screen.getByTestId("event-marquee");
+
+    await act(async () => read.release());
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-loading")).toBeNull();
+    // The top stays as it is: only the rest arrives.
+    expect(screen.getByTestId("event-marquee")).toBe(marquee);
+    expect(screen.getByText(goingAloneCopy.count(4))).toBeOnTheScreen();
+    expect(screen.getByTestId("event-repeats")).toBeOnTheScreen();
+    expect(views()).toEqual([["event_viewed", { event_id: "monsoon-theory", from: "home", host_id: "org-monsoon" }]]);
+  });
+
+  it("shares before the page is read, with the same message", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    const read = held(json(200, eventDetailFixture()));
+    await open({ [DETAIL]: read.reply }, { before: listed });
+    await fireEvent.press(screen.getByLabelText(copy.share));
+    expect(share).toHaveBeenCalledWith({
+      message: copy.shareMessage(
+        "The Monsoon Theory",
+        formatEventWhen("2026-10-30T20:00:00+05:30"),
+        "https://go.example.com/e/monsoon-theory",
+      ),
+    });
+    share.mockRestore();
+    await act(async () => read.release());
+  });
+
+  it("gives way to not found, and does not come back while the event is read again", async () => {
+    const app = await open({ [DETAIL]: json(404, { error: "not_found" }) }, { before: listed });
+    expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-marquee")).toBeNull();
+    expect(views()).toHaveLength(0);
+    const again = held(json(404, { error: "not_found" }));
+    app.transport.set(DETAIL, again.reply);
+    await act(async () => void app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail("monsoon-theory") }));
+    expect(screen.queryByTestId("event-marquee")).toBeNull();
+    await act(async () => again.release());
+    expect(await screen.findByText(copy.notFound.title)).toBeOnTheScreen();
+  });
+
+  it("says so under the top when the read fails, and Try again fills the page in", async () => {
+    const app = await open({ [DETAIL]: json(400, { error: "bad" }) }, { before: listed });
+    expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
+    expect(screen.getByTestId("event-marquee")).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-ticket")).toBeNull();
+    expect(views()).toHaveLength(0);
+    app.transport.set(DETAIL, json(200, eventDetailFixture()));
+    await fireEvent.press(screen.getByText(common.retry));
+    expect(await screen.findByTestId("event-ticket")).toBeOnTheScreen();
+    expect(screen.queryByText(common.errorGeneric)).toBeNull();
+    expect(views()).toHaveLength(1);
+  });
+
+  it("keeps the copy it opened with when the list changes behind it", async () => {
+    const read = held(json(200, eventDetailFixture()));
+    const app = await open({ [DETAIL]: read.reply }, { before: listed });
+    await settle();
+    await act(async () => void app.queryClient.setQueryData(queryKeys.eventsList({}), { pages: [eventPage([])], pageParams: [null] }));
+    expect(screen.getByTestId("event-marquee")).toBeOnTheScreen();
+    await act(async () => read.release());
+  });
+
+  it("is found in the lists on disk after a cold start from a link", async () => {
+    const last = testQueryClient();
+    last.setQueryData(queryKeys.eventsList({}), LIST, { updatedAt: BEFORE_START });
+    const cacheStore = memoryKv();
+    cacheStore.set(
+      CACHE_STORE_KEY,
+      JSON.stringify({ timestamp: BEFORE_START, buster: cacheBuster("0.0.0-test", TEST_USER), clientState: dehydrate(last) }),
+    );
+    const read = held(json(200, eventDetailFixture()));
+    await open({ [DETAIL]: read.reply }, { cacheStore });
+    expect(await screen.findByTestId("event-marquee")).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-ticket")).toBeNull();
+    await act(async () => read.release());
   });
 });

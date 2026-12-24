@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { EventReviewsResponse, ReviewWriteRequest } from "@turnout/contract/app/reviews";
 import { useState } from "react";
 import { telemetry } from "@/analytics";
+import { resumeReads } from "@/api/queryClient";
 import { attendMutation, eventReviewsQuery, reviewWritten, writeReview } from "@/api/reviews";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { reviewAction } from "@/model/reviewAction";
 import { initialReviewForm, type ReviewForm, type ReviewProblem, reviewProblem, reviewRequest } from "@/model/reviewForm";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
+import { useHeldError } from "@/providers/useHeldError";
 import { moments } from "@/ui/moments";
 import { type ReviewBlock, type ReviewFormState, ReviewFormView } from "./ReviewFormView";
 
@@ -54,6 +56,14 @@ export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScr
     attend.mutate(undefined, { onError: () => moments.error() });
   };
 
+  const gone = isApiError(query.error) && query.error.kind === "not_found";
+  const read = useHeldError(query.data ? { status: "ready" as const } : gone ? { status: "gone" as const } : pendingRead(query));
+
+  const onRetry = () => {
+    resumeReads();
+    void query.refetch();
+  };
+
   let state: ReviewFormState;
   if (post.isSuccess) state = { kind: "posted" };
   else if (query.data) {
@@ -62,11 +72,9 @@ export function ReviewFormScreen({ eventId, onBack, onSeeEvents }: ReviewFormScr
     if (block) state = { kind: "blocked", reason: block };
     else if (reviewAction(query.data) === "iWent") state = { kind: "iWent", saving: attend.isPending, failed: attend.isError, onIWent };
     else state = { kind: "form", form, editing: !!query.data.mine, saving: post.isPending, problem };
-  } else if (isApiError(query.error) && query.error.kind === "not_found") state = { kind: "gone" };
-  else {
-    const read = pendingRead(query);
-    state = read.status === "loading" ? { kind: "loading" } : { kind: "error", error: read.kind, onRetry: () => void query.refetch() };
-  }
+  } else if (gone) state = { kind: "gone" };
+  else if (read.status === "error") state = { kind: "error", error: read.kind, retrying: "retrying" in read, onRetry };
+  else state = { kind: "loading" };
   if (problem === "gone") state = { kind: "gone" };
 
   return (

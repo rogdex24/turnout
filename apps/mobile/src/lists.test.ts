@@ -29,7 +29,13 @@ describe("long lists", () => {
 // React Native's ScrollView leaves contentInsetAdjustmentBehavior at "never". On the small iOS simulator the You list then ended
 // under the floating tab bar, and a tap on its last row, Delete account, opened the tab under it.
 describe("tab screens", () => {
-  test.each(["screens/home/HomeView.tsx", "screens/you/YouView.tsx"])("%s lets iOS inset its list for the tab bar", (file) => {
+  test.each(["screens/home/HomeView.tsx", "screens/LitPage.tsx"])("%s lets iOS inset its list for the tab bar", (file) => {
     expect(fs.readFileSync(path.join(__dirname, file), "utf8")).toMatch(/contentInsetAdjustmentBehavior="automatic"/);
+  });
+
+  test("You and Saved scroll through LitPage, which carries that inset", () => {
+    for (const file of ["screens/you/YouView.tsx", "screens/saved/SavedView.tsx"]) {
+      expect(fs.readFileSync(path.join(__dirname, file), "utf8")).toMatch(/<LitPage/);
+    }
   });
 });

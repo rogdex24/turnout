@@ -42,9 +42,10 @@ export const event = {
       large: "A big crowd",
     } satisfies Record<TypicalSize, string>,
   },
-  creditPrefix: "Listing from",
-  credit: (source: string) => `Listing from ${source}`,
-  creditLabel: (source: string) => `Listing from ${source}, opens the listing`,
+  /** The photo is the source's too, so it is named with it. */
+  creditPrefix: (photo: boolean) => (photo ? "Listing and photo from" : "Listing from"),
+  credit: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}`,
+  creditLabel: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}, opens the listing`,
   /** An event added for a host with no site: the credit is the host's own WhatsApp or Instagram. */
   hostCreditPrefix: "Details from the host's",
   hostCreditLabel: (app: string) => `Details from the host's ${app}, opens ${app}`,

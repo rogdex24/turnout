@@ -3,19 +3,23 @@ import type { Reel } from "@turnout/contract/app/reels";
 import { setStatusBarStyle } from "expo-status-bar";
 import { FilmSlate } from "phosphor-react-native";
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
+import { AppState, type NativeScrollEvent, type NativeSyntheticEvent, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 import { reels as copy } from "@/copy/reels";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
+import { DotsToTick } from "@/ui/fx/DotsToTick";
+import { Waiting } from "@/ui/motion";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { useColors } from "@/ui/theme";
 import { type EventPageProps, ReelPage } from "./ReelPage";
+import { ReelWait } from "./ReelWait";
 
 export type ReelsList =
   | { status: "loading" }
-  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
+  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
   | { status: "ready"; reels: Reel[] };
 
 export interface ReelsViewProps {
@@ -64,6 +68,7 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
   useEffect(() => () => clearTimeout(resting.current), []);
   // The page under the scroll offset, to tell a data change that moved the active reel from a swipe.
   const shownIndex = useRef(0);
+  const scroll = useSharedValue(0);
   // A reel stops when the app leaves the screen, as in other reel apps; iOS would otherwise keep it in the Dynamic Island.
   const [foreground, setForeground] = useState(AppState.currentState !== "background");
   // iOS says `inactive` for a pulled-down shade or a system question over the app: the reel stops, and the person has not left it.
@@ -113,11 +118,13 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
     return (
       <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="reels">
         {list.status === "loading" ? (
-          <View className="flex-1 items-center justify-center" accessible accessibilityLabel={copy.loading}>
-            <ActivityIndicator color={colors.ink} />
+          <View className="absolute inset-0" accessible accessibilityLabel={copy.loading}>
+            <Waiting className="flex-1">
+              <ReelWait live={playing} />
+            </Waiting>
           </View>
         ) : list.status === "error" ? (
-          <ErrorState kind={list.kind} onRetry={onRetry} />
+          <ErrorState kind={list.kind} retrying={list.retrying} onRetry={onRetry} />
         ) : (
           <EmptyState icon={FilmSlate} title={copy.empty.title} body={copy.empty.body} />
         )}
@@ -127,6 +134,7 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
 
   // The next reel takes over as soon as it covers half the screen, so it is already playing when the swipe settles.
   const onMove = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scroll.set(event.nativeEvent.contentOffset.y);
     const pages = event.nativeEvent.contentOffset.y / size.height;
     const index = Math.round(pages);
     shownIndex.current = index;
@@ -167,10 +175,11 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
           renderItem={({ item, index }) => (
             <ReelPage
               reel={item}
+              index={index}
+              scroll={scroll}
               width={size.width}
               height={size.height}
               active={live && index === activeIndex}
-              index={index}
               settledIndex={settledIndex}
               onTab={playing && !away}
               near={live && (index === activeIndex || index === activeIndex + 1)}
@@ -189,7 +198,7 @@ export function ReelsView({ list, more, onEndReached, onRetry, onRetryMore, onTo
               >
                 {more === "loading" ? (
                   <View accessible accessibilityLabel={copy.more.loading}>
-                    <ActivityIndicator color={colors.onPhoto} />
+                    <DotsToTick color={colors.onPhoto} />
                   </View>
                 ) : (
                   <>

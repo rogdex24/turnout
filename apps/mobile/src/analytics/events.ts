@@ -39,7 +39,7 @@ export interface EventProps {
     exit: "next" | "back" | "event" | "left";
   };
   reel_saved: { reel_id: string; event_id: string; saved: boolean };
-  /** The names of the filters in use, joined with commas, never their values. `results` is the events on the first page. */
+  /** The names of the filters in use, joined with commas, never their values. `results` is how many events match. */
   filters_used: { filters: string; results: number };
   host_link_opened: { host_id: string; link: "website" | "instagram" };
   /** Steps before the usage question come before any yes, so only a person who had already said yes sends those. */

@@ -57,6 +57,15 @@ Not as a second tab. It returns as "Go together" on selected partner events:
    - Whether women-only requests get filled.
 3. Charge a fee per group that actually forms before trying any subscription.
 
+## Decided for its return
+
+The owner agreed to these on 2026-12-24. The build notes are in [`mobile-interactions.md`](../technical/plans/mobile-interactions.md).
+
+- A quick message fills the box, and a second tap sends it.
+- After T-3h, tapping a face on the meet card shows it large, with the first name only and screenshots blocked.
+- When someone reaches the cafe, the people already there get a push, one per arrival.
+- "I'm here" can be undone for two minutes.
+
 ## The ticket-first idea
 
 Ticket-first means no event list at all: an event exists only when a member uploads a ticket. It can work, with limits:

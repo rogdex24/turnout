@@ -1,6 +1,6 @@
 # Data safety answers
 
-For the Play Console "Data safety" form (https://support.google.com/googleplay/android-developer/answer/10787469). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. If a column is added or changes who sees it, the answer here changes in the same commit. Last traced 2026-12-24 against the data map and `docs/product/privacy-policy.md` (notice version 2026-12-25), for the guide app: sign-in asks for a phone number and a first name, then two questions a person can turn down, usage data and location.
+For the Play Console "Data safety" form (https://support.google.com/googleplay/android-developer/answer/10787469). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. If a column is added or changes who sees it, the answer here changes in the same commit. Last traced 2026-12-24 against the data map and `docs/product/privacy-policy.md` (notice version 2026-12-26), for the guide app: sign-in asks for a phone number and a first name, then two questions a person can turn down, usage data and location.
 
 Google's words, used below: "collected" means sent off the phone to us or a service we use. "Shared" means handed to another party who is not only processing it on our behalf. Data used only on the phone is not collected.
 

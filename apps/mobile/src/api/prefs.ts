@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { type Kept, PRICES } from "../model/homeFilters";
+
 /** Small facts that are not secret: the welcome cards were seen, which notice version this phone accepted, whose cache this is. */
 export interface KeyValueStore {
   getString(key: string): string | undefined;
@@ -23,6 +26,8 @@ export const PREF_KEYS = {
   locationAnswer: "locationAnswer",
   /** When the server was last given this phone's place, in ms, or "none" when it holds nothing. No value means we do not know. */
   locationSent: "locationSent",
+  /** The areas and the price Home was last filtered by, as JSON. Never Near me. Gone at sign-out with the rest. */
+  homeKept: "homeKept",
   goExplained: "goExplained",
   ticketAsked: "ticketAsked",
   /** The push token this phone gave the server and the device id it got back, for the member who was signed in. */
@@ -57,6 +62,21 @@ export function usageAnswer(prefs: KeyValueStore): boolean | null {
 export function locationAnswer(prefs: KeyValueStore): boolean | null {
   const value = prefs.getString(PREF_KEYS.locationAnswer);
   return value === undefined ? null : value === "1";
+}
+
+const homeKeptSchema = z.object({ areas: z.array(z.string()), price: z.enum(PRICES) });
+
+/** What Home remembers between days. Anything it cannot read counts as nothing kept. */
+export function homeKept(prefs: KeyValueStore): Kept {
+  try {
+    return homeKeptSchema.parse(JSON.parse(prefs.getString(PREF_KEYS.homeKept) ?? ""));
+  } catch {
+    return { areas: [], price: "any" };
+  }
+}
+
+export function keepHome(prefs: KeyValueStore, { areas, price }: Kept): void {
+  prefs.set(PREF_KEYS.homeKept, JSON.stringify({ areas, price }));
 }
 
 /** "Share usage data" is off until the person turns it on: no value means no. */

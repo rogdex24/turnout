@@ -73,10 +73,8 @@ export function SearchScreen({ onBack, onOpenEvent, front = true }: SearchScreen
         setAsked(ask(wanted));
       }}
       state={state}
-      onOpenEvent={(eventId) => {
-        log.opened(eventId);
-        onOpenEvent(eventId);
-      }}
+      onOpened={log.opened}
+      onOpenEvent={onOpenEvent}
       onRetry={() => void answer.refetch()}
       onBack={onBack}
     />

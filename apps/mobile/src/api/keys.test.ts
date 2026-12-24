@@ -5,9 +5,8 @@ describe("query keys", () => {
     const keys = [
       queryKeys.me(),
       queryKeys.config(),
-      queryKeys.areas(),
+      queryKeys.eventsHome(),
       queryKeys.eventsList({ area: "Bandra" }),
-      queryKeys.eventsList({ lat: 17.385, lng: 78.487 }),
       queryKeys.eventsSearch("jazz"),
       queryKeys.eventDetail("abc"),
       queryKeys.saves(),
@@ -29,17 +28,15 @@ describe("query keys", () => {
     expect(staleFor(queryKeys.config())).toBe(60 * minute);
     expect(staleFor(queryKeys.eventsList({}))).toBe(5 * minute);
     expect(staleFor(queryKeys.eventDetail("x"))).toBe(minute);
-    expect(staleFor(queryKeys.areas())).toBe(24 * 60 * minute);
+    expect(staleFor(queryKeys.eventsHome())).toBe(5 * minute);
   });
 
   it("persists only the allowlist", () => {
     expect(isPersistedKey(queryKeys.me())).toBe(true);
     expect(isPersistedKey(queryKeys.config())).toBe(true);
-    expect(isPersistedKey(queryKeys.areas())).toBe(true);
+    expect(isPersistedKey(queryKeys.eventsHome())).toBe(true);
     expect(isPersistedKey(queryKeys.eventsList({ area: "Bandra" }))).toBe(true);
-    // The person's own place is in the key, so that list never reaches the disk.
-    expect(isPersistedKey(queryKeys.eventsList({ lat: 17.385, lng: 78.487 }))).toBe(false);
-    // Nor what was typed in the search box.
+    // What was typed in the search box never reaches the disk.
     expect(isPersistedKey(queryKeys.eventsSearch("jazz"))).toBe(false);
     expect(isPersistedKey(queryKeys.saves())).toBe(true);
     expect(isPersistedKey(queryKeys.follows())).toBe(true);

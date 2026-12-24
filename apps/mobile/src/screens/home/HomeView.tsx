@@ -1,216 +1,330 @@
 import { FlashList } from "@shopify/flash-list";
 import type { ApiEvent } from "@turnout/contract/events";
 import { sizes, spacing } from "@turnout/design-tokens";
-import { CalendarBlank, MagnifyingGlass, MapPin, MapPinLine } from "phosphor-react-native";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { useIsFocused } from "expo-router";
+import { CalendarBlank, CaretDown, CaretUp, MagnifyingGlass } from "phosphor-react-native";
+import { useEffect, useEffectEvent, useState } from "react";
+import { View } from "react-native";
+import { useReducedMotion, useSharedValue } from "react-native-reanimated";
+import { fieldWords } from "@/copy/filters";
 import { home } from "@/copy/home";
 import { search } from "@/copy/search";
 import { kmTo } from "@/model/distance";
-import type { ListItem } from "@/model/eventList";
 import { formatEventDay } from "@/model/eventTime";
-import { type HomeFilters, isNarrowed, NEAR_RADIUS_KM } from "@/model/homeFilters";
+import {
+  ANYTHING,
+  bestWithout,
+  countOf,
+  type Field,
+  type HomeFilters,
+  type Kept,
+  type Listed,
+  matching,
+  type NearPlace,
+  promptsFor,
+  sameFilters,
+  without,
+} from "@/model/homeFilters";
+import { type HomeItem, homeItems } from "@/model/homeList";
+import { openingMs } from "@/screens/boot/Opening";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
+import { BlurHeadline } from "@/ui/fx/BlurHeadline";
+import { Mark } from "@/ui/fx/Mark";
+import { useSettled } from "@/ui/fx/useSettled";
+import { moments } from "@/ui/moments";
 import { OfflineBar } from "@/ui/OfflineBar";
 import { Icon } from "@/ui/primitives/Icon";
-import { Note } from "@/ui/primitives/Note";
-import { dimOnPress } from "@/ui/primitives/press";
+import { IconButton } from "@/ui/primitives/IconButton";
+import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
-import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
-import { AreaPills, type AreaPillsProps } from "./AreaPills";
-import { EventTileRow, FeaturedCard } from "./EventCard";
-import { TagChips, WindowToggle } from "./FilterChips";
+import { EventTileRow, FeaturedCard, MoreHere } from "./EventCard";
+import { FilterControl, Prompts } from "./FilterControl";
+import { FilterSheet, type NearState } from "./FilterSheet";
+import { homeLightX } from "./homeLight";
+import { LIGHT_GONE, TabFade, TopEdge, TopLight } from "./TopLight";
+import { useWave, WaveRow } from "./wave";
 
 export type HomeList =
   | { status: "loading" }
-  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
-  | { status: "ready"; items: ListItem[] };
+  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
+  /** Everything still to come. The filters are applied here. */
+  | { status: "ready"; events: Listed[] };
 
 export interface HomeViewProps {
   list: HomeList;
-  areas: AreaPillsProps["areas"];
+  now: number;
   filters: HomeFilters;
-  onChangeFilters: (filters: HomeFilters) => void;
-  /** "Clear filters". It ends Near me, one the phone is still looking for too. */
-  onClear: () => void;
-  /** An area, or null for all of them. It ends Near me. */
-  onArea: (slug: string | null) => void;
-  /** What came of the last tap on Near me: the phone is still looking, or why it could not say where it is. */
-  near: "idle" | "finding" | "off" | "not_found";
-  onNear: () => void;
+  /** What Home opens on today, and what this weekend has left when that made it look further. */
+  opening: { filters: HomeFilters; few: number | null };
+  /** What "Clear all" goes back to: the same with nothing remembered. */
+  fresh: HomeFilters;
+  /** `keep` is what to remember of it for other days: a prompt keeps nothing. */
+  onChangeFilters: (filters: HomeFilters, keep: Partial<Kept>) => void;
+  onReset: () => void;
+  near: NearState;
+  onFindNear: () => Promise<NearPlace | null>;
+  /** Stops a Near me that is still looking, and takes back what came of the last one. */
+  onLeaveNear: () => void;
   /** The phone has no connection: the list shown is the one saved on the phone. */
   offline: boolean;
   refreshing: boolean;
   onRefresh: () => void;
-  onEndReached: () => void;
-  /** The next page: idle, being fetched, or failed. */
-  more: "idle" | "loading" | "failed";
-  onRetryMore: () => void;
   onRetry: () => void;
   onOpenEvent: (eventId: string) => void;
   onSearch: () => void;
 }
 
-function dayTitle(item: Extract<ListItem, { kind: "day" }>): string {
+function dayTitle(item: Extract<HomeItem, { kind: "day" }>): string {
   return item.relative === "today" ? home.days.today : item.relative === "tomorrow" ? home.days.tomorrow : formatEventDay(item.date);
 }
 
-function dayMeta(item: Extract<ListItem, { kind: "day" }>): string {
+function dayMeta(item: Extract<HomeItem, { kind: "day" }>): string {
   const count = home.days.events(item.count);
   return item.relative === null ? count : `${formatEventDay(item.date)}, ${count}`;
 }
 
-/** Nothing to show: a way out of the filters first, then from the weekend to everything upcoming. */
-function Empty({ filters, onChangeFilters, onClear }: Pick<HomeViewProps, "filters" | "onChangeFilters" | "onClear">) {
-  if (isNarrowed(filters)) {
-    return (
-      <EmptyState
-        icon={CalendarBlank}
-        title={home.empty.title}
-        body={filters.near === null ? home.empty.narrowedBody : home.empty.nearBody(NEAR_RADIUS_KM)}
-        action={{ title: home.empty.clear, onPress: onClear }}
-      />
-    );
-  }
-  if (filters.window === "weekend") {
-    return (
-      <EmptyState
-        icon={CalendarBlank}
-        title={home.empty.title}
-        body={home.empty.weekendBody}
-        action={{ title: home.empty.upcoming, onPress: () => onChangeFilters({ ...filters, window: "upcoming" }) }}
-      />
-    );
-  }
-  return <EmptyState icon={CalendarBlank} title={home.empty.title} body={home.empty.body} />;
+interface EmptyProps extends Pick<HomeViewProps, "filters" | "now"> {
+  events: readonly Listed[];
+  onClear: () => void;
+  onRemove: (field: Field) => void;
 }
 
-/** It has the look of a text field and opens the search screen, where the field is. */
-function SearchButton({ onPress }: { onPress: () => void }) {
+/** Nothing to show: it names the one choice to let go of and what that brings, or clears them all when no single one is enough. */
+function Empty({ events, filters, now, onRemove, onClear }: EmptyProps) {
+  if (sameFilters(filters, ANYTHING)) return <EmptyState icon={CalendarBlank} title={home.empty.title} body={home.empty.body} />;
+  const best = bestWithout(events, filters, now);
+  if (best === null) {
+    return <EmptyState icon={CalendarBlank} title={home.empty.narrowed} action={{ title: home.empty.clear, onPress: onClear }} />;
+  }
+  const words = fieldWords(filters, best.field);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={search.open}
-      onPress={onPress}
-      className="mx-4 flex-row items-center gap-3 rounded-field border border-outline bg-surface px-4 py-2"
-      style={(state) => [{ minHeight: sizes.field }, dimOnPress(state)]}
-      testID="home-search"
-    >
-      <Icon icon={MagnifyingGlass} size="sm" tone="muted" />
-      <Text variant="body" className="flex-1 text-muted">
-        {search.open}
-      </Text>
-    </Pressable>
+    <EmptyState
+      icon={CalendarBlank}
+      title={home.empty.narrowed}
+      body={home.empty.without(words, best.count)}
+      action={{ title: home.empty.drop(words), onPress: () => onRemove(best.field) }}
+    />
   );
 }
 
-/** The Events tab: wordmark, search, the weekend or upcoming toggle, Near me and the area pills, tag chips and the list by day. */
+/** The header comes in line by line, and the rows follow it this much later. */
+const ROWS_AFTER_MS = 380;
+const NONE: Listed[] = [];
+const NO_CARDS: ReadonlySet<string> = new Set();
+
+/** The Events tab: the light, the mark and search, one control for every filter, and the list by day. */
 export function HomeView(props: HomeViewProps) {
-  const { list, areas, filters, onChangeFilters, near } = props;
+  const { list, now, filters, opening, onChangeFilters, onReset } = props;
+  const focused = useIsFocused();
+  const settled = useSettled(!useReducedMotion());
+  const scroll = useSharedValue(0);
+  const [atTop, setAtTop] = useState(true);
+  const live = focused && atTop && settled;
+  const [sheet, setSheet] = useState(false);
+  // A notification or a link opens its page while the sheet is up, and a sheet stands over every page.
+  if (sheet && !focused) setSheet(false);
+  const leaveNear = useEffectEvent(props.onLeaveNear);
+  useEffect(() => {
+    if (!sheet) leaveNear();
+  }, [sheet]);
+  const [opened, setOpened] = useState(NO_CARDS);
+  const [tradeOpen, setTradeOpen] = useState(false);
+
+  const events = list.status === "ready" ? list.events : NONE;
+  const { items, hidden } =
+    list.status === "ready"
+      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), opened, tradeOpen })
+      : { items: [], hidden: new Map<string, number>() };
+  // Near me follows the person by itself, which is no other choice of theirs.
+  const shown = list.status === "ready" ? JSON.stringify({ ...filters, near: filters.near !== null }) : list.status;
+  const head = useWave({ on: "header", settled, delay: openingMs() });
+  const rows = useWave({ on: shown, settled, ready: list.status !== "loading", delay: openingMs() + ROWS_AFTER_MS });
+
+  const change = (next: HomeFilters, keep: Partial<Kept>) => {
+    setOpened(NO_CARDS);
+    setTradeOpen(false);
+    onChangeFilters(next, keep);
+  };
+  const remove = (field: Field) =>
+    change(without(filters, field), field === "price" ? { price: "any" } : field === "where" ? { areas: [] } : {});
 
   const header = (
     <View>
-      <View className="flex-row items-center justify-between px-4" style={{ minHeight: sizes.hitMin + spacing[2] }}>
-        <Text variant="display" className="font-display font-black uppercase" accessibilityRole="header">
-          {home.wordmark}
-        </Text>
-        <View className="shrink flex-row items-center gap-1.5" accessible accessibilityLabel={home.city}>
-          <Icon icon={MapPin} size="sm" tone="muted" weight="fill" />
-          <Text variant="control">{home.city}</Text>
+      <WaveRow wave={head} index={0} className="flex-row items-center justify-between px-4">
+        <View className="-ml-1.5 shrink flex-row items-center gap-1.5" style={{ minHeight: sizes.hitMin + spacing[2] }}>
+          <Mark size={46} arrive ready={settled} delay={openingMs() + 160} />
+          <Text variant="display" className="shrink font-display font-black uppercase" accessibilityRole="header">
+            {home.wordmark}
+          </Text>
         </View>
-      </View>
-      <Text variant="display" className="px-4 pt-2" accessibilityRole="header">
-        {home.title}
-      </Text>
-      <View className="gap-2 pt-3">
-        <SearchButton onPress={props.onSearch} />
-        <WindowToggle filters={filters} onChange={onChangeFilters} />
-        <AreaPills
-          areas={areas}
-          selected={filters.area}
-          onSelect={props.onArea}
-          near={filters.near !== null}
-          finding={near === "finding"}
-          onNear={props.onNear}
-        />
-        {near === "off" || near === "not_found" ? (
-          <Note icon={MapPinLine} live className="mx-4">
-            {home.near[near]}
-          </Note>
-        ) : null}
-        <TagChips filters={filters} onChange={onChangeFilters} />
-      </View>
+        <IconButton icon={MagnifyingGlass} label={search.open} onPress={props.onSearch} ring className="bg-stage/55" testID="home-search" />
+      </WaveRow>
+      <WaveRow wave={head} index={1} className="px-4 pt-2">
+        <BlurHeadline key={String(settled)} lines={[home.title]} maxSize={64} delay={openingMs() + 120} />
+      </WaveRow>
+      {list.status === "error" ? null : (
+        <WaveRow wave={head} index={2} className="pb-1 pt-3">
+          <FilterControl
+            filters={filters}
+            opening={opening.filters}
+            count={list.status === "ready" ? countOf(events, filters, now) : null}
+            few={list.status === "ready" ? opening.few : null}
+            onOpen={() => setSheet(true)}
+            onRemove={remove}
+            onReset={onReset}
+          />
+        </WaveRow>
+      )}
     </View>
   );
 
-  return (
-    <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="home">
-      {props.offline ? <OfflineBar /> : null}
-      {list.status === "ready" ? (
-        <FlashList<ListItem>
-          data={list.items}
-          contentInsetAdjustmentBehavior="automatic"
-          // FlashList keeps the first visible row in place when the data changes, which made a new area's list jump down. This feed only
-          // grows at the bottom, so it does not need that.
-          maintainVisibleContentPosition={{ disabled: true }}
-          keyExtractor={(item) => item.key}
-          getItemType={(item) => item.kind}
-          ListHeaderComponent={header}
-          refreshing={props.refreshing}
-          onRefresh={props.onRefresh}
-          onEndReached={props.onEndReached}
-          onEndReachedThreshold={0.6}
-          renderItem={({ item }) => {
-            if (item.kind === "day") {
-              return (
-                // At the largest text sizes the title and the date do not fit on one line, so the date wraps under the title.
-                <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 px-4 pb-3 pt-5" testID="home-day">
-                  <Text variant="title-large" accessibilityRole="header">
-                    {dayTitle(item)}
-                  </Text>
-                  <Text variant="meta" tabular className="text-muted">
-                    {dayMeta(item)}
-                  </Text>
-                </View>
-              );
-            }
-            const distance = (event: ApiEvent) => kmTo(filters.near?.exact ? filters.near : null, event.venue);
-            if (item.kind === "featured")
-              return <FeaturedCard event={item.event} distance={distance(item.event)} onPress={props.onOpenEvent} />;
-            return <EventTileRow events={item.events} distance={distance} onPress={props.onOpenEvent} />;
-          }}
-          ListEmptyComponent={<Empty filters={filters} onChangeFilters={onChangeFilters} onClear={props.onClear} />}
-          ListFooterComponent={
-            props.more === "loading" ? (
-              <View className="items-center py-4" accessible accessibilityLabel={home.more.loading}>
-                <ActivityIndicator />
-              </View>
-            ) : props.more === "failed" ? (
-              <View className="items-center pb-4">
-                <Text variant="meta" className="text-muted">
-                  {home.more.failed}
-                </Text>
-                <TextButton title={home.more.retry} onPress={props.onRetryMore} />
-              </View>
-            ) : null
-          }
-        />
-      ) : (
-        <View className="flex-1">
-          {header}
-          {list.status === "loading" ? (
-            <View testID="home-loading">
-              <SkeletonRow card />
-              <SkeletonRow />
-              <SkeletonRow />
-            </View>
-          ) : (
-            <ErrorState kind={list.kind} onRetry={props.onRetry} />
-          )}
+  // The row that was in each place before this list, so one that is in both stays where it is.
+  const [lists, setLists] = useState<{ on: string; keys: string[]; before: string[] }>({ on: shown, keys: [], before: [] });
+  if (lists.on !== shown && list.status === "ready") {
+    setLists({ on: shown, keys: items.map((item) => item.key), before: lists.keys });
+  }
+
+  const distance = (event: ApiEvent) => kmTo(filters.near?.exact ? filters.near : null, event.venue);
+  const unfold = (eventId: string) => {
+    moments.selection();
+    setOpened((current) => new Set([...current, eventId]));
+  };
+
+  const row = (item: HomeItem) => {
+    if (item.kind === "day") {
+      return (
+        // At the largest text sizes the title and the date do not fit on one line, so the date wraps under the title.
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-3 px-4 pb-3 pt-5" testID="home-day">
+          <Text variant="title-large" accessibilityRole="header">
+            {dayTitle(item)}
+          </Text>
+          <Text variant="meta" tabular className="text-muted">
+            {dayMeta(item)}
+          </Text>
         </View>
-      )}
-    </SafeAreaView>
+      );
+    }
+    if (item.kind === "empty") {
+      return (
+        <Empty
+          events={events}
+          filters={filters}
+          now={now}
+          onRemove={remove}
+          onClear={() => change(props.fresh, { areas: [], price: "any" })}
+        />
+      );
+    }
+    if (item.kind === "featured") {
+      const more = hidden.get(item.event.id) ?? 0;
+      return (
+        <View className="pb-5">
+          <FeaturedCard event={item.event} distance={distance(item.event)} onPress={props.onOpenEvent} live={live} />
+          {more > 0 ? (
+            <View className="px-4">
+              <MoreHere count={more} onPress={() => unfold(item.event.id)} testID={`more-${item.event.id}`} />
+            </View>
+          ) : null}
+        </View>
+      );
+    }
+    if (item.kind === "prompts") return <Prompts prompts={item.prompts} onPick={(next) => change(next, {})} />;
+    if (item.kind === "trade") {
+      return (
+        <Press
+          effect="dim"
+          accessibilityRole="button"
+          accessibilityLabel={`${home.trade}, ${home.days.events(item.count)}`}
+          accessibilityState={{ expanded: item.open }}
+          onPress={() => setTradeOpen(!item.open)}
+          className="mx-4 mb-4 mt-2 min-h-14 flex-row items-center gap-3 border-t border-line py-3"
+          testID="home-trade"
+        >
+          <Text variant="control" className="flex-1 text-muted">
+            {home.trade}
+          </Text>
+          <Text variant="control" tabular className="text-muted">
+            {item.count}
+          </Text>
+          <Icon icon={item.open ? CaretUp : CaretDown} size="sm" tone="muted" />
+        </Press>
+      );
+    }
+    return (
+      <EventTileRow
+        events={item.events}
+        dated={item.dated}
+        distance={distance}
+        hidden={item.dated ? undefined : hidden}
+        onUnfold={unfold}
+        onPress={props.onOpenEvent}
+      />
+    );
+  };
+
+  return (
+    <View className="flex-1 bg-bg" testID="home">
+      <TopLight x={homeLightX(filters)} up={settled} on={live} scroll={scroll} />
+      <SafeAreaView className="flex-1" edges={["top"]}>
+        <OfflineBar offline={props.offline} />
+        <View className="flex-1">
+          <FlashList<HomeItem>
+            data={items}
+            contentInsetAdjustmentBehavior="automatic"
+            // The error sits in the middle of the room under the header.
+            contentContainerStyle={list.status === "error" ? { flexGrow: 1 } : undefined}
+            // FlashList keeps the first visible row in place when the data changes, which made a new choice's list jump down.
+            maintainVisibleContentPosition={{ disabled: true }}
+            keyExtractor={(item) => item.key}
+            getItemType={(item) => (item.kind === "tiles" && item.events.length === 1 ? "wide" : item.kind)}
+            ListHeaderComponent={header}
+            onScroll={({ nativeEvent }) => {
+              scroll.set(nativeEvent.contentOffset.y);
+              setAtTop(nativeEvent.contentOffset.y < LIGHT_GONE);
+            }}
+            refreshing={props.refreshing}
+            onRefresh={props.onRefresh}
+            renderItem={({ item, index }) => (
+              <WaveRow wave={rows} index={index} kept={lists.before[index] === item.key}>
+                {row(item)}
+              </WaveRow>
+            )}
+            // One list for every state, so the header stays mounted.
+            ListEmptyComponent={
+              list.status === "loading" ? (
+                <WaveRow wave={head} index={3} className="grow">
+                  <View testID="home-loading">
+                    <SkeletonRow card />
+                    <SkeletonRow tiles />
+                  </View>
+                </WaveRow>
+              ) : list.status === "error" ? (
+                <WaveRow wave={rows} index={0} still className="grow">
+                  <ErrorState kind={list.kind} onRetry={props.onRetry} retrying={list.retrying} />
+                </WaveRow>
+              ) : null
+            }
+          />
+          <TopEdge scroll={scroll} />
+        </View>
+      </SafeAreaView>
+      <TabFade />
+      {sheet ? (
+        <FilterSheet
+          events={events}
+          now={now}
+          filters={filters}
+          fresh={props.fresh}
+          near={props.near}
+          onFindNear={props.onFindNear}
+          onLeaveNear={props.onLeaveNear}
+          onShow={(next) => change(next, next.near === null ? { areas: next.areas, price: next.price } : { price: next.price })}
+          onClose={() => setSheet(false)}
+        />
+      ) : null}
+    </View>
   );
 }

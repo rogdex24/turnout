@@ -3,6 +3,8 @@ import { Envelope, Info, Phone } from "phosphor-react-native";
 import { View } from "react-native";
 import { common } from "@/copy/common";
 import { settings } from "@/copy/settings";
+import { Card } from "@/screens/notice/NoticeView";
+import { Swap } from "@/ui/motion";
 import { Note } from "@/ui/primitives/Note";
 import { Row } from "@/ui/primitives/Row";
 import { Text } from "@/ui/primitives/Text";
@@ -29,47 +31,49 @@ export interface GrievanceViewProps {
 export function GrievanceView({ state, onBack, onEmail, onCall }: GrievanceViewProps) {
   return (
     <SettingsPage title={copy.title} lead={copy.lead} onBack={onBack} testID="settings-grievance">
-      {state.kind === "loading" ? <SkeletonRow /> : null}
-      {state.kind === "failed" ? (
-        <View accessibilityRole="alert">
-          <Text variant="body" className="text-muted">
-            {copy.failed}
-          </Text>
-          <TextButton title={common.retry} onPress={state.onRetry} className="mt-1 self-start" testID="grievance-retry" />
-        </View>
-      ) : null}
-      {state.kind === "not_set" ? (
-        <View testID="grievance-not-set">
-          <Text variant="title" accessibilityRole="header">
-            {copy.notSet.title}
-          </Text>
-          <Note icon={Info} className="mt-3">
-            {copy.notSet.body}
-          </Note>
-        </View>
-      ) : null}
-      {state.kind === "ready" ? (
-        <View testID="grievance-details">
-          <Line label={copy.labels.name} value={state.officer.name} />
-          <Line label={copy.labels.address} value={state.officer.address} />
-          <Row
-            icon={Envelope}
-            title={copy.emailAction}
-            sub={state.officer.email}
-            onPress={onEmail}
-            className="-mx-4"
-            testID="grievance-email"
-          />
-          <Row
-            icon={Phone}
-            title={copy.phoneAction}
-            sub={state.officer.phone}
-            onPress={onCall}
-            className="-mx-4"
-            testID="grievance-phone"
-          />
-        </View>
-      ) : null}
+      <Swap on={state.kind}>
+        {state.kind === "loading" ? <SkeletonRow /> : null}
+        {state.kind === "failed" ? (
+          <View accessibilityRole="alert">
+            <Text variant="body" className="text-muted">
+              {copy.failed}
+            </Text>
+            <TextButton title={common.retry} onPress={state.onRetry} className="mt-1 self-start" testID="grievance-retry" />
+          </View>
+        ) : null}
+        {state.kind === "not_set" ? (
+          <View testID="grievance-not-set">
+            <Text variant="title" accessibilityRole="header">
+              {copy.notSet.title}
+            </Text>
+            <Note icon={Info} className="mt-3">
+              {copy.notSet.body}
+            </Note>
+          </View>
+        ) : null}
+        {state.kind === "ready" ? (
+          <Card testID="grievance-details">
+            <Line label={copy.labels.name} value={state.officer.name} />
+            <Line label={copy.labels.address} value={state.officer.address} />
+            <Row
+              icon={Envelope}
+              title={copy.emailAction}
+              sub={state.officer.email}
+              onPress={onEmail}
+              className="-mx-4"
+              testID="grievance-email"
+            />
+            <Row
+              icon={Phone}
+              title={copy.phoneAction}
+              sub={state.officer.phone}
+              onPress={onCall}
+              className="-mx-4"
+              testID="grievance-phone"
+            />
+          </Card>
+        ) : null}
+      </Swap>
     </SettingsPage>
   );
 }

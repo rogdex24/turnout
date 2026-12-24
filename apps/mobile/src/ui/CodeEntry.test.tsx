@@ -63,9 +63,87 @@ describe("CodeEntry", () => {
     await render(<Harness initial="48" />);
     await fireEvent(screen.getByTestId("code-input"), "focus");
     const ringed = [0, 1, 2, 3, 4, 5].map((i) =>
-      (screen.getByTestId(`code-box-${i}`, { includeHiddenElements: true }).props.className as string).includes("border-ink"),
+      (screen.getByTestId(`code-box-${i}-face`, { includeHiddenElements: true }).props.className as string).includes("border-ink"),
     );
     expect(ringed).toEqual([false, false, true, false, false, false]);
+  });
+
+  describe("a full code that was answered", () => {
+    /** The field as a screen holds it: `value` stays as given, so each change is the native text the test says. */
+    async function open(props: { value: string; refused?: boolean; busy?: boolean }) {
+      const onChangeText = jest.fn();
+      const ui = (next: typeof props) => <CodeEntry testID="code" {...next} onChangeText={onChangeText} label="6 digit code" progress="" />;
+      await render(ui(props));
+      const input = () => screen.getByTestId("code-input");
+      return {
+        onChangeText,
+        input,
+        rerender: (next: typeof props) => screen.rerender(ui(next)),
+        type: (text: string) => fireEvent.changeText(input(), text),
+      };
+    }
+
+    test("while it is checked the keyboard stays and typing does nothing", async () => {
+      const { input, type, onChangeText } = await open({ value: "111111", busy: true });
+      await type("1111117");
+      await type("11111");
+      await fireEvent.press(input());
+      expect(onChangeText).not.toHaveBeenCalled();
+      expect(input().props.editable).not.toBe(false);
+      // Android disables the input for `disabled` here, and that drops the keyboard.
+      expect(input().props.accessibilityState).toEqual({ busy: true });
+    });
+
+    test("refused, its digits show muted over an empty field", async () => {
+      const { input } = await open({ value: "482913", refused: true });
+      expect(input().props.value).toBe("");
+      expect(screen.getByText("9", { includeHiddenElements: true }).props.className).toContain("text-muted");
+    });
+
+    test("refused, the next key starts a new code and Backspace clears it", async () => {
+      const { input, type, onChangeText } = await open({ value: "111111", refused: true });
+      await type("7");
+      expect(onChangeText).toHaveBeenLastCalledWith("7");
+      await fireEvent(input(), "keyPress", { nativeEvent: { key: "Backspace" } });
+      expect(onChangeText).toHaveBeenLastCalledWith("");
+    });
+
+    test("keys typed before the phone emptied the field are the new code, never the old six again", async () => {
+      const { rerender, type, onChangeText } = await open({ value: "111111", busy: true });
+      await rerender({ value: "111111", refused: true });
+      await type("1111117");
+      expect(onChangeText).toHaveBeenLastCalledWith("7");
+      await rerender({ value: "7" });
+      await type("11111178");
+      expect(onChangeText).toHaveBeenLastCalledWith("78");
+    });
+
+    test("the same when a screen clears the code itself", async () => {
+      const { rerender, type, onChangeText } = await open({ value: "482913", busy: true });
+      await rerender({ value: "" });
+      await type("4829137");
+      expect(onChangeText).toHaveBeenLastCalledWith("7");
+    });
+
+    test("refused, a paste or a suggestion replaces it, also when the old digits are still in the field", async () => {
+      const { type, onChangeText } = await open({ value: "111111", refused: true });
+      await type("246810");
+      expect(onChangeText).toHaveBeenLastCalledWith("246810");
+      await type("111111135790");
+      expect(onChangeText).toHaveBeenLastCalledWith("135790");
+    });
+
+    test("still standing, it takes no seventh key wherever the caret is", async () => {
+      const { type, onChangeText } = await open({ value: "482913" });
+      await type("4829137");
+      await type("7482913");
+      await type("4827913");
+      expect(onChangeText).not.toHaveBeenCalled();
+      await type("48291");
+      expect(onChangeText).toHaveBeenLastCalledWith("48291");
+      await type("482913135790");
+      expect(onChangeText).toHaveBeenLastCalledWith("135790");
+    });
   });
 
   test("the field is see-through, not at zero opacity, so screen readers and the device tests can find it", async () => {

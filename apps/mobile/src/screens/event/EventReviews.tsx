@@ -1,14 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import type { EventReviewsResponse, PublicReview } from "@turnout/contract/app/reviews";
+import { colors } from "@turnout/design-tokens";
+import { ChatsCircle, Star } from "phosphor-react-native";
 import { Linking, View } from "react-native";
 import { configQuery } from "@/api/config";
 import { eventReviewsQuery } from "@/api/reviews";
 import { review as copy } from "@/copy/review";
 import { mailtoHref } from "@/model/grievance";
 import { useApi } from "@/providers/hooks";
+import { fade } from "@/ui/fx/light";
+import { LitBadge } from "@/ui/LitBadge";
+import { LitCard } from "@/ui/LitCard";
+import { Swap } from "@/ui/motion";
 import { Text } from "@/ui/primitives/Text";
 import { RatingRollup } from "@/ui/RatingRollup";
 import { ReviewCard } from "@/ui/ReviewCard";
+import { Section } from "./page";
 
 /** The event page shows this many reviews. */
 export const REVIEWS_SHOWN = 3;
@@ -19,14 +26,36 @@ export const REVIEWS_SHOWN = 3;
  */
 export function EventReviewsView({ reviews, onReport }: { reviews: EventReviewsResponse; onReport?: (review: PublicReview) => void }) {
   const mineId = reviews.mine?.id;
+  const none = reviews.rollup.count === 0;
   return (
     <View className="gap-3" testID="event-reviews">
-      <Text variant="title" accessibilityRole="header">
-        {copy.membersWords}
-      </Text>
-      <RatingRollup rollup={reviews.rollup} />
+      <Section className="gap-3">
+        <View className="flex-row items-center gap-3">
+          <LitBadge icon={ChatsCircle} />
+          <Text variant="title" className="flex-1" accessibilityRole="header">
+            {copy.membersWords}
+          </Text>
+        </View>
+        <LitCard on={false} className="gap-3 p-4">
+          {none ? <EmptyStars /> : null}
+          <RatingRollup rollup={reviews.rollup} />
+        </LitCard>
+      </Section>
       {reviews.reviews.slice(0, REVIEWS_SHOWN).map((item) => (
-        <ReviewCard key={item.id} review={item} onReport={onReport && item.id !== mineId ? () => onReport(item) : undefined} />
+        <Section key={item.id}>
+          <ReviewCard review={item} onReport={onReport && item.id !== mineId ? () => onReport(item) : undefined} />
+        </Section>
+      ))}
+    </View>
+  );
+}
+
+/** Five stars nobody has lit yet, over "No reviews yet". Decoration: the words say it. */
+function EmptyStars() {
+  return (
+    <View className="flex-row gap-2" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0.6, 0.5, 0.4, 0.32, 0.25].map((light) => (
+        <Star key={light} size={26} color={fade(colors.dark.ink, light)} />
       ))}
     </View>
   );
@@ -45,5 +74,5 @@ export function EventReviews({ eventId, eventTitle }: { eventId: string; eventTi
     ? (item: PublicReview) =>
         void Linking.openURL(mailtoHref(email, copy.card.reportSubject(item.id, eventId, eventTitle))).catch(() => undefined)
     : undefined;
-  return query.data ? <EventReviewsView reviews={query.data} onReport={onReport} /> : null;
+  return <Swap on={query.data !== undefined}>{query.data ? <EventReviewsView reviews={query.data} onReport={onReport} /> : null}</Swap>;
 }

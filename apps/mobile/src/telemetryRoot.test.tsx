@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
+import { COMING_EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
 import { PREF_KEYS } from "@/api/prefs";
 import { json } from "@/api/testing";
@@ -51,7 +51,7 @@ const screens = () => mockSender.screen.mock.calls.map(([name]) => name).filter(
 test("names each screen by its route pattern, never with the real id", async () => {
   await launch({
     me: meFixture(),
-    routes: { "GET /api/events": json(200, eventPage(EVENTS)), "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) },
+    routes: { "GET /api/events": json(200, eventPage(COMING_EVENTS)), "GET /api/events/monsoon-theory": json(200, eventDetailFixture()) },
   });
   await on("home");
   await fireEvent.press(await screen.findByTestId("event-card-monsoon-theory"));
@@ -136,7 +136,7 @@ test("a half-swipe that snaps back to the reel is no view of the show; the swipe
 });
 
 const EVENT_ROUTES = {
-  "GET /api/events": json(200, eventPage(EVENTS)),
+  "GET /api/events": json(200, eventPage(COMING_EVENTS)),
   "GET /api/events/monsoon-theory": json(200, eventDetailFixture()),
   "GET /api/organisers/org-monsoon": json(200, hostFixture({ id: "org-monsoon" })),
   "GET /follows": json(200, {
@@ -190,13 +190,13 @@ test("an event found by search says so, and the search counts it as opened", asy
   expect(screens()).toEqual(["home", "search", "event/[id]"]);
   expect(await views()).toEqual(["event monsoon-theory search"]);
   const sent = mockApp.transport.callsTo("POST /stats").flatMap((call) => JSON.parse(call.body ?? "").searches);
-  expect(sent).toMatchObject([{ text: "monsoon", results: EVENTS.length, openedEventId: "monsoon-theory" }]);
+  expect(sent).toMatchObject([{ text: "monsoon", results: COMING_EVENTS.length, openedEventId: "monsoon-theory" }]);
   expect(tracked("searched")).toEqual([]);
   await act(() => router.back());
   await on("search");
   await act(() => router.back());
   await on("home");
-  expect(tracked("searched")).toEqual([{ text: "monsoon", results: EVENTS.length, opened: true }]);
+  expect(tracked("searched")).toEqual([{ text: "monsoon", results: COMING_EVENTS.length, opened: true }]);
 });
 
 test("an event opened by a link from outside counts as a link", async () => {

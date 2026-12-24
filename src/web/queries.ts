@@ -16,7 +16,7 @@ const EVENT_SELECT = `SELECT id, source_event_id AS sourceEventId,
               area,
               (SELECT v.lat FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
               (SELECT v.lng FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
-              categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl,
+              categories, category, is_free AS isFree, price_min AS priceMin, source, booking_url AS sourceUrl, image_url AS imageUrl,
               description, organiser_id AS organiserId,
               (SELECT o.name FROM organiser o WHERE o.id = listable_event.organiser_id) AS organiserName,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = listable_event.id) AS tagIds

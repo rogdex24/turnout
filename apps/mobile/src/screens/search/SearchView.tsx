@@ -7,7 +7,7 @@ import type { SearchAnswer } from "@/api/events";
 import { common } from "@/copy/common";
 import { home } from "@/copy/home";
 import { search } from "@/copy/search";
-import { type ListItem, tileRows } from "@/model/eventList";
+import { type TileRow, tileRows } from "@/model/eventList";
 import { EventTileRow } from "@/screens/home/EventCard";
 import { useAnnounce } from "@/ui/announce";
 import { EmptyState } from "@/ui/EmptyState";
@@ -31,6 +31,8 @@ export interface SearchViewProps {
   onChangeText: (text: string) => void;
   onSubmit: () => void;
   state: SearchState;
+  /** A result was pressed, whichever way its page opens. */
+  onOpened: (eventId: string) => void;
   onOpenEvent: (eventId: string) => void;
   onRetry: () => void;
   onBack: () => void;
@@ -52,8 +54,8 @@ function summary({ events, total, closest }: SearchAnswer): string {
   return total > events.length ? search.best(events.length, total) : home.days.events(total);
 }
 
-function Results({ answer, onOpenEvent }: { answer: SearchAnswer; onOpenEvent: SearchViewProps["onOpenEvent"] }) {
-  const list = useRef<FlashListRef<ListItem>>(null);
+function Results({ answer, onOpened, onOpenEvent }: { answer: SearchAnswer } & Pick<SearchViewProps, "onOpened" | "onOpenEvent">) {
+  const list = useRef<FlashListRef<TileRow>>(null);
   const shown = useRef(answer.text);
   useEffect(() => {
     if (shown.current === answer.text) return;
@@ -61,11 +63,11 @@ function Results({ answer, onOpenEvent }: { answer: SearchAnswer; onOpenEvent: S
     list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [answer.text]);
   return (
-    <FlashList<ListItem>
+    <FlashList<TileRow>
       ref={list}
       data={tileRows(answer.events)}
       keyExtractor={(item) => item.key}
-      getItemType={(item) => item.kind}
+      getItemType={(item) => (item.events.length === 1 ? "wide" : "tiles")}
       // New results start from the top, so the first row in view is not held in place.
       maintainVisibleContentPosition={{ disabled: true }}
       keyboardShouldPersistTaps="handled"
@@ -75,13 +77,13 @@ function Results({ answer, onOpenEvent }: { answer: SearchAnswer; onOpenEvent: S
           {summary(answer)}
         </Text>
       }
-      renderItem={({ item }) => (item.kind === "tiles" ? <EventTileRow events={item.events} dated onPress={onOpenEvent} /> : null)}
+      renderItem={({ item }) => <EventTileRow events={item.events} dated from="search" onOpened={onOpened} onPress={onOpenEvent} />}
     />
   );
 }
 
 /** The search screen: the field with its back button, then a line of help, or the events that match as tiles. */
-export function SearchView({ value, onChangeText, onSubmit, state, onOpenEvent, onRetry, onBack }: SearchViewProps) {
+export function SearchView({ value, onChangeText, onSubmit, state, onOpened, onOpenEvent, onRetry, onBack }: SearchViewProps) {
   const field = useRef<FieldInput>(null);
   return (
     <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="search">
@@ -135,7 +137,7 @@ export function SearchView({ value, onChangeText, onSubmit, state, onOpenEvent, 
         ) : state.events.length === 0 ? (
           <Nothing />
         ) : (
-          <Results answer={state} onOpenEvent={onOpenEvent} />
+          <Results answer={state} onOpened={onOpened} onOpenEvent={onOpenEvent} />
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>

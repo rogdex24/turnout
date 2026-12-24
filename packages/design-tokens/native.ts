@@ -74,6 +74,8 @@ export const tabularNums = ["tabular-nums"] as const;
  */
 export const springs = {
   snappy: { damping: 20, stiffness: 320, mass: 1 },
+  /** `snappy` without its bounce, for a control coming back up after a press. */
+  press: { damping: 30, stiffness: 320, mass: 1 },
   gentle: { damping: 22, stiffness: 140, mass: 1 },
   reveal: { damping: 18, stiffness: 120, mass: 1 },
 } as const;
@@ -81,6 +83,8 @@ export const springs = {
 /**
  * The motion vocabulary's numbers (DESIGN.md, Mobile app, Motion): `enter` rises `enterOffset`, `reveal` rises `revealOffset` and
  * staggers the first `revealCap` items by `revealStaggerMs`, `celebrate` scales to `celebrateScale`. Fades take `fadeMs` (`base`).
+ * `swap` fades over `swapMs`, `pop` starts at `popFrom`, and a loading placeholder waits `waitMs` before it shows.
+ * Home's old rows dim to `dimTo` when the new list takes longer than `dimAfterMs`.
  */
 export const motion = {
   fadeMs: 250,
@@ -89,18 +93,34 @@ export const motion = {
   revealStaggerMs: 40,
   revealCap: 6,
   celebrateScale: 1.12,
+  swapMs: 150,
+  popFrom: 0.7,
+  waitMs: 150,
+  dimTo: 0.4,
+  dimAfterMs: 100,
 } as const;
 
 /** Loops (the finding pulse, the marquee bulbs, the equalizer) play a few times and stop. */
 export const loopPlays = { pulse: 3, bulbs: 2, equalizer: 3 } as const;
 
-/** Pressed feedback, in place within 100 ms: rows, cards and links dim; buttons, chips and icon buttons shrink. */
+/**
+ * Pressed feedback, in place within `inMs`: rows, cards and links dim, then come back over `outMs`; buttons shrink, chips and icon
+ * buttons a little more, then come back on the `press` spring. The primary button sinks onto its `lip` instead. A dimmed control waits `listDelayMs`, so a scroll that starts on it
+ * does not blink, and takes one press per `againMs`.
+ */
 export const pressed = {
-  durationMs: 100,
+  inMs: 80,
+  outMs: 160,
+  listDelayMs: 60,
+  againMs: 500,
   opacity: 0.85,
   scale: 0.97,
+  scaleSmall: 0.94,
+  /** How far the primary button stands above its lip, and sinks when pressed, in dp. */
+  lip: 4,
   opacityFor: ["row", "card", "link"],
-  scaleFor: ["button", "chip", "iconButton"],
+  scaleFor: ["button"],
+  scaleSmallFor: ["chip", "iconButton"],
 } as const;
 
 export interface FontScaling {

@@ -62,6 +62,9 @@ export function savedFromEvent(event: ApiEvent, savedAt: string): SavedEvent {
     startsAt: event.starts_at_local,
     isAllDay: event.is_all_day,
     savedAt,
+    area: event.venue.area,
+    category: event.category,
+    venueName: event.venue.name,
   };
 }
 

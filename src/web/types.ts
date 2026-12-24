@@ -22,6 +22,8 @@ export interface EventCard {
   priceMin: number | null;
   source: string;
   sourceUrl: string;
+  /** The source's own picture, as it gave it. */
+  imageUrl: string | null;
   description: string | null;
   organiserId: string | null;
   organiserName: string | null;

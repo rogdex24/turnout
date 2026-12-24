@@ -34,5 +34,7 @@ export const Confirm: Story = { render: () => frame({ step: "confirm" }) };
 export const Sending: Story = { render: () => frame({ step: "confirm", sending: true }) };
 export const CouldNotSend: Story = { render: () => frame({ step: "confirm", message: deleteAccount.errors.cantSend }) };
 export const EnterCode: Story = { render: () => frame({ step: "code" }) };
-export const WrongCode: Story = { render: () => frame({ step: "code", message: deleteAccount.errors.wrong(4) }) };
+export const WrongCode: Story = {
+  render: () => frame({ step: "code", code: "482913", refused: true, message: deleteAccount.errors.wrong(4) }),
+};
 export const Deleting: Story = { render: () => frame({ step: "code", code: "123456", deleting: true }) };

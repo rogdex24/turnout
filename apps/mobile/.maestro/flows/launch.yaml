@@ -16,6 +16,8 @@ tags:
     visible:
       id: welcome
     timeout: 30000
-# iOS reads each welcome card as one element whose label leaves out the wordmark, so the flow looks for the first card, not the word Turnout.
-- assertVisible:
-    id: welcome-card-1
+# The words come after the mark has gathered, as one element with a label, so the flow looks for the first page by its id.
+- extendedWaitUntil:
+    visible:
+      id: welcome-card-1
+    timeout: 10000

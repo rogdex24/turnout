@@ -34,7 +34,7 @@ describe("NoticeScreen, signed out", () => {
     for (const paragraph of NOTICE_PARAGRAPHS) expect(screen.getByText(paragraph)).toBeOnTheScreen();
     for (const line of [SAMPLE_GRIEVANCE.name, SAMPLE_GRIEVANCE.address, SAMPLE_GRIEVANCE.phone])
       expect(screen.getByText(line)).toBeOnTheScreen();
-    expect(screen.getByText(notice.title)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: notice.title.replace("\n", " ") })).toBeOnTheScreen();
   });
 
   it("holds Agree until the officer's details are on the screen", async () => {
@@ -87,7 +87,7 @@ describe("NoticeScreen, signed in after the notice changed", () => {
       },
     });
     await screen.findByText(SAMPLE_GRIEVANCE.email);
-    expect(screen.getByText(notice.titleChanged)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: notice.titleChanged.replace("\n", " ") })).toBeOnTheScreen();
     await fireEvent.press(agree());
     await waitFor(() => expect(app.transport.callsTo("POST /me/consent")).toHaveLength(1));
     expect(JSON.parse(String(app.transport.callsTo("POST /me/consent")[0]?.body))).toEqual({ noticeVersion: NOTICE_VERSION });

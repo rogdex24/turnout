@@ -10,6 +10,8 @@ export const profile = {
       rejected: "We couldn't use that name. Try another.",
     },
   },
+  /** The same form as the last step of signing up, where the name goes on the invite. */
+  invite: { title: "Make it yours", save: "That's me" },
   save: "Save",
   saved: "Saved",
   errors: {

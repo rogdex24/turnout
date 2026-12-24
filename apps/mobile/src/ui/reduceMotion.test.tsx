@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, ScrollView } from "react-native";
-import { welcome } from "@/copy/welcome";
+import { AccessibilityInfo } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import * as Reanimated from "react-native-reanimated";
 import { WelcomeView } from "@/screens/welcome/WelcomeView";
 import { Sheet } from "./primitives/Sheet";
 
@@ -40,23 +41,14 @@ describe("Sheet under Reduce Motion", () => {
 });
 
 describe("WelcomeView under Reduce Motion", () => {
-  const scrollTo = jest.spyOn(ScrollView.prototype as unknown as { scrollTo: () => void }, "scrollTo");
-
-  async function pressNext() {
-    await render(<WelcomeView onDone={jest.fn()} />);
-    await fireEvent(screen.getByTestId("welcome"), "layout", { nativeEvent: { layout: { width: 400, height: 800 } } });
-    await fireEvent.press(screen.getByText(welcome.next));
-  }
-
-  it("scrolls to the next card with the slide when Reduce Motion is off", async () => {
-    reduceMotionIs(false);
-    await pressNext();
-    expect(scrollTo).toHaveBeenLastCalledWith({ x: 400, animated: true });
-  });
-
-  it("jumps to the next card when Reduce Motion is on", async () => {
-    reduceMotionIs(true);
-    await pressNext();
-    expect(scrollTo).toHaveBeenLastCalledWith({ x: 400, animated: false });
+  it("opens on the invite with everything there, instead of waiting for the mark to gather", async () => {
+    await render(<WelcomeView onDone={jest.fn()} />, { wrapper: GestureHandlerRootView });
+    expect(screen.queryByTestId("welcome-skip")).toBeNull();
+    await screen.unmount();
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    await render(<WelcomeView onDone={jest.fn()} />, { wrapper: GestureHandlerRootView });
+    await fireEvent.press(screen.getByTestId("welcome-next"));
+    expect(screen.getByTestId("welcome-card-2")).toBeOnTheScreen();
+    expect(screen.getByTestId("welcome-skip")).toBeOnTheScreen();
   });
 });

@@ -1,9 +1,9 @@
-import { focusManager, InfiniteQueryObserver, onlineManager } from "@tanstack/react-query";
+import { InfiniteQueryObserver } from "@tanstack/react-query";
 import { ApiError } from "../model/apiError";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
-import { areasBody, EVENTS, eventDetailFixture, eventPage } from "./eventFixtures";
-import { areasQuery, eventDetailQuery, eventsListQuery, refreshEventsList, searchQuery } from "./events";
+import { EVENTS, eventDetailFixture, eventPage } from "./eventFixtures";
+import { eventDetailQuery, eventsListQuery, homeEventsQuery, searchQuery } from "./events";
 import { keyStartsWith, queryKeys } from "./keys";
 import { clearTestClients, json, routedTransport, testQueryClient } from "./testing";
 
@@ -28,28 +28,26 @@ function setup(routes: Parameters<typeof routedTransport>[0]) {
   return { net, api, queryClient: testQueryClient() };
 }
 
-describe("refreshEventsList", () => {
-  // M9: a pull to refresh read again every page the person had scrolled through, one request after another.
-  it("reads the first page again and drops the rest", async () => {
+describe("homeEventsQuery", () => {
+  it("reads every page of the year ahead, each event once and in order, without a token", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-30T09:00:00+05:30"));
     const { net, api, queryClient } = setup({
-      "GET /api/events": [
-        json(200, eventPage(EVENTS.slice(0, 1), "c1")),
-        json(200, eventPage(EVENTS.slice(1, 2), "c2")),
-        json(200, eventPage(EVENTS.slice(2, 3), "c3")),
-        json(200, eventPage(EVENTS.slice(0, 2), "c1")),
-      ],
+      "GET /api/events": [json(200, eventPage(EVENTS.slice(0, 3), "c1")), json(200, eventPage(EVENTS.slice(2), null))],
     });
-    const observer = new InfiniteQueryObserver(queryClient, eventsListQuery(api, {}));
-    const stop = observer.subscribe(() => {});
-    await observer.refetch();
-    await observer.fetchNextPage();
-    await observer.fetchNextPage();
-    expect(net.calls).toHaveLength(3);
-    await refreshEventsList(queryClient, {});
-    expect(net.calls).toHaveLength(4);
-    expect(new URL(net.calls[3]?.url ?? "").searchParams.has("cursor")).toBe(false);
-    expect(queryClient.getQueryData<{ pages: unknown[] }>(queryKeys.eventsList({}))?.pages).toHaveLength(1);
-    stop();
+    expect(await queryClient.fetchQuery(homeEventsQuery(api))).toEqual(EVENTS);
+    jest.mocked(Date.now).mockRestore();
+    const asked = net.calls.map((call) => Object.fromEntries(new URL(call.url).searchParams));
+    const dates = { from: "2026-10-30", to: "2027-10-30", limit: "1000" };
+    expect(asked).toEqual([dates, { ...dates, cursor: "c1" }]);
+    expect(net.calls[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("stops at a cursor that never ends, and shows no half list when a page fails", async () => {
+    const endless = setup({ "GET /api/events": json(200, eventPage(EVENTS, "again")) });
+    expect(await endless.queryClient.fetchQuery(homeEventsQuery(endless.api))).toHaveLength(EVENTS.length);
+    expect(endless.net.calls).toHaveLength(10);
+    const broken = setup({ "GET /api/events": [json(200, eventPage(EVENTS, "c1")), json(400, { error: "bad" })] });
+    await expect(broken.queryClient.fetchQuery({ ...homeEventsQuery(broken.api), retry: false })).rejects.toBeInstanceOf(ApiError);
   });
 });
 
@@ -111,86 +109,6 @@ describe("searchQuery", () => {
   it("says when these are only near misses", async () => {
     const { api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 1)), match: "closest" }) });
     expect(await queryClient.fetchQuery(searchQuery(api, "badmintn"))).toMatchObject({ closest: true });
-  });
-});
-
-describe("a list around a place", () => {
-  const near = { lat: 17.44, lng: 78.35 };
-
-  it("asks before each request whether the place may still be read, the next page and a retry too", async () => {
-    const { net, api, queryClient } = setup({
-      "GET /api/events": [json(200, eventPage(EVENTS, "c1")), json(500, {}), json(200, eventPage(EVENTS))],
-    });
-    let allowed = true;
-    const query = { ...eventsListQuery(api, near, async () => allowed), retry: 1, retryDelay: 1 };
-    const observer = new InfiniteQueryObserver(queryClient, query);
-    const stop = observer.subscribe(() => undefined);
-    await observer.refetch({ cancelRefetch: false });
-    expect(net.calls).toHaveLength(1);
-    allowed = false;
-    expect((await observer.fetchNextPage()).isError).toBe(true);
-    await observer.refetch();
-    expect(net.calls).toHaveLength(1);
-    stop();
-  });
-
-  it("asks for nothing once the list was left while the permission was read", async () => {
-    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
-    let answer: (may: boolean) => void = () => undefined;
-    const query = eventsListQuery(api, near, () => new Promise((resolve) => (answer = resolve)));
-    const leave = new InfiniteQueryObserver(queryClient, query).subscribe(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    leave();
-    answer(true);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(net.calls).toHaveLength(0);
-  });
-
-  it("asks for nothing when nobody says the place may be read", async () => {
-    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
-    await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, near))).rejects.toThrow();
-    expect(net.calls).toHaveLength(0);
-  });
-});
-
-describe("a list that has gone old", () => {
-  afterEach(() => {
-    onlineManager.setOnline(true);
-    focusManager.setFocused(undefined);
-  });
-
-  it.each([
-    ["an area", { area: "gachibowli" }, 1],
-    // The phone may no longer allow the place, and only Home finds that out first.
-    ["a place", { lat: 17.44, lng: 78.35 }, 0],
-  ])("around %s", async (_name, filters, reads) => {
-    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
-    const query = eventsListQuery(api, filters, async () => true);
-    queryClient.mount();
-    const old = () => queryClient.setQueryData(query.queryKey, { pages: [eventPage(EVENTS)], pageParams: [null] }, { updatedAt: 1 });
-    old();
-    const stop = new InfiniteQueryObserver(queryClient, { ...query, staleTime: 1000, refetchOnMount: false }).subscribe(() => undefined);
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-    onlineManager.setOnline(false);
-    onlineManager.setOnline(true);
-    await settle();
-    expect(net.calls).toHaveLength(reads);
-    old();
-    focusManager.setFocused(false);
-    focusManager.setFocused(true);
-    await settle();
-    expect(net.calls).toHaveLength(reads * 2);
-    stop();
-    queryClient.unmount();
-  });
-});
-
-describe("areasQuery", () => {
-  it("reads the areas from the catalogue tools path, outside the app API", async () => {
-    const { net, api, queryClient } = setup({ "GET /tools/list_areas": json(200, areasBody()) });
-    const data = await queryClient.fetchQuery(areasQuery(api));
-    expect(data.areas.map((a) => a.slug)).toEqual(["hitec-city", "jubilee-hills", "banjara-hills", "gachibowli"]);
-    expect(new URL(net.calls[0]?.url ?? "").pathname).toBe("/tools/list_areas");
   });
 });
 

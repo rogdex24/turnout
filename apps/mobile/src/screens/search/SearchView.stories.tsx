@@ -13,7 +13,16 @@ const noop = () => undefined;
 const story = (value: string, state: SearchState): Story => ({
   render: () => (
     <Matrix framed>
-      <SearchView value={value} onChangeText={noop} onSubmit={noop} state={state} onOpenEvent={noop} onRetry={noop} onBack={noop} />
+      <SearchView
+        value={value}
+        onChangeText={noop}
+        onSubmit={noop}
+        state={state}
+        onOpened={noop}
+        onOpenEvent={noop}
+        onRetry={noop}
+        onBack={noop}
+      />
     </Matrix>
   ),
 });

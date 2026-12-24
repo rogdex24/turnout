@@ -2,7 +2,7 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
 import type { RawResponse } from "@/api/client";
-import { areasBody, EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
+import { COMING_EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { holdIfGated } from "@/api/pendingLink";
 import type { KeyValueStore } from "@/api/prefs";
@@ -65,7 +65,8 @@ describe("signed out", () => {
   test("Skip on welcome is remembered and opens the notice", async () => {
     await launch({});
     await on("welcome");
-    await fireEvent.press(screen.getByTestId("welcome-skip"));
+    // Skip comes with the invite, once the mark has gathered.
+    await fireEvent.press(await screen.findByTestId("welcome-skip", undefined, { timeout: 5_000 }));
     await on("notice");
     expect(mockApp.deps.localFlags.getSnapshot().welcomeSeen).toBe(true);
   });
@@ -166,15 +167,21 @@ describe("signed in", () => {
     await on("home");
     // The phone said no, and this phone does not know what the server holds, so the server is told to forget.
     await waitFor(() => expect(mockApp.transport.callsTo("DELETE /me/location")).toHaveLength(1));
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
   });
 
   test("after the profile comes the location question, not the usage one that was answered before sign-in", async () => {
-    await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true });
+    const forget = { "DELETE /me/location": { status: 204, text: "", retryAfter: null } };
+    await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true, routes: forget });
     await on("usage");
     await fireEvent.press(screen.getByTestId("usage-no"));
     await on("profile");
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
     await on("location");
+    await fireEvent.press(screen.getByTestId("location-yes"));
+    await on("home");
+    // The question on the way does not cost a new member their arrival.
+    expect(screen.getByTestId("welcome-in", { includeHiddenElements: true })).toBeTruthy();
   });
 
   test("a ready account lands on Home at the root", async () => {
@@ -187,8 +194,7 @@ describe("signed in", () => {
     await launch({
       me: meFixture(),
       routes: {
-        "GET /api/events": json(200, eventPage(EVENTS)),
-        "GET /tools/list_areas": json(200, areasBody()),
+        "GET /api/events": json(200, eventPage(COMING_EVENTS)),
         "GET /api/events/monsoon-theory": json(200, eventDetailFixture()),
       },
     });
@@ -223,9 +229,27 @@ describe("signed in", () => {
     holdIfGated("/event/monsoon-theory");
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
     await on("event");
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
     expect(screen).toHavePathname("/event/monsoon-theory");
     await fireEvent.press(screen.getByTestId("back"));
     await on("home");
+  });
+
+  test("Home comes through the invite after the name is saved, and it goes by itself or at a touch", async () => {
+    await launch({ me: meFixture({ profile: { firstName: null } }) });
+    await on("profile");
+    await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
+    await on("home");
+    const hidden = { includeHiddenElements: true };
+    await fireEvent(screen.getByTestId("welcome-in", hidden), "touchStart");
+    await waitFor(() => expect(screen.queryByTestId("welcome-in", hidden)).toBeNull());
+    expect(screen).toHavePathname("/");
+  });
+
+  test("a member who was signed in already gets no invite over Home", async () => {
+    await launch({ me: meFixture() });
+    await on("home");
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
   });
 
   test("the three tabs open", async () => {

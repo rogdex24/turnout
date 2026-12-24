@@ -64,12 +64,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: "0.2.0",
     scheme: v.scheme,
     orientation: "portrait",
-    userInterfaceStyle: "automatic",
+    userInterfaceStyle: "dark",
+    // Drawn by scripts/build-icons.ts from the mark's shape and the DESIGN.md colors.
+    icon: "./assets/icon.png",
     runtimeVersion: { policy: "fingerprint" },
     updates: easProjectId ? { url: `https://u.expo.dev/${easProjectId}`, checkAutomatically: "ON_LOAD" } : { enabled: false },
     ios: {
       bundleIdentifier: v.bundleId,
       supportsTablet: false,
+      icon: { light: "./assets/icon.png", dark: "./assets/icon-dark.png", tinted: "./assets/icon-tinted.png" },
       // HTTPS through the system, the Keychain and an AES cache key for a local file only (store/app-store/fields.md, export compliance).
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
@@ -85,6 +88,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: v.bundleId,
+      adaptiveIcon: {
+        foregroundImage: "./assets/adaptive-foreground.png",
+        backgroundImage: "./assets/adaptive-background.png",
+        monochromeImage: "./assets/adaptive-monochrome.png",
+      },
       // Nothing on the phone should be restored onto another one (withNoDataExtraction below covers the device transfer): the cache key lives in the keystore and cannot follow it, so a
       // restored cache file would be noise, and the small facts in prefs (whose cache this is) should not follow either.
       allowBackup: false,
@@ -107,7 +115,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       ["expo-router", { origin: false }],
-      ["expo-splash-screen", { backgroundColor: colors.light.bg, dark: { backgroundColor: colors.dark.bg } }],
+      // The mark on the stage in both themes; the app's own opening (screens/boot/Opening.tsx) takes over from this exact frame.
+      ["expo-splash-screen", { backgroundColor: colors.light.stage, image: "./assets/splash.png", imageWidth: 200 }],
       [
         "expo-font",
         {
@@ -126,7 +135,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-image",
       // Android pushes arrive on `plans` unless the sender names another channel (the app makes `plans`, `show-day` and `thread`). iOS has no
       // remote push until an Apple account exists (GET /config push.ios is false), so the aps-environment entitlement is left out.
-      ["expo-notifications", { color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false }],
+      [
+        "expo-notifications",
+        { icon: "./assets/notification.png", color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false },
+      ],
       // Only while the app is open. Every text the plugin would add for more than that (always, motion, full accuracy) is turned off.
       [
         "expo-location",

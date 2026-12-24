@@ -104,3 +104,11 @@ export function followConnectivity(
     stopDevice?.();
   };
 }
+
+/**
+ * For Try again. A read that waits for the network would only be joined by `refetch` and go on waiting, up to a minute for the next
+ * probe. This sends it now; if there is still no network, its failure puts the client back to offline.
+ */
+export function resumeReads(): void {
+  onlineManager.setOnline(true);
+}

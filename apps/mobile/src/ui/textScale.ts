@@ -45,7 +45,8 @@ const GLYPH_WIDTH = 0.58;
 /**
  * The size for a display-face string inside a fixed box: the largest size in the face's range for which the text wraps to at most
  * `maxLines` lines and, when `boxHeight` is given, those lines fit in that height. Display text does not follow the system text
- * size, but a label under it does, so the height left for the title shrinks as the text size grows.
+ * size, but a label under it does, so the height left for the title shrinks as the text size grows. A word is broken only when it
+ * is wider than the box at every size. `minFontSize` lets a small box go under the face's own range.
  */
 export function fitDisplaySize(
   text: string,
@@ -53,10 +54,18 @@ export function fitDisplaySize(
   face: keyof typeof displayFaces,
   maxLines: number,
   boxHeight = Number.POSITIVE_INFINITY,
+  minFontSize: number = displayFaces[face].minFontSize,
 ): number {
-  const { minFontSize, maxFontSize, lineHeightRatio } = displayFaces[face];
-  const words = text.trim().split(/\s+/).filter(Boolean);
+  const { maxFontSize, lineHeightRatio } = displayFaces[face];
+  // A line may also break after a hyphen.
+  const words = text
+    .trim()
+    .split(/\s+|(?<=-)/)
+    .filter(Boolean);
+  const longest = Math.max(0, ...words.map((word) => word.length));
+  const whole = (size: number) => longest * GLYPH_WIDTH * size <= boxWidth;
   for (let size = maxFontSize; size > minFontSize; size -= 2) {
+    if (whole(minFontSize) && !whole(size)) continue;
     const lines = linesNeeded(words, boxWidth, size);
     if (lines <= maxLines && lines * size * lineHeightRatio <= boxHeight) return size;
   }

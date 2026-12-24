@@ -33,10 +33,18 @@ export const Full: Story = {
   ),
 };
 
-export const Disabled: Story = {
+export const Checking: Story = {
   render: () => (
     <Matrix padded>
-      <CodeEntry value="481926" onChangeText={noop} editable={false} label="6 digit code" progress="6 of 6 entered" />
+      <CodeEntry value="481926" onChangeText={noop} busy label="6 digit code" progress="6 of 6 entered" />
+    </Matrix>
+  ),
+};
+
+export const Refused: Story = {
+  render: () => (
+    <Matrix padded>
+      <CodeEntry value="481926" onChangeText={noop} refused label="6 digit code" progress="0 of 6 entered" />
     </Matrix>
   ),
 };

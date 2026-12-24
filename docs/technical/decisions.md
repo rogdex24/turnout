@@ -1092,6 +1092,70 @@ Details worth knowing:
 Not done: a reminder for a booked event, a booking question on the website, following a payment, and selling
 tickets ourselves.
 
+## 2026-12-24: Visible light and motion in the app: Skia, a logo, always dark
+
+The owner looked at the first premium round on a phone and found it flat: no visible motion, no logo, a white launch screen. The app
+now has a drawing engine, an identity and one look.
+
+- **Skia is in** (`@shopify/react-native-skia` 2.14.0, the version Expo SDK 58 bundles). The earlier plan said Reanimated and SVG were
+  enough. They cannot draw moving light, foil or a blurred headline. It is a native module: it needs a new development build and store
+  build, and cannot go out over the air. It stays out of list rows (DESIGN.md, Light).
+- **The app is always dark** (`userInterfaceStyle: "dark"`). Light on a dark stage is the look, and one palette is one thing to get
+  right. The light tokens are still generated, so following the system again is that one setting plus a look at each screen.
+- **The logo is ours, drawn from one shape** (`src/ui/markShape.ts`): one person and two turning up, a T. `scripts/build-icons.ts`
+  draws every icon from it, so nothing waits on a designer, and a later logo replaces one file.
+- **The splash is the first frame of the opening.** The native splash holds the one who waits; the app draws the same shape in plain
+  views at the same place, because a canvas shows nothing until its second frame.
+
+## 2026-12-24: Sign-in takes a mobile number of any country
+
+Decision. `normalizePhone` accepts a valid mobile number of any country, stored in E.164. A bare number is still read as Indian, and a
++1 555-01xx number still needs the allowlist. The app has a country picker, India first, and formats and checks numbers with
+`libphonenumber-js/mobile` 1.13.15, the package and version the server already used.
+
+What it costs and what limits it:
+
+- Meta prices an authentication message by the number's country, and its rate cards charge more for most countries than for India
+  (https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing). `priceInr` in `tunables.ts` and the spend alerts
+  still assume the Indian price, so they read low when codes go abroad.
+- The limits did not change and hold for every country: 3 codes in 15 minutes and 10 a day per number, 30 a minute and 300 a day per
+  address, and 200 delivered codes a day for everyone. That last cap is the ceiling on spend, and also the way to do harm: someone
+  with many addresses can use it up with foreign numbers and pause sign-in for the day.
+- There is no money to earn from us by pumping codes, as there is with SMS, because no carrier is paid per WhatsApp message.
+- Each number has one accepted spelling (a Mexican number with the old 1, or a Brazilian one without its ninth digit, is refused), so a
+  ban or a limit cannot be walked around by writing it another way.
+
+Not done: a separate daily cap for numbers outside India, and prices by country in the spend alerts. Add the cap first if codes start
+going abroad that nobody uses.
+
+## 2026-12-24: One light, neutral cards: the app goes from quiet to lit
+
+The owner used the round with visible light on a phone and found it too colorful, and the card motion out of place in the app's look.
+That round had given each category its own light (orange, violet, crimson, teal, blue) and lit every card, chip and icon with it, over
+neutrals shifted toward purple.
+
+- **The neutrals are the ones from the design spec again**, and the poster art stands on its three warm tones.
+- **There is one light**, made from the orange the palette already had. The other four are deleted with the code that picked one.
+- **Cards, tickets, chips and icon wells have no color at rest.** Color comes on touch, on arrival and on an "on" state.
+- **List motion is calm, once-only moments stay rich.** The invite, coming in, the booking stamp and a posted review keep theirs.
+- The icon is drawn in the same orange, so it needs a new native build to show on the home screen.
+
+This changes "Visible light and motion" above only in color and amount: Skia, the logo and the always-dark setting stay.
+
+## 2026-12-24: One control and one sheet instead of rows of chips, and photos in the app
+
+The owner asked for the filters to be rebuilt after seeing a prototype, and for photos without waiting on a review of the sources' terms.
+
+- **Home reads every event to come once and filters on the phone.** The list is about 500 events. Every option can then show its count, a
+  choice needs no request and works offline, and the person's place is in no request. `/api/events` takes a `limit` up to 1000 for this.
+  If the city grows past a few thousand events, move the counts to the server.
+- **The solo, beginner and newcomer chips are gone from Home.** Two of 470 events had the solo tag, so the chip led to an almost empty
+  list. The badges stay on the cards.
+- **`image_url` is now sent**, https addresses only. The app loads the picture from the source and credits the source on the event page.
+- **Trade fairs, job drives and sales have a tag** (`audience:trade`) and stand behind one row at the end.
+
+Details and evidence: `docs/technical/plans/mobile-finding-events.md`.
+
 ## 2026-12-24: "I'm coming" for hosts with no booking page
 
 Decision. Some hosts take people only over WhatsApp or Instagram. For those events the app has "I'm coming" in Book's place. It puts

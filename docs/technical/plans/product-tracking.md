@@ -62,7 +62,7 @@ One row in `view_log` per day in India, thing, viewer and where they came from. 
 
 - **The question** comes once, after the first name: "See what's near you". A no is remembered. Near me on Home and Location on the You tab can ask again.
 - **What is sent.** The place rounded to three decimals, about 110 m, at most once an hour while the app is open. The server keeps the last one only and works out the area.
-- **What it does.** Near me lists events within 5 km in time order, and finds the person again when they come back to the app or pull to refresh. The area goes on the member's views and searches, without the member.
+- **What it does.** Near me shows events within 5 km in time order, measured on the phone, and finds the person again when they come back to the app or pull to refresh. The area goes on the member's views and searches, without the member.
 - **Turning it off** in the phone's settings makes the app ask the server to forget the place, the next time it is opened.
 
 GPS says where someone is, not where they live. Read the areas as "where people use Turnout".

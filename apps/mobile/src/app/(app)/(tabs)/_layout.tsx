@@ -4,6 +4,7 @@ import { colors as palettes, typography } from "@turnout/design-tokens";
 import { useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { nav } from "@/copy/nav";
+import { fade } from "@/ui/fx/light";
 import { useColors } from "@/ui/theme";
 
 /**
@@ -25,6 +26,7 @@ export default function TabsLayout() {
         selected: { color: bar.ink, fontSize: typography.label.fontSize },
       }}
       indicatorColor={bar.surfaceRaised}
+      rippleColor={fade(bar.ink, 0.12)}
       labelVisibilityMode="labeled"
     >
       <NativeTabs.Trigger name="index">

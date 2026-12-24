@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { createElement, type ReactElement } from "react";
 import { Pressable, Switch, TextInput } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { TestInstance } from "test-renderer";
 import { loadStories, STORY_FILES } from "../jest/stories";
 import { SafetySheet } from "./screens/meet/SafetySheet";
@@ -63,7 +64,7 @@ describe("every story", () => {
 
   for (const story of loadStories()) {
     it(`${story.title} ${story.name}: renders, and every pressable has a role and a label`, async () => {
-      await render(story.element());
+      await render(story.element(), { wrapper: GestureHandlerRootView });
       expect(accessibilityMisses(screen.container)).toEqual([]);
     });
   }

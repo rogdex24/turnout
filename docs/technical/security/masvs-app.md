@@ -51,10 +51,10 @@ Everything the app keeps on the phone, where, and what removes it:
 | Cache key (`turnout.cacheKey`) | Same | 24 random bytes from `expo-crypto`, kept as 32 base64 characters, made once | Stays until uninstall; the file it protects is deleted at sign-out |
 | Access token | Memory only (`src/api/auth.ts`) | Never written to disk | Sign-out, process death |
 | Query cache (`turnout-query-cache` in the `turnout-cache` MMKV file) | MMKV, AES-256 | Key above | Sign-out, deletion |
-| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `usageConsent`, `locationAnswer`, `locationSent` (when a place was last sent, never the place), `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names or locates a person beyond the random member id; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
+| Small facts (`turnout-prefs` MMKV, plain): `welcomeSeen`, `acceptedNotice`, `userId` (the member id), `usageConsent`, `locationAnswer`, `locationSent` (when a place was last sent, never the place), `homeKept` (the areas and price last picked on Home, never a Near me place), `goExplained`, `ticketAsked`, `pushDevice` (push token and device id) | MMKV, not encrypted | Nothing in it names a person beyond the random member id. `homeKept` can hint at the areas they go to and is never the phone's location; no phone, no handle, no photo, no message | Sign-out clears all but `welcomeSeen`; deletion clears everything |
 | PostHog's own file (`turnout-posthog` MMKV, plain), only after a yes to usage data: its random ids, the member id, the area on the person, events not sent yet | MMKV, not encrypted | Every event in it has passed `before_send` (text scrubbed, no place, no person). An event can hold what was typed in search | Turning usage data off drops the events. Sign-out and deletion remove the events, the member and the ids. The app version last counted as an install and PostHog's project settings can stay |
 | Screen recordings not sent yet, only after a yes | PostHog's native part, in its own folder | Text, pictures and web views are hidden before a frame is made | Sent within minutes, then removed by the SDK. Turning usage data off, a sign-out and a deletion do not remove the ones still waiting, because the SDK has no call for it. They go within about half a minute, or in a later run once somebody says yes |
-| The place the phone was last at, the last search, views and searches waiting to be counted | Memory only (`src/api/location.ts`, `src/api/stats.ts`, the query cache under `events/near` and `events/search`) | Never written by the app. See STORAGE-2 for the system's HTTP cache | Sign-out, process death |
+| The place the phone was last at, the last search, views and searches waiting to be counted | Memory only (`src/api/location.ts`, `src/api/stats.ts`, the query cache under `events/search`) | Never written by the app. See STORAGE-2 for the system's HTTP cache | Sign-out, process death |
 | Image cache | `expo-image` disk cache | Not encrypted (accepted gap below) | Sign-out, deletion |
 
 What is in the encrypted query cache is decided by an allowlist, `PERSISTED_PREFIXES` in `src/api/keys.ts`: the person's
@@ -128,7 +128,7 @@ from a device-to-device transfer, in every variant". Status: **Met (config)**. i
     location, handle or person), `events.test.ts`. A recording from an iPhone simulator, watched on 2026-12-24, showed all
     text, pictures, fields, the code boxes and the Instagram embed as black. **Owner step:** watch one from an Android phone
     before the release and confirm no name, number or picture can be read.
-- HTTP cache: a search and a Near me request are `GET` addresses with the words or the rounded place in the query. The app
+- HTTP cache: a search is a `GET` address with the words in the query. The app
   sends `cache-control: no-cache, no-store`, which stops Android's cache. iOS follows the answer, so `/api/events` answers
   `no-store` when `q` or `lat` is in the address (`test/search.test.ts`).
 - Accepted gap (L2): photos of other members are kept in the `expo-image` disk cache, which is not encrypted. They are
@@ -224,7 +224,8 @@ limited by the server (3 submits a day).
 - The only other hosts the release app talks to are Expo Updates, Sentry and PostHog in the United States (both only
   after a yes to usage data), Instagram for the reels, the Expo push service (through our server), and Google Maps tiles
   through the Maps SDK. All use TLS.
-- Near me sends the rounded place to the public event list without a token, so that request does not say who asks.
+- Near me is worked out on the phone. The rounded place goes to `PUT /me/location` only.
+- Event pictures come from the sites that listed the events, over HTTPS only (`toApiEvent` in `src/web/api.ts`).
 - Server TLS settings (version, HSTS, certificate renewal) are in `docs/technical/security/masvs-server.md` and `docs/technical/deploy.md`.
 
 ### NETWORK-2: the app performs identity pinning for all remote endpoints under the developer's control (L2)
@@ -357,7 +358,7 @@ checks that the SDK packages match the Expo version. The pre-commit hook runs `g
 Every server response is parsed with a Zod schema from `@turnout/contract`, and a response that does not match is a
 server error (`src/api/client.test.ts`: "a response that does not match the schema is a server error"). Deep links go
 through the allowlist above. The phone, handle, message and report text are checked on the phone for fast feedback
-(`src/model/phone.ts`, `handle.ts`, `report.ts`) and again on the server. Push payloads are validated field by field
+(`src/screens/signin/phone.ts`, `src/model/handle.ts`, `src/model/report.ts`) and again on the server. Push payloads are validated field by field
 (`parsePushData` in `src/model/notificationRoute.ts`, used by `src/api/notifications.ts`). The copy lint (`src/copy/copy.test.ts`) keeps banned words out of screen text.
 
 ### Release bundle secret scan (L1, L2)

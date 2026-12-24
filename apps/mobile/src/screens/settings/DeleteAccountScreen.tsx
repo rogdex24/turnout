@@ -19,6 +19,7 @@ import {
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
+import { moments } from "@/ui/moments";
 import { DeleteAccountView, type DeleteStep } from "./DeleteAccountView";
 
 const text = deleteAccount.errors;
@@ -55,6 +56,8 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
   const [step, setStep] = useState<DeleteStep>("explain");
   const [challenge, setChallenge] = useState<DeleteCodeResponse | null>(null);
   const [code, setCode] = useState("");
+  // The last code the server refused and what was said about it. It stays on screen, and is not sent again.
+  const [refusal, setRefusal] = useState<{ code: string; line: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
       setChallenge(sent);
       setResendOpensAt(resendAt(Date.now()));
       setCode("");
+      setRefusal(null);
       setWrongTries(0);
       setStep("code");
     } catch (error) {
@@ -92,10 +96,15 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
     try {
       await deleteAccountCall(api, { challengeId: challenge.challengeId, code: digits });
     } catch (error) {
-      const tries = isApiError(error) && error.code === "invalid_code" ? wrongTries + 1 : wrongTries;
+      const wrong = isApiError(error) && error.code === "invalid_code";
+      const tries = wrong ? wrongTries + 1 : wrongTries;
       setWrongTries(tries);
-      setMessage(deleteFailureText(verifyFailure(error, tries)));
-      setCode("");
+      const line = deleteFailureText(verifyFailure(error, tries));
+      setMessage(line);
+      if (wrong) {
+        setRefusal({ code: digits, line });
+        moments.error();
+      } else setCode("");
       setDeleting(false);
       checking.current = false;
       return;
@@ -173,10 +182,13 @@ export function DeleteAccountScreen({ onBack }: { onBack: () => void }) {
       last4={me?.phoneLast4 ?? ""}
       code={code}
       onCodeChange={(digits) => {
+        if (checking.current) return;
         setCode(digits);
-        setMessage(null);
-        void submit(digits);
+        const again = digits === refusal?.code;
+        setMessage(again ? refusal.line : null);
+        if (!again) void submit(digits);
       }}
+      refused={code !== "" && code === refusal?.code}
       sending={sending}
       deleting={deleting}
       message={message}

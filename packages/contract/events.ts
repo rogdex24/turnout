@@ -117,7 +117,7 @@ export const eventListQuerySchema = z
       .string()
       .max(1024)
       .regex(/^[A-Za-z0-9_-]+$/),
-    limit: z.coerce.number().int().min(1).max(200),
+    limit: z.coerce.number().int().min(1).max(1000),
   })
   .partial()
   .strict();

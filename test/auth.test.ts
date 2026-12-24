@@ -9,6 +9,7 @@ import { clientIp } from "../src/app-api/http.js";
 import { generateCode } from "../src/app-api/otp.js";
 import { blockPhone, windowFor } from "../src/app-api/rateLimit.js";
 import { hashRefreshToken } from "../src/app-api/tokens.js";
+import { writeBan } from "../src/social/bans.js";
 import { indianMobile, PHONES, REVIEWER_CODE, REVIEWER_PHONE, testApp } from "./appHelpers.js";
 
 const NOTICE = NOTICE_VERSION;
@@ -68,14 +69,33 @@ describe("code request", () => {
     }
   });
 
-  test("a +91 mobile and an allowlisted number are accepted; a landline, a foreign number and junk are bad_phone", async () => {
+  test("a mobile of any country is accepted; a landline, a fictional number and junk are bad_phone", async () => {
     const t = await testApp();
     expect((await t.call("POST", "/auth/otp", { body: { phone: indianMobile(), purpose: "sign_in" } })).status).toBe(200);
+    expect((await t.call("POST", "/auth/otp", { body: { phone: "+61 491 570 006", purpose: "sign_in" } })).status).toBe(200);
     for (const phone of ["+442071838750", "+912227000000", "not a phone", "+12025550177"]) {
       const response = await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } });
       expect(await errorOf(response)).toEqual({ status: 400, code: "bad_phone" });
     }
-    expect(t.sender.sent).toHaveLength(1);
+    expect(t.sender.sent.map((sent) => sent.phone)).toEqual([indianMobile(), "+61491570006"]);
+  });
+
+  test("a foreign number is one member however it is written, under the same limits and the same ban list", async () => {
+    const t = await testApp();
+    await t.signIn("+61491570006");
+    t.clock.advance(60_000);
+    await t.signIn("+61491570006");
+    expect(t.db.query("SELECT COUNT(*) AS n FROM member").get()).toEqual({ n: 1 });
+    t.clock.advance(60_000);
+    const ask = () => t.call("POST", "/auth/otp", { body: { phone: "+61 (0)491 570 006", purpose: "sign_in" } });
+    expect((await ask()).status).toBe(200);
+    t.clock.advance(60_000);
+    expect((await ask()).status).toBe(429);
+
+    writeBan(t.db, t.app.config.banPepper, "+61491570156", "operator", t.clock());
+    const sent = t.sender.sent.length;
+    expect((await t.call("POST", "/auth/otp", { body: { phone: "+61 491 570 156", purpose: "sign_in" } })).status).toBe(200);
+    expect(t.sender.sent).toHaveLength(sent);
   });
 
   test("a bad body is a 400 that names the field", async () => {

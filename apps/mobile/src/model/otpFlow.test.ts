@@ -4,52 +4,12 @@ import {
   codeFromText,
   deliveryOutcome,
   OTP,
-  phoneFieldText,
   pollRemainingMs,
   resendAt,
   sendFailure,
   triesLeft,
   verifyFailure,
 } from "./otpFlow";
-
-// Built from parts so this file holds no real-looking number (test/noRealPhones.test.ts).
-const FIRST = "98765";
-const SECOND = "43210";
-
-describe("phoneFieldText", () => {
-  test("groups the digits in fives as they are typed", () => {
-    expect(phoneFieldText("9")).toBe("9");
-    expect(phoneFieldText(FIRST)).toBe(FIRST);
-    expect(phoneFieldText(`${FIRST}4`)).toBe(`${FIRST} 4`);
-    expect(phoneFieldText(`${FIRST}${SECOND}`)).toBe(`${FIRST} ${SECOND}`);
-  });
-
-  test("drops letters and anything past ten digits", () => {
-    expect(phoneFieldText(`${FIRST}ab${SECOND}99`)).toBe(`${FIRST} ${SECOND}`);
-  });
-
-  test("drops a pasted +91, 91 or leading 0", () => {
-    expect(phoneFieldText(`+91 ${FIRST} ${SECOND}`)).toBe(`${FIRST} ${SECOND}`);
-    expect(phoneFieldText(`91${FIRST}${SECOND}`)).toBe(`${FIRST} ${SECOND}`);
-    expect(phoneFieldText(`0${FIRST}${SECOND}`)).toBe(`${FIRST} ${SECOND}`);
-  });
-
-  test("keeps a number that starts with 91 while it is typed", () => {
-    expect(phoneFieldText("91")).toBe("91");
-    expect(phoneFieldText("9198765")).toBe("91987 65");
-  });
-
-  test("a seed number is kept whole in builds that allow it, and read as digits in the others", () => {
-    expect(phoneFieldText("+12025550123", { allowSeedNumbers: true })).toBe("+12025550123");
-    expect(phoneFieldText("+12025550123")).toBe("12025 55012");
-  });
-
-  test("a seed number typed one key at a time keeps its plus", () => {
-    let field = "";
-    for (const key of "+12025550123") field = phoneFieldText(field + key, { allowSeedNumbers: true });
-    expect(field).toBe("+12025550123");
-  });
-});
 
 describe("resendAt and askAgainAt", () => {
   test("the wait is 30 seconds, longer when the server says so", () => {

@@ -73,3 +73,60 @@ jest.mock("react-native-webview", () => {
   });
   return { __esModule: true, WebView, default: WebView };
 });
+
+// Skia draws on the device. In Jest a canvas is an empty view and a shader or a path is an empty object: tests read what is around it.
+jest.mock("@shopify/react-native-skia", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  const nothing = () => null;
+  const path = { addCircle: () => path, build: () => path };
+  return {
+    Canvas: ({ style, testID }: { style?: object; testID?: string }) => React.createElement(View, { style, testID }),
+    ...Object.fromEntries(
+      ["Blur", "Circle", "Fill", "Group", "LinearGradient", "Paint", "Path", "Rect", "RoundedRect", "Shader", "Text"].map((name) => [
+        name,
+        nothing,
+      ]),
+    ),
+    vec: (x: number, y: number) => ({ x, y }),
+    useFont: () => null,
+    Skia: {
+      RuntimeEffect: { Make: () => ({}) },
+      Path: { RRect: () => path, MakeFromOp: () => path },
+      PathBuilder: { Make: () => path },
+      RRectXY: () => ({}),
+      XYWHRect: () => ({}),
+    },
+  };
+});
+
+// Reanimated and Gesture Handler run on the device's UI thread. Their own mocks put an animation at its end at once.
+// The library's mock is patched, not only the module: expo-router/testing-library puts that mock in place of ours in the router tests.
+jest.mock("react-native-reanimated/mock", () => {
+  const mock = jest.requireActual("react-native-reanimated/mock");
+  // The mock's own interpolateColor answers undefined, and the stage's light reads the color it gets back.
+  const interpolateColor = (_at: number, _stops: number[], colors: string[]) => colors[colors.length - 1];
+  // Nor does its sensor have the `get` the real one has. This phone lies still.
+  const useAnimatedSensor = () => ({ sensor: { get: () => ({ roll: 0, pitch: 0, yaw: 0 }) } });
+  return {
+    ...mock,
+    __esModule: true,
+    interpolateColor,
+    useAnimatedSensor,
+    default: { ...mock.default, createAnimatedComponent: (component: unknown) => component },
+  };
+});
+jest.mock("react-native-reanimated", () => require("react-native-reanimated/mock"));
+jest.mock("react-native-worklets", () => ({
+  ...require("react-native-worklets/lib/module/mock"),
+  scheduleOnRN: (run: (...args: unknown[]) => void, ...args: unknown[]) => run(...args),
+}));
+require("react-native-gesture-handler/jestSetup");
+
+jest.mock("react-native-keyboard-controller", () => require("react-native-keyboard-controller/jest"));
+
+// A view rendered without a router is in front. Inside one it reads its screen's own focus.
+jest.mock("expo-router/build/react-navigation/core/useIsFocused", () => {
+  const actual = jest.requireActual("expo-router/build/react-navigation/core/useIsFocused");
+  return { ...actual, useIsFocused: () => require("react").use(actual.IsFocusedContext) ?? true };
+});

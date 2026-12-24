@@ -17,11 +17,7 @@ export interface EventFilters {
   access?: string;
   organiser?: string;
   newcomer_friendly?: "1";
-  /** Around a point, in degrees, within this many km. `time` keeps the soonest first; the server's own order would be the nearest first. */
-  lat?: number;
-  lng?: number;
-  radius_km?: number;
-  sort?: "time";
+  limit?: number;
 }
 
 const IST_OFFSET_MS = 5.5 * 3_600_000;
@@ -58,14 +54,16 @@ export function dayGroups(events: readonly ApiEvent[], now: number): DayGroup[] 
   return groups;
 }
 
-export type ListItem =
-  | { kind: "day"; key: string; date: string; relative: DayGroup["relative"]; count: number }
-  | { kind: "featured"; key: string; event: ApiEvent }
-  | { kind: "tiles"; key: string; events: [ApiEvent] | [ApiEvent, ApiEvent] };
+/** Two tiles side by side, or one alone. */
+export interface TileRow {
+  kind: "tiles";
+  key: string;
+  events: [ApiEvent] | [ApiEvent, ApiEvent];
+}
 
 /** Events as tiles, two to a row, in the order given. */
-export function tileRows(events: readonly ApiEvent[]): Extract<ListItem, { kind: "tiles" }>[] {
-  const rows: Extract<ListItem, { kind: "tiles" }>[] = [];
+export function tileRows(events: readonly ApiEvent[]): TileRow[] {
+  const rows: TileRow[] = [];
   for (let i = 0; i < events.length; i += 2) {
     const a = events[i] as ApiEvent;
     const b = events[i + 1];
@@ -74,42 +72,11 @@ export function tileRows(events: readonly ApiEvent[]): Extract<ListItem, { kind:
   return rows;
 }
 
-/** The flat rows of the list: a day label, the one featured ticket card (the soonest event), then tiles two to a row. */
-export function listItems(groups: readonly DayGroup[]): ListItem[] {
-  const items: ListItem[] = [];
-  let featured = false;
-  for (const group of groups) {
-    items.push({ kind: "day", key: `day-${group.date}`, date: group.date, relative: group.relative, count: group.events.length });
-    let rest = group.events;
-    const first = group.events[0];
-    if (!featured && first) {
-      featured = true;
-      items.push({ kind: "featured", key: `featured-${first.id}`, event: first });
-      rest = group.events.slice(1);
-    }
-    items.push(...tileRows(rest));
-  }
-  return items;
-}
-
-/** The events of every loaded page in order, without a repeat if the catalogue moved between two pages. */
-export function mergePages(pages: readonly { events: readonly ApiEvent[] }[]): ApiEvent[] {
-  const seen = new Set<string>();
-  const merged: ApiEvent[] = [];
-  for (const page of pages) {
-    for (const event of page.events) {
-      if (seen.has(event.id)) continue;
-      seen.add(event.id);
-      merged.push(event);
-    }
-  }
-  return merged;
-}
-
-/** "hitec-city" as "Hitec City", the way the server labels it in the areas list. */
-export function areaLabel(slug: string): string {
+/** "hitec-city" as "Hitec City", the way the server labels it. Null for "other", which means the source did not say. */
+export function areaLabel(slug: string): string | null {
+  if (slug === "other") return null;
   return slug
     .split("-")
-    .map((word) => (word ? word[0]?.toUpperCase() + word.slice(1) : word))
+    .map((word) => (word === "lb" ? "LB" : word ? word[0]?.toUpperCase() + word.slice(1) : word))
     .join(" ");
 }

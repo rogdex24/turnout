@@ -1,12 +1,18 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { useEffect } from "react";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { configQuery } from "@/api/config";
 import { postConsent, updateCachedMe } from "@/api/profile";
 import { notice } from "@/copy/notice";
 import { isApiError } from "@/model/apiError";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useLocalFlags, useSessionState } from "@/providers/hooks";
+import { useScene } from "@/ui/fx/Stage";
 import { type GrievanceState, NoticeView } from "./NoticeView";
+
+/** The notice has come in and is being read. */
+const READING_MS = 1500;
 
 /** What the person is told when the consent call fails. A moved notice version is the one failure with its own words. */
 export function consentFailureText(error: unknown): string {
@@ -31,6 +37,12 @@ export function NoticeScreen() {
     mutationFn: () => postConsent(api, NOTICE_VERSION),
     onSuccess: ({ noticeVersion }) => updateCachedMe(queryClient, (me) => ({ ...me, consent: { noticeVersion, current: true } })),
   });
+  useScene({ level: 0.34, x: 1.02, y: 0.02 });
+  // The first keyboard of a run holds an iPhone still while it is built, and the next step opens with one. Build it while they read.
+  useEffect(() => {
+    const timer = setTimeout(() => KeyboardController.preload(), READING_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const signedIn = status === "signed_in";
 
   // No answer yet and no way to get one is a failure to show, not a spinner to wait on.

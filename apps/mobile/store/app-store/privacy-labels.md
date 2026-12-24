@@ -1,6 +1,6 @@
 # App Store privacy labels
 
-The answers for App Store Connect, App Privacy (https://developer.apple.com/app-store/app-privacy-details/). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. They say the same as the Play form in `../data-safety.md`; if one changes, change both. Traced 2026-12-24 against notice version 2026-12-25.
+The answers for App Store Connect, App Privacy (https://developer.apple.com/app-store/app-privacy-details/). Every answer cites the `table.column` rows of `docs/technical/data-map.md` it comes from, and `config/storeListing.test.ts` fails when a cited column is not in that file or a required one is missing. They say the same as the Play form in `../data-safety.md`; if one changes, change both. Traced 2026-12-24 against notice version 2026-12-26.
 
 Apple's words, used below: "collected" means sent off the device and kept longer than needed to serve the request. "Linked to you" means tied to the account. "Tracking" means linking our data with other companies' data for advertising, or sharing it with a data broker. Optional data still has to be declared (Apple: "Optional disclosure" applies only to data that is rare, not part of the main purpose, and clearly opted into each time; usage data does not qualify, so it is declared).
 

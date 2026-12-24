@@ -6,19 +6,22 @@ import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { askBooked } from "@/api/booking";
 import { openInApp } from "@/api/browser";
+import { useEventCopy } from "@/api/eventCopy";
 import { eventDetailQuery } from "@/api/events";
+import { resumeReads } from "@/api/queryClient";
 import { rsvp } from "@/copy/rsvp";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted, formatEventWhen } from "@/model/eventTime";
 import { withFirstMessage } from "@/model/hostMessage";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
+import { useHeldError } from "@/providers/useHeldError";
 import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
 import { BookingAnswer } from "./BookingAnswer";
 import { EventReviews } from "./EventReviews";
-import { type EventDetailState, EventView } from "./EventView";
+import { type EventDetailState, type EventReadState, EventView } from "./EventView";
 import { GoingAloneAction } from "./GoingAloneAction";
 import { RsvpAction } from "./RsvpAction";
 import { SeriesFollow } from "./SeriesFollow";
@@ -36,16 +39,22 @@ export interface EventScreenProps {
   onOpenHost: (hostId: string) => void;
 }
 
-/** One event on live data: the detail, the member's saves for the Save button, and the reviews. */
+/** One event on live data: the detail (the top of the page from the list's copy until it is in), the member's saves for the Save button, and the reviews. */
 export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
   const { prefs, queryClient, stats } = useDeps();
-  // The server's own id. What a member does and what they said are kept under it, and the member's routes take nothing else.
-  const id = query.data?.id ?? null;
-  const saved = id !== null && isSaved(saves.data, id);
+  const gone = isApiError(query.error) && query.error.kind === "not_found";
+  const listed = useEventCopy(eventId, gone);
+  const event = query.data;
+  const shareable = event ?? listed;
+  const id = event?.id ?? null;
+  // The server's own id, from the list's copy until the detail is in. What a member does and what they said are kept under it, and the
+  // member's routes take nothing else.
+  const memberId = shareable?.id ?? null;
+  const saved = memberId !== null && isSaved(saves.data, memberId);
   // Read once a minute, so a page left open drops Book and Save when the event begins.
   const now = useNow(60_000);
 
@@ -60,10 +69,9 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
     if (viewed !== null) countView(viewed);
   }, [viewed]);
 
-  let detail: EventDetailState;
-  if (query.data) detail = { status: "ready", event: query.data };
-  else if (isApiError(query.error) && query.error.kind === "not_found") detail = { status: "not_found" };
-  else detail = pendingRead(query);
+  const read = useHeldError<EventReadState>(event ? { status: "ready", event } : gone ? { status: "not_found" } : pendingRead(query));
+  const detail: EventDetailState =
+    listed && (read.status === "loading" || read.status === "error") ? { status: "listed", event: listed, read } : read;
 
   /** Out to the booking page or the host's chat. Counted on the server for the host; it opens without waiting for that. */
   const leaveFor = async (url: string) => {
@@ -73,21 +81,24 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
     recordClick(api, id);
     return openInApp(url);
   };
-  const event = query.data;
   const chat = hostApp(event?.ticket_url);
 
   return (
     <EventView
+      active={open}
       detail={detail}
       onBack={onBack}
-      onRetry={() => void query.refetch()}
+      onRetry={() => {
+        resumeReads();
+        void query.refetch();
+      }}
       onSeeEvents={onSeeEvents}
       onOpenLink={(url) => void openInApp(url)}
       onOpenHost={onOpenHost}
       onBook={(url) => void leaveFor(url).then((opened) => (opened && id !== null ? askBooked(api, queryClient, id) : undefined))}
       saved={saved}
-      started={query.data ? eventStarted(query.data, now) : false}
-      bookingAnswer={id === null ? null : <BookingAnswer eventId={id} />}
+      started={event ? eventStarted(event, now) : false}
+      bookingAnswer={memberId === null ? null : <BookingAnswer eventId={memberId} />}
       rsvpAction={
         event && chat ? (
           <RsvpAction
@@ -102,21 +113,19 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
         ) : undefined
       }
       onToggleSave={() => {
-        if (!query.data) return;
+        if (!event) return;
         const next = !saved;
         if (next) moments.saved();
-        telemetry(prefs).track("event_saved", { event_id: query.data.id, saved: next });
-        save.mutate({ event: savedFromEvent(query.data, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
+        telemetry(prefs).track("event_saved", { event_id: event.id, saved: next });
+        save.mutate({ event: savedFromEvent(event, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
       }}
       goingAloneAction={
-        query.data ? (
-          <GoingAloneAction eventId={query.data.id} count={query.data.going_alone_count ?? 0} started={eventStarted(query.data, now)} />
-        ) : null
+        event ? <GoingAloneAction eventId={event.id} count={event.going_alone_count ?? 0} started={eventStarted(event, now)} /> : null
       }
-      reviewAction={id === null ? null : <ReviewAction eventId={id} />}
-      reviews={id === null ? null : <EventReviews eventId={id} eventTitle={query.data?.title} />}
-      seriesFollow={query.data?.series ? <SeriesFollow seriesId={query.data.series.id} name={query.data.title} /> : null}
-      shareAction={query.data ? <ShareEventButton event={query.data} /> : undefined}
+      reviewAction={memberId === null ? null : <ReviewAction eventId={memberId} />}
+      reviews={memberId === null ? null : <EventReviews eventId={memberId} eventTitle={event?.title} />}
+      seriesFollow={event?.series ? <SeriesFollow seriesId={event.series.id} name={event.title} /> : null}
+      shareAction={shareable ? <ShareEventButton event={shareable} /> : undefined}
     />
   );
 }

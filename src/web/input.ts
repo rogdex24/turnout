@@ -8,7 +8,7 @@ export function readLimit(url: URL): number {
   if (raw === null) return 50;
   const limit = Number(raw);
   if (!raw.trim() || !Number.isInteger(limit) || limit < 1) throw new PublicInputError("invalid limit");
-  return Math.min(limit, 200);
+  return Math.min(limit, 1000);
 }
 
 /** What the reader searched for (`q`), or null when there is none. */

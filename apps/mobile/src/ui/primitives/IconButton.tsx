@@ -1,14 +1,14 @@
 import { sizes } from "@turnout/design-tokens";
 import { GlassView } from "expo-glass-effect";
 import type { Icon as PhosphorIcon } from "phosphor-react-native";
-import { Pressable, type PressableProps } from "react-native";
 import { cn } from "../cn";
 import { useGlass } from "../glass";
+import { Pop } from "../motion";
 import { useColors } from "../theme";
 import { Icon, type IconTone, type IconWeight } from "./Icon";
-import { resolveStyle, scaleOnPress } from "./press";
+import { Press, type PressProps } from "./press";
 
-export interface IconButtonProps extends Omit<PressableProps, "children"> {
+export interface IconButtonProps extends Omit<PressProps, "children" | "effect"> {
   icon: PhosphorIcon;
   /** The accessible name. Icon buttons have no visible label. */
   label: string;
@@ -21,6 +21,8 @@ export interface IconButtonProps extends Omit<PressableProps, "children"> {
   tone?: IconTone;
   /** Fill marks an on state, such as a saved reel. */
   weight?: IconWeight;
+  /** The button is a toggle and it is on: the icon pops when it turns on. */
+  on?: boolean;
   className?: string;
 }
 
@@ -33,6 +35,7 @@ export function IconButton({
   floating = false,
   tone,
   weight,
+  on = false,
   className,
   style,
   ...rest
@@ -40,7 +43,8 @@ export function IconButton({
   const colors = useColors();
   const glass = useGlass() && (floating || onPhoto);
   const button = (
-    <Pressable
+    <Press
+      effect="scaleSmall"
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={0}
@@ -50,11 +54,13 @@ export function IconButton({
         onPhoto && !glass && "border border-line bg-scrim",
         className,
       )}
-      style={(state) => [{ width: sizes.hitMin, height: sizes.hitMin }, scaleOnPress(state), resolveStyle(style, state)]}
+      style={[{ width: sizes.hitMin, height: sizes.hitMin }, style]}
       {...rest}
     >
-      <Icon icon={icon} tone={tone ?? (onPhoto ? "onPhoto" : "ink")} weight={weight} />
-    </Pressable>
+      <Pop on={on}>
+        <Icon icon={icon} tone={tone ?? (onPhoto ? "onPhoto" : "ink")} weight={weight} />
+      </Pop>
+    </Press>
   );
   if (!glass) return button;
   // On a photo the glass is held dark and tinted with the scrim, so the on-photo icon reads over a white photo.

@@ -291,6 +291,20 @@ test("delisted events are not available through detail routes", async () => {
   db.close();
 });
 
+test("an event's picture is sent as the source's own https address, and anything else as none", async () => {
+  const db = memoryDb();
+  await runSync({ db, fetchedBySource: communitieItems([event()]) });
+  const picture = async (url: string | null) => {
+    db.prepare("UPDATE event SET image_url = ?").run(url);
+    const response = siteResponse(db, new Request("http://localhost/api/events"), () => new Date("2026-09-08T12:00:00Z"));
+    return ((await response.json()) as { events: { image_url: string | null }[] }).events[0]?.image_url;
+  };
+  expect(await picture("https://img.example.com/a.jpg")).toBe("https://img.example.com/a.jpg");
+  for (const other of [null, "", "http://img.example.com/a.jpg", "javascript:alert(1)", "https://"])
+    expect(await picture(other)).toBeNull();
+  db.close();
+});
+
 test("GET /api/events returns listing-eligible JSON with filters", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: communitieItems([event()]) });

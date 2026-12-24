@@ -2,10 +2,12 @@
 import { Stack } from "expo-router";
 import { nativeLocation } from "@/api/locationNative";
 import { nativePush } from "@/api/pushNative";
+import { useLanding } from "@/providers/landing";
 import { useLocationSharing } from "@/providers/location";
 import { useOpenHeldLink } from "@/providers/useHeldLink";
 import { useNotificationRouting } from "@/providers/useNotificationRouting";
 import { useSendStats } from "@/providers/useSendStats";
+import { ZOOMS } from "@/screens/event/ZoomLink";
 import { useColors } from "@/ui/theme";
 
 // A screen in the app that throws keeps the providers above it, so Go to Home works from here.
@@ -23,5 +25,11 @@ export default function AppLayout() {
   useLocationSharing(nativeLocation);
   useSendStats();
   useOpenHeldLink();
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} />;
+  const animation = useLanding() ? "none" : undefined;
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation }}>
+      {/* The event page grows out of its card where the phone can do that. Elsewhere it fades in and rises, not the system's slide. */}
+      <Stack.Screen name="event/[id]" options={{ animation: animation ?? (ZOOMS ? undefined : "fade_from_bottom") }} />
+    </Stack>
+  );
 }
