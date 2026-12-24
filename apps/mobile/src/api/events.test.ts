@@ -134,6 +134,18 @@ describe("a list around a place", () => {
     stop();
   });
 
+  it("asks for nothing once the list was left while the permission was read", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    let answer: (may: boolean) => void = () => undefined;
+    const query = eventsListQuery(api, near, () => new Promise((resolve) => (answer = resolve)));
+    const leave = new InfiniteQueryObserver(queryClient, query).subscribe(() => undefined);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    leave();
+    answer(true);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(net.calls).toHaveLength(0);
+  });
+
   it("asks for nothing when nobody says the place may be read", async () => {
     const { net, api, queryClient } = setup({ "GET /api/events": json(200, eventPage(EVENTS)) });
     await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, near))).rejects.toThrow();

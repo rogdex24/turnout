@@ -393,6 +393,21 @@ describe("HomeScreen", () => {
         expect(selected("area-all")).toBe(true);
       });
 
+      it.each([
+        ["is off", () => phone.enabled.mockResolvedValue(false)],
+        ["cannot be read", () => phone.permission.mockRejectedValue(new Error("no service"))],
+      ])("goes to all areas, not to an error, when a filter is picked and the phone's location %s", async (_name, change) => {
+        const app = await openNear();
+        change();
+        await fireEvent.press(screen.getByTestId("window-weekend"));
+        await settle();
+        await settle();
+        expect(screen.queryByText(common.errorGeneric)).toBeNull();
+        expect(selected("area-near")).toBe(false);
+        const last = eventCalls(app).at(-1);
+        expect([last?.has("lat"), last?.has("from")]).toEqual([false, true]);
+      });
+
       it("asks nothing about the place a pull was looking for when the permission is gone by then", async () => {
         const app = await openNear();
         forgetPlace();

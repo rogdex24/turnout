@@ -275,6 +275,22 @@ describe("counting", () => {
     expect(searches()).toEqual([{ text: "comedy", results: 2, opened: true }]);
   });
 
+  it("does not take an old press of Search for one of the same words typed again on the way to others", async () => {
+    const app = await open(finds(CATALOGUE));
+    await type("comedy");
+    await fireEvent(field(), "submitEditing");
+    await pass(20);
+    await fireEvent.press(screen.getByTestId("event-card-open-mic"));
+    await type("comed");
+    await pass(20);
+    await type("comedy");
+    await pass(50);
+    await type("jazz");
+    await pass(50);
+    const rows = await counted(app);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(1);
+  });
+
   it("counts nothing that the person did not have in front of them", async () => {
     const app = await openHeld();
     await lookFor("jazz");

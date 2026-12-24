@@ -55,6 +55,8 @@ export interface RequestOptions<T> {
   /** Public routes (config, sign-in, the catalog) send no token. Default true. */
   auth?: boolean;
   root?: "app" | "origin";
+  /** Asked right before each send, after any wait for a token. A no fails the request, and nothing goes out. */
+  maySend?: () => Promise<boolean>;
 }
 
 export interface ApiClient {
@@ -119,6 +121,11 @@ export function createApiClient({ origin, session, connectivity, transport = fet
         if (authed && session.endings() !== began) throw new ApiError("unauthorised", 401, null);
       };
       const sendInSession = async (withToken: string | null) => {
+        if (options.maySend) {
+          const may = await options.maySend();
+          checkSession();
+          if (!may) throw new Error("not allowed to send any more");
+        }
         try {
           return await send(options, withToken);
         } finally {

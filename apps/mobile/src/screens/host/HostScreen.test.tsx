@@ -135,7 +135,8 @@ it("lets a member stop following a host whose page is gone, and offers no follow
   });
   await fireEvent.press(await screen.findByLabelText(copy.followingLabel("Boardroom Club")));
   await waitFor(() => expect(app.transport.callsTo("DELETE /organisers/org-1/follow")).toHaveLength(1));
-  expect(screen.queryByTestId("host-follow")).toBeNull();
+  // The request can go out before the screen has drawn the change.
+  await waitFor(() => expect(screen.queryByTestId("host-follow")).toBeNull());
   expect(screen.getByText(copy.notFound.title)).toBeOnTheScreen();
   expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: false });
 });

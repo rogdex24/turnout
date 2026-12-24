@@ -27,8 +27,8 @@ export interface LocationNative {
   current(): Promise<Fix | null>;
 }
 
-export function putLocation(api: ApiClient, body: LocationRequest): Promise<LocationResponse> {
-  return api.request({ method: "PUT", path: "/me/location", body, schema: locationResponseSchema });
+export function putLocation(api: ApiClient, body: LocationRequest, maySend: () => Promise<boolean>): Promise<LocationResponse> {
+  return api.request({ method: "PUT", path: "/me/location", body, schema: locationResponseSchema, maySend });
 }
 
 export function deleteLocation(api: ApiClient): Promise<void> {
@@ -92,8 +92,9 @@ export async function findPlace(native: LocationNative, now: () => number = Date
  * permission alone is not enough, because it stays when one person signs out and the next one signs in.
  */
 export async function locationAllowed(prefs: KeyValueStore, native: LocationNative): Promise<boolean> {
-  if (locationAnswer(prefs) !== true) return false;
-  return (await native.permission()).status === "granted" && (await native.enabled());
+  if (locationAnswer(prefs) !== true || !(await native.enabled())) return false;
+  // The permission is read last, and this person's yes after it, so that neither is old when this answers.
+  return (await native.permission()).status === "granted" && locationAnswer(prefs) === true;
 }
 
 export interface SyncParts {
@@ -127,7 +128,7 @@ export async function syncLocation({ api, prefs, native, now = Date.now }: SyncP
   if (fix === null || !same() || !(await locationAllowed(prefs, native)) || !same()) return null;
   // The server can take the place and its answer be lost: until it answers we do not know, so a no after this is sent.
   prefs.remove(PREF_KEYS.locationSent);
-  const { area } = await putLocation(api, fix);
+  const { area } = await putLocation(api, fix, () => locationAllowed(prefs, native));
   if (!same()) return null;
   prefs.set(PREF_KEYS.locationSent, String(now()));
   return area;

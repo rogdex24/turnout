@@ -5,7 +5,7 @@ import { sameMember } from "@/api/location";
 import { nativeLocation } from "@/api/locationNative";
 import { question } from "@/copy/question";
 import { useDeps } from "@/providers/AppProviders";
-import { askForLocation } from "@/providers/location";
+import { askForLocation, askPhone } from "@/providers/location";
 import { QuestionView } from "./QuestionView";
 
 /**
@@ -32,24 +32,23 @@ export function LocationScreen() {
 
   const use = async () => {
     setAsking(true);
+    // The answer is stored even when the phone's question fails, and that is what moves the router on.
+    if (!phoneAsks) return askForLocation(deps, nativeLocation);
     const same = sameMember(deps.prefs);
     // With one button the phone's question is where they can say no. The permission can have changed since the screen came up, in the
     // phone's settings: when that question will not come, this tap is no answer yet.
-    if (phoneAsks && !(await readPhoneAsks())) {
-      setPhoneAsks(false);
-      setAsking(false);
-      return;
-    }
+    const comes = await readPhoneAsks();
     if (!same()) return;
-    // The answer is stored even when the phone's question fails, and that is what moves the router on.
-    await askForLocation(deps, nativeLocation).catch(() => undefined);
+    if (comes) return askPhone(deps, nativeLocation);
+    setPhoneAsks(false);
+    setAsking(false);
   };
   if (phoneAsks === null) return <View className="flex-1 bg-bg" />;
   return (
     <QuestionView
       icon={MapPin}
       copy={phoneAsks ? question.location : { ...question.location, note: question.location.noteNotAsked }}
-      onYes={() => void use()}
+      onYes={() => void use().catch(() => undefined)}
       onNo={phoneAsks ? undefined : () => deps.localFlags.answerLocation(false)}
       primary={phoneAsks}
       busy={asking}

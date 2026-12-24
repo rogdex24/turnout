@@ -44,9 +44,13 @@ export function fetchEventsPage(api: ApiClient, filters: EventFilters | { q: str
 export const eventsListQuery = (api: ApiClient, filters: EventFilters, mayReadPlace: () => Promise<boolean> = async () => false) =>
   infiniteQueryOptions({
     queryKey: queryKeys.eventsList(filters),
-    queryFn: async ({ pageParam }) => {
-      if (filters.lat !== undefined && !(await mayReadPlace())) throw new Error("the place may not be read any more");
-      return fetchEventsPage(api, filters, pageParam);
+    queryFn: async (context) => {
+      if (filters.lat !== undefined) {
+        // Read before the wait: it has the query cancelled once no screen shows this list, or the person signs out.
+        const { signal } = context;
+        if (!(await mayReadPlace()) || signal.aborted) throw new Error("the place may not be read any more");
+      }
+      return fetchEventsPage(api, filters, context.pageParam);
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,

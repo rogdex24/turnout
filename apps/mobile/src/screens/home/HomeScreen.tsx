@@ -41,7 +41,13 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   const today = istDate(now);
   const eventFilters = (chosen: HomeFilters) => toEventFilters(chosen, Date.parse(`${today}T12:00:00+05:30`));
   const filters = eventFilters(homeFilters);
-  const listQuery = (wanted: EventFilters) => eventsListQuery(api, wanted, () => locationAllowed(prefs, nativeLocation));
+  /** Ends Near me when the answer is no: the phone's location can be switched off with the app in front, and no return tells us. */
+  const mayReadPlace = async () => {
+    const may = await locationAllowed(prefs, nativeLocation).catch(() => false);
+    if (!may) setHomeFilters((current) => (current.near === null ? current : { ...current, near: null }));
+    return may;
+  };
+  const listQuery = (wanted: EventFilters) => eventsListQuery(api, wanted, mayReadPlace);
   const shows = useInfiniteQuery({ ...listQuery(filters), placeholderData: keepPreviousData });
 
   const names = filterNames(homeFilters).join(",");

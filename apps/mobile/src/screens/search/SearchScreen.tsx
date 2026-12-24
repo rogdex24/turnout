@@ -65,6 +65,7 @@ export function SearchScreen({ onBack, onOpenEvent, front = true }: SearchScreen
       value={value}
       onChangeText={(next) => {
         setValue(next);
+        if (searchText(next) !== submitted) setSubmitted(null);
         if (searchText(next) === "") log.cleared();
       }}
       onSubmit={() => {

@@ -5,6 +5,7 @@ import {
   forgetPlace,
   type LocationNative,
   type LocationPermission,
+  locationAllowed,
   NOTHING_SENT,
   PLACE_DEADLINE_MS,
   PLACE_MAX_AGE_MS,
@@ -230,6 +231,25 @@ describe("syncLocation", () => {
       await sync();
       expect(sent().map(([method]) => method)).toEqual(["DELETE"]);
     }
+  });
+
+  it("reads the permission last, so that nothing is waited for after it", async () => {
+    const native = phone({
+      enabled: jest.fn(async () => {
+        jest.mocked(native.permission).mockResolvedValue({ status: "denied", canAskAgain: false });
+        return true;
+      }),
+    });
+    expect(await locationAllowed(setup(native).prefs, native)).toBe(false);
+  });
+
+  it("has the client ask again once it has a token, since a refresh of the token can take long", async () => {
+    const { sync, request, prefs } = setup();
+    await sync();
+    const options = request.mock.calls[0]?.[0];
+    expect(await options?.maySend?.()).toBe(true);
+    prefs.set(PREF_KEYS.locationAnswer, "0");
+    expect(await options?.maySend?.()).toBe(false);
   });
 
   it("writes and answers nothing for the next person when the member signs out while a send is on its way", async () => {

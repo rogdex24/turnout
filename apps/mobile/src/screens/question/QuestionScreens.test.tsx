@@ -123,6 +123,32 @@ describe("the location question", () => {
     expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBe("0");
   });
 
+  it("reads the permission once for Continue, so it cannot change before the phone's question", async () => {
+    const app = await open(LocationScreen);
+    permission
+      .mockResolvedValueOnce({ status: "undetermined", canAskAgain: true })
+      .mockResolvedValue({ status: "granted", canAskAgain: true });
+    await fireEvent.press(screen.getByTestId("location-yes"));
+    await waitFor(() => expect(app.deps.localFlags.getSnapshot().locationAsked).toBe(true));
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a no that was given while Continue was still reading the permission", async () => {
+    permission.mockRejectedValueOnce(new Error("no service"));
+    const app = await open(LocationScreen);
+    let say: (answer: { status: string; canAskAgain: boolean }) => void = () => undefined;
+    permission.mockReturnValueOnce(
+      new Promise((resolve) => {
+        say = resolve;
+      }),
+    );
+    await fireEvent.press(await screen.findByTestId("location-yes"));
+    await fireEvent.press(screen.getByTestId("location-no"));
+    await act(async () => say({ status: "undetermined", canAskAgain: true }));
+    expect(app.prefs.getString(PREF_KEYS.locationAnswer)).toBe("0");
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("Continue asks the phone's question, waits for it, and moves on whatever the answer", async () => {
     let close: (answer: { status: string; canAskAgain: boolean }) => void = () => undefined;
     ask.mockImplementationOnce(

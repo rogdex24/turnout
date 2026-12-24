@@ -187,3 +187,28 @@ test("rate limited carries Retry-After", async () => {
   const error = await client.request({ path: "/me", schema }).catch((e: unknown) => e);
   expect(isApiError(error) && error.retryAfterSeconds).toBe(42);
 });
+
+test("asks whether it may still send right before each send, after every wait for a token", async () => {
+  let may = true;
+  const maySend = async () => may;
+  const slow = session({
+    accessToken: async () => {
+      may = false;
+      return "tok-1";
+    },
+  });
+  const first = setup([json(200, { ok: true })], slow);
+  await expect(first.client.request({ path: "/me/location", schema, maySend })).rejects.toThrow();
+  expect(first.calls).toHaveLength(0);
+
+  may = true;
+  const refreshed = session({
+    refreshAfterUnauthorised: async () => {
+      may = false;
+      return "tok-2";
+    },
+  });
+  const second = setup([json(401, {}), json(200, { ok: true })], refreshed);
+  await expect(second.client.request({ path: "/me/location", schema, maySend })).rejects.toThrow();
+  expect(second.calls).toHaveLength(1);
+});

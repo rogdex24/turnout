@@ -67,6 +67,12 @@ describe("askForLocation", () => {
     expect(mockTrack).not.toHaveBeenCalled();
   });
 
+  it("takes two taps at once for one yes", async () => {
+    const { deps } = await app();
+    const native = phone(unasked, granted);
+    expect(await Promise.all([askForLocation(deps, native), askForLocation(deps, native)])).toEqual(["granted", "granted"]);
+  });
+
   it("counts as asked even when the phone's question fails, and only once it has closed", async () => {
     const { deps } = await app();
     const native = phone(unasked);
