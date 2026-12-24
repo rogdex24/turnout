@@ -1045,3 +1045,12 @@ version is older than 14 days. The latest patch, 58.1.1 (2026-12-02), and the mo
 patch is removed. `jest-expo` stays at 58.0.11 and excluded, as before.
 
 These are native modules, so the change needs a new development build and a run on a phone before a release.
+
+## 2026-12-23: Bun 1.5.0
+
+Decision. Every Bun pin moves from 1.4.3 to 1.5.0: `packageManager`, `@types/bun`, the six workflows, `eas.json` and
+`deploy/setup.sh`. The `bun` package in `bun.lock` moves with them. It is only a peer of `bun-plugin-tailwind`, but
+`bun run` uses that copy, so the tests and the map bundle would have stayed on 1.4.3.
+
+Version age. 1.5.0 came out on 2026-12-18, so the 14-day rule was waived for the Bun packages only, with
+`--minimum-release-age-excludes` on that one install. `bunfig.toml` is unchanged, and no other package moved.

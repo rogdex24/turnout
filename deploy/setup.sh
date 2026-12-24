@@ -10,7 +10,7 @@
 # write the code. The admin and the sync run as turnout-production.
 set -euo pipefail
 
-BUN_VERSION=1.4.3
+BUN_VERSION=1.5.0
 LITESTREAM_VERSION=0.5.17
 : "${TURNOUT_DOMAIN:?set TURNOUT_DOMAIN}"
 

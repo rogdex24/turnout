@@ -143,7 +143,7 @@ its photo and ticket files.
 
 Files in `deploy/`:
 
-- `setup.sh` prepares a fresh Ubuntu 24.04 host as root and is safe to run again: Bun 1.4.3 and
+- `setup.sh` prepares a fresh Ubuntu 24.04 host as root and is safe to run again: Bun 1.5.0 and
   Litestream 0.5.17 checked against their release checksums, Caddy from its apt repository, the
   `turnout`, `turnout-production` and `turnout-staging` users with their `/data/<env>` directories,
   the firewall (SSH, 80 and 443 only), and the env files. It generates every secret
