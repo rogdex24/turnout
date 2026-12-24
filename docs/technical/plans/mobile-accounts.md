@@ -32,7 +32,7 @@ below has been confirmed to the engineer yet.
 | GitHub repository settings | After the public flip: ruleset with required check `ci-gate`, fork-PR approval, secret scanning, push protection | `owner` | pending: user | F21, F27 |
 | Meta Business portfolio | Business verification requested on day 1 (Mon 10-26); the dedicated number, the authentication template, the first UPI top-up and the system user token follow (S28) | `owner` for the portfolio, `billing` for the prepaid balance | pending: user | Real sign-in codes |
 | Google Group for the closed test | A group the testers join, created before the closed track on Wed 11-11 | `owner` | pending: user | F25 |
-| Apple Developer Program | No account in v1. Trigger: the user decides to launch on iOS; enroll at least 3 weeks before that release (F26) | n/a | n/a | Not needed in v1 |
+| Apple Developer Program | Needed: the first release is on both stores (`docs/technical/release-gate.md`, item 30). Enroll at least 3 weeks before it (F26) | `owner` | pending: user | The App Store build, iPhone push, app links on iOS |
 
 ## Where each secret lives
 
