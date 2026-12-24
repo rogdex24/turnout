@@ -26,12 +26,13 @@ async function open(me: MeResponse) {
   const onSignOut = jest.fn();
   const app = await createTestApp({ me, welcomeSeen: true, routes: { "PUT /me/location": json(200, { area: "abids" }) } });
   app.queryClient.setQueryData(["me"], me);
-  await render(
+  const tab = (front: boolean) => (
     <AppProviders deps={app.deps}>
-      <YouScreen onOpen={onOpen} onSignOut={onSignOut} />
-    </AppProviders>,
+      <YouScreen front={front} onOpen={onOpen} onSignOut={onSignOut} />
+    </AppProviders>
   );
-  return { ...app, onOpen, onSignOut };
+  const { rerender } = await render(tab(true));
+  return { ...app, onOpen, onSignOut, setFront: (front: boolean) => rerender(tab(front)) };
 }
 
 describe("YouScreen", () => {
@@ -164,6 +165,18 @@ describe("YouScreen", () => {
       await back();
       expect(await row(on)).toBeOnTheScreen();
       expect(screen.queryByText(home.near.off)).toBeNull();
+    });
+
+    it("says On when the person turned on Near me in another tab", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      const app = await open(meFixture());
+      app.deps.localFlags.answerLocation(false);
+      await back();
+      await row(off);
+      await app.setFront(false);
+      app.deps.localFlags.answerLocation(true);
+      await app.setFront(true);
+      expect(await row(on)).toBeOnTheScreen();
     });
 
     it("reads the phone again when the person comes back from its settings", async () => {

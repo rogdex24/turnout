@@ -12,11 +12,18 @@ import { useMe } from "@/providers/hooks";
 import { askForLocation, shareLocation } from "@/providers/location";
 import { type YouTarget, YouView } from "./YouView";
 
+export interface YouScreenProps {
+  onOpen: (target: YouTarget) => void;
+  onSignOut: () => void;
+  /** False while another tab is in front: this one stays mounted, and Near me on Home can change what it says. */
+  front?: boolean;
+}
+
 /**
  * The You tab on the real account. "Share usage data" is a choice kept on this phone; turning it off stops PostHog and Sentry.
  * Location reads what the phone allows when the tab opens and each time the person comes back from the phone's settings.
  */
-export function YouScreen({ onOpen, onSignOut }: { onOpen: (target: YouTarget) => void; onSignOut: () => void }) {
+export function YouScreen({ onOpen, onSignOut, front = true }: YouScreenProps) {
   const deps = useDeps();
   const { prefs } = deps;
   const me = useMe().data;
@@ -26,6 +33,7 @@ export function YouScreen({ onOpen, onSignOut }: { onOpen: (target: YouTarget) =
     queryKey: queryKeys.locationAccess(),
     queryFn: async () => ({ allowed: await locationAllowed(prefs, nativeLocation), phoneOn: await nativeLocation.enabled() }),
     networkMode: "always",
+    subscribed: front,
   });
   const [tapped, setTapped] = useState(false);
 
