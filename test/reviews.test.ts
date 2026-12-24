@@ -5,6 +5,7 @@ import { apiResponse } from "../src/admin/server.js";
 import { runTickerPass } from "../src/app-api/index.js";
 import { attachEvent, createOrganiser, createSeries } from "../src/catalog/organiser.js";
 import { reviewRollup, visibleReviews } from "../src/catalog/reviews.js";
+import { recordClick } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { eventEndsAt, reviewRequestAt, reviewWindow } from "../src/social/model/review.js";
 import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
@@ -290,6 +291,23 @@ describe("the review request", () => {
     }
     expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(2);
     expect(queueReviewRequests(t.db, t.clock(), t.app.config.tunables)).toBe(0);
+  });
+
+  test("also goes to a member who tapped to book, but not twice to one who tapped twice, saved it and went", async () => {
+    const { t, me, other, mine } = await world();
+    await mine.attend("ev-past");
+    const at = t.clock();
+    t.db
+      .query("INSERT INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?1, 'ev-past', ?2, ?2)")
+      .run(me.memberId, at.toISOString());
+    for (const memberId of [me.memberId, me.memberId, other.memberId, null]) {
+      recordClick(t.db, { eventId: "ev-past", channel: memberId ? "app" : "web", memberId, anonId: null, refCode: null, now: at });
+    }
+    expect(queueReviewRequests(t.db, at, t.app.config.tunables)).toBe(2);
+    expect(queueReviewRequests(t.db, at, t.app.config.tunables)).toBe(0);
+    expect(t.db.query("SELECT member_id AS id FROM notice WHERE kind = 'review_request' ORDER BY id").all()).toEqual(
+      [me.memberId, other.memberId].sort().map((id) => ({ id })),
+    );
   });
 
   test("is not sent after the review window closes", async () => {

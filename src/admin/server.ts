@@ -11,7 +11,10 @@ import {
   findAccountByPhone,
   getAccount,
   getEvent,
+  getHostNumbers,
+  getNumbers,
   getRun,
+  getSearches,
   HttpError,
   liftBanAction,
   listAdminReels,
@@ -69,6 +72,8 @@ export interface AdminContext {
   files?: AdminFiles | null;
   /** The same BAN_PEPPER as the app. Without it the ban and lift routes answer 503: a number hashed with another pepper would never match. */
   banPepper?: string | null;
+  /** Our own accounts (`STATS_EXCLUDED_MEMBERS`, the app's value), left out of the numbers. */
+  excludedMembers?: readonly string[];
   now?: () => Date;
   /** When set, every request must carry `Authorization: Bearer <token>`. */
   token?: string;
@@ -167,6 +172,13 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/bans\/lift$/, async (c, r) => json(liftBanAction(c.write, c.banPepper, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/notices$/, (c, _r, url) => json(listFailedNotices(c.read, url.searchParams))],
   ["GET", /^\/api\/coming-alone$/, (c) => json(listComingAlone(c.read, clock(c)()))],
+  ["GET", /^\/api\/numbers$/, (c, _r, url) => json(getNumbers(c.read, url.searchParams, clock(c)(), c.excludedMembers ?? []))],
+  [
+    "GET",
+    /^\/api\/numbers\/([^/]+)$/,
+    (c, _r, url, [id]) => json(getHostNumbers(c.read, id, url.searchParams, clock(c)(), c.excludedMembers ?? [])),
+  ],
+  ["GET", /^\/api\/searches$/, (c, _r, url) => json(getSearches(c.read, url.searchParams, clock(c)()))],
   ["GET", /^\/api\/reels$/, (c) => json(listAdminReels(c.read))],
   ["POST", /^\/api\/reels$/, async (c, r) => json(addReelAction(c.write, await readJson(r), clock(c)()), 201)],
   ["POST", /^\/api\/reels\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishReelAction(c.write, id, clock(c)()))],

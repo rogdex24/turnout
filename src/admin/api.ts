@@ -40,7 +40,8 @@ import {
   unpublishReel,
 } from "../social/operator.js";
 import { moderationList } from "../social/reviews.js";
-import { endOfDayIst, startOfDayIst } from "../utils/time.js";
+import { type DayRange, hostNumbers, overview, searchNumbers } from "../social/statsReads.js";
+import { addDaysToDate, endOfDayIst, formatIstDate, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { isUuid } from "../utils/uuid.js";
 import type { AdminFiles } from "./files.js";
 import { hiddenReasons, IS_LISTED_SQL } from "./reasons.js";
@@ -680,4 +681,71 @@ export function replyToReviewAction(db: Database, reviewId: string, body: unknow
     throw result.error === "not_found" ? new HttpError(404, "no such review") : new HttpError(409, "this review already has a reply");
   }
   return { reviewId, replied: true as const };
+}
+
+// ---- numbers and searches ----
+
+const RANGE_DAYS_MAX = 366;
+
+/** The IST days to count: `from` and `to`, or the last `days` ending today. */
+function rangeParams(params: URLSearchParams, now: Date): DayRange {
+  const from = dateParam(params, "from");
+  const to = dateParam(params, "to");
+  if (from === undefined && to === undefined) {
+    const today = istCalendarDate(now);
+    return { from: addDaysToDate(today, 1 - intParam(params, "days", 30, 1, RANGE_DAYS_MAX)), to: today };
+  }
+  if (from === undefined || to === undefined) throw bad("from and to go together");
+  if (from > to) throw bad("from is after to");
+  if (to >= addDaysToDate(from, RANGE_DAYS_MAX)) throw bad(`a range is at most ${RANGE_DAYS_MAX} days`);
+  return { from, to };
+}
+
+export function getNumbers(db: Database, params: URLSearchParams, now: Date, excluded: readonly string[]) {
+  const range = rangeParams(params, now);
+  return { range, ...overview(db, range, excluded) };
+}
+
+/** One host's numbers, with the message the operator sends them. */
+export function getHostNumbers(db: Database, hostId: string, params: URLSearchParams, now: Date, excluded: readonly string[]) {
+  const range = rangeParams(params, now);
+  const numbers = hostNumbers(db, hostId, range, excluded);
+  if (numbers === null) throw new HttpError(404, "no such host");
+  return { range, ...numbers, summary: hostSummary(numbers, range) };
+}
+
+const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;
+const people = (n: number): string => count(n, "person", "people");
+
+/** The totals as plain text for WhatsApp. Totals only: nothing by area goes to a host in writing. A line with nothing to say is left out. */
+function hostSummary(numbers: NonNullable<ReturnType<typeof hostNumbers>>, { from, to }: DayRange): string {
+  const { host, eventViews, pageViews, reelSeen, reelWatched, openedFromReel, booking, website, instagram, reviews } = numbers;
+  const day = (date: string) => formatIstDate(startOfDayIst(date));
+  const lines: [number, string][] = [
+    [eventViews.people, `Your events: ${people(eventViews.people)} looked, ${count(eventViews.times, "time")} in all`],
+    [pageViews.people, `Your host page: ${people(pageViews.people)} looked`],
+    [
+      reelSeen.people,
+      `Your reels: ${people(reelSeen.people)} saw one, ${reelWatched.people} watched, ${openedFromReel.people} opened the event`,
+    ],
+    [numbers.saves, `Events saved: ${count(numbers.saves, "time")}`],
+    [numbers.followers, `New followers: ${numbers.followers}`],
+    [booking.times, `Tapped to book: ${people(booking.people)}, ${count(booking.times, "tap")}`],
+    [website.times, `Went to your website: ${count(website.times, "tap")}`],
+    [instagram.times, `Went to your Instagram: ${count(instagram.times, "tap")}`],
+    [numbers.went, `Said they went: ${numbers.went}`],
+    [reviews.count, `Reviews: ${reviews.count}, average ${reviews.average} out of 5`],
+  ];
+  const said = lines.filter(([n]) => n > 0).map(([, line]) => line);
+  return [
+    `${host.name} on Turnout`,
+    from === to ? day(from) : `${day(from)} to ${day(to)}`,
+    "",
+    ...(said.length > 0 ? [...said, "", "One person counts once a day."] : ["Nothing to count in these days yet."]),
+  ].join("\n");
+}
+
+export function getSearches(db: Database, params: URLSearchParams, now: Date) {
+  const range = rangeParams(params, now);
+  return { range, ...searchNumbers(db, range, textParam(params, "area") ?? null) };
 }

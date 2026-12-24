@@ -67,6 +67,9 @@ export function readFilters(url: URL): ListingFilters {
   filters.lat = number("lat");
   filters.lng = number("lng");
   filters.radiusKm = number("radius_km");
+  const sort = value("sort");
+  if (sort !== null && sort !== "time") throw new PublicInputError("invalid sort");
+  filters.sortByTime = sort === "time";
   filters.organiserId = value("organiser");
   if (filters.organiserId !== null && !/^[A-Za-z0-9_-]{1,64}$/.test(filters.organiserId)) throw new PublicInputError("invalid organiser");
   for (const facet of TAG_FACETS) {
@@ -176,6 +179,10 @@ function queryEvents(
   if (filters.newcomerFriendly) {
     clauses.push(`organiser_id IN (${WELCOMING_HOSTS_SQL})`);
   }
+  if (filters.eventIds) {
+    clauses.push("id IN (SELECT value FROM json_each(?))");
+    params.push(JSON.stringify(filters.eventIds));
+  }
 
   const wantDistance = filters.lat != null && filters.lng != null;
   if (after?.kind === "time") {
@@ -203,7 +210,10 @@ function queryEvents(
         km: haversineKm(lat, lng, row.latitude!, row.longitude!),
       }));
     const filtered = filters.radiusKm != null ? withDist.filter((x) => x.km <= filters.radiusKm!) : withDist;
-    filtered.sort((a, b) => a.km - b.km || a.row.startsAt.localeCompare(b.row.startsAt) || a.row.id.localeCompare(b.row.id));
+    // The rows arrive in time order, and a time cursor has already cut them.
+    if (!filters.sortByTime) {
+      filtered.sort((a, b) => a.km - b.km || a.row.startsAt.localeCompare(b.row.startsAt) || a.row.id.localeCompare(b.row.id));
+    }
     const remaining =
       after?.kind === "distance"
         ? filtered.filter(
@@ -222,21 +232,25 @@ export function queryListingEvents(db: Database, filters: ListingFilters, now: N
   return queryEvents(db, filters, now, limit, defaultDays, null);
 }
 
-/** How far ahead a host's dates list by default, on its page and in the API. */
-export const ORGANISER_DAYS = 60;
+/** How far ahead a search and a host's dates look: everything listed. A source may list this far (`MAX_DAYS_FROM_NOW`, in ingestion). */
+export const ALL_DAYS = 400;
 
-/** The API's page. A week ahead by default; a host's dates (`organiser=`) look further, as its page does. */
+/** The API's page. A week ahead by default; a host's (`organiser=`) are all of its dates, as on its page. */
 export function queryEventPage(db: Database, filters: ListingFilters, now: NowFn, limit: number, after: EventCursor | null): EventCard[] {
-  return queryEvents(db, filters, now, limit, filters.organiserId ? ORGANISER_DAYS : 7, after);
+  return queryEvents(db, filters, now, limit, filters.organiserId ? ALL_DAYS : 7, after);
 }
 
+/** Whether a page is ordered, and so paged, by distance. */
+export const ordersByDistance = (filters: ListingFilters): boolean => filters.lat !== null && !filters.sortByTime;
+
 export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCursor {
-  if (filters.lat !== null && filters.lng !== null) {
+  if (ordersByDistance(filters)) {
     return {
       kind: "distance",
       startsAt: row.startsAt,
       id: row.id,
-      distance: haversineKm(filters.lat, filters.lng, row.latitude!, row.longitude!),
+      // readFilters takes lat and lng together, and a row without a point is not in a page ordered by distance.
+      distance: haversineKm(filters.lat!, filters.lng!, row.latitude!, row.longitude!),
     };
   }
   return { kind: "time", startsAt: row.startsAt, id: row.id };

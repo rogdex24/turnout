@@ -244,7 +244,8 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
     };
     if (found.route.auth === "member") {
       context.member = await requireMember(context, found.route.allowSuspended === true);
-      member = memberHash(context.member.member.id);
+      // A search row has the hour it was typed in and no member, so the line of the request that brought it names none either.
+      if (route !== "/stats") member = memberHash(context.member.member.id);
     }
     response = await found.route.handler(context);
   } catch (error) {

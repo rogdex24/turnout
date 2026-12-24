@@ -11,6 +11,14 @@ export function readLimit(url: URL): number {
   return Math.min(limit, 200);
 }
 
+/** What the reader searched for (`q`), or null when there is none. */
+export function readSearch(url: URL): string | null {
+  const q = url.searchParams.get("q")?.trim();
+  if (!q) return null;
+  if (q.length > 100) throw new PublicInputError("invalid q");
+  return q;
+}
+
 export function readCursor(url: URL, byDistance: boolean): EventCursor | null {
   const token = url.searchParams.get("cursor");
   if (token === null) return null;

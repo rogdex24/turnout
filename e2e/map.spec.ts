@@ -139,6 +139,33 @@ test("submitting a filter keeps the chosen grouping", async ({ page }) => {
   await expect(page.locator("#panel .vh").first()).toHaveText(/^1 event/);
 });
 
+test("a search is reported once with its results, and again when an event is opened from it", async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  await page.route("**/api/search-log", (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  const search = async (text: string) => {
+    await page.getByRole("searchbox", { name: "Search events" }).fill(text);
+    await page.keyboard.press("Enter");
+  };
+  // A page opened with a search is a shared link or a reload, not someone searching.
+  await openMap(page, "/map?q=derby");
+  await search("jazz");
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), text: "jazz", results: 1, openedEventId: null });
+  // Another filter keeps the search, so there is nothing new to say.
+  await page.getByRole("link", { name: "Tonight", exact: true }).click();
+  await page.getByRole("link", { name: "Next 7 days" }).click();
+  await page.locator('#panel [data-event="e1"]').first().click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toEqual({ ...sent[0], openedEventId: "e1" });
+  await search("zebra");
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[2]).toMatchObject({ text: "zebra", results: 0, openedEventId: null });
+  expect(sent[2]?.id).not.toBe(sent[0]?.id);
+});
+
 test.describe("when the basemap fails", () => {
   test.use({ basemap: "fail" });
 

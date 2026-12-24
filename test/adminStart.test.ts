@@ -4,18 +4,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { migrate } from "../src/migrate.js";
+import { setEventSaved } from "../src/social/activity.js";
+import { seedMember, seedShow } from "./helpers/socialFixture.js";
 
 /** Runs the real `admin` command in a child: the UI bundler reads the project's tsconfig, which a test runner process does not. */
-async function launch(env: Record<string, string>) {
+async function launch(env: Record<string, string>, seed?: (db: Database) => Record<string, string>) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "admin-start-"));
   const dbPath = path.join(dir, "db.sqlite");
   const db = new Database(dbPath, { create: true, strict: true });
   migrate(db);
+  const seeded = seed?.(db);
   db.close();
 
   const port = 40000 + Math.floor(Math.random() * 20000);
   const child = Bun.spawn(["bun", "run", "src/cli.ts", "admin", "--db", dbPath, "--port", String(port)], {
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...env, ...seeded },
     stdout: "ignore",
     stderr: "pipe",
   });
@@ -49,7 +52,27 @@ test("the panel binds to loopback by default and serves the page shell and API",
     expect(bundle.status).toBe(200);
     expect(await bundle.text()).toContain("New run"); // the app compiled, not an error stub
     expect((await fetch(`${base}/api/sources`)).status).toBe(200);
+    // Every page in the sidebar opens from its own address too, not only by a click.
+    const sidebar = [...fs.readFileSync("src/admin/ui/App.tsx", "utf8").matchAll(/\{ to: "([^"]+)"/g)].map((match) => match[1]);
+    expect(sidebar).toContain("/numbers");
+    for (const page of [...sidebar, "/numbers/some-host"]) expect([page, (await fetch(`${base}${page}`)).status]).toEqual([page, 200]);
     expect((await fetch(`${base}/nowhere`)).status).toBe(404);
+  } finally {
+    stop();
+  }
+}, 30_000);
+
+test("the numbers leave out the members in STATS_EXCLUDED_MEMBERS", async () => {
+  const { port, stop } = await launch({}, (db) => {
+    const now = new Date();
+    seedShow(db, { id: "ev-1", startsAt: now.toISOString() });
+    const [ours, asha] = [0, 1].map((phoneIndex) => seedMember(db, now, { phoneIndex })) as [string, string];
+    for (const member of [ours, asha]) setEventSaved(db, member, "ev-1", true, now);
+    return { STATS_EXCLUDED_MEMBERS: ` ${ours},` };
+  });
+  try {
+    await ready(port);
+    expect(await (await fetch(`http://127.0.0.1:${port}/api/numbers`)).json()).toMatchObject({ saves: 1 });
   } finally {
     stop();
   }

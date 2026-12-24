@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { addDays } from "../social/dates.js";
 import { purgeErasedConsent } from "../social/deletion.js";
 import { allPhotoKeys } from "../social/profiles.js";
+import { deletePastSalts } from "../social/stats.js";
 import { sweepOrphans } from "../utils/objectStore.js";
 import { checkOtpSpend, OTP_SENDS_KEY } from "./alerts.js";
 import type { AppContext } from "./context.js";
@@ -24,6 +25,8 @@ function referencedFileKeys(db: Database): Set<string> {
 const OPERATOR_ACTION_DAYS = 365;
 /** A sent alert only has to outlast its hourly throttle. */
 const ALERT_SENT_DAYS = 30;
+/** A year, so one season can be compared with the next. The privacy notice says so. */
+const SEARCH_LOG_DAYS = 365;
 
 /** Rows that have done their job: old challenges, sessions long past their use, and counters whose window is over. */
 export function sweepRows(db: Database, now: Date, revokedRetentionDays: number, noticeRetentionDays = 30): void {
@@ -44,6 +47,7 @@ export function sweepRows(db: Database, now: Date, revokedRetentionDays: number,
   })();
   db.query("DELETE FROM alert_sent WHERE sent_at < ?").run(addDays(now, -ALERT_SENT_DAYS).toISOString());
   db.query("DELETE FROM operator_action WHERE created_at < ?").run(addDays(now, -OPERATOR_ACTION_DAYS).toISOString());
+  db.query("DELETE FROM search_log WHERE at < ?").run(addDays(now, -SEARCH_LOG_DAYS).toISOString());
 }
 
 /**
@@ -67,6 +71,8 @@ export async function housekeeping(app: AppContext): Promise<void> {
   const steps: (() => unknown)[] = [
     () => sweepRows(app.db, now, app.config.tunables.session.revokedRetentionDays, app.config.tunables.noticeRetentionDays),
     () => purgeErasedConsent(app.db, now),
+    // On its own, so no other step can keep it from running: the privacy notice promises it.
+    () => deletePastSalts(app.db, now),
     () => checkOtpSpend(app.db, now, app.alerts, app.config.tunables),
     () => sweepFiles(app, now),
   ];

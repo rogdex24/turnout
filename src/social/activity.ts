@@ -164,14 +164,17 @@ export interface Click {
   now: Date;
 }
 
-/**
- * Records an opened booking link and returns where it goes: the event's booking link when the event is listed and has a web
- * link, else null and nothing is recorded.
- */
-export function recordClick(db: Database, click: Click): string | null {
-  const row = db.query("SELECT booking_url FROM listable_event WHERE id = ?").get(click.eventId) as { booking_url: string | null } | null;
+/** An event's booking link when the event is listed and has a web link, else null. */
+export function bookingLink(db: Database, eventId: string): string | null {
+  const row = db.query("SELECT booking_url FROM listable_event WHERE id = ?").get(eventId) as { booking_url: string | null } | null;
   const target = row?.booking_url ?? null;
-  if (target === null || !/^https?:\/\//i.test(target) || !URL.canParse(target)) return null;
+  return target !== null && /^https?:\/\//i.test(target) && URL.canParse(target) ? target : null;
+}
+
+/** Records an opened booking link and returns where it goes. Null, and nothing recorded, when the event has no `bookingLink`. */
+export function recordClick(db: Database, click: Click): string | null {
+  const target = bookingLink(db, click.eventId);
+  if (target === null) return null;
   db.query("INSERT INTO outbound_click (id, event_id, member_id, anon_id, channel, ref_code, at) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
     ulid(click.now),
     click.eventId,

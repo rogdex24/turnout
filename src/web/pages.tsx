@@ -5,12 +5,12 @@ import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
 import {
+  ALL_DAYS,
   collapseRuns,
   facetCounts,
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
-  ORGANISER_DAYS,
   queryListingEvents,
   readFilters,
 } from "./queries.js";
@@ -19,7 +19,7 @@ import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn } from "./types.js";
+import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 
 export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
@@ -187,7 +187,7 @@ export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog
   return htmlResponse(renderListing(rows, filters, facetCounts(db, filters, now, defaultDays), now, prog.title, prog.lede));
 }
 
-export function detailPage(db: Database, publicId: string, origin: string): Response {
+export function detailPage(db: Database, publicId: string, origin: string, onView?: OnView): Response {
   const row = loadEligibleEvent(db, publicId);
   if (!row) return htmlResponse(notFoundPage(), 404);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
@@ -195,28 +195,29 @@ export function detailPage(db: Database, publicId: string, origin: string): Resp
     organiserId: string | null;
     seriesId: string | null;
   };
-  return htmlResponse(
-    renderDetail(row, loadNewcomerDetails(db, row.id), origin, {
-      rollup: reviewRollup(db, "event", row.id),
-      reviews,
-      host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
-      series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
-    }),
-  );
+  const rollups = {
+    rollup: reviewRollup(db, "event", row.id),
+    reviews,
+    host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
+    series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
+  };
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups);
+  onView?.("event", row.id);
+  return htmlResponse(html);
 }
 
-export function organiserPage(db: Database, url: URL, now: NowFn, slug: string): Response {
+export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, onView?: OnView): Response {
   const organiser = loadPublicOrganiser(db, slug);
   if (!organiser) return htmlResponse(notFoundPage(), 404);
   const filters = readFilters(url);
   filters.organiserId = organiser.id;
-  const rows = queryListingEvents(db, filters, now, 200, ORGANISER_DAYS);
-  return htmlResponse(
-    renderDocument({
-      title: organiser.name,
-      children: <OrganiserPage organiser={organiser} entries={collapseRuns(rows)} rating={reviewRollup(db, "organiser", organiser.id)} />,
-    }),
-  );
+  const rows = queryListingEvents(db, filters, now, 200, ALL_DAYS);
+  const html = renderDocument({
+    title: organiser.name,
+    children: <OrganiserPage organiser={organiser} entries={collapseRuns(rows)} rating={reviewRollup(db, "organiser", organiser.id)} />,
+  });
+  onView?.("host", organiser.id);
+  return htmlResponse(html);
 }
 
 /** The latest visible reviews an event page shows under its rating. */

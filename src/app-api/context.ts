@@ -15,7 +15,7 @@ export interface LogEntry {
   route: string;
   status: number;
   ms: number;
-  /** A short SHA-256 of the member id, or absent when the request was not signed in. */
+  /** A short SHA-256 of the member id, or absent when the request was not signed in or was `/stats`, which brings searches. */
   member?: string;
   /** For a failure nobody expected: the error's class name, nothing else. */
   error?: string;

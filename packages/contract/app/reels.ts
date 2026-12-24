@@ -23,6 +23,8 @@ export const reelSchema = z.object({
   startsAt: z.string(),
   /** The event has a date but no advertised time (the catalogue's `is_all_day`). Optional so an older server still parses. */
   isAllDay: z.boolean().optional(),
+  /** The event's host, when it has one. Optional so an older server still parses. */
+  hostId: z.string().nullable().optional(),
   /** The caller saved it. */
   saved: z.boolean(),
 });

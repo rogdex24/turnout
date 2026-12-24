@@ -1,16 +1,26 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { followsResponseSchema, savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { noticeListResponseSchema } from "@turnout/contract/app/notices";
-import { outboundRedirect, runTickerPass } from "../src/app-api/index.js";
+import { createAlerts } from "../src/app-api/alerts.js";
+import { countSiteView, outboundRedirect, runTickerPass, searchLogResponse } from "../src/app-api/index.js";
+import { migrate } from "../src/migrate.js";
 import { queueEventReminders, queueNewDateNotices } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
+import { openDb } from "../src/utils/openDb.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
 import { seedShow } from "./helpers/socialFixture.js";
 
 const HOUR = 3_600_000;
 const at = (t: TestApp, hours: number) => new Date(t.clock().getTime() + hours * HOUR).toISOString();
+const BROWSER = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36";
+/** A booking link opened by a person's browser. */
+const go = (path: string, headers: Record<string, string> = {}, method = "GET") =>
+  new Request(`http://localhost/go/${path}`, { method, headers: { "user-agent": BROWSER, ...headers } });
 const count = (db: Database, sql: string, ...args: string[]) => (db.query(sql).get(...args) as { n: number }).n;
 
 // Every series in these tests belongs to org-1, which is always seeded first.
@@ -23,8 +33,8 @@ function seedHost(db: Database, kind: "organiser" | "series", id: string): void 
   }
 }
 
-async function world() {
-  const t = await testApp();
+async function world(db?: Database) {
+  const t = await testApp({ db });
   seedShow(t.db, { id: "ev-soon", title: "Soon", startsAt: at(t, 48) });
   seedShow(t.db, { id: "ev-past", title: "Past", startsAt: at(t, -2) });
   t.db.query("UPDATE event SET booking_url = 'https://tickets.example/' || id").run();
@@ -123,13 +133,14 @@ describe("outbound clicks", () => {
 
   test("/go/:eventId counts the click under a random visitor id and redirects to the booking link", async () => {
     const { t } = await world();
-    const first = outboundRedirect(t.app, new Request("http://localhost/go/ev-soon?ref=partner1"));
+    const first = outboundRedirect(t.app, go("ev-soon?ref=partner1"), null);
     expect(first.status).toBe(302);
-    expect(first.headers.get("location")).toBe("https://tickets.example/ev-soon");
+    // The host sees us as the source in their own numbers.
+    expect(first.headers.get("location")).toBe("https://tickets.example/ev-soon?utm_source=turnout&utm_medium=referral");
     const cookie = first.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(/^turnout_anon=[0-9a-f-]{36}; Path=\/go; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax$/);
     const anon = cookie.split(";")[0] as string;
-    const again = outboundRedirect(t.app, new Request("http://localhost/go/ev-soon/?ref=no%20good", { headers: { cookie: anon } }));
+    const again = outboundRedirect(t.app, go("ev-soon/?ref=no%20good", { cookie: anon }), null);
     expect(again.status).toBe(302);
     expect(again.headers.get("set-cookie")).toBeNull();
     const rows = t.db.query("SELECT member_id, anon_id, channel, ref_code FROM outbound_click ORDER BY id").all();
@@ -140,12 +151,92 @@ describe("outbound clicks", () => {
     ]);
   });
 
+  test("a member past 60 taps in an hour gets the same answer and is not counted, until the next hour", async () => {
+    const { t, me } = await world();
+    const tap = () => t.call("POST", "/events/ev-soon/click", { token: me.token, body: {} });
+    for (let i = 0; i < 65; i++) expect((await tap()).status).toBe(204);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(60);
+    expect((await t.call("POST", "/events/nope/click", { token: me.token, body: {} })).status).toBe(404);
+    t.clock.advance(HOUR);
+    const { accessToken } = await t.signIn(me.phone);
+    await t.call("POST", "/events/ev-soon/click", { token: accessToken, body: {} });
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(61);
+  });
+
+  test("/go counts at most 100 taps on one event from one address a day, and still redirects", async () => {
+    const { t } = await world();
+    const from = (ip: string) => outboundRedirect(t.app, go("ev-soon", { "x-forwarded-for": ip }), "127.0.0.1").status;
+    for (let i = 0; i < 105; i++) expect(from("203.0.113.7")).toBe(302);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(100);
+    expect(from("203.0.113.8")).toBe(302);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(101);
+    expect(t.alerts.sent).toEqual([]);
+  });
+
+  test("a click, a view or a map search that cannot be written holds nothing up: the redirect goes out and the operator is told", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "go-"));
+    try {
+      const file = path.join(dir, "app.sqlite");
+      const other = openDb(file);
+      migrate(other);
+      const { t } = await world(openDb(file));
+      const alerts: string[] = [];
+      // The real alerts: they write to the locked database too.
+      const write = (line: string) => alerts.push(line);
+      t.app.alerts = createAlerts({ db: t.db, now: t.clock, fetch: async () => new Response(), webhookUrl: null, write });
+      other.exec("BEGIN IMMEDIATE");
+      const started = performance.now();
+      const response = outboundRedirect(t.app, go("ev-soon"), "127.0.0.1");
+      countSiteView(t.app, go("ev-soon"), "127.0.0.1", "event", "ev-soon");
+      const headers = { "user-agent": BROWSER, "sec-fetch-site": "same-origin" };
+      const body = JSON.stringify({ id: crypto.randomUUID(), text: "trek", results: 0, openedEventId: null });
+      const search = new Request("http://localhost/api/search-log", { method: "POST", headers, body });
+      expect((await searchLogResponse(t.app, search, "127.0.0.1")).status).toBe(500);
+      expect(performance.now() - started).toBeLessThan(2000);
+      expect([response.status, response.headers.get("location")?.split("?")[0]]).toEqual([302, "https://tickets.example/ev-soon"]);
+      expect(t.logs.slice(-3)).toMatchObject([
+        { route: "go", status: 500, code: "SQLITE_BUSY" },
+        { route: "site-view", status: 500, code: "SQLITE_BUSY" },
+        { route: "search-log", status: 500, code: "SQLITE_BUSY" },
+      ]);
+      expect(alerts).toHaveLength(3);
+      expect(alerts[0]).toContain("site_stats go");
+      other.exec("ROLLBACK");
+      // Every other write still waits its five seconds.
+      expect(t.db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 5000 });
+      outboundRedirect(t.app, go("ev-soon"), "127.0.0.1");
+      expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(1);
+      for (const db of [other, t.db]) db.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a bot, a request with no user agent, a prefetch and a HEAD get the redirect, with no click and no cookie", async () => {
+    const { t } = await world();
+    const requests = [
+      go("ev-soon", { "user-agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" }),
+      go("ev-soon", { "user-agent": "WhatsApp/2.23.20.0 A" }),
+      go("ev-soon", { "user-agent": "" }),
+      go("ev-soon", { "sec-purpose": "prefetch" }),
+      go("ev-soon", {}, "HEAD"),
+    ];
+    for (const request of requests) {
+      const response = outboundRedirect(t.app, request, null);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("location")).toStartWith("https://tickets.example/ev-soon?utm_source=turnout");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    expect(outboundRedirect(t.app, go("nope", {}, "HEAD"), null).status).toBe(404);
+    expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(0);
+  });
+
   test("/go refuses an unknown event, an event with no web link, and a write method, and records nothing", async () => {
     const { t } = await world();
     t.db.query("UPDATE event SET booking_url = 'javascript:alert(1)' WHERE id = 'ev-soon'").run();
-    expect(outboundRedirect(t.app, new Request("http://localhost/go/ev-soon")).status).toBe(404);
-    expect(outboundRedirect(t.app, new Request("http://localhost/go/nope")).status).toBe(404);
-    expect(outboundRedirect(t.app, new Request("http://localhost/go/ev-past", { method: "POST" })).status).toBe(405);
+    expect(outboundRedirect(t.app, go("ev-soon"), null).status).toBe(404);
+    expect(outboundRedirect(t.app, go("nope"), null).status).toBe(404);
+    expect(outboundRedirect(t.app, go("ev-past", {}, "POST"), null).status).toBe(405);
     expect(count(t.db, "SELECT COUNT(*) AS n FROM outbound_click")).toBe(0);
   });
 });

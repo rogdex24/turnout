@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { request, useApi } from "../api";
+import { Link } from "../router";
 import type { Organiser, OrganisersResponse, Series } from "../types";
 
 /** Radix Select has no empty value, so "no choice" is this. */
@@ -157,14 +158,22 @@ export function OrganisersPage() {
           {organiser.isPartner && <Badge variant="secondary">partner</Badge>}
         </span>
       ),
+      className: "max-w-56 whitespace-normal",
     },
-    { header: "Slug", cell: (organiser) => <code className="text-xs">/o/{organiser.slug}</code> },
+    { header: "Slug", cell: (organiser) => <code className="text-xs">/o/{organiser.slug}</code>, className: "max-w-48 truncate" },
     { header: "Newcomer note", cell: (organiser) => organiser.newcomerNote ?? "-", className: "max-w-64 truncate" },
     { header: "Active events", cell: (organiser) => organiser.activeEvents, className: "text-right" },
     {
       header: "",
       className: "text-right",
-      cell: (organiser) => data && <EditOrganiser key={organiser.updatedAt} organiser={organiser} vocab={data} saved={reload} />,
+      cell: (organiser) => (
+        <div className="flex justify-end gap-1">
+          <Button asChild size="sm" variant="outline">
+            <Link to={`/numbers/${organiser.id}`}>Numbers</Link>
+          </Button>
+          {data && <EditOrganiser key={organiser.updatedAt} organiser={organiser} vocab={data} saved={reload} />}
+        </div>
+      ),
     },
   ];
 

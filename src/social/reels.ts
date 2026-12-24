@@ -12,6 +12,7 @@ interface ReelQueryRow {
   event_title: string;
   starts_at: string;
   time_kind: "timed" | "date-only";
+  organiser_id: string | null;
   saved: number;
 }
 
@@ -34,7 +35,7 @@ export function listReels(
 ): { reels: Reel[]; next: string | null } {
   const rows = db
     .query(
-      `SELECT r.id, r.shortcode, e.id AS event_id, e.title AS event_title, e.starts_at, e.time_kind,
+      `SELECT r.id, r.shortcode, e.id AS event_id, e.title AS event_title, e.starts_at, e.time_kind, e.organiser_id,
               EXISTS (SELECT 1 FROM reel_save s WHERE s.reel_id = r.id AND s.member_id = ?1) AS saved
        FROM reel r JOIN listable_event e ON e.id = r.event_id
        WHERE ${VISIBLE_REEL} AND (?4 IS NULL OR r.id < ?4)
@@ -51,6 +52,7 @@ export function listReels(
       eventTitle: row.event_title,
       startsAt: row.starts_at,
       isAllDay: row.time_kind === "date-only",
+      hostId: row.organiser_id,
       saved: row.saved === 1,
     })),
     next: rows.length > limit ? (page.at(-1)?.id ?? null) : null,

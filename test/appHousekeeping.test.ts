@@ -159,6 +159,23 @@ describe("the retention sweeps for the M3 tables", () => {
     expect(count(t.db, "operator_action")).toBe(0);
   });
 
+  test("searches go after a year, and yesterday's viewer salt goes with the next pass", async () => {
+    const t = await testApp();
+    t.db.query("INSERT INTO search_log (id, at, text, results, place) VALUES ('s1', ?, 'trek', 0, 'app')").run(t.clock().toISOString());
+    t.db.query("INSERT INTO view_salt (day, salt) VALUES ('2026-10-27', 'a'), ('2026-10-28', 'b')").run();
+    await housekeeping(t.app); // 27 October in IST
+    expect([count(t.db, "search_log"), count(t.db, "view_salt")]).toEqual([1, 2]);
+    t.clock.advance(DAY);
+    await housekeeping(t.app);
+    expect(t.db.query("SELECT day FROM view_salt").all()).toEqual([{ day: "2026-10-28" }]);
+    t.clock.advance(364 * DAY);
+    await housekeeping(t.app);
+    expect(count(t.db, "search_log")).toBe(1);
+    t.clock.advance(1000);
+    await housekeeping(t.app);
+    expect(count(t.db, "search_log")).toBe(0);
+  });
+
   test("housekeeping applies the notice retention from the tunables", async () => {
     const t = await testApp();
     const a = await memberSession(t, 0);

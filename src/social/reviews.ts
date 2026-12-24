@@ -181,17 +181,19 @@ export function writeReview(
 }
 
 /**
- * The ticker's pass: a `review_request` notice the morning after an event, to each active member who said they went or saved it
- * and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per event, however often
- * it runs.
- * shortcut: scans every attendance and save row whose event is not long over; add an index-driven bound when they grow large.
+ * The ticker's pass: a `review_request` notice the morning after an event, to each active member who said they went, saved it
+ * or tapped to book it, and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per
+ * event, however often it runs.
+ * shortcut: scans every attendance, save and member click row whose event is not long over; add an index-driven bound when they
+ * grow large.
  */
 export function queueReviewRequests(db: Database, now: Date, t: Tunables): number {
   const oldestEnd = new Date(now.getTime() - (t.review.windowDays + 2) * 86_400_000).toISOString();
   const rows = db
     .query(
       `SELECT a.member_id AS memberId, e.id AS eventId, e.starts_at AS startsAt, e.ends_at AS endsAt, e.time_kind AS timeKind
-       FROM (SELECT member_id, event_id FROM attendance UNION SELECT member_id, event_id FROM event_save) a
+       FROM (SELECT member_id, event_id FROM attendance UNION SELECT member_id, event_id FROM event_save
+             UNION SELECT member_id, event_id FROM outbound_click WHERE member_id IS NOT NULL) a
        JOIN event e ON e.id = a.event_id
        JOIN member m ON m.id = a.member_id AND m.state = 'active'
        WHERE e.starts_at <= ?1 AND COALESCE(e.ends_at, e.starts_at) >= ?2

@@ -7,10 +7,13 @@ import {
   afterRestore,
   appResponse,
   ConfigError,
+  countSiteView,
   createAppContext,
   OUTBOUND_PREFIX,
   outboundRedirect,
   RESTORE_MARKER_SUFFIX,
+  SEARCH_LOG_PATH,
+  searchLogResponse,
   startTicker,
 } from "./app-api/index.js";
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
@@ -20,6 +23,7 @@ import { runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
 import { openDb } from "./utils/openDb.js";
 import { isUuid } from "./utils/uuid.js";
+import { analyticsFromEnv } from "./web/analytics.js";
 import { appLinksFromEnv, rejectedAppLinkVars } from "./web/appLinks.js";
 import { siteResponse } from "./web/index.js";
 import { buildMapAssets } from "./web/map/assets.js";
@@ -176,6 +180,7 @@ async function main(): Promise<void> {
       console.warn(`Not set, so random for this run (sessions end at a restart): ${app.config.ephemeral.join(", ")}`);
     }
     const appLinks = appLinksFromEnv(process.env);
+    const analytics = analyticsFromEnv(process.env);
     const rejectedLinks = rejectedAppLinkVars(process.env);
     if (rejectedLinks.length > 0) {
       console.warn(`Ignored a malformed value, so app link files may be 404: ${rejectedLinks.join(", ")}`);
@@ -196,10 +201,17 @@ async function main(): Promise<void> {
       idleTimeout: 255,
       fetch: (request, bunServer) => {
         const { pathname } = new URL(request.url);
-        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, bunServer.requestIP(request)?.address ?? null);
+        const peerIp = bunServer.requestIP(request)?.address ?? null;
+        if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, peerIp);
         // Booking links record a click, so they take the writable handle the site does not have.
-        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request);
-        return siteResponse(siteDb, request, app.now, { grievance: app.config.grievance, appLinks });
+        if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request, peerIp);
+        if (pathname === SEARCH_LOG_PATH) return searchLogResponse(app, request, peerIp);
+        return siteResponse(siteDb, request, app.now, {
+          grievance: app.config.grievance,
+          appLinks,
+          analytics,
+          onView: (kind, id) => countSiteView(app, request, peerIp, kind, id),
+        });
       },
     });
     process.once("SIGTERM", () => {
