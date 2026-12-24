@@ -38,6 +38,8 @@ env:
     file: ../subflows/back-to.yaml
     env:
       SCREEN: you
+- assertVisible:
+    id: you-location
 
 # Privacy notice: the version, the WhatsApp (Meta) line and the banned-only phone hash line.
 - scrollUntilVisible:

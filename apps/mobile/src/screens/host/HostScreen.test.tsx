@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Share } from "react-native";
+import { Linking, Share } from "react-native";
 import { eventFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
@@ -35,7 +35,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]>) {
   const onSeeEvents = jest.fn();
   await render(
     <AppProviders deps={app.deps}>
-      <HostScreen hostId="org-1" onBack={jest.fn()} onOpenEvent={onOpenEvent} onSeeEvents={onSeeEvents} />
+      <HostScreen hostId="org-1" from="event" onBack={jest.fn()} onOpenEvent={onOpenEvent} onSeeEvents={onSeeEvents} />
     </AppProviders>,
   );
   return { ...app, onOpenEvent, onSeeEvents };
@@ -73,6 +73,43 @@ it("shows the newcomer note from members' reviews, and shares the host's page", 
   expect(share).toHaveBeenCalledWith({ message: copy.shareMessage("Boardroom Club", "https://example.test/hosts/boardroom-club") });
   expect(mockTrack).toHaveBeenCalledWith("host_shared", { host_id: "org-1" });
   share.mockRestore();
+});
+
+// The host page handed both links to the browser and kept no record of it.
+it("counts a tap on the host's website and Instagram, and marks only the website link as ours", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const app = await open({});
+  await fireEvent.press(await screen.findByLabelText(copy.linkLabel(copy.website)));
+  expect(openURL).toHaveBeenLastCalledWith("https://example.test?utm_source=turnout&utm_medium=referral");
+  await fireEvent.press(screen.getByLabelText(copy.linkLabel(copy.instagram)));
+  expect(openURL).toHaveBeenLastCalledWith("https://www.instagram.com/boardroomclub/");
+  expect(mockTrack.mock.calls).toEqual([
+    ["host_link_opened", { host_id: "org-1", link: "website" }],
+    ["host_link_opened", { host_id: "org-1", link: "instagram" }],
+  ]);
+  await app.deps.stats.flush();
+  const sent = app.transport.callsTo("POST /stats").map((call) => JSON.parse(call.body ?? ""));
+  expect(sent).toEqual([
+    {
+      id: expect.any(String),
+      views: [
+        { kind: "host", id: "org-1", source: "event" },
+        { kind: "host_website", id: "org-1", source: "host" },
+        { kind: "host_instagram", id: "org-1", source: "host" },
+      ],
+      searches: [],
+    },
+  ]);
+  openURL.mockRestore();
+});
+
+it("counts no tap on a website the app refuses to open", async () => {
+  const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await open({ "GET /api/organisers/org-1": json(200, hostFixture({ website: "intent://example.test" })) });
+  await fireEvent.press(await screen.findByLabelText(copy.linkLabel(copy.website)));
+  expect(openURL).not.toHaveBeenCalled();
+  expect(mockTrack).not.toHaveBeenCalled();
+  openURL.mockRestore();
 });
 
 it("says no dates are posted yet and invites a follow", async () => {

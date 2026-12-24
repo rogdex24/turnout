@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { NOTHING_SENT } from "../api/location";
 import { type KeyValueStore, memoryKv, PREF_KEYS } from "../api/prefs";
 import { memorySecretStore, SECRET_KEYS } from "../api/secureStorage";
 import { json, type RouteReply, routedTransport, testQueryClient, tokenPairBody } from "../api/testing";
@@ -41,6 +42,8 @@ export interface TestAppOptions {
   welcomeSeen?: boolean;
   /** The notice version stored on this phone before sign-in. */
   acceptedNotice?: string;
+  /** Leaves the usage and location questions unanswered. Otherwise the person said no to both, and the server knows of no place. */
+  unanswered?: boolean;
   routes?: Record<string, RouteReply | RouteReply[]>;
   /** The disk cache as the last run left it, for a warm start. Empty when left out. */
   cacheStore?: KeyValueStore;
@@ -70,12 +73,19 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
   const secure = memorySecretStore();
   if (options.welcomeSeen) prefs.set(PREF_KEYS.welcomeSeen, "1");
   if (options.acceptedNotice) prefs.set(PREF_KEYS.acceptedNotice, options.acceptedNotice);
+  if (!options.unanswered) {
+    prefs.set(PREF_KEYS.analyticsConsent, "0");
+    prefs.set(PREF_KEYS.locationAsked, "1");
+    prefs.set(PREF_KEYS.locationSent, NOTHING_SENT);
+  }
   const routes: Record<string, RouteReply | RouteReply[]> = {};
   if (options.me) {
     await secure.set(SECRET_KEYS.refreshToken, "refresh-seed-0123456789abcdef");
     prefs.set(PREF_KEYS.userId, TEST_USER);
     routes["POST /auth/refresh"] = () => json(200, tokenPairBody(TEST_USER, "seed", 15 * 60_000, now()));
     routes["GET /me"] = json(200, options.me);
+    // Every page counts itself, some seconds after it opened.
+    routes["POST /stats"] = { status: 204, text: "", retryAfter: null };
   }
   const transport = routedTransport({ ...routes, ...options.routes });
   const queryClient = testQueryClient();

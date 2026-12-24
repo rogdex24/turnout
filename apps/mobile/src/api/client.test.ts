@@ -33,10 +33,10 @@ test("builds app and origin urls with an encoded query", () => {
   );
 });
 
-test("asks for a fresh answer, so the platform HTTP cache cannot answer for the server", async () => {
+test("asks for a fresh answer that is not kept, so the platform HTTP cache cannot answer for the server or write the address to disk", async () => {
   const { client, calls } = setup([json(200, { ok: true })]);
   await client.request({ root: "origin", path: "/api/events", schema, auth: false });
-  expect(calls[0]?.headers["cache-control"]).toBe("no-cache");
+  expect(calls[0]?.headers["cache-control"]).toBe("no-cache, no-store");
 });
 
 test("sends the bearer token and parses the answer", async () => {

@@ -1,40 +1,14 @@
-/** Removes what must never leave the phone from a piece of text, a URL or a Sentry event: phone numbers, emails, tokens, queries and bodies. */
+/** Removes what must never leave the phone from a Sentry event: phone numbers, emails, tokens, queries and bodies. */
+import { scrubText, scrubUrl } from "@turnout/contract/scrub";
 
-const PHONE_RUN = /(?<![\w.])[+(]?\d[\d\s().-]{5,}\d(?![\w])/g;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
-const BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
-const URL_IN_TEXT = /https?:\/\/[^\s"'<>)]+/gi;
-const URL_PARTS = /^(https?:\/\/)(?:[^@/?#]*@)?([^/?#]*)([^?#]*)/i;
-const TOKEN_SEGMENT = /^[A-Za-z0-9_-]{20,}$/;
+export { scrubText, scrubUrl };
 
-/** A URL with no credentials, no query, no fragment, and any path segment that looks like a token replaced. */
-export function scrubUrl(url: string): string {
-  const parts = URL_PARTS.exec(url);
-  if (parts === null) return url.split(/[?#]/)[0] ?? "";
-  const [, scheme, host, path] = parts;
-  const safePath = (path ?? "")
-    .split("/")
-    .map((segment) => (TOKEN_SEGMENT.test(segment) ? "[token]" : segment))
-    .join("/");
-  return `${scheme}${host}${safePath}`;
-}
-
-function digitCount(text: string): number {
-  return text.replace(/\D/g, "").length;
-}
-
-export function scrubText(text: string): string {
-  return text
-    .replace(URL_IN_TEXT, (url) => scrubUrl(url))
-    .replace(EMAIL, "[email]")
-    .replace(BEARER, "Bearer [token]")
-    .replace(PHONE_RUN, (run) => (digitCount(run) >= 7 && !ISO_DATE.test(run.trim()) ? "[phone]" : run));
-}
+/** An SDK's own session or device id. Two of its groups can be all digits, which reads as a phone number, so a whole UUID is left alone. */
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Scrubs a string, and every string inside an array or a plain object at any depth. */
 function scrubValue(value: unknown): unknown {
-  if (typeof value === "string") return scrubText(value);
+  if (typeof value === "string") return UUID.test(value) ? value : scrubText(value);
   if (Array.isArray(value)) return value.map(scrubValue);
   if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
     return scrubRecord(value as Record<string, unknown>);
@@ -42,7 +16,8 @@ function scrubValue(value: unknown): unknown {
   return value;
 }
 
-function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
+/** Scrubs every value of an object. A `url` keeps no query, so a deep link or a request loses what was typed or where the person is. */
+export function scrubRecord(record: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(record)) {
     out[key] = key === "url" && typeof value === "string" ? scrubUrl(value) : scrubValue(value);
@@ -92,5 +67,27 @@ export function scrubSentryEvent<E extends ScrubbableEvent>(event: E): E {
   }
   for (const crumb of event.breadcrumbs ?? []) scrubBreadcrumb(crumb);
   if (event.extra !== undefined) event.extra = scrubRecord(event.extra);
+  return event;
+}
+
+export interface ScrubbableTransaction extends ScrubbableEvent {
+  contexts?: { trace?: { data?: Record<string, unknown> } };
+  spans?: { description?: string; data?: Record<string, unknown> }[];
+}
+
+/** A span's data without the request's query, which carries what was searched and where the person is. */
+function scrubSpanData(data: Record<string, unknown>): Record<string, unknown> {
+  return scrubRecord(Object.fromEntries(Object.entries(data).filter(([key]) => !/(^|\.)(query|fragment)$/.test(key))));
+}
+
+/** The `beforeSendTransaction` body: the same rules for the timings, whose spans name every request. */
+export function scrubSentryTransaction<E extends ScrubbableTransaction>(event: E): E {
+  scrubSentryEvent(event);
+  const trace = event.contexts?.trace;
+  if (trace?.data !== undefined) trace.data = scrubSpanData(trace.data);
+  for (const span of event.spans ?? []) {
+    if (span.description !== undefined) span.description = scrubText(span.description);
+    if (span.data !== undefined) span.data = scrubSpanData(span.data);
+  }
   return event;
 }

@@ -31,7 +31,7 @@ export interface HostViewProps {
   following: boolean;
   onToggleFollow: () => void;
   onOpenEvent: (eventId: string) => void;
-  onOpenLink: (url: string) => void;
+  onOpenLink: (link: "website" | "instagram", url: string) => void;
   /** Opens the share sheet with the host's public page. */
   onShare: () => void;
   onBack: () => void;
@@ -115,7 +115,7 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
               icon={InstagramLogo}
               title={copy.instagram}
               accessibilityLabel={copy.linkLabel(copy.instagram)}
-              onPress={() => onOpenLink(instagramUrl(host.instagram ?? ""))}
+              onPress={() => onOpenLink("instagram", instagramUrl(host.instagram ?? ""))}
               className="px-0 pr-3"
             />
           ) : null}
@@ -124,7 +124,7 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
               icon={ArrowSquareOut}
               title={copy.website}
               accessibilityLabel={copy.linkLabel(copy.website)}
-              onPress={() => onOpenLink(host.website ?? "")}
+              onPress={() => onOpenLink("website", host.website ?? "")}
               className="px-0 pr-3"
             />
           ) : null}

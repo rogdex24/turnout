@@ -39,10 +39,8 @@ describe("mayLoadInEmbed", () => {
 });
 
 describe("readEmbedMessage", () => {
-  test("reads the three messages from the reel's own page", () => {
-    expect(readEmbedMessage({ url: embed, data: "ready" }, code)).toBe("ready");
-    expect(readEmbedMessage({ url: embed, data: "playing" }, code)).toBe("playing");
-    expect(readEmbedMessage({ url: embed, data: "error" }, code)).toBe("error");
+  test.each(["ready", "playing", "stopped", "error"])("reads %s from the reel's own page", (data) => {
+    expect(readEmbedMessage({ url: embed, data }, code)).toBe(data);
   });
 
   test("reads a message that Android labels with the page's origin only", () => {

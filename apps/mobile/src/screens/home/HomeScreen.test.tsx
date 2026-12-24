@@ -1,13 +1,21 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
+import { AppState, type AppStateStatus, Linking } from "react-native";
 import { areasBody, EVENTS, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
+import { forgetPlace } from "@/api/location";
+import { nativeLocation } from "@/api/locationNative";
+import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
 import { home } from "@/copy/home";
+import { search } from "@/copy/search";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
-import { HomeScreen } from "./HomeScreen";
+import { FILTERS_SETTLE_MS, HomeScreen } from "./HomeScreen";
+
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, track: mockTrack, setArea: () => undefined }) }));
 
 // FlashList marks itself loaded from a timer after the first layout. Let that timer run inside act so the update is not stray.
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
@@ -19,6 +27,7 @@ afterEach(async () => {
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: MeResponse = meFixture({ handle: { state: "approved" } })) {
   const onOpenEvent = jest.fn();
+  const onSearch = jest.fn();
   const app = await createTestApp({
     me,
     welcomeSeen: true,
@@ -31,11 +40,11 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, me: 
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenEvent={onOpenEvent} />
+      <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenEvent };
+  return { ...app, onOpenEvent, onSearch };
 }
 
 const eventCalls = (app: { transport: { callsTo: (key: string) => { url: string }[] } }) =>
@@ -93,6 +102,259 @@ describe("HomeScreen", () => {
     await waitFor(() => expect(eventCalls(app).filter((p) => !p.has("area")).length).toBeGreaterThan(0));
   });
 
+  describe("Near me", () => {
+    const phone = nativeLocation as jest.Mocked<typeof nativeLocation>;
+    const openSettings = jest.spyOn(Linking, "openSettings");
+    const granted = { status: "granted", canAskAgain: true } as const;
+    const place = { "PUT /me/location": json(200, { area: "hitec-city" }) };
+    const pill = () => screen.getByTestId("area-near");
+    const selected = (id: string) => screen.getByTestId(id).props.accessibilityState.selected;
+
+    beforeEach(() => {
+      forgetPlace();
+      openSettings.mockReset().mockResolvedValue(undefined);
+      phone.requestPermission.mockClear().mockImplementation(async () => {
+        phone.permission.mockResolvedValue(granted);
+        return granted;
+      });
+      phone.lastKnown.mockResolvedValue({ lat: 17.450_12, lng: 78.390_04, accuracyM: 20 });
+    });
+    afterEach(() => {
+      phone.permission.mockResolvedValue({ status: "undetermined", canAskAgain: true });
+      phone.requestPermission.mockReset().mockResolvedValue({ status: "denied", canAskAgain: false });
+      phone.enabled.mockResolvedValue(true);
+      phone.lastKnown.mockResolvedValue(null);
+    });
+
+    it("asks, then lists 5 km around the rounded place by day with the distance on each card", async () => {
+      const app = await open(place);
+      await screen.findByTestId("event-card-monsoon-theory");
+      await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+      await fireEvent.press(pill());
+      await waitFor(() => expect(eventCalls(app).at(-1)?.has("lat")).toBe(true));
+      expect(phone.requestPermission).toHaveBeenCalledTimes(1);
+      expect(Object.fromEntries(eventCalls(app).at(-1) ?? [])).toEqual({ lat: "17.45", lng: "78.39", radius_km: "5", sort: "time" });
+      expect(selected("area-near")).toBe(true);
+      expect(selected("area-banjara-hills")).toBe(false);
+      expect(selected("area-all")).toBe(false);
+      expect(screen.getAllByTestId("home-day").length).toBeGreaterThan(0);
+      // Only the first fixture has an exact point.
+      expect(screen.getAllByText(/^\d+\.\d km$/)).toHaveLength(1);
+      expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("1.5 km away");
+
+      await fireEvent.press(screen.getByTestId("area-hitec-city"));
+      expect(selected("area-near")).toBe(false);
+      await waitFor(() => expect(Object.fromEntries(eventCalls(app).at(-1) ?? [])).toEqual({ area: "hitec-city" }));
+      expect(screen.queryByText(/ km$/)).toBeNull();
+    });
+
+    it("prints no distance from a reading that may be far off", async () => {
+      phone.lastKnown.mockResolvedValue(null);
+      phone.current.mockResolvedValueOnce({ lat: 17.450_12, lng: 78.390_04, accuracyM: 3000 });
+      const app = await open(place);
+      await fireEvent.press(pill());
+      await waitFor(() => expect(eventCalls(app).at(-1)?.get("lat")).toBe("17.45"));
+      await settle();
+      expect(selected("area-near")).toBe(true);
+      expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+      expect(screen.queryByText(/ km$/)).toBeNull();
+    });
+
+    describe("once it is on", () => {
+      let heard: ((state: AppStateStatus) => void)[] = [];
+      const listen = jest.mocked(AppState.addEventListener).getMockImplementation();
+      const back = async () => {
+        await act(async () => {
+          for (const state of ["background", "active"] as const) for (const listener of heard) listener(state);
+        });
+        await settle();
+      };
+      /** The person is somewhere else, and the place kept in memory is too old to use. */
+      const move = () => {
+        forgetPlace();
+        phone.lastKnown.mockResolvedValue({ lat: 17.439_9, lng: 78.498_3, accuracyM: 20 });
+      };
+      const openNear = async () => {
+        const app = await open({ ...place, "DELETE /me/location": { status: 204, text: "", retryAfter: null } });
+        await fireEvent.press(pill());
+        await waitFor(() => expect(eventCalls(app).at(-1)?.get("lng")).toBe("78.39"));
+        await settle();
+        return app;
+      };
+
+      beforeEach(() => {
+        heard = [];
+        jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+          heard.push(listener as (state: AppStateStatus) => void);
+          return { remove: () => undefined };
+        });
+      });
+      afterEach(() => jest.mocked(AppState.addEventListener).mockImplementation(listen));
+
+      it("lists around where the person is now when they come back, and does not count that as a new choice", async () => {
+        const app = await openNear();
+        const stand = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, FILTERS_SETTLE_MS + 50)));
+        mockTrack.mockClear();
+        await stand();
+        move();
+        await back();
+        expect(eventCalls(app).at(-1)?.get("lng")).toBe("78.498");
+        expect(selected("area-near")).toBe(true);
+        await stand();
+        expect(mockTrack.mock.calls.filter(([name]) => name === "filters_used")).toHaveLength(1);
+      });
+
+      it("finds the person again on a pull to refresh, and reads the same list again when they have not moved", async () => {
+        const app = await openNear();
+        const pull = async () => {
+          await fireEvent(screen.getByTestId("event-card-monsoon-theory"), "refresh");
+          await settle();
+          return eventCalls(app).map((params) => params.get("lng"));
+        };
+        expect(await pull()).toEqual([null, "78.39", "78.39"]);
+        move();
+        // The list on screen is read at once, and the one for the new place as soon as the phone has said where that is.
+        expect(await pull()).toEqual([null, "78.39", "78.39", "78.39", "78.498"]);
+      });
+
+      it("goes back to all areas when we may not read the place any more", async () => {
+        await openNear();
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        await back();
+        expect(selected("area-near")).toBe(false);
+        expect(selected("area-all")).toBe(true);
+        expect(screen.queryByText(/ km$/)).toBeNull();
+      });
+
+      it("keeps the last place when the phone cannot say where it is", async () => {
+        const app = await openNear();
+        forgetPlace();
+        phone.lastKnown.mockResolvedValue(null);
+        await back();
+        expect(selected("area-near")).toBe(true);
+        expect(eventCalls(app).at(-1)?.get("lng")).toBe("78.39");
+      });
+
+      it("takes the note away once the phone finds the person by itself", async () => {
+        await openNear();
+        forgetPlace();
+        phone.lastKnown.mockResolvedValue(null);
+        await fireEvent.press(pill());
+        expect(await screen.findByText(home.near.not_found)).toBeOnTheScreen();
+        move();
+        await back();
+        expect(selected("area-near")).toBe(true);
+        expect(screen.queryByText(home.near.not_found)).toBeNull();
+      });
+
+      it("keeps the last list without a network when the person has moved, and lists around them once it is back", async () => {
+        const app = await openNear();
+        const card = "event-card-monsoon-theory";
+        app.transport.set("GET /api/events", new TypeError("Network request failed"));
+        move();
+        await back();
+        expect(eventCalls(app).at(-1)?.get("lng")).toBe("78.498");
+        const paused = () => app.queryClient.getQueryCache().findAll({ fetchStatus: "paused" });
+        await waitFor(() => expect(paused()).toHaveLength(1), { timeout: 5_000 });
+        await settle();
+        expect(screen.getByTestId(card)).toBeOnTheScreen();
+        expect(screen.queryByText(common.errorOffline)).toBeNull();
+        // Another pill has no list to keep.
+        await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+        expect(await screen.findByText(common.errorOffline, {}, { timeout: 5_000 })).toBeOnTheScreen();
+        app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
+        await act(async () => app.deps.connectivity.report(true));
+        expect(await screen.findByTestId(card)).toBeOnTheScreen();
+      });
+
+      it("lets an area picked while the phone looks for itself again win", async () => {
+        const app = await openNear();
+        forgetPlace();
+        let found: () => void = () => undefined;
+        phone.lastKnown.mockReturnValue(
+          new Promise((resolve) => {
+            found = () => resolve({ lat: 17.439_9, lng: 78.498_3, accuracyM: 20 });
+          }),
+        );
+        await back();
+        await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+        await act(async () => found());
+        await settle();
+        expect(selected("area-banjara-hills")).toBe(true);
+        expect(selected("area-near")).toBe(false);
+        expect(eventCalls(app).at(-1)?.get("area")).toBe("banjara-hills");
+      });
+    });
+
+    it("writes the place to no store on the phone", async () => {
+      const app = await open(place);
+      const writes = [jest.spyOn(app.prefs, "set"), jest.spyOn(app.cacheStore, "set")];
+      await fireEvent.press(pill());
+      await waitFor(() => expect(app.prefs.getString(PREF_KEYS.locationSent)).toMatch(/^\d+$/));
+      // The disk cache is written at most once a second.
+      await waitFor(() => expect(app.cacheStore.set).toHaveBeenCalled(), { timeout: 3_000 });
+      const written = JSON.stringify(writes.flatMap((spy) => spy.mock.calls));
+      expect(written).toContain("monsoon-theory");
+      expect(written).not.toContain("78.39");
+    });
+
+    it("changes nothing after a fresh no", async () => {
+      phone.requestPermission.mockReset().mockResolvedValue({ status: "denied", canAskAgain: false });
+      const app = await open();
+      await screen.findByTestId("event-card-monsoon-theory");
+      await fireEvent.press(pill());
+      await waitFor(() => expect(pill().props.accessibilityState.busy).toBe(false));
+      expect(phone.requestPermission).toHaveBeenCalledTimes(1);
+      expect(openSettings).not.toHaveBeenCalled();
+      expect(selected("area-all")).toBe(true);
+      expect(eventCalls(app)).toHaveLength(1);
+    });
+
+    it("opens the phone's settings when the phone will not ask again", async () => {
+      phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+      await open();
+      await fireEvent.press(pill());
+      await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it("says when location is off or the place is not found, and the list stays", async () => {
+      phone.enabled.mockResolvedValue(false);
+      const app = await open();
+      await screen.findByTestId("event-card-monsoon-theory");
+      await fireEvent.press(pill());
+      expect(await screen.findByText(home.near.off)).toBeOnTheScreen();
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+      phone.enabled.mockResolvedValue(true);
+      phone.lastKnown.mockResolvedValue(null);
+      await fireEvent.press(pill());
+      expect(await screen.findByText(home.near.not_found)).toBeOnTheScreen();
+      expect(screen.queryByText(home.near.off)).toBeNull();
+      expect(screen.getByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+      expect(eventCalls(app)).toHaveLength(1);
+      await fireEvent.press(screen.getByTestId("area-all"));
+      expect(screen.queryByText(home.near.not_found)).toBeNull();
+    });
+
+    it("lets an area picked while the phone looks for itself win", async () => {
+      let found: () => void = () => undefined;
+      phone.lastKnown.mockReturnValue(
+        new Promise((resolve) => {
+          found = () => resolve({ lat: 17.45, lng: 78.39, accuracyM: 20 });
+        }),
+      );
+      const app = await open(place);
+      await screen.findByTestId("area-banjara-hills");
+      await fireEvent.press(pill());
+      expect(pill().props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+      await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+      expect(pill().props.accessibilityState).toMatchObject({ busy: false });
+      await act(async () => found());
+      expect(selected("area-banjara-hills")).toBe(true);
+      expect(eventCalls(app).some((params) => params.has("lat"))).toBe(false);
+    });
+  });
+
   it("keeps the list up while a new area loads, so the screen does not reset", async () => {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
@@ -114,10 +376,28 @@ describe("HomeScreen", () => {
     await act(async () => release());
   });
 
+  it("says so without a network, not the last list under the new pill", async () => {
+    const app = await open();
+    await screen.findByTestId("event-card-monsoon-theory");
+    app.transport.set("GET /api/events", new TypeError("Network request failed"));
+    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+    expect(await screen.findByText(common.errorOffline, {}, { timeout: 5_000 })).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-card-monsoon-theory")).toBeNull();
+    app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
+    await act(async () => app.deps.connectivity.report(true));
+    expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+  });
+
   it("opens an event with its id", async () => {
     const { onOpenEvent } = await open();
     await fireEvent.press(await screen.findByTestId("event-card-telugu-standup"));
     expect(onOpenEvent).toHaveBeenCalledWith("telugu-standup");
+  });
+
+  it("opens search from the button under the title", async () => {
+    const { onSearch } = await open();
+    await fireEvent.press(screen.getByRole("button", { name: search.open }));
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 
   it("says so when there are no events, with no filter to clear", async () => {
@@ -181,6 +461,27 @@ describe("HomeScreen", () => {
     app.transport.set("GET /api/events", json(200, eventPage(EVENTS)));
     await fireEvent.press(screen.getByText(common.retry));
     expect(await screen.findByTestId("event-card-monsoon-theory")).toBeOnTheScreen();
+  });
+
+  it("counts the filters in use by name once a choice has stood for a second, with how many events it found", async () => {
+    mockTrack.mockClear();
+    const app = await open({ "GET /api/events": json(200, eventPage(EVENTS)) });
+    await screen.findByTestId("event-card-monsoon-theory");
+    const stand = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, FILTERS_SETTLE_MS + 50)));
+    await stand();
+    expect(mockTrack).not.toHaveBeenCalled();
+    app.transport.set("GET /api/events", json(200, eventPage(EVENTS.slice(0, 2))));
+    await fireEvent.press(screen.getByTestId("area-banjara-hills"));
+    await fireEvent.press(screen.getByTestId("chip-solo"));
+    await stand();
+    expect(mockTrack.mock.calls).toEqual([["filters_used", { filters: "area,solo", results: 2 }]]);
+    // The same choice read again is not a second use, and no filter at all is none.
+    await act(() => app.queryClient.refetchQueries());
+    await stand();
+    await fireEvent.press(screen.getByTestId("area-all"));
+    await fireEvent.press(screen.getByTestId("chip-solo"));
+    await stand();
+    expect(mockTrack).toHaveBeenCalledTimes(1);
   });
 
   it("follows the cursor when the list reaches its end", async () => {

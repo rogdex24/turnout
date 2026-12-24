@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Persister } from "@tanstack/react-query-persist-client";
+import { forgetPlace } from "./location";
 import { type KeyValueStore, PREF_KEYS, welcomeSeen } from "./prefs";
 
 export interface LocalWipeParts {
@@ -8,6 +9,8 @@ export interface LocalWipeParts {
   persister: Persister;
   /** Re-reads the store and tells the router, so the gates move the moment the wipe is done. */
   flags: { refresh(): void };
+  /** Drops the views and searches that were not sent yet. */
+  stats: { clear(): void };
   /** Empties the image cache, memory and disk. */
   clearImages: () => Promise<void>;
   /** Deletes the pictures and files the person picked: the pickers and the photo resizer copy them into folders under the cache. */
@@ -31,7 +34,8 @@ export interface LocalWipe {
 /**
  * Everything local, in one place: the query cache (memory and the encrypted file), the small facts in MMKV, the image cache, the
  * files the person picked (the cache folders of the image picker, the document picker and the photo resizer), the delivered
- * notifications and the usage-data choice. The refresh token and the member id go with the session itself. An ordinary sign-out
+ * notifications, the views and searches not sent yet, the place the phone was last at and the answers to the usage and location questions, so the next person on the
+ * phone is asked too. The refresh token and the member id go with the session itself. An ordinary sign-out
  * keeps the welcome cards seen, since they teach the app and say nothing about the person. Deleting an account does not.
  */
 export function createLocalWipe({
@@ -39,6 +43,7 @@ export function createLocalWipe({
   queryClient,
   persister,
   flags,
+  stats,
   clearImages,
   clearPickedFiles,
   clearNotifications,
@@ -61,6 +66,8 @@ export function createLocalWipe({
         }
       };
       await step(stopTelemetry);
+      await step(() => stats.clear());
+      await step(forgetPlace);
       await step(() => queryClient.clear());
       await step(() => persister.removeClient());
       await step(() => {

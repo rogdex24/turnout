@@ -1,5 +1,5 @@
 import type { ReactNativeOptions } from "@sentry/react-native";
-import { scrubBreadcrumb, scrubSentryEvent } from "./scrub";
+import { scrubBreadcrumb, scrubSentryEvent, scrubSentryTransaction } from "./scrub";
 import type { SentryHandle } from "./telemetry";
 
 export interface SentrySettings {
@@ -15,8 +15,8 @@ export interface SentrySdk {
 }
 
 /**
- * Error reports only: no default PII, no traces, no replay, no screenshots. `beforeSend` and `beforeBreadcrumb` remove the person,
- * request bodies, queries and tokens, and hide phone numbers in any text.
+ * Error reports, and timings for one screen load in ten. No default PII, no replay, no screenshots: PostHog does the recordings.
+ * The three hooks remove the person, request bodies, queries and tokens, and hide phone numbers in any text.
  */
 export function sentryOptions({ dsn, environment, release }: SentrySettings): ReactNativeOptions {
   return {
@@ -24,12 +24,15 @@ export function sentryOptions({ dsn, environment, release }: SentrySettings): Re
     environment,
     ...(release === undefined ? {} : { release }),
     sendDefaultPii: false,
-    tracesSampleRate: 0,
+    tracesSampleRate: 0.1,
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: 0,
     attachScreenshot: false,
     attachViewHierarchy: false,
+    // On iPhone the native part would list every request with its query, past the three hooks. The JS side lists them scrubbed.
+    enableNetworkBreadcrumbs: false,
     beforeSend: (event) => scrubSentryEvent(event),
+    beforeSendTransaction: (event) => scrubSentryTransaction(event),
     beforeBreadcrumb: (crumb) => scrubBreadcrumb(crumb),
   };
 }

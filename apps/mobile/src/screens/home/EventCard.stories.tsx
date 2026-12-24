@@ -50,6 +50,22 @@ export const Tile: Story = {
   ),
 };
 
+export const FeaturedNear: Story = {
+  render: () => (
+    <Matrix padded>
+      <FeaturedCard event={eventFixture()} distance="2.1 km" onPress={noop} />
+    </Matrix>
+  ),
+};
+
+export const TileNear: Story = {
+  render: () => (
+    <Matrix padded>
+      <EventTile event={eventFixture({ title: "Telugu Stand-up Night", category: "comedy" })} distance="2.1 km" onPress={noop} />
+    </Matrix>
+  ),
+};
+
 export const TileLongTitle: Story = {
   render: () => (
     <Matrix padded>

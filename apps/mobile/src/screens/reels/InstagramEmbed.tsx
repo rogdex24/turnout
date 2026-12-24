@@ -12,6 +12,8 @@ export interface InstagramEmbedProps {
   prime: boolean;
   /** The embed cannot play: an HTTP or network error, the script's error, or no first frame within `EMBED_DEADLINE_MS` while active. */
   onFail: () => void;
+  /** The video began to move while `active`, or it stopped. */
+  onRunning: (running: boolean) => void;
   /** The page's renderer died (memory pressure or a crash). The reel page mounts a new embed. */
   onGone: () => void;
 }
@@ -23,8 +25,9 @@ export const EMBED_DEADLINE_MS = 8000;
  * Runs once the embed page has loaded. It lays the video over the whole page, cropped to cover it, which also hides Instagram's
  * header, play button and end card under it, and defines `__reelApply`, which plays or pauses the video as `__reelWant` says and
  * buffers it when `__reelPrime` is set. Instagram adds the video after its own script runs and may replace it, so a mutation
- * observer applies the current wish to each new video. It posts `ready` when the video has a frame, `playing` when it plays, and
- * `error` when a play is refused for any reason but an interrupting pause.
+ * observer applies the current wish to each new video. It posts `ready` when the video has a frame, `playing` when it plays,
+ * `stopped` when it pauses or waits for more of the video to load, and `error` when a play is refused for any reason but an
+ * interrupting pause.
  */
 const setup = (stage: string) => `(function () {
   var css = document.createElement('style');
@@ -46,6 +49,8 @@ const setup = (stage: string) => `(function () {
       video.loop = true;
       video.addEventListener('loadeddata', function () { post('ready'); });
       video.addEventListener('playing', function () { post('playing'); });
+      video.addEventListener('waiting', function () { post('stopped'); });
+      video.addEventListener('pause', function () { post('stopped'); });
       if (video.readyState >= 2) post('ready');
     }
     if (window.__reelWant === 'play') {
@@ -81,12 +86,20 @@ const want = (active: boolean, prime: boolean) =>
  * touch: the reel page lays a clear layer over it, so a swipe always moves the reels (Android's WebView would keep a sideways
  * swipe). The page never leaves the embed: every other navigation is stopped, and Instagram opens only from the reel page's button.
  */
-export function InstagramEmbed({ shortcode, active, prime, onFail, onGone }: InstagramEmbedProps) {
+export function InstagramEmbed({ shortcode, active, prime, onFail, onRunning, onGone }: InstagramEmbedProps) {
   const colors = useColors();
   // The package's class defaults its extra props to `undefined`, which makes every prop `never`: name `object` instead.
   const web = useRef<WebView<object>>(null);
   const [ready, setReady] = useState(false);
   const fail = useEffectEvent(onFail);
+  // Buffering plays the video too, so only what plays while active counts, and each start is heard anew.
+  const [running, setRunning] = useState(false);
+  if (!active && running) setRunning(false);
+  useEffect(() => {
+    if (!running) return;
+    onRunning(true);
+    return () => onRunning(false);
+  }, [running, onRunning]);
 
   useEffect(() => {
     web.current?.injectJavaScript(want(active, prime));
@@ -109,6 +122,8 @@ export function InstagramEmbed({ shortcode, active, prime, onFail, onGone }: Ins
         injectedJavaScript={setup(colors.marquee)}
         onMessage={(event) => {
           const message = readEmbedMessage(event.nativeEvent, shortcode);
+          if (message === "playing" && active) setRunning(true);
+          else if (message === "stopped") setRunning(false);
           if (message === "ready" || message === "playing") setReady(true);
           else if (message === "error") onFail();
         }}

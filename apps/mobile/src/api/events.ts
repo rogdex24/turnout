@@ -1,5 +1,11 @@
-import { type InfiniteData, infiniteQueryOptions, type QueryClient } from "@tanstack/react-query";
-import { type ApiEventDetail, type EventListResponse, eventDetailSchema, eventListResponseSchema } from "@turnout/contract/events";
+import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import {
+  type ApiEvent,
+  type ApiEventDetail,
+  type EventListResponse,
+  eventDetailSchema,
+  eventListResponseSchema,
+} from "@turnout/contract/events";
 import { z } from "zod";
 import type { ApiClient } from "./client";
 import { type EventFilters, queryKeys } from "./keys";
@@ -20,8 +26,8 @@ export function fetchAreas(api: ApiClient): Promise<AreaList> {
 /** The areas that have events, for the pills on Home. Barely changes, so it is kept a day and on disk. */
 export const areasQuery = (api: ApiClient) => ({ queryKey: queryKeys.areas(), queryFn: () => fetchAreas(api) });
 
-/** One page of listed events for these filters, in the order the server gives them. */
-export function fetchEventsPage(api: ApiClient, filters: EventFilters, cursor: string | null): Promise<EventListResponse> {
+/** One page of listed events for these filters, or for a search, in the order the server gives them. */
+export function fetchEventsPage(api: ApiClient, filters: EventFilters | { q: string }, cursor: string | null): Promise<EventListResponse> {
   return api.request({
     root: "origin",
     path: "/api/events",
@@ -51,6 +57,29 @@ export async function refreshEventsList(queryClient: QueryClient, filters: Event
   );
   await queryClient.refetchQueries({ queryKey, exact: true });
 }
+
+/** The answer to a search, best match first. */
+export interface SearchAnswer {
+  /** What was asked for. The last answer stays up while the next one loads, so it says which text it belongs to. */
+  text: string;
+  events: ApiEvent[];
+  /** How many matched. The server sends at most 50 of them. */
+  total: number;
+  /** Nothing matched, and these are near misses. */
+  closest: boolean;
+}
+
+/** A search is one page. Each text typed on the way has its own answer, so they are dropped soon after they leave the screen. */
+export const searchQuery = (api: ApiClient, text: string) =>
+  queryOptions({
+    queryKey: queryKeys.eventsSearch(text),
+    queryFn: async (): Promise<SearchAnswer> => {
+      const page = await fetchEventsPage(api, { q: text }, null);
+      // An older server does not say how many matched.
+      return { text, events: page.events, total: page.total ?? page.events.length, closest: page.match === "closest" };
+    },
+    gcTime: 5 * 60_000,
+  });
 
 export function fetchEvent(api: ApiClient, eventId: string): Promise<ApiEventDetail> {
   return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(eventId)}`, schema: eventDetailSchema, auth: false });

@@ -1,15 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { AppState, type AppStateStatus, Linking } from "react-native";
+import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
-import { clearTestClients } from "@/api/testing";
+import { clearTestClients, json } from "@/api/testing";
+import { home } from "@/copy/home";
 import { you } from "@/copy/you";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { YouScreen } from "./YouScreen";
 
 const mockSetConsent = jest.fn();
-jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, setConsent: mockSetConsent }) }));
+jest.mock("@/analytics", () => ({
+  telemetry: () => ({ start: () => undefined, setConsent: mockSetConsent, track: () => undefined, setArea: () => undefined }),
+}));
 
 afterEach(() => {
   clearTestClients();
@@ -19,7 +24,7 @@ afterEach(() => {
 async function open(me: MeResponse) {
   const onOpen = jest.fn();
   const onSignOut = jest.fn();
-  const app = await createTestApp({ me, welcomeSeen: true });
+  const app = await createTestApp({ me, welcomeSeen: true, routes: { "PUT /me/location": json(200, { area: "abids" }) } });
   app.queryClient.setQueryData(["me"], me);
   await render(
     <AppProviders deps={app.deps}>
@@ -47,6 +52,93 @@ describe("YouScreen", () => {
     }
     await fireEvent.press(screen.getByTestId("you-sign-out"));
     expect(app.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Location", () => {
+    const phone = nativeLocation as jest.Mocked<typeof nativeLocation>;
+    const openSettings = jest.spyOn(Linking, "openSettings");
+    const on = `${you.location.title}, ${you.location.on}`;
+    const off = `${you.location.title}, ${you.location.off}`;
+    const row = (label: string) => screen.findByRole("button", { name: label });
+
+    let heard: ((state: AppStateStatus) => void)[] = [];
+    const listen = jest.mocked(AppState.addEventListener).getMockImplementation();
+    /** The person goes to the phone's settings and comes back. */
+    const back = () =>
+      act(async () => {
+        for (const state of ["background", "active"] as const) for (const listener of heard) listener(state);
+      });
+
+    beforeEach(() => {
+      openSettings.mockReset().mockResolvedValue(undefined);
+      heard = [];
+      jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+        heard.push(listener as (state: AppStateStatus) => void);
+        return { remove: () => undefined };
+      });
+    });
+    afterEach(() => {
+      jest.mocked(AppState.addEventListener).mockImplementation(listen);
+      phone.enabled.mockReset().mockResolvedValue(true);
+      phone.permission.mockReset().mockResolvedValue({ status: "undetermined", canAskAgain: true });
+      phone.requestPermission.mockReset().mockResolvedValue({ status: "denied", canAskAgain: false });
+    });
+
+    it("says On when the person and the phone both allow it, and opens the phone's settings", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      await open(meFixture());
+      await fireEvent.press(await row(on));
+      await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+    });
+
+    it("asks the phone's question when it was never asked, then says On", async () => {
+      phone.requestPermission.mockImplementation(async () => {
+        phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+        return { status: "granted", canAskAgain: true };
+      });
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      expect(await row(on)).toBeOnTheScreen();
+      expect(openSettings).not.toHaveBeenCalled();
+    });
+
+    it("stays Off after a fresh no, and opens the phone's settings once the phone will not ask again", async () => {
+      phone.requestPermission.mockImplementation(async () => {
+        phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+        return { status: "denied", canAskAgain: false };
+      });
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      await waitFor(() => expect(phone.requestPermission).toHaveBeenCalledTimes(1));
+      expect(openSettings).not.toHaveBeenCalled();
+      await fireEvent.press(await row(off));
+      await waitFor(() => expect(openSettings).toHaveBeenCalledTimes(1));
+      expect(phone.requestPermission).toHaveBeenCalledTimes(1);
+    });
+
+    it("says location is off for the whole phone, opens nothing, and the note goes once it is on", async () => {
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      phone.enabled.mockResolvedValue(false);
+      await open(meFixture());
+      await fireEvent.press(await row(off));
+      expect(await screen.findByText(home.near.off)).toBeOnTheScreen();
+      expect(openSettings).not.toHaveBeenCalled();
+      expect(phone.requestPermission).not.toHaveBeenCalled();
+      phone.enabled.mockResolvedValue(true);
+      await back();
+      expect(await row(on)).toBeOnTheScreen();
+      expect(screen.queryByText(home.near.off)).toBeNull();
+    });
+
+    it("reads the phone again when the person comes back from its settings", async () => {
+      phone.permission.mockResolvedValue({ status: "denied", canAskAgain: false });
+      await open(meFixture());
+      expect(await row(off)).toBeOnTheScreen();
+      phone.permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+      await back();
+      expect(await row(on)).toBeOnTheScreen();
+    });
   });
 
   // The handle row, the women-only switch, blocked people, safety and how matching works left with go-together.

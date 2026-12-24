@@ -1,16 +1,34 @@
 import type { MeResponse } from "@turnout/contract/app/me";
-import { type Gate, type GateFlags, type GateInput, onboardingStep, profileComplete, resolveGate, type SessionPhase } from "./gates";
+import {
+  type Gate,
+  type GateFlags,
+  type GateInput,
+  onboardingStep,
+  profileComplete,
+  resolveGate,
+  type SessionPhase,
+  stepFinished,
+} from "./gates";
 
-const flagSets: GateFlags[] = [];
-for (const signedIn of [false, true])
-  for (const welcomeSeen of [false, true])
-    for (const noticeAccepted of [false, true])
-      for (const profileDone of [false, true]) flagSets.push({ signedIn, welcomeSeen, noticeAccepted, profileComplete: profileDone });
+/** Every mix of the six facts, by counting through their bits. */
+const flagSets: GateFlags[] = Array.from({ length: 2 ** 6 }, (_, bits) => {
+  const on = (bit: number) => (bits & (1 << bit)) !== 0;
+  return {
+    signedIn: on(0),
+    welcomeSeen: on(1),
+    noticeAccepted: on(2),
+    usageAnswered: on(3),
+    profileComplete: on(4),
+    locationAnswered: on(5),
+  };
+});
 
 const expected = (f: GateFlags) => {
-  if (!f.signedIn) return !f.welcomeSeen ? "welcome" : !f.noticeAccepted ? "notice" : "sign_in";
+  if (!f.signedIn) return !f.welcomeSeen ? "welcome" : !f.noticeAccepted ? "notice" : !f.usageAnswered ? "usage" : "sign_in";
   if (!f.noticeAccepted) return "notice";
-  return f.profileComplete ? "done" : "profile";
+  if (!f.usageAnswered) return "usage";
+  if (!f.profileComplete) return "profile";
+  return f.locationAnswered ? "done" : "location";
 };
 
 describe("onboardingStep", () => {
@@ -18,14 +36,22 @@ describe("onboardingStep", () => {
     expect(onboardingStep(flags)).toBe(expected(flags));
   });
 
-  test("the notice comes before the phone screen", () => {
-    const signedOut = { signedIn: false, welcomeSeen: true, profileComplete: false };
-    expect(onboardingStep({ ...signedOut, noticeAccepted: false })).toBe("notice");
-    expect(onboardingStep({ ...signedOut, noticeAccepted: true })).toBe("sign_in");
+  test("the notice and then the usage question come before the phone screen", () => {
+    const signedOut = { signedIn: false, welcomeSeen: true, profileComplete: false, locationAnswered: false };
+    expect(onboardingStep({ ...signedOut, noticeAccepted: false, usageAnswered: false })).toBe("notice");
+    expect(onboardingStep({ ...signedOut, noticeAccepted: true, usageAnswered: false })).toBe("usage");
+    expect(onboardingStep({ ...signedOut, noticeAccepted: true, usageAnswered: true })).toBe("sign_in");
+  });
+
+  test("a signed in member who has not answered sees each question once", () => {
+    const base = { signedIn: true, welcomeSeen: true, noticeAccepted: true, profileComplete: true };
+    expect(onboardingStep({ ...base, usageAnswered: false, locationAnswered: false })).toBe("usage");
+    expect(onboardingStep({ ...base, usageAnswered: true, locationAnswered: false })).toBe("location");
+    expect(onboardingStep({ ...base, usageAnswered: true, locationAnswered: true })).toBe("done");
   });
 
   test("a signed in member only needs the notice again when the version moved", () => {
-    const base = { signedIn: true, welcomeSeen: false, profileComplete: true };
+    const base = { signedIn: true, welcomeSeen: false, profileComplete: true, usageAnswered: true, locationAnswered: true };
     expect(onboardingStep({ ...base, noticeAccepted: true })).toBe("done");
     expect(onboardingStep({ ...base, noticeAccepted: false })).toBe("notice");
   });
@@ -44,6 +70,19 @@ const me = (over: Partial<MeResponse["profile"]> = {}, handle: Partial<MeRespons
   handle: { state: "pending", kind: "instagram", handle: "ananya.k", rejectReason: null, ...handle },
   matchable: { ok: true, missing: [] },
   consent: { noticeVersion: "2026-10-26", current: true },
+});
+
+describe("stepFinished", () => {
+  it.each([
+    ["the first screen of a launch", null, "welcome", null],
+    ["the next step", "usage", "sign_in", "usage"],
+    ["a member who skips the profile", "sign_in", "location", "sign_in"],
+    ["the last question", "location", "done", "location"],
+    ["a sign-out from the app", "done", "notice", null],
+    ["a sign-out half way", "location", "notice", null],
+  ] as const)("%s", (_name, before, now, finished) => {
+    expect(stepFinished(before, now)).toBe(finished);
+  });
 });
 
 describe("profileComplete", () => {
@@ -76,6 +115,8 @@ const gateInput = (over: Partial<GateInput> & { session: SessionPhase }): GateIn
   welcomeSeen: false,
   acceptedNotice: null,
   noticeVersion: NOTICE,
+  usageAnswered: true,
+  locationAnswered: true,
   me: { data: undefined, failed: false },
   ...over,
 });
@@ -100,6 +141,12 @@ describe("resolveGate", () => {
     ];
     test.each(cases)("welcome seen %s, accepted %s", (welcomeSeen, acceptedNotice, gate) => {
       expect(resolveGate(gateInput({ session: "signed_out", welcomeSeen, acceptedNotice }))).toEqual(gate);
+    });
+
+    test("asks about usage data after the notice, and never about location", () => {
+      const input = gateInput({ session: "signed_out", welcomeSeen: true, acceptedNotice: NOTICE, usageAnswered: false });
+      expect(resolveGate(input)).toEqual({ kind: "ready", step: "usage" });
+      expect(resolveGate({ ...input, usageAnswered: true, locationAnswered: false })).toEqual({ kind: "ready", step: "sign_in" });
     });
 
     test("does not look at the member", () => {
@@ -132,7 +179,14 @@ describe("resolveGate", () => {
       ).toEqual(gate);
     });
 
-    test("a returning member on a new phone goes straight in", () => {
+    test("asks what this phone has no answer to, around the profile", () => {
+      const input = gateInput({ session: "signed_in", locationAnswered: false, me: { data: meOf({ complete: false }), failed: false } });
+      expect(resolveGate({ ...input, usageAnswered: false })).toEqual({ kind: "ready", step: "usage" });
+      expect(resolveGate(input)).toEqual({ kind: "ready", step: "profile" });
+      expect(resolveGate({ ...input, me: { data: meOf(), failed: false } })).toEqual({ kind: "ready", step: "location" });
+    });
+
+    test("a returning member who has answered both questions here goes straight in", () => {
       const input = gateInput({ session: "signed_in", welcomeSeen: false, acceptedNotice: null, me: { data: meOf(), failed: false } });
       expect(resolveGate(input)).toEqual({ kind: "ready", step: "done" });
     });

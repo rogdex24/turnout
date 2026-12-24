@@ -59,7 +59,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, even
   });
   await render(
     <AppProviders deps={app.deps}>
-      <EventScreen eventId={eventId} onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
+      <EventScreen eventId={eventId} from="home" onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
     </AppProviders>,
   );
   return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
@@ -93,7 +93,7 @@ describe("EventScreen", () => {
   it("hands the ticket and the listing to the browser", async () => {
     await open();
     await fireEvent.press(await screen.findByTestId("event-book"));
-    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory?utm_source=turnout&utm_medium=referral");
     await fireEvent.press(screen.getByTestId("event-source"));
     expect(openURL).toHaveBeenLastCalledWith("https://example.com/source/monsoon-theory");
   });
@@ -117,10 +117,20 @@ describe("EventScreen", () => {
   it("counts the funnel: the show once it is on screen, and Book", async () => {
     await open();
     await screen.findByTestId("event-ticket");
-    expect(mockTrack).toHaveBeenCalledWith("event_viewed", { event_id: "monsoon-theory" });
+    const props = { event_id: "monsoon-theory", host_id: "org-monsoon", from: "home" };
+    expect(mockTrack).toHaveBeenCalledWith("event_viewed", props);
     await fireEvent.press(screen.getByTestId("event-book"));
-    expect(mockTrack).toHaveBeenCalledWith("book_tapped", { event_id: "monsoon-theory" });
+    expect(mockTrack).toHaveBeenCalledWith("book_tapped", props);
     expect(mockTrack.mock.calls.filter(([name]) => name === "event_viewed")).toHaveLength(1);
+  });
+
+  it("adds one view to the host's count by the server's own id, when a link named the event by its slug", async () => {
+    const app = await open({ "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ id: "01JD9" })) });
+    await screen.findByTestId("event-ticket");
+    await app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetail("monsoon-theory") });
+    await app.deps.stats.flush();
+    const sent = app.transport.callsTo("POST /stats").map((call) => JSON.parse(call.body ?? ""));
+    expect(sent).toEqual([{ id: expect.any(String), views: [{ kind: "event", id: "01JD9", source: "home" }], searches: [] }]);
   });
 
   it("does not count a view for a show that did not load", async () => {
@@ -166,7 +176,7 @@ describe("EventScreen", () => {
       },
     });
     await fireEvent.press(await screen.findByTestId("event-book"));
-    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory");
+    expect(openURL).toHaveBeenLastCalledWith("https://example.com/tickets/monsoon-theory?utm_source=turnout&utm_medium=referral");
     expect(app.transport.callsTo("POST /events/monsoon-theory/click")).toHaveLength(1);
     await act(async () => release());
   });

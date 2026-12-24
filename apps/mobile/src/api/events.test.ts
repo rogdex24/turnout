@@ -3,7 +3,7 @@ import { ApiError } from "../model/apiError";
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
 import { areasBody, EVENTS, eventDetailFixture, eventPage } from "./eventFixtures";
-import { areasQuery, eventDetailQuery, eventsListQuery, refreshEventsList } from "./events";
+import { areasQuery, eventDetailQuery, eventsListQuery, refreshEventsList, searchQuery } from "./events";
 import { keyStartsWith, queryKeys } from "./keys";
 import { clearTestClients, json, routedTransport, testQueryClient } from "./testing";
 
@@ -95,6 +95,21 @@ describe("eventsListQuery", () => {
     const { api, queryClient } = setup({ "GET /api/events": json(200, { events: "nope" }) });
     queryClient.setQueryDefaults(queryKeys.eventsList({}), { retry: false });
     await expect(queryClient.fetchInfiniteQuery(eventsListQuery(api, {}))).rejects.toMatchObject({ kind: "server", code: "bad_response" });
+  });
+});
+
+describe("searchQuery", () => {
+  it("asks for the text alone, without a token, and says which text the answer is for", async () => {
+    const { net, api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 2)), match: "exact" }) });
+    const answer = await queryClient.fetchQuery(searchQuery(api, "jazz & blues"));
+    expect(answer).toEqual({ text: "jazz & blues", events: EVENTS.slice(0, 2), total: 2, closest: false });
+    expect(Object.fromEntries(new URL(net.calls[0]?.url ?? "").searchParams)).toEqual({ q: "jazz & blues" });
+    expect(net.calls[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it("says when these are only near misses", async () => {
+    const { api, queryClient } = setup({ "GET /api/events": json(200, { ...eventPage(EVENTS.slice(0, 1)), match: "closest" }) });
+    expect(await queryClient.fetchQuery(searchQuery(api, "badmintn"))).toMatchObject({ closest: true });
   });
 });
 

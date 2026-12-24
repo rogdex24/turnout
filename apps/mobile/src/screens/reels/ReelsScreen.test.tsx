@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { Reel } from "@turnout/contract/app/reels";
-import { BackHandler, Linking, Text } from "react-native";
+import { AppState, type AppStateStatus, BackHandler, Linking, Text } from "react-native";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { reels as copy } from "@/copy/reels";
 import { AppProviders } from "@/providers/AppProviders";
@@ -9,6 +9,9 @@ import { EMBED_DEADLINE_MS } from "./InstagramEmbed";
 import type { EventPageProps } from "./ReelPage";
 import { ReelsScreen } from "./ReelsScreen";
 import { PRIME_AFTER_MS } from "./ReelsView";
+
+const mockTrack = jest.fn();
+jest.mock("@/analytics", () => ({ telemetry: () => ({ start: () => undefined, screen: () => undefined, track: mockTrack }) }));
 
 // The shared mock keeps only the address; this one also hands the page's callbacks to the test and records what the app injects.
 jest.mock("react-native-webview", () => {
@@ -22,6 +25,7 @@ jest.mock("react-native-webview", () => {
       return React.createElement(View, {
         testID,
         accessibilityHint: source.uri,
+        injectedJavaScript: handlers.injectedJavaScript,
         onMessage,
         onRenderProcessGone,
         onContentProcessDidTerminate,
@@ -42,6 +46,7 @@ const settle = () => act(() => (faked ? jest.advanceTimersByTimeAsync(20) : new 
 afterEach(async () => {
   await settle();
   clearTestClients();
+  mockTrack.mockClear();
 });
 
 const reel = (n: number, saved = false): Reel => ({
@@ -51,6 +56,7 @@ const reel = (n: number, saved = false): Reel => ({
   eventId: `event-${n}`,
   eventTitle: `Event ${n}`,
   startsAt: "2026-12-12T13:30:00.000Z",
+  hostId: `host-${n}`,
   saved,
 });
 
@@ -110,6 +116,7 @@ describe("ReelsScreen", () => {
     await fireEvent.press(await screen.findByLabelText(copy.save));
     expect(await screen.findByLabelText(copy.saved)).toBeOnTheScreen();
     await waitFor(() => expect(app.transport.callsTo("PUT /reels/reel-1/save").length).toBe(1));
+    expect(mockTrack.mock.calls).toEqual([["reel_saved", { reel_id: "reel-1", event_id: "event-1", saved: true }]]);
   });
 
   test("a refused save puts the heart back", async () => {
@@ -135,6 +142,7 @@ describe("ReelsScreen", () => {
     expect(await screen.findByLabelText(copy.saved)).toBeOnTheScreen();
     expect(screen.getByTestId("reel-heart-burst", { includeHiddenElements: true })).toBeTruthy();
     await waitFor(() => expect(app.transport.callsTo("PUT /reels/reel-1/save").length).toBe(1));
+    expect(mockTrack.mock.calls).toEqual([["reel_saved", { reel_id: "reel-1", event_id: "event-1", saved: true }]]);
   });
 
   test("a single tap does not save, and a double tap never removes a save", async () => {
@@ -197,6 +205,26 @@ describe("ReelsScreen", () => {
     expect(decide({ url: "https://example.com/", isTopFrame: true })).toBe(false);
     expect(openURL).not.toHaveBeenCalled();
     openURL.mockRestore();
+  });
+
+  test("the page's script says when the video plays, and when it stops to load more or is paused", async () => {
+    await open({ "GET /reels": json(200, { reels: [reel(1)], next: null }) });
+    const posted: string[] = [];
+    const heard: Record<string, () => void> = {};
+    const video = {
+      readyState: 0,
+      pause: () => undefined,
+      addEventListener: (type: string, listener: () => void) => {
+        heard[type] = listener;
+      },
+    };
+    const page = { createElement: () => ({}), head: { appendChild: () => undefined }, querySelector: () => video };
+    const run = new Function("window", "document", "MutationObserver", (await firstEmbed()).props.injectedJavaScript);
+    run({ ReactNativeWebView: { postMessage: (word: string) => posted.push(word) } }, page, function Observer(this: { observe(): void }) {
+      this.observe = () => undefined;
+    });
+    for (const type of ["loadeddata", "playing", "waiting", "playing", "pause"]) heard[type]?.();
+    expect(posted).toEqual(["ready", "playing", "stopped", "playing", "stopped"]);
   });
 
   test("a broken embed shows the fallback; Try again loads a fresh embed and the button opens Instagram", async () => {
@@ -363,6 +391,151 @@ describe("ReelsScreen", () => {
     expect(app.transport.callsTo("GET /reels")).toHaveLength(3);
     expect(screen.getByLabelText(copy.video.playing)).toBeOnTheScreen();
     expect(screen.getByText("Event 2")).toBeOnTheScreen();
+  });
+
+  describe("counting", () => {
+    const feed = { "GET /reels": json(200, { reels: [reel(1), reel(2), reel(3)], next: null }) };
+    const scrollTo = (y: number) =>
+      act(async () => fireEvent.scroll(screen.getByTestId("reels-list"), { nativeEvent: { contentOffset: { x: 0, y } } }));
+    const pass = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+    /** The embed of reel `n` posts a word, as the page's script does. */
+    const says = async (n: number, word: string) => {
+      const embed = screen.getAllByTestId("reel-embed", hidden).find((e) => e.props.accessibilityHint === embedUrl(n));
+      if (!embed) throw new Error(`no embed for reel ${n}`);
+      await fireEvent(embed, "message", message(n, word));
+    };
+    const visits = () => mockTrack.mock.calls.filter(([name]) => name === "reel_viewed").map(([, props]) => props);
+    const views = async (app: Awaited<ReturnType<typeof open>>) => {
+      await act(() => app.deps.stats.flush());
+      return app.transport
+        .callsTo("POST /stats")
+        .flatMap((call) => JSON.parse(call.body ?? "").views as { kind: string; id: string; source: string }[])
+        .map((view) => `${view.kind} ${view.id} ${view.source}`);
+    };
+
+    test("a reel is seen when it settles and watched after 3 seconds of play, and leaving it says how long it played", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        await says(1, "playing");
+        await pass(2900);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel"]);
+        await pass(1600);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_watched reel-1 reel"]);
+        await scrollTo(844);
+        expect(visits()).toEqual([
+          { reel_id: "reel-1", event_id: "event-1", host_id: "host-1", position: 1, seconds: 4.5, started: true, exit: "next" },
+        ]);
+        // The next one was buffered, so its video ran before it was on screen. It is a new start all the same.
+        await says(2, "playing");
+        await pass(1000);
+        await scrollTo(0);
+        expect(visits()[1]).toMatchObject({ reel_id: "reel-2", position: 2, seconds: 1, started: true, exit: "back" });
+        expect(await views(app)).toEqual([
+          "reel_seen reel-1 reel",
+          "reel_watched reel-1 reel",
+          "reel_seen reel-2 reel",
+          "reel_seen reel-1 reel",
+        ]);
+      }));
+
+    test("a video that stops to load more stops the clock until it plays again", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        await says(1, "playing");
+        await pass(900);
+        await says(1, "stopped");
+        await pass(10_000);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel"]);
+        await says(1, "playing");
+        await pass(2100);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_watched reel-1 reel"]);
+        await scrollTo(844);
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 3, exit: "next" })]);
+      }));
+
+    test("a drag past half that snaps back is no visit to the next reel, and its play time does not count", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        await says(1, "playing");
+        await pass(1000);
+        await scrollTo(500);
+        await says(2, "playing");
+        await pass(4000);
+        await scrollTo(0);
+        await says(1, "playing");
+        await pass(1000);
+        expect(visits()).toEqual([]);
+        await scrollTo(844);
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 2, exit: "next" })]);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel", "reel_seen reel-2 reel"]);
+      }));
+
+    test("a pause stops the clock, and the show beside the reel ends the visit once it has settled", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        await says(1, "playing");
+        await pass(1000);
+        const [video] = screen.getAllByTestId("reel-video");
+        await fireEvent.press(video as NonNullable<typeof video>, tap);
+        // The tap waits 250 ms to see whether it is the first of two.
+        await pass(250);
+        await pass(10_000);
+        const [pager] = screen.getAllByTestId("reel-page");
+        await fireEvent(pager as NonNullable<typeof pager>, "scrollBeginDrag", { nativeEvent: { contentOffset: { x: 10, y: 0 } } });
+        expect(visits()).toEqual([]);
+        await fireEvent(pager as NonNullable<typeof pager>, "momentumScrollEnd", { nativeEvent: { contentOffset: { x: 390, y: 0 } } });
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 1.3, started: true, exit: "event" })]);
+        expect(await views(app)).toEqual(["reel_seen reel-1 reel"]);
+      }));
+
+    test("a video that never plays is a visit that did not start", () =>
+      withFakeTimers(async () => {
+        await open(feed);
+        await says(1, "error");
+        await pass(5000);
+        await scrollTo(844);
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 0, started: false, exit: "next" })]);
+      }));
+
+    test("leaving the app ends the visit; a system question over it only stops the clock", () =>
+      withFakeTimers(async () => {
+        const heard: ((state: AppStateStatus) => void)[] = [];
+        const listen = jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
+          heard.push(handler as (state: AppStateStatus) => void);
+          return { remove: () => undefined };
+        });
+        const go = (state: AppStateStatus) => act(async () => heard.forEach((listener) => void listener(state)));
+        await open(feed);
+        await says(1, "playing");
+        await pass(1000);
+        await go("inactive");
+        await pass(20_000);
+        await go("active");
+        await says(1, "playing");
+        await pass(500);
+        expect(visits()).toEqual([]);
+        await go("inactive");
+        await go("background");
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", seconds: 1.5, exit: "left" })]);
+        // It was a mock before this test too, so restoring it would leave it answering nothing.
+        listen.mockImplementation(() => ({ remove: () => undefined }));
+      }));
+
+    test("another tab ends the visit, and so does closing the feed", () =>
+      withFakeTimers(async () => {
+        const app = await open(feed);
+        const screenAt = (playing: boolean) => (
+          <AppProviders deps={app.deps}>
+            <ReelsScreen EventPage={EventPage} playing={playing} />
+          </AppProviders>
+        );
+        await app.view.rerender(screenAt(false));
+        expect(visits()).toEqual([expect.objectContaining({ reel_id: "reel-1", exit: "left" })]);
+        await app.view.rerender(screenAt(true));
+        await app.view.unmount();
+        expect(visits()).toHaveLength(2);
+        expect(visits()[1]).toMatchObject({ reel_id: "reel-1", exit: "left" });
+      }));
   });
 
   test("says so when there are no reels", async () => {

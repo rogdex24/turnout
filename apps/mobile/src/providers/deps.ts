@@ -10,6 +10,7 @@ import type { KeyValueStore } from "../api/prefs";
 import { createAppQueryClient, followConnectivity, type NetworkSource } from "../api/queryClient";
 import type { SecretStore } from "../api/secureStorage";
 import { createLocalWipe, type LocalWipe } from "../api/signOut";
+import { createStats, type Stats } from "../api/stats";
 import { createStubWhatsAppOtp, type WhatsAppOtp } from "../api/whatsappOtp";
 import { createLocalFlags, type LocalFlags } from "./localFlags";
 
@@ -19,6 +20,8 @@ export interface AppDeps {
   /** The keychain. The session keeps the refresh token here; sign-in keeps the code challenge it is waiting on. */
   secure: SecretStore;
   api: ApiClient;
+  /** Our own count of views and searches, for every member. PostHog is apart from it (`@/analytics`). */
+  stats: Stats;
   connectivity: Connectivity;
   queryClient: QueryClient;
   persister: Persister;
@@ -56,7 +59,7 @@ export interface DepParts {
   stopTelemetry?: () => void;
 }
 
-/** The one wiring of session, client, cache and local flags. The sign-out hook wipes the phone (cache, small facts, images, picked files, notifications, usage-data choice), so the next person on it starts clean. */
+/** The one wiring of session, client, cache and local flags. The sign-out hook wipes the phone (cache, small facts, unsent counts, images, picked files, notifications, the answers to the usage and location questions), so the next person on it starts clean. */
 export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   const { secure, prefs, cacheStore, origin, transport = fetchTransport, appVersion } = parts;
   const connectivity = createConnectivity();
@@ -85,6 +88,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
     retryRevoke: (accessToken) => revokeOnServer(api)(accessToken),
   });
   api = createApiClient({ origin, session, connectivity, transport });
+  const stats = createStats({ api, signedIn: () => session.getState().status === "signed_in" });
 
   const persister = createCachePersister(cacheStore, {
     buster: () => cacheBuster(appVersion, session.getState().userId),
@@ -95,6 +99,7 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
     queryClient,
     persister,
     flags: localFlags,
+    stats,
     clearImages: parts.clearImages ?? (async () => {}),
     clearPickedFiles: parts.clearPickedFiles ?? (async () => {}),
     clearNotifications: parts.clearNotifications ?? (async () => {}),
@@ -106,13 +111,16 @@ export async function createAppDeps(parts: DepParts): Promise<AppDeps> {
   followConnectivity(connectivity, queryClient, parts.network, () => fetchConfig(api));
   void session.retryPendingRevoke();
   connectivity.subscribe(() => {
-    if (!connectivity.isOffline()) void session.retryPendingRevoke();
+    if (connectivity.isOffline()) return;
+    void session.retryPendingRevoke();
+    void stats.flush();
   });
 
   return {
     session,
     secure,
     api,
+    stats,
     connectivity,
     queryClient,
     persister,

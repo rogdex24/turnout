@@ -1,0 +1,85 @@
+import { useEffect } from "react";
+import { AppState } from "react-native";
+import { telemetry } from "@/analytics";
+import { findPlace, type LocationNative, locationAllowed, syncLocation, USEFUL_ACCURACY_M } from "../api/location";
+import type { NearPlace } from "../model/homeFilters";
+import { useDeps } from "./AppProviders";
+import type { AppDeps } from "./deps";
+
+type Parts = Pick<AppDeps, "api" | "prefs" | "localFlags">;
+
+/** `refused` is a no the person gave just now. `blocked` is one from before that only the phone's settings can change. */
+export type LocationAsk = "granted" | "refused" | "blocked";
+
+/** The person asked us to use their location: shows the system's question when the phone still has to be asked. */
+export async function askForLocation({ prefs, localFlags }: Omit<Parts, "api">, native: LocationNative): Promise<LocationAsk> {
+  try {
+    const before = await native.permission();
+    if (before.status === "granted") return "granted";
+    if (!before.canAskAgain) return "blocked";
+    const allowed = (await native.requestPermission()).status === "granted";
+    telemetry(prefs).track("location_answered", { allowed });
+    return allowed ? "granted" : "refused";
+  } finally {
+    // Last, because this moves the onboarding screen on, and it must wait for the system's question to close.
+    localFlags.markLocationAsked();
+  }
+}
+
+let queue: Promise<void> = Promise.resolve();
+
+/** Brings the server and telemetry up to date with where the phone is and what the person allows. One at a time; a failure is silent and the next try is at the next start or return. */
+export function shareLocation({ api, prefs }: Omit<Parts, "localFlags">, native: LocationNative): Promise<void> {
+  queue = queue
+    .then(() => syncLocation({ api, prefs, native }))
+    .then((area) => {
+      if (area !== null) telemetry(prefs).setArea(area);
+    })
+    .catch(() => undefined);
+  return queue;
+}
+
+/** `off` is the phone's own location switch, and `not_found` a phone that cannot say where it is. */
+export type NearMe = { kind: "found"; near: NearPlace } | { kind: "off" | "not_found" | Exclude<LocationAsk, "granted"> };
+
+async function nearPlace(native: LocationNative): Promise<NearMe> {
+  const place = await findPlace(native);
+  if (place === null) return { kind: "not_found" };
+  const { lat, lng, accuracyM } = place;
+  return { kind: "found", near: { lat, lng, exact: accuracyM !== null && accuracyM <= USEFUL_ACCURACY_M } };
+}
+
+/** Where the person is, for a tap on Near me: asks for their location when it has to. Never throws. */
+export async function findNearMe(parts: Parts, native: LocationNative): Promise<NearMe> {
+  try {
+    // Before the question: iOS reads as blocked while the switch is off, and this app's settings page could not turn it on.
+    if (!(await native.enabled())) return { kind: "off" };
+    const asked = await askForLocation(parts, native);
+    if (asked !== "granted") return { kind: asked };
+    const found = await nearPlace(native);
+    if (found.kind === "found") void shareLocation(parts, native);
+    return found;
+  } catch {
+    return { kind: "not_found" };
+  }
+}
+
+/** Where the person is now, for a Near me that is on already. Never asks: `blocked` when we may not read the place any more. Never throws. */
+export async function findNearMeAgain({ prefs }: Pick<Parts, "prefs">, native: LocationNative): Promise<NearMe> {
+  try {
+    return (await locationAllowed(prefs, native)) ? await nearPlace(native) : { kind: "blocked" };
+  } catch {
+    return { kind: "not_found" };
+  }
+}
+
+/** Shares the place when the app opens and each time the person comes back to it. Never asks. */
+export function useLocationSharing(native: LocationNative): void {
+  const { api, prefs } = useDeps();
+  useEffect(() => {
+    const share = () => void shareLocation({ api, prefs }, native);
+    share();
+    const subscription = AppState.addEventListener("change", (state) => state === "active" && share());
+    return () => subscription.remove();
+  }, [api, prefs, native]);
+}

@@ -1,17 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { Linking } from "react-native";
+import type { AppViewSource } from "@turnout/contract/app/stats";
+import { useEffect, useEffectEvent } from "react";
 import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { eventDetailQuery } from "@/api/events";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted } from "@/model/eventTime";
-import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
 import { moments } from "@/ui/moments";
+import { openInBrowser } from "@/ui/openInBrowser";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, EventView } from "./EventView";
 import { GoingAloneAction } from "./GoingAloneAction";
@@ -20,33 +20,37 @@ import { ShareEventButton } from "./ShareEventButton";
 
 export interface EventScreenProps {
   eventId: string;
+  /** Where the person came from, for the counts. */
+  from: AppViewSource;
+  /** False while the page only waits beside a reel: the person has not opened it, so it counts nothing yet. */
+  open?: boolean;
   onBack: () => void;
   onSeeEvents: () => void;
   onOpenHost: (hostId: string) => void;
 }
 
-/** Hands a web address to the browser. A link that is not http or https never leaves the app. */
-function openInBrowser(url: string) {
-  const safe = safeWebUrl(url);
-  if (safe) void Linking.openURL(safe).catch(() => undefined);
-}
-
 /** One event on live data: the detail, the member's saves for the Save button, and the reviews. */
-export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
+export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
-  const { prefs } = useDeps();
-  const shown = query.data !== undefined;
+  const { prefs, stats } = useDeps();
   const saved = isSaved(saves.data, eventId);
   // Read once a minute, so a page left open drops Book and Save when the event begins.
   const now = useNow(60_000);
 
-  // The top of the funnel: counted once per event page, when the event is on screen.
+  // The top of the funnel: counted once each time the page is opened, when the event is on screen. The server's own id is sent, since
+  // a link may name the event by its slug.
+  const viewed = open ? (query.data?.id ?? null) : null;
+  const hostId = query.data?.organiser?.id ?? null;
+  const countView = useEffectEvent((id: string) => {
+    stats.view("event", id, from);
+    telemetry(prefs).track("event_viewed", { event_id: id, host_id: hostId, from });
+  });
   useEffect(() => {
-    if (shown) telemetry(prefs).track("event_viewed", { event_id: eventId });
-  }, [shown, prefs, eventId]);
+    if (viewed !== null) countView(viewed);
+  }, [viewed]);
 
   let detail: EventDetailState;
   if (query.data) detail = { status: "ready", event: query.data };
@@ -62,11 +66,11 @@ export function EventScreen({ eventId, onBack, onSeeEvents, onOpenHost }: EventS
       onOpenLink={openInBrowser}
       onOpenHost={onOpenHost}
       onBook={(url) => {
-        telemetry(prefs).track("book_tapped", { event_id: eventId });
+        telemetry(prefs).track("book_tapped", { event_id: query.data?.id ?? eventId, host_id: hostId, from });
         moments.booked();
         // Counted on the server for the host; the browser opens without waiting for it.
-        recordClick(api, eventId);
-        openInBrowser(url);
+        recordClick(api, query.data?.id ?? eventId);
+        openInBrowser(url, { referral: true });
       }}
       saved={saved}
       started={query.data ? eventStarted(query.data, now) : false}

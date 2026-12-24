@@ -14,12 +14,16 @@ export type FieldInput = ComponentRef<typeof TextInput>;
 export interface FieldProps extends Omit<TextInputProps, "style"> {
   /** The label above the field, also the accessible name. */
   label: string;
+  /** Leaves the label to screen readers, for a field whose place says what it is, such as search. */
+  hideLabel?: boolean;
   /** Help below the field, in muted text. */
   help?: string;
   /** An error replaces the help. It is not red: the border stays ink and the words say what to do. */
   error?: string | null;
   /** Content before the input, such as the +91 prefix. */
   prefix?: ReactNode;
+  /** Content after the input, such as a clear button. */
+  suffix?: ReactNode;
   /** Keep the input on one line at every text size, for a short value such as a phone number. */
   singleLine?: boolean;
   /** The text input itself, for a screen that moves focus to it. */
@@ -28,7 +32,20 @@ export interface FieldProps extends Omit<TextInputProps, "style"> {
 }
 
 /** A 56 dp text field: label above, outline border, help or error below. */
-export function Field({ label, help, error, prefix, singleLine = false, inputRef, className, onFocus, onBlur, ...input }: FieldProps) {
+export function Field({
+  label,
+  hideLabel = false,
+  help,
+  error,
+  prefix,
+  suffix,
+  singleLine = false,
+  inputRef,
+  className,
+  onFocus,
+  onBlur,
+  ...input
+}: FieldProps) {
   const colors = useColors();
   const [focused, setFocused] = useState(false);
   const focusAllowed = useContext(AutoFocusContext);
@@ -38,9 +55,11 @@ export function Field({ label, help, error, prefix, singleLine = false, inputRef
   const wraps = isLargeText(useFontScale()) && !input.multiline && !singleLine;
   return (
     <View className={className}>
-      <Text variant="control" className="mb-2 font-semibold">
-        {label}
-      </Text>
+      {hideLabel ? null : (
+        <Text variant="control" className="mb-2 font-semibold">
+          {label}
+        </Text>
+      )}
       <View
         className={cn("flex-row items-center rounded-field border bg-surface px-4", focused || error ? "border-ink" : "border-outline")}
         style={{ minHeight: sizes.field }}
@@ -67,6 +86,7 @@ export function Field({ label, help, error, prefix, singleLine = false, inputRef
           {...input}
           autoFocus={(input.autoFocus ?? false) && focusAllowed}
         />
+        {suffix}
       </View>
       {below ? (
         <Text variant="meta" className={cn("mt-2", error ? "text-ink" : "text-muted")} accessibilityLiveRegion={error ? "polite" : "none"}>

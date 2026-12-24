@@ -82,8 +82,9 @@ export function buildUrl(origin: string, root: "app" | "origin", path: string, q
 export function createApiClient({ origin, session, connectivity, transport = fetchTransport }: ClientDeps): ApiClient {
   async function send(options: RequestOptions<unknown>, token: string | null): Promise<RawResponse> {
     // The public routes send max-age, and the Android HTTP cache would answer a pull to refresh without asking the server, which
-    // also hides that the network is gone. React Query is the app's cache.
-    const headers: Record<string, string> = { accept: "application/json", "cache-control": "no-cache", ...options.headers };
+    // also hides that the network is gone. React Query is the app's cache. `no-store` keeps the answer out of that cache's file, which
+    // would hold the address too, with what was searched for or where the person is.
+    const headers: Record<string, string> = { accept: "application/json", "cache-control": "no-cache, no-store", ...options.headers };
     let body: string | null = null;
     if (options.body !== undefined) {
       body = JSON.stringify(options.body);

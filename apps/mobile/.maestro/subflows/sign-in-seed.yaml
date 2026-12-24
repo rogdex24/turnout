@@ -1,4 +1,4 @@
-# A fresh install signed in as a seeded member, ending on the Events tab. Run with runFlow and PHONE, SERVER_URL and TEST_TOKEN.
+# A fresh install signed in as a seeded member, who says Not now to both questions, ending on the Events tab. Run with runFlow and PHONE, SERVER_URL and TEST_TOKEN.
 appId: com.turnout.app.e2e
 name: sign in seed
 ---
@@ -32,6 +32,12 @@ name: sign in seed
           file: enter-code.yaml
           env:
             CODE: ${output.code}
+      - extendedWaitUntil:
+          visible:
+            id: location
+          timeout: 20000
+      - tapOn:
+          id: location-yes
       - extendedWaitUntil:
           visible:
             id: home

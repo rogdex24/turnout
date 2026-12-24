@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ExpoConfig } from "expo/config";
-import appConfig from "../app.config";
+import appConfig, { LOCATION_PURPOSE } from "../app.config";
 import { DATA_EXTRACTION_RULES, RULES_RESOURCE, withNoDataExtraction } from "./noDataExtraction";
 import type { Variant } from "./variants";
 
@@ -80,16 +80,34 @@ test("release builds drop the storage and overlay permissions, and the app asks 
   expect(configFor("development").android?.blockedPermissions).not.toContain("android.permission.SYSTEM_ALERT_WINDOW");
 });
 
-test("the app asks for no location, photo library or camera", () => {
+test("the app asks for no photo library or camera", () => {
   for (const variant of VARIANTS) {
     const config = configFor(variant);
     const plugins = (config.plugins ?? []).flat();
-    for (const plugin of ["expo-location", "expo-image-picker", "expo-document-picker", "expo-camera"]) {
-      expect(plugins).not.toContain(plugin);
-    }
+    for (const plugin of ["expo-image-picker", "expo-document-picker", "expo-camera"]) expect(plugins).not.toContain(plugin);
     const usage = Object.keys(config.ios?.infoPlist ?? {}).filter((key) => /Location|PhotoLibrary|Camera/.test(key));
     expect(usage).toEqual([]);
     for (const permission of config.android?.permissions ?? []) expect(permission).not.toMatch(/ACCESS_\w*LOCATION|CAMERA/);
+  }
+});
+
+test("location is asked for while the app is open only, on both platforms, in every variant", async () => {
+  // Run the plugin itself, so this reads what the build gets, not what we asked for.
+  const { default: withLocation } = require("expo-location/app.plugin") as { default: (c: ExpoConfig, options: unknown) => ExpoConfig };
+  for (const variant of VARIANTS) {
+    const options = pluginOptions(configFor(variant), "expo-location");
+    const built = withLocation({ name: "t", slug: "t" }, options) as ExpoConfig & {
+      mods: { ios: { infoPlist: (c: object) => Promise<{ modResults: Record<string, unknown> }> } };
+    };
+    expect(built.android?.permissions).toEqual(["android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"]);
+    const { modResults } = await built.mods.ios.infoPlist({ modResults: {}, modRequest: { platform: "ios" } });
+    expect(modResults).toEqual({ NSLocationWhenInUseUsageDescription: LOCATION_PURPOSE });
+  }
+});
+
+test("PostHog does not listen for notification taps at launch, before consent", () => {
+  for (const variant of VARIANTS) {
+    expect(configFor(variant).ios?.infoPlist?.["com.posthog.posthog.CAPTURE_PUSH_NOTIFICATION_OPENED"]).toBe(false);
   }
 });
 

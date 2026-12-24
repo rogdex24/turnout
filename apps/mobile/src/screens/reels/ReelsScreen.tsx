@@ -1,10 +1,11 @@
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import type { Reel, ReelFeedResponse } from "@turnout/contract/app/reels";
 import { type ComponentType, useRef, useState } from "react";
+import { telemetry } from "@/analytics";
 import { queryKeys } from "@/api/keys";
 import { reelsQuery, saveReel } from "@/api/reels";
 import { pendingRead } from "@/model/apiError";
-import { useApi } from "@/providers/hooks";
+import { useDeps } from "@/providers/AppProviders";
 import type { EventPageProps } from "./ReelPage";
 import { type ReelsList, ReelsView } from "./ReelsView";
 
@@ -29,7 +30,7 @@ const withSaved = (feed: Feed | undefined, reelId: string, saved: boolean): Feed
  * never lands after the DELETE that followed it. When a request fails the wish is dropped and the feed is read again.
  */
 export function ReelsScreen({ EventPage, playing = true }: ReelsScreenProps) {
-  const api = useApi();
+  const { api, prefs } = useDeps();
   const queryClient = useQueryClient();
   const feed = useInfiniteQuery(reelsQuery(api));
   // The saved state each reel should end in, shown over the feed until its requests have settled.
@@ -66,6 +67,7 @@ export function ReelsScreen({ EventPage, playing = true }: ReelsScreenProps) {
 
   const toggleSave = (reel: Reel) => {
     const saved = !reel.saved;
+    telemetry(prefs).track("reel_saved", { reel_id: reel.id, event_id: reel.eventId, saved });
     setWants((was) => new Map(was).set(reel.id, saved));
     if (sending.current.has(reel.id)) sending.current.set(reel.id, saved);
     else void send(reel.id, saved);

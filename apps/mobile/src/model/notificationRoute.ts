@@ -19,11 +19,11 @@ export function parsePushData(data: unknown): PushPayload | null {
 // The same id rule as an event link (`linking.ts`): letters, digits, `_` and `-`, so nothing in the payload can add a path segment.
 const EVENT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 
-/** The guide kinds, each with the event screen it opens. Every other kind belongs to the parked go-together screens and opens Home. */
+/** The guide kinds, each with the event screen it opens, which counts the view as coming from a notice. Every other kind belongs to the parked go-together screens and opens Home. */
 const EVENT_ROUTES: Partial<Record<NoticeKind, (eventId: string) => string>> = {
-  event_reminder: (id) => `/event/${id}`,
-  new_date_from_followed: (id) => `/event/${id}`,
-  host_reply: (id) => `/event/${id}`,
+  event_reminder: (id) => `/event/${id}?from=notice`,
+  new_date_from_followed: (id) => `/event/${id}?from=notice`,
+  host_reply: (id) => `/event/${id}?from=notice`,
   review_request: (id) => `/event/${id}/review`,
 };
 

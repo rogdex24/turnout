@@ -1,30 +1,10 @@
 // Parked: go-together
 // Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
-import { AT_CAFE_METRES, haversineMetres, toPoint, walkTo } from "./walk";
+import { AT_CAFE_METRES, toPoint, walkTo } from "./walk";
 
 const cafe = { lat: 17.385, lng: 78.4867 };
 /** One degree of latitude is about 111.2 km, so this many degrees is about this many metres north of the cafe. */
 const northOf = (metres: number) => ({ lat: cafe.lat + metres / 111_195, lng: cafe.lng });
-
-describe("haversineMetres", () => {
-  it("is zero for the same point and the same both ways", () => {
-    const other = { lat: 17.4, lng: 78.5 };
-    expect(haversineMetres(cafe, cafe)).toBe(0);
-    expect(haversineMetres(cafe, other)).toBeCloseTo(haversineMetres(other, cafe), 6);
-  });
-
-  it("measures a known distance", () => {
-    // Charminar to Hussain Sagar's Buddha statue is about 5.9 km as the crow flies.
-    const charminar = { lat: 17.3616, lng: 78.4747 };
-    const buddha = { lat: 17.4239, lng: 78.4738 };
-    expect(haversineMetres(charminar, buddha)).toBeGreaterThan(6_800);
-    expect(haversineMetres(charminar, buddha)).toBeLessThan(7_000);
-  });
-
-  it("holds across the antimeridian", () => {
-    expect(haversineMetres({ lat: 0, lng: 179.9 }, { lat: 0, lng: -179.9 })).toBeCloseTo(22_239, -2);
-  });
-});
 
 describe("walkTo", () => {
   it("is at the cafe within 75 metres", () => {

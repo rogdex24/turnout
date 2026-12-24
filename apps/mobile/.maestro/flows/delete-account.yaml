@@ -131,6 +131,13 @@ env:
     id: agree
 - extendedWaitUntil:
     visible:
+      id: usage
+    timeout: 10000
+# The phone was wiped with the account, so the usage question is asked again too.
+- tapOn:
+    id: usage-no
+- extendedWaitUntil:
+    visible:
       id: sign-in
     timeout: 10000
 - runFlow:

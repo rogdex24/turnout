@@ -7,6 +7,8 @@ export default function OnboardingEntry() {
   const step = useStep();
   if (step === "welcome") return <Redirect href="/welcome" />;
   if (step === "notice") return <Redirect href="/notice" />;
+  if (step === "usage") return <Redirect href="/usage" />;
   if (step === "sign_in") return <Redirect href="/sign-in" />;
+  if (step === "location") return <Redirect href="/location" />;
   return <Redirect href="/profile" />;
 }

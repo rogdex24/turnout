@@ -3,15 +3,19 @@ import { sentryOptions, startSentry } from "./sentry";
 describe("sentryOptions", () => {
   const options = sentryOptions({ dsn: "https://k@o.example.com/1", environment: "preview", release: "0.1.0" });
 
-  it("sends no default PII, no traces and no replay", () => {
+  it("times one screen load in ten, and sends no default PII and no replay", () => {
     expect(options.dsn).toBe("https://k@o.example.com/1");
     expect(options.sendDefaultPii).toBe(false);
-    expect(options.tracesSampleRate).toBe(0);
+    expect(options.tracesSampleRate).toBe(0.1);
     expect(options.replaysSessionSampleRate).toBe(0);
     expect(options.replaysOnErrorSampleRate).toBe(0);
     expect(options.attachScreenshot).toBe(false);
     expect(options.attachViewHierarchy).toBe(false);
     expect(options.environment).toBe("preview");
+  });
+
+  it("keeps the iPhone's own list of requests, which holds each search and position, out of every report", () => {
+    expect(options.enableNetworkBreadcrumbs).toBe(false);
   });
 
   it("scrubs the event in beforeSend", () => {
@@ -21,6 +25,29 @@ describe("sentryOptions", () => {
     );
     expect(event).toMatchObject({ message: "otp [phone]", request: { url: "https://a.example.com/x" } });
     expect(event).not.toHaveProperty("user");
+  });
+
+  it("keeps a search and a position out of the timings, which name every request", () => {
+    const url = "https://api.example.com/api/events?q=trek&lat=17.445&lng=78.349";
+    const event = options.beforeSendTransaction?.(
+      {
+        type: "transaction",
+        user: { id: "u1" },
+        contexts: { trace: { data: { "http.query": "?q=trek", "route.name": "home" } } },
+        spans: [{ description: `GET ${url}`, data: { url, "http.url": url, "http.query": "?q=trek&lat=17.445", "http.method": "GET" } }],
+      } as never,
+      {},
+    );
+    expect(event).toEqual({
+      type: "transaction",
+      contexts: { trace: { data: { "route.name": "home" } } },
+      spans: [
+        {
+          description: "GET https://api.example.com/api/events",
+          data: { url: "https://api.example.com/api/events", "http.url": "https://api.example.com/api/events", "http.method": "GET" },
+        },
+      ],
+    });
   });
 
   it("scrubs breadcrumbs as they are made", () => {

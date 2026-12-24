@@ -22,15 +22,17 @@ Turnout needs a phone number and a 6-digit code to sign in. Use this test accoun
 Phone number: <REVIEWER_PHONE> (type it in full, starting with +1)
 Sign-in code: <REVIEWER_OTP> (this number always accepts this code; no WhatsApp message is sent)
 
+The app asks two questions on the way in: before the phone number, whether to share usage data, and after the code, whether to use your location. You can say no to both: "Not now" on the first, and the phone's own question on the second. The app works the same.
+
 What to try:
-1. The Events tab lists community events in Hyderabad. Open one to see what happens when you arrive alone, the price and the host.
+1. The Events tab lists community events in Hyderabad. Tap the search box to look one up by name, host or area. Open one to see what happens when you arrive alone, the price and the host.
 2. Tap Save. The event appears on the Saved tab and you get a reminder before it starts.
 3. Say you are going alone on the event page. The event shows how many people are going alone through Turnout once two or more are. You can also choose to let the host's team see your first name before the event.
 4. Open the host to follow them. The Reels tab plays the hosts' Instagram reels.
 5. The account has one past event marked as attended: open it from Saved and write a review.
-6. The You tab has the privacy notice, the terms of use, the grievance officer and Delete account.
+6. The You tab has the privacy notice, the terms of use, the grievance officer, the usage data switch, Location and Delete account.
 
-No permission is needed. Notifications are optional. Booking opens the host's own page in the browser; Turnout takes no payment.
+No permission is needed. Notifications and location are optional. "Near me" on the Events tab lists events within 5 km of the phone, so outside Hyderabad it is empty. Location is used only while the app is open. Booking opens the host's own page in the browser; Turnout takes no payment.
 ```
 
 Owner steps for this to be true (the "reviewer login" item in `docs/technical/release-gate.md`):
@@ -53,7 +55,7 @@ Owner step, in Play Console, App content, Content rating (https://support.google
 | Controlled substances | No | Some events may be at venues that serve alcohol; the app does not promote alcohol or sell it |
 | Gambling, simulated gambling | No | |
 | Users can interact or exchange content | Yes | Public reviews with a first name. There is no chat and no direct messaging |
-| Shares the user's location with other users | No | No location is collected |
+| Shares the user's location with other users | No | The app keeps the person's last place, if they allow it, and shows it to nobody |
 | Allows purchases of digital goods | No | Booking opens the host's page; no payment in the app |
 | Unrestricted internet access | No | Links open the host's page or Instagram in the system browser |
 

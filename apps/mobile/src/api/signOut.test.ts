@@ -22,6 +22,7 @@ function parts() {
   const queryClient = { clear: () => order.push("query cache") };
   const persister = { removeClient: () => void order.push("disk cache") };
   const flags = { refresh: jest.fn() };
+  const stats = { clear: () => order.push("unsent counts") };
   const clearImages = jest.fn(async () => void order.push("images"));
   const clearPickedFiles = jest.fn(async () => void order.push("picked files"));
   const clearNotifications = jest.fn(async () => void order.push("notifications"));
@@ -31,6 +32,7 @@ function parts() {
     queryClient,
     persister,
     flags,
+    stats,
     clearImages,
     clearPickedFiles,
     clearNotifications,
@@ -43,7 +45,7 @@ describe("the local wipe", () => {
   it("empties the caches, the small facts, the images, the picked files, the notifications and the usage-data choice, and keeps the welcome cards seen", async () => {
     const { prefs, order, flags, wipe } = parts();
     await wipe.run();
-    expect(order).toEqual(["telemetry", "query cache", "disk cache", "images", "picked files", "notifications"]);
+    expect(order).toEqual(["telemetry", "unsent counts", "query cache", "disk cache", "images", "picked files", "notifications"]);
     expect(prefs.getString(PREF_KEYS.acceptedNotice)).toBeUndefined();
     expect(prefs.getString(PREF_KEYS.analyticsConsent)).toBeUndefined();
     expect(prefs.getString("confirmedPlayed:plan-1")).toBeUndefined();
@@ -99,11 +101,40 @@ describe("through the app wiring", () => {
     expect(await app.secure.get(SECRET_KEYS.refreshToken)).toBeNull();
     expect(app.prefs.getString(PREF_KEYS.userId)).toBeUndefined();
     expect(app.prefs.getString(PREF_KEYS.welcomeSeen)).toBe("1");
-    expect(app.deps.localFlags.getSnapshot()).toEqual({ welcomeSeen: true, acceptedNotice: null });
+    expect(app.deps.localFlags.getSnapshot()).toEqual({
+      welcomeSeen: true,
+      acceptedNotice: null,
+      // The next person on this phone is asked both questions again.
+      usageAnswer: null,
+      locationAsked: false,
+    });
     expect(clearImages).toHaveBeenCalledTimes(1);
     expect(clearPickedFiles).toHaveBeenCalledTimes(1);
     expect(clearNotifications).toHaveBeenCalledTimes(1);
     expect(stopTelemetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("sign out drops the counts not sent yet, also those a send in the air could not deliver", async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const lost = new Promise<Error>((resolve) => {
+      fail = resolve;
+    });
+    const app = await createTestApp({
+      me: meFixture(),
+      routes: { "POST /stats": () => lost, "POST /auth/sign-out": { status: 204, text: "", retryAfter: null } },
+    });
+    await fetchMe(app.deps.api);
+    app.deps.stats.view("event", "ev-1", "home");
+    const sent = app.deps.stats.flush();
+    await settle();
+    app.deps.stats.view("event", "ev-2", "home");
+    await app.deps.session.signOut();
+    // A screen still up while the person signs out counts nothing for the next one either.
+    app.deps.stats.view("event", "ev-3", "home");
+    fail(new TypeError("Network request failed"));
+    await sent;
+    await app.deps.stats.flush();
+    expect(app.transport.callsTo("POST /stats")).toHaveLength(1);
   });
 
   it("a refresh the server refuses wipes the phone and signs out, with no sign-out call", async () => {
@@ -229,6 +260,11 @@ describe("through the app wiring", () => {
     expect(app.transport.callsTo("POST /auth/sign-out")).toHaveLength(0);
     expect(app.deps.session.getState().status).toBe("signed_out");
     expect(await app.secure.get(SECRET_KEYS.refreshToken)).toBeNull();
-    expect(app.deps.localFlags.getSnapshot()).toEqual({ welcomeSeen: false, acceptedNotice: null });
+    expect(app.deps.localFlags.getSnapshot()).toEqual({
+      welcomeSeen: false,
+      acceptedNotice: null,
+      usageAnswer: null,
+      locationAsked: false,
+    });
   });
 });

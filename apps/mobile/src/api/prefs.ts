@@ -11,7 +11,12 @@ export const PREF_KEYS = {
   welcomeSeen: "welcomeSeen",
   acceptedNotice: "acceptedNotice",
   userId: "userId",
+  /** The answer to sharing usage data: "1" yes, "0" no. No value means the person was not asked yet. */
   analyticsConsent: "analyticsConsent",
+  /** This person was asked for their location. The phone holds the answer, but per app: it says nothing about the next person who signs in. */
+  locationAsked: "locationAsked",
+  /** When the server was last given this phone's place, in ms, or "none" when it holds nothing. No value means we do not know. */
+  locationSent: "locationSent",
   goExplained: "goExplained",
   ticketAsked: "ticketAsked",
   /** The push token this phone gave the server and the device id it got back, for the member who was signed in. */
@@ -36,9 +41,19 @@ export function acceptedNotice(prefs: KeyValueStore): string | null {
   return prefs.getString(PREF_KEYS.acceptedNotice) ?? null;
 }
 
+/** What the person said about sharing usage data, or null while they have not been asked. */
+export function usageAnswer(prefs: KeyValueStore): boolean | null {
+  const value = prefs.getString(PREF_KEYS.analyticsConsent);
+  return value === undefined ? null : value === "1";
+}
+
+export function locationAsked(prefs: KeyValueStore): boolean {
+  return prefs.getString(PREF_KEYS.locationAsked) === "1";
+}
+
 /** "Share usage data" is off until the person turns it on: no value means no. */
 export function analyticsConsent(prefs: KeyValueStore): boolean {
-  return prefs.getString(PREF_KEYS.analyticsConsent) === "1";
+  return usageAnswer(prefs) === true;
 }
 
 export function setAnalyticsConsent(prefs: KeyValueStore, on: boolean): void {
