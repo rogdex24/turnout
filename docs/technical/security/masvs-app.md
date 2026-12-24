@@ -319,7 +319,7 @@ checks that the SDK packages match the Expo version. The pre-commit hook runs `g
 Every server response is parsed with a Zod schema from `@turnout/contract`, and a response that does not match is a
 server error (`src/api/client.test.ts`: "a response that does not match the schema is a server error"). Deep links go
 through the allowlist above. The phone, handle, message and report text are checked on the phone for fast feedback
-(`src/model/phone.ts`, `handle.ts`, `report.ts`) and again on the server. Push payloads are validated field by field
+(`src/screens/signin/phone.ts`, `src/model/handle.ts`, `src/model/report.ts`) and again on the server. Push payloads are validated field by field
 (`parsePushData` in `src/model/notificationRoute.ts`, used by `src/api/notifications.ts`). The copy lint (`src/copy/copy.test.ts`) keeps banned words out of screen text.
 
 ### Release bundle secret scan (L1, L2)

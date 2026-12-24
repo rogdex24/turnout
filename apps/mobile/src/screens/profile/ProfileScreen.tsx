@@ -5,6 +5,7 @@ import { profile } from "@/copy/profile";
 import { draftFromMe, hasProblems, type ProfileDraft, type SaveStep, saveSteps, validateDraft } from "@/model/profileForm";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useMe } from "@/providers/hooks";
+import { useScene } from "@/ui/fx/Stage";
 import { problemsToErrors, saveErrorToErrors } from "./messages";
 import { type ProfileErrors, ProfileView } from "./ProfileView";
 
@@ -24,6 +25,9 @@ export function ProfileScreen({ onBack }: ProfileScreenProps) {
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFromMe(me));
   const [errors, setErrors] = useState<ProfileErrors>({});
   const [saved, setSaved] = useState(false);
+
+  // On the stage the light stands behind the card, above the words.
+  useScene({ level: 0.38, x: 0.5, y: 0.1 });
 
   const save = useMutation({
     mutationFn: (steps: SaveStep[]) => runSave({ api, queryClient }, steps),

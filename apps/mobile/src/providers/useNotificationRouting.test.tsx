@@ -1,7 +1,8 @@
 import { act, render, waitFor } from "@testing-library/react-native";
 import { dismissBrowser } from "expo-web-browser";
 import { AppState, type AppStateStatus } from "react-native";
-import { type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
+import { queryKeys } from "@/api/keys";
+import { FOREGROUND, type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
@@ -80,6 +81,26 @@ describe("useNotificationRouting", () => {
     mockNavigate.mockClear();
     await act(async () => tap({ hello: "world" }));
     await waitFor(() => expect(mockNavigate).toHaveBeenLastCalledWith("/"));
+  });
+
+  it("reads an event's reviews again when a push says the host replied, and leaves everything else as it is", async () => {
+    let arrive: (data: unknown) => Promise<unknown> = async () => undefined;
+    const { native } = fakeNative({
+      setForegroundHandler: (decide) => {
+        arrive = decide;
+      },
+    });
+    const app = await open(native);
+    const keys = [queryKeys.reviews("e1"), queryKeys.reviews("e2"), queryKeys.eventDetail("e1"), queryKeys.saves()];
+    for (const key of keys) app.queryClient.setQueryData(key, {});
+    const stale = () => keys.map((key) => app.queryClient.getQueryState(key)?.isInvalidated);
+    for (const kind of ["event_reminder", "new_date_from_followed", "review_request"]) {
+      expect(await arrive({ kind, noticeId: "n1", planId: null, eventId: "e1" })).toEqual(FOREGROUND);
+    }
+    expect(await arrive({ hello: "world" })).toEqual(FOREGROUND);
+    expect(stale()).toEqual([false, false, false, false]);
+    expect(await arrive({ kind: "host_reply", noticeId: "n1", planId: null, eventId: "e1" })).toEqual(FOREGROUND);
+    expect(stale()).toEqual([true, false, false, false]);
   });
 
   it("never asks the system itself, and registers once the settings page's question was answered yes", async () => {

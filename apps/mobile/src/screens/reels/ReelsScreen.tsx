@@ -2,9 +2,11 @@ import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/r
 import type { Reel, ReelFeedResponse } from "@turnout/contract/app/reels";
 import { type ComponentType, useRef, useState } from "react";
 import { queryKeys } from "@/api/keys";
+import { resumeReads } from "@/api/queryClient";
 import { reelsQuery, saveReel } from "@/api/reels";
 import { pendingRead } from "@/model/apiError";
 import { useApi } from "@/providers/hooks";
+import { useHeldError } from "@/providers/useHeldError";
 import type { EventPageProps } from "./ReelPage";
 import { type ReelsList, ReelsView } from "./ReelsView";
 
@@ -77,15 +79,19 @@ export function ReelsScreen({ EventPage, playing = true }: ReelsScreenProps) {
         reels: feed.data.pages.flatMap((page) => page.reels.map((r) => (wants.has(r.id) ? { ...r, saved: wants.get(r.id) === true } : r))),
       }
     : pendingRead(feed);
+  const heldList = useHeldError(list);
 
   return (
     <ReelsView
-      list={list}
+      list={heldList}
       more={feed.isFetchingNextPage ? "loading" : feed.isFetchNextPageError ? "failed" : "idle"}
       onEndReached={() => {
         if (feed.hasNextPage && !feed.isFetchingNextPage && !feed.isFetchNextPageError) void feed.fetchNextPage();
       }}
-      onRetry={() => void feed.refetch()}
+      onRetry={() => {
+        resumeReads();
+        void feed.refetch();
+      }}
       onRetryMore={() => void feed.fetchNextPage()}
       onToggleSave={toggleSave}
       EventPage={EventPage}

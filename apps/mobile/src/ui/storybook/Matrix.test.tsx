@@ -1,8 +1,10 @@
-import { render, screen } from "@testing-library/react-native";
-import { Dimensions } from "react-native";
+import { act, render, screen } from "@testing-library/react-native";
+import { Dimensions, TextInput } from "react-native";
 import { CodeView } from "@/screens/signin/CodeView";
 import { SAMPLE_LABEL } from "@/screens/signin/fixtures";
 import { PhoneView } from "@/screens/signin/PhoneView";
+import { EMPTY_PHONE } from "@/screens/signin/phone";
+import { FOCUS_MS } from "../autoFocus";
 import { Text } from "../primitives/Text";
 import { FollowDeviceContext, Matrix } from "./Matrix";
 
@@ -10,10 +12,17 @@ const noop = () => undefined;
 
 describe("Matrix", () => {
   // Four copies of a screen would each take focus, and the keyboard then scrolls the matrix to the last copy.
-  test("no input in a story takes focus on its own", async () => {
+  test("no input in a story takes focus on its own, and on its own screen it does", async () => {
+    const focus = jest.spyOn(TextInput.prototype as unknown as { focus: () => void }, "focus");
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, FOCUS_MS + 50)));
+    const alone = await render(<PhoneView value={EMPTY_PHONE} onChangeText={noop} onCountry={noop} onSend={noop} />);
+    await settle();
+    expect(focus).toHaveBeenCalledTimes(1);
+    await alone.unmount();
+    focus.mockClear();
     await render(
       <Matrix framed>
-        <PhoneView value="" onChangeText={noop} onSend={noop} />
+        <PhoneView value={EMPTY_PHONE} onChangeText={noop} onCountry={noop} onSend={noop} />
         <CodeView
           phoneLabel={SAMPLE_LABEL}
           value=""
@@ -27,7 +36,8 @@ describe("Matrix", () => {
     );
     const inputs = [...screen.getAllByTestId("phone-input"), ...screen.getAllByTestId("code-field-input")];
     expect(inputs).toHaveLength(8);
-    for (const input of inputs) expect(input.props.autoFocus).toBe(false);
+    await settle();
+    expect(focus).not.toHaveBeenCalled();
   });
 
   test("shows the four cells, each with its theme and text size named", async () => {

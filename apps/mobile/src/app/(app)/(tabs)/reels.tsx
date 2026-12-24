@@ -6,11 +6,12 @@ import type { EventPageProps } from "@/screens/reels/ReelPage";
 import { ReelsScreen } from "@/screens/reels/ReelsScreen";
 
 /** The event's page beside a reel: the same screen as from the list, with its back button returning to the reel. */
-function ReelEvent({ eventId, onBack }: EventPageProps) {
+function ReelEvent({ eventId, active, onBack }: EventPageProps) {
   const router = useRouter();
   return (
     <EventScreen
       eventId={eventId}
+      active={active}
       onBack={onBack}
       onSeeEvents={() => router.navigate("/")}
       onOpenHost={(hostId) => router.push({ pathname: "/host/[id]", params: { id: hostId } })}

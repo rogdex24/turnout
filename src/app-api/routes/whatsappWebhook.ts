@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { phoneFromWhatsApp } from "../../social/model/phone.js";
 import { applyDeliveryStatus, type WebhookStatus } from "../../social/otpChallenges.js";
 import type { Route } from "../context.js";
 import { AppError, notFound } from "../errors.js";
@@ -69,7 +70,7 @@ export function readWebhook(body: Uint8Array): WebhookUpdates {
           !/^\d{6,15}$/.test(message.from)
         )
           continue;
-        updates.replies.push({ messageId: message.id, phone: `+${message.from}`, contextId });
+        updates.replies.push({ messageId: message.id, phone: phoneFromWhatsApp(message.from), contextId });
       }
     }
   }

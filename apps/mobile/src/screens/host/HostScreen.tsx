@@ -4,11 +4,13 @@ import { telemetry } from "@/analytics";
 import { isFollowing, useFollow, useFollows } from "@/api/activity";
 import { eventsListQuery } from "@/api/events";
 import { organiserQuery } from "@/api/hosts";
+import { resumeReads } from "@/api/queryClient";
 import { host as copy } from "@/copy/host";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { safeWebUrl } from "@/model/externalLink";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
+import { useHeldError } from "@/providers/useHeldError";
 import { moments } from "@/ui/moments";
 import { type HostDates, type HostState, HostView } from "./HostView";
 
@@ -39,6 +41,7 @@ export function HostScreen({ hostId, onBack, onOpenEvent, onSeeEvents }: HostScr
   if (query.data) state = { status: "ready", host: query.data };
   else if (isApiError(query.error) && query.error.kind === "not_found") state = { status: "not_found" };
   else state = pendingRead(query);
+  const heldState = useHeldError(state);
 
   let dates: HostDates;
   if (list.data) dates = { status: "ready", events: list.data.pages[0]?.events ?? [] };
@@ -46,16 +49,19 @@ export function HostScreen({ hostId, onBack, onOpenEvent, onSeeEvents }: HostScr
 
   return (
     <HostView
-      state={state}
+      state={heldState}
       dates={dates}
       following={following}
       onToggleFollow={() => {
         if (!query.data) return;
         moments.selection();
-        follow.mutate({
-          follow: { kind: "organiser", id: hostId, name: query.data.name, followedAt: new Date().toISOString() },
-          followed: !following,
-        });
+        follow.mutate(
+          {
+            follow: { kind: "organiser", id: hostId, name: query.data.name, followedAt: new Date().toISOString() },
+            followed: !following,
+          },
+          { onError: () => moments.error() },
+        );
         telemetry(prefs).track("host_followed", { host_id: hostId, followed: !following });
       }}
       onOpenEvent={onOpenEvent}
@@ -72,6 +78,7 @@ export function HostScreen({ hostId, onBack, onOpenEvent, onSeeEvents }: HostScr
       }}
       onBack={onBack}
       onRetry={() => {
+        resumeReads();
         void query.refetch();
         void list.refetch();
       }}

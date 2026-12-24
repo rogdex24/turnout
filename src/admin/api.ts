@@ -452,7 +452,7 @@ export async function eraseAction(db: Database, files: AdminFiles | null, member
 const phoneBody = z.strictObject({ phone: z.string().trim().min(1).max(32) });
 const E164 = /^\+[1-9]\d{6,14}$/;
 
-/** The number the operator typed, as E.164: an Indian mobile in any common form, or any number already written as +country digits. */
+/** The number the operator typed, as E.164: any number already written as +country digits, or an Indian mobile in any common form. */
 const operatorPhone = (raw: string): string | null => {
   const compact = raw.replace(/[\s\-().]/g, "");
   return E164.test(compact) ? compact : normalizePhone(raw);
@@ -462,7 +462,7 @@ const operatorPhone = (raw: string): string | null => {
 export function findAccountByPhone(db: Database, body: unknown) {
   const { phone } = parseBody(phoneBody, body);
   const e164 = operatorPhone(phone);
-  if (e164 === null) throw bad("phone is not a number this service can hold, send it as +91 and ten digits");
+  if (e164 === null) throw bad("phone is not a number this service can hold, send the full number with its country code, starting with +");
   const memberId = memberIdByPhone(db, e164);
   if (memberId === null) throw ACCOUNT_ERRORS.not_found;
   return { memberId };
@@ -471,7 +471,7 @@ export function findAccountByPhone(db: Database, body: unknown) {
 export function liftBanAction(db: Database, pepper: string | null | undefined, body: unknown, now: Date) {
   const { phone } = parseBody(phoneBody, body);
   const e164 = operatorPhone(phone);
-  if (e164 === null) throw bad("phone is not a number this service can hold, send it as +91 and ten digits");
+  if (e164 === null) throw bad("phone is not a number this service can hold, send the full number with its country code, starting with +");
   if (!liftBan(db, needPepper(db, pepper), e164, now).ok) throw new HttpError(404, "that number is not on the ban list");
   return { lifted: true as const };
 }

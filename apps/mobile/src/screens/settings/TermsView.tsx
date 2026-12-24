@@ -1,6 +1,8 @@
 import { TERMS_VERSION } from "@turnout/contract/app/terms";
 import { View } from "react-native";
 import { settings } from "@/copy/settings";
+import { Card } from "@/screens/notice/NoticeView";
+import { Reveal } from "@/ui/motion";
 import { Text } from "@/ui/primitives/Text";
 import { SettingsPage } from "./SettingsPage";
 
@@ -19,18 +21,24 @@ export function TermsView({ onBack }: { onBack: () => void }) {
       onBack={onBack}
       testID="settings-terms"
     >
-      {copy.sections.map((section) => (
-        <View key={section.heading} className="gap-2">
-          <Text variant="title" accessibilityRole="header">
-            {section.heading}
-          </Text>
-          {section.paragraphs.map((paragraph) => (
-            <Text key={paragraph} variant="body">
-              {paragraph}
-            </Text>
-          ))}
-        </View>
-      ))}
+      <View className="gap-3">
+        {copy.sections.map((section, i) => (
+          <Reveal key={section.heading} index={i}>
+            <Card>
+              <View className="gap-2">
+                <Text variant="title" accessibilityRole="header">
+                  {section.heading}
+                </Text>
+                {section.paragraphs.map((paragraph) => (
+                  <Text key={paragraph} variant="body" className="text-on-photo/85">
+                    {paragraph}
+                  </Text>
+                ))}
+              </View>
+            </Card>
+          </Reveal>
+        ))}
+      </View>
     </SettingsPage>
   );
 }

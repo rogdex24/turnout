@@ -5,6 +5,7 @@ export function holdSplash(): void {
   SplashScreen.preventAutoHideAsync().catch(() => {});
 }
 
+/** Two frames later than asked: the first is still being put on screen, and a splash that leaves before it shows an empty page. */
 export function releaseSplash(): void {
-  SplashScreen.hide();
+  requestAnimationFrame(() => requestAnimationFrame(() => SplashScreen.hide()));
 }

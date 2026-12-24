@@ -1,9 +1,10 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import * as Clipboard from "expo-clipboard";
 import { SECRET_KEYS } from "@/api/secureStorage";
 import { json, type RouteReply, tokenPairBody } from "@/api/testing";
 import { signin } from "@/copy/signin";
+import { moments } from "@/ui/moments";
 import { CodeScreen } from "./CodeScreen";
 import { SAMPLE_LABEL } from "./fixtures";
 import { mountSignIn, TEST_PHONE } from "./testHarness";
@@ -135,9 +136,141 @@ describe("CodeScreen", () => {
     expect(screen.getByTestId("code-field-input").props.value).toBe("");
   });
 
+  describe("a refused code", () => {
+    const box = (i: number) => screen.getByTestId(`code-field-box-${i}`, { includeHiddenElements: true });
+    const shown = () =>
+      [0, 1, 2, 3, 4, 5].map((i) => within(box(i)).queryByText(/\d/, { includeHiddenElements: true })?.props.children ?? "");
+    const verifies = (app: Awaited<ReturnType<typeof open>>) =>
+      app.transport.callsTo("POST /auth/otp/verify").map((call) => JSON.parse(String(call.body)).code);
+    const wrong = { "POST /auth/otp/verify": json(400, errorBody("invalid_code")) };
+    let buzz: jest.SpyInstance;
+    beforeEach(() => {
+      buzz = jest.spyOn(moments, "error").mockImplementation(() => undefined);
+    });
+    afterEach(() => buzz.mockRestore());
+
+    test("stays on screen, buzzes once, and the next key starts a new code", async () => {
+      const app = await open(wrong);
+      await typeCode("482913");
+      expect(shown().join("")).toBe("482913");
+      expect(buzz).toHaveBeenCalledTimes(1);
+      await typeCode("7");
+      expect(shown().join("")).toBe("7");
+      expect(screen.queryByText(signin.code.wrong(4))).toBeNull();
+      expect(verifies(app)).toEqual(["482913"]);
+    });
+
+    test("is never sent again by a late key, by typing it again or by pasting it", async () => {
+      (Clipboard.getStringAsync as jest.Mock).mockResolvedValue("111111");
+      const app = await open(wrong);
+      await typeCode("111111");
+      // The phone had not emptied the field yet when the next keys landed.
+      await typeCode("1111111");
+      await typeCode("11111111");
+      expect(shown().join("")).toBe("11");
+      await typeCode("11111");
+      await typeCode("111111");
+      expect(shown().join("")).toBe("111111");
+      expect(screen.getByText(signin.code.wrong(4))).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId("paste-code"));
+      await fireEvent.press(screen.getByTestId("code-field-input"));
+      expect(screen.getByText(signin.code.wrong(4))).toBeOnTheScreen();
+      expect(verifies(app)).toEqual(["111111"]);
+      expect(buzz).toHaveBeenCalledTimes(1);
+    });
+
+    test("gives way to Paste and to the WhatsApp code, which are checked", async () => {
+      (Clipboard.getStringAsync as jest.Mock).mockResolvedValue("246810");
+      const app = await open(wrong);
+      await typeCode("111111");
+      await fireEvent.press(screen.getByTestId("paste-code"));
+      await act(async () => app.whatsapp.deliver("135790"));
+      expect(verifies(app)).toEqual(["111111", "246810", "135790"]);
+      expect(screen.getByText(signin.code.wrong(2))).toBeOnTheScreen();
+    });
+
+    test("is forgotten when a new code is sent, which may be the same digits", async () => {
+      const app = await open({ ...wrong, "POST /auth/otp": json(200, NEW_CODE), "GET /auth/otp/c-2": status("sent") });
+      await typeCode("111111");
+      await advance(61_000);
+      await fireEvent.press(screen.getByTestId("send-again"));
+      expect(shown().join("")).toBe("");
+      await typeCode("111111");
+      expect(verifies(app)).toEqual(["111111", "111111"]);
+    });
+
+    test("does not buzz after the person left the step", async () => {
+      const reply = json(400, errorBody("invalid_code"));
+      let finish = () => {};
+      const pending = new Promise<typeof reply>((resolve) => {
+        finish = () => resolve(reply);
+      });
+      await open({ "POST /auth/otp/verify": () => pending });
+      await typeCode("111111");
+      await fireEvent.press(screen.getByTestId("change-number"));
+      await act(async () => finish());
+      expect(buzz).not.toHaveBeenCalled();
+    });
+
+    test("a failure that is not about the code clears the boxes, and the same digits typed again are checked", async () => {
+      const app = await open({
+        "POST /auth/otp/verify": [new Error("down"), json(200, tokenPairBody("u-1", "a", 900_000, SENT_AT))],
+      });
+      await typeCode("482913");
+      expect(screen.getByText(signin.code.offline)).toBeOnTheScreen();
+      expect(shown().join("")).toBe("");
+      expect(buzz).not.toHaveBeenCalled();
+      // A press on the boxes only gives them focus.
+      await fireEvent.press(screen.getByTestId("code-field-input"));
+      expect(verifies(app)).toEqual(["482913"]);
+      for (let n = 1; n <= 6; n += 1) await typeCode("482913".slice(0, n));
+      expect(verifies(app)).toEqual(["482913", "482913"]);
+      expect(await app.secure.get(SECRET_KEYS.refreshToken)).not.toBeNull();
+    });
+
+    test("a session that ends while the step is still up takes a newly sent code", async () => {
+      const app = await open({
+        "POST /auth/otp/verify": json(200, tokenPairBody("u-1", "a", 900_000, SENT_AT)),
+        "POST /auth/otp": json(200, NEW_CODE),
+        "GET /auth/otp/c-2": status("sent"),
+      });
+      await typeCode("482913");
+      await act(() => app.deps.session.endLocal());
+      await advance(61_000);
+      await fireEvent.press(screen.getByTestId("send-again"));
+      await typeCode("135790");
+      expect(verifies(app)).toEqual(["482913", "135790"]);
+    });
+  });
+
+  test("the keyboard stays up while the code is checked, and typing then does nothing", async () => {
+    await open({ "POST /auth/otp/verify": () => new Promise(() => {}) });
+    await typeCode("482913");
+    await typeCode("48291");
+    const input = screen.getByTestId("code-field-input");
+    expect(input.props.editable).not.toBe(false);
+    expect(input.props.value).toBe("482913");
+    expect(screen.getByText(signin.code.checking)).toBeOnTheScreen();
+  });
+
+  test("the message changes in place, so a live region says it", async () => {
+    let finish = () => {};
+    const reply = json(400, errorBody("invalid_code"));
+    const pending = new Promise<typeof reply>((resolve) => {
+      finish = () => resolve(reply);
+    });
+    await open({ "POST /auth/otp/verify": () => pending });
+    await typeCode("482913");
+    const line = screen.getByTestId("code-message");
+    expect(line).toHaveTextContent(signin.code.checking);
+    await act(async () => finish());
+    expect(line).toHaveTextContent(signin.code.wrong(4));
+    expect(line.props.accessibilityLiveRegion).toBe("polite");
+  });
+
   test("the fifth wrong code cancels it and offers a new one at once", async () => {
     await open({ "POST /auth/otp/verify": json(401, errorBody("invalid_code")) });
-    for (let i = 0; i < 5; i += 1) await typeCode("111111");
+    for (let i = 1; i <= 5; i += 1) await typeCode(String(i).repeat(6));
     expect(screen.getByText(signin.code.tooManyTries)).toBeOnTheScreen();
     expect(screen.getByText(signin.code.notThereYet)).toBeOnTheScreen();
   });
@@ -183,7 +316,7 @@ describe("CodeScreen", () => {
   test("undeliverable shows that the number is not on WhatsApp, with Change number only", async () => {
     const { onChangeNumber } = await open({ "GET /auth/otp/c-1": status("undeliverable") });
     await advance(3_100);
-    expect(screen.getByText(signin.code.notOnWhatsApp.title)).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: signin.code.notOnWhatsApp.title.replace("\n", " ") })).toBeOnTheScreen();
     expect(screen.queryByTestId("code-field")).toBeNull();
     expect(screen.queryByTestId("paste-code")).toBeNull();
     expect(screen.queryByTestId("send-again")).toBeNull();

@@ -2,12 +2,13 @@
 import "../global.css";
 import { useQuery } from "@tanstack/react-query";
 import * as Application from "expo-application";
-import { Stack } from "expo-router";
+import { DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
 import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { configQuery } from "@/api/config";
+import { linkIsHeld } from "@/api/pendingLink";
 import { configuredVariant } from "@/api/variant";
 import { settings } from "@/copy/settings";
 import { isApiError } from "@/model/apiError";
@@ -16,12 +17,15 @@ import type { OnboardingStep } from "@/model/gates";
 import { grievanceNotSet } from "@/model/grievance";
 import { AppProviders, useDeps } from "@/providers/AppProviders";
 import { useApi, useGate, useMe, useSessionState } from "@/providers/hooks";
+import { isLanding } from "@/providers/landing";
 import { holdSplash, releaseSplash } from "@/providers/splash";
 import { StepContext } from "@/providers/step";
 import { useBoot } from "@/providers/useBoot";
 import { useLinkGate } from "@/providers/useHeldLink";
+import { Opening } from "@/screens/boot/Opening";
 import { StartFailed } from "@/screens/boot/StartFailed";
 import { UpdateRequired } from "@/screens/boot/UpdateRequired";
+import { type Arrival, WelcomeIn } from "@/screens/boot/WelcomeIn";
 import { useColors } from "@/ui/theme";
 
 holdSplash();
@@ -116,28 +120,50 @@ function MeFailed() {
 function Routes() {
   const colors = useColors();
   const gate = useGate();
+  const me = useMe().data;
   const [held, setHeld] = useState<OnboardingStep | null>(null);
-  if (gate.kind === "ready" && gate.step !== held) setHeld(gate.step);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
+  if (gate.kind === "ready" && gate.step !== held) {
+    setHeld(gate.step);
+    // Signing in just ended on Home: the card flies in first, unless a page is on its way over Home.
+    const back = held === "sign_in";
+    const name = me?.profile.firstName?.trim();
+    if (gate.step !== "done") setArrival(null);
+    else if ((back || held === "profile") && name && !linkIsHeld() && !isLanding()) setArrival({ name, back });
+  }
   const step = gate.kind === "ready" ? gate.step : held;
   const { userId } = useSessionState();
   useLinkGate(step, userId);
 
   useEffect(() => {
-    if (step !== null || gate.kind === "error") releaseSplash();
+    // The onboarding lets it go itself, once its first screen is up.
+    if (gate.kind === "error" || (step === "done" && !isLanding())) releaseSplash();
   }, [step, gate.kind]);
+
+  // Someone who arrives signed in gets the opening onto Home. A person signing in gets `WelcomeIn` instead, and a tapped
+  // notification goes straight to its page. Decided once, on the first answer.
+  const [opening, setOpening] = useState<boolean | null>(null);
+  if (opening === null && step !== null) setOpening(step === "done" && !isLanding());
 
   if (gate.kind === "error") return <MeFailed />;
   if (step === null) return null;
+  // The onboarding takes over from the dark splash in one frame, so its ground is the stage and nothing slides. Coming in fades.
+  const ground = step === "done" ? colors.bg : colors.stage;
+  const animation = step === "done" ? "fade" : "none";
   return (
     <StepContext value={step}>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-        <Stack.Protected guard={step !== "done"}>
-          <Stack.Screen name="(onboarding)" />
-        </Stack.Protected>
-        <Stack.Protected guard={step === "done"}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-      </Stack>
+      <ThemeProvider value={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: ground } }}>
+        <Stack screenOptions={{ headerShown: false, animation, contentStyle: { backgroundColor: ground } }}>
+          <Stack.Protected guard={step !== "done"}>
+            <Stack.Screen name="(onboarding)" />
+          </Stack.Protected>
+          <Stack.Protected guard={step === "done"}>
+            <Stack.Screen name="(app)" />
+          </Stack.Protected>
+        </Stack>
+      </ThemeProvider>
+      {opening ? <Opening /> : null}
+      {arrival ? <WelcomeIn {...arrival} onDone={() => setArrival(null)} /> : null}
     </StepContext>
   );
 }

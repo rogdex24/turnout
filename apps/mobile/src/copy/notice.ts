@@ -1,8 +1,8 @@
 /** The privacy notice screen. The notice text itself is `NOTICE_PARAGRAPHS` in the contract, so the app, the site and the store listing say the same thing. */
 export const notice = {
-  title: "How we use your details",
+  title: "How we use\nyour details",
   /** Signed in, and the notice moved to a new version since this person agreed. */
-  titleChanged: "We updated our notice",
+  titleChanged: "We updated\nour notice",
   lead: "Read this before you sign in. It takes a minute.",
   leadChanged: "Please read what changed and agree again to keep going.",
   grievanceTitle: "Grievance officer",

@@ -1,5 +1,7 @@
 import { useFollow, useFollows, useSaves } from "@/api/activity";
+import { resumeReads } from "@/api/queryClient";
 import { pendingRead } from "@/model/apiError";
+import { useHeldError } from "@/providers/useHeldError";
 import { moments } from "@/ui/moments";
 import { type SavedState, SavedView } from "./SavedView";
 
@@ -26,15 +28,17 @@ export function SavedScreen(props: SavedScreenProps) {
     const read = saves.isError ? pendingRead(saves) : pendingRead(follows);
     state = read.status === "loading" ? { status: "loading" } : { status: "error", kind: read.kind };
   }
+  const heldState = useHeldError(state);
   return (
     <SavedView
-      state={state}
+      state={heldState}
       {...props}
       onUnfollowSeries={(entry) => {
         moments.selection();
         follow.mutate({ follow: entry, followed: false }, { onError: () => moments.error() });
       }}
       onRetry={() => {
+        resumeReads();
         void saves.refetch();
         void follows.refetch();
       }}

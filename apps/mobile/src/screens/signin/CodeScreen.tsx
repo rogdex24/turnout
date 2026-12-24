@@ -14,17 +14,19 @@ import {
   type SendFailure,
   verifyFailure,
 } from "@/model/otpFlow";
-import { formatIndianMobile } from "@/model/phone";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useLocalFlags } from "@/providers/hooks";
 import { useNow } from "@/providers/useNow";
+import { useScene, useStage } from "@/ui/fx/Stage";
+import { moments } from "@/ui/moments";
 import { CodeView } from "./CodeView";
 import { resendFailureText, verifyFailureText } from "./messages";
+import { phoneLabel } from "./phone";
 import { type Challenge, useSignInFlow } from "./SignInFlow";
 import { useSendCode } from "./useSendCode";
 
-/** A phone shown the way it was typed: +91 in two groups of five, or a seed number whole. */
-const phoneLabel = (phone: string) => (phone.startsWith("+91") ? formatIndianMobile(phone.slice(3)) : phone);
+/** About where the boxes are, as a share of the screen: the light of a right code opens from there. */
+const CODE_ROW = 0.36;
 
 /** The code step. Without a code that was sent (a cold start on this route) there is nothing to show. */
 export function CodeScreen({ onChangeNumber }: { onChangeNumber: () => void }) {
@@ -39,8 +41,10 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
   const sendCode = useSendCode();
   const { forget } = useSignInFlow();
   const now = useNow();
+  const stage = useStage();
 
   const [code, setCode] = useState("");
+  const [refusedCode, setRefusedCode] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [resending, setResending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -49,11 +53,19 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
   const [blockedUntil, setBlockedUntil] = useState(0);
   const [delivery, setDelivery] = useState<DeliveryOutcome>("waiting");
 
+  // The light stands low, under the text, and crosses the page with the digits.
+  const refused = code !== "" && code === refusedCode;
+  const along = refused ? 0 : code.length / OTP.codeLength;
+  useScene({ level: 0.3 + along * 0.16, x: 0.1 + along * 0.8, y: 0.74 });
+
   // Typing, Paste and WhatsApp can hand over a code in the same render; state would not stop the second call, a ref does.
   const verifying = useRef(false);
   // Set when the person leaves this step, so a code checked after that never signs them in.
   const left = useRef(false);
   const signingIn = useRef(false);
+  // The last code the server refused and what was said about it. Sending it again would only use up a try. A ref, because Paste can
+  // wait on the system's question and come back to an older render.
+  const refusal = useRef<{ code: string; line: string } | null>(null);
 
   const leave = () => {
     left.current = true;
@@ -69,7 +81,7 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
   );
 
   const submit = async (digits: string) => {
-    if (verifying.current || digits.length !== OTP.codeLength) return;
+    if (verifying.current || left.current || digits.length !== OTP.codeLength) return;
     verifying.current = true;
     setChecking(true);
     setMessage(null);
@@ -81,6 +93,8 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
         noticeVersion: acceptedNotice ?? NOTICE_VERSION,
       });
       if (left.current) return;
+      moments.entered();
+      stage?.ripple(0.5, CODE_ROW);
       // Signing in moves the router on; this screen is gone after that.
       signingIn.current = true;
       await session.signIn(pair);
@@ -88,13 +102,19 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
       if (left.current) return;
       forget();
     } catch (error) {
-      const tries = isApiError(error) && error.code === "invalid_code" ? wrongTries + 1 : wrongTries;
+      const wrong = isApiError(error) && error.code === "invalid_code";
+      const tries = wrong ? wrongTries + 1 : wrongTries;
       setWrongTries(tries);
       const failure = verifyFailure(error, tries);
       if (failure.kind === "too_many_tries") setCancelled(true);
       if (failure.kind === "wait") setBlockedUntil(Date.now() + failure.seconds * 1000);
-      setMessage(verifyFailureText(failure));
-      setCode("");
+      const line = verifyFailureText(failure);
+      setMessage(line);
+      if (wrong) {
+        refusal.current = { code: digits, line };
+        setRefusedCode(digits);
+        if (!left.current) moments.error();
+      } else setCode("");
     } finally {
       verifying.current = false;
       signingIn.current = false;
@@ -102,10 +122,16 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
     }
   };
 
-  const onWhatsAppCode = useEffectEvent((digits: string) => {
+  /** Digits from the keyboard, Paste or WhatsApp. Ignored while a code is checked; a refused code is shown again but not sent. */
+  const takeCode = async (digits: string) => {
+    if (verifying.current) return;
     setCode(digits);
-    void submit(digits);
-  });
+    const again = refusal.current?.code === digits;
+    setMessage(again ? (refusal.current?.line ?? null) : null);
+    if (!again) await submit(digits);
+  };
+
+  const onWhatsAppCode = useEffectEvent((digits: string) => void takeCode(digits));
   useEffect(() => whatsappOtp.onCode((digits) => onWhatsAppCode(digits)), [whatsappOtp]);
 
   const pollDelivery = useEffectEvent((id: string) => otpDeliveryStatus(api, id));
@@ -148,6 +174,8 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
     setResending(false);
     if (result.ok) {
       setCode("");
+      refusal.current = null;
+      setRefusedCode(null);
       setWrongTries(0);
       setCancelled(false);
       setDelivery("waiting");
@@ -165,8 +193,7 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
       setMessage(signin.code.pasteEmpty);
       return;
     }
-    setCode(digits);
-    await submit(digits);
+    await takeCode(digits);
   };
 
   const opensAt = Math.max(challenge.resendOpensAt, blockedUntil);
@@ -176,11 +203,8 @@ function CodeStep({ challenge, onChangeNumber }: { challenge: Challenge; onChang
     <CodeView
       phoneLabel={phoneLabel(challenge.phone)}
       value={code}
-      onChangeText={(digits) => {
-        setCode(digits);
-        setMessage(null);
-        void submit(digits);
-      }}
+      onChangeText={(digits) => void takeCode(digits)}
+      refused={refused}
       checking={checking}
       resending={resending}
       message={message}

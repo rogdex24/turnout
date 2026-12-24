@@ -1,6 +1,8 @@
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",
+  // Reanimated's and Worklets' own files for Jest instead of their native ones.
+  resolver: "react-native-reanimated/jest/resolver",
   roots: ["<rootDir>/src", "<rootDir>/config", "<rootDir>/modules"],
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],

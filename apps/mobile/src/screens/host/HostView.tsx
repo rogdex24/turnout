@@ -1,26 +1,46 @@
 import type { ApiEvent, EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
-import { ArrowSquareOut, CalendarBlank, Check, Compass, InstagramLogo, Plus, Repeat, ShareNetwork } from "phosphor-react-native";
+import { displayFaces } from "@turnout/design-tokens";
+import {
+  ArrowSquareOut,
+  CalendarBlank,
+  Check,
+  Compass,
+  InstagramLogo,
+  type Icon as PhosphorIcon,
+  Plus,
+  Repeat,
+  ShareNetwork,
+  Star,
+  UsersThree,
+} from "phosphor-react-native";
 import type { ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { host as copy } from "@/copy/host";
-import { formatEventWhen } from "@/model/eventTime";
+import { formatEventDay, formatEventWhen } from "@/model/eventTime";
+import { useWave, type Wave, WaveRow } from "@/screens/home/wave";
+import { LitPage, useLitPage } from "@/screens/LitPage";
+import { TicketRow } from "@/screens/saved/TicketRow";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
-import { Enter, Reveal } from "@/ui/motion";
+import { fade, LIGHT } from "@/ui/fx/light";
+import { LitBadge } from "@/ui/LitBadge";
+import { LitToggle } from "@/ui/LitToggle";
+import { Swap } from "@/ui/motion";
 import { Button } from "@/ui/primitives/Button";
 import { Note } from "@/ui/primitives/Note";
-import { Row } from "@/ui/primitives/Row";
-import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { RatingRollup } from "@/ui/RatingRollup";
 import { SkeletonRow } from "@/ui/SkeletonRow";
+import { fitDisplaySize } from "@/ui/textScale";
+import { HostSign } from "./HostSign";
 
 export type HostState =
   | { status: "loading" }
   | { status: "not_found" }
-  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
+  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
   | { status: "ready"; host: OrganiserDetail };
 
 export type HostDates = { status: "loading" } | { status: "error" } | { status: "ready"; events: ApiEvent[] };
@@ -54,62 +74,99 @@ export function newcomerLines(newcomer: EventNewcomer): string[] {
   ];
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+interface Lit {
+  wave: Wave;
+}
+
+function Section({ title, icon, wave, index, children }: Lit & { title: string; icon: PhosphorIcon; index: number; children: ReactNode }) {
   return (
-    <View className="gap-3 px-4">
-      <Text variant="title" accessibilityRole="header">
-        {title}
-      </Text>
+    <WaveRow wave={wave} index={index} className="gap-3.5 px-4">
+      <View className="flex-row items-center gap-3">
+        <LitBadge icon={icon} />
+        <Text variant="title" className="shrink" accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
       {children}
-    </View>
+    </WaveRow>
   );
 }
 
-function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
+function GoingAlone({ newcomer, ...lit }: Lit & { newcomer: EventNewcomer }) {
   const lines = newcomerLines(newcomer);
   if (!newcomer.note && lines.length === 0) return null;
   return (
-    <Section title={copy.goingAlone}>
-      {newcomer.note ? <Text variant="body">{newcomer.note}</Text> : null}
-      {lines.map((line) => (
-        <Text key={line} variant="body" className="text-muted">
-          {line}
-        </Text>
-      ))}
+    <Section title={copy.goingAlone} icon={UsersThree} index={5} {...lit}>
+      <View className="gap-2.5 rounded-card border border-line bg-surface p-4">
+        {newcomer.note ? <Text variant="body">{newcomer.note}</Text> : null}
+        {lines.map((line) => (
+          <Text key={line} variant="body" className="text-muted">
+            {line}
+          </Text>
+        ))}
+      </View>
     </Section>
   );
 }
 
 function Dates({ dates, onOpenEvent }: Pick<HostViewProps, "dates" | "onOpenEvent">) {
-  if (dates.status === "loading") return <SkeletonRow />;
+  // Below its own heading's padding a placeholder and a ticket reach the page's edges themselves.
+  if (dates.status === "loading") {
+    return (
+      <View className="-mx-4">
+        <SkeletonRow card />
+      </View>
+    );
+  }
   if (dates.status === "error") return <Note icon={CalendarBlank}>{copy.datesFailed}</Note>;
   if (dates.events.length === 0) return <Note icon={CalendarBlank}>{copy.noDates}</Note>;
   return (
-    <View className="-mx-4">
-      {dates.events.map((event, index) => (
-        <Reveal key={event.id} index={index}>
-          <Row
-            title={event.title}
-            sub={[formatEventWhen(event.starts_at_local), event.venue.name].filter(Boolean).join(", ")}
-            caret
-            onPress={() => onOpenEvent(event.id)}
-            testID={`host-event-${event.id}`}
-          />
-        </Reveal>
+    <View className="-mx-4 gap-3.5">
+      {dates.events.map((event) => (
+        <TicketRow
+          key={event.id}
+          eventId={event.id}
+          title={event.title}
+          category={event.category}
+          line={[formatEventWhen(event.starts_at_local), event.venue.name].filter(Boolean).join(", ")}
+          day={formatEventDay(event.starts_at_local)}
+          imageUrl={event.image_url}
+          onPress={() => onOpenEvent(event.id)}
+          testID={`host-event-${event.id}`}
+        />
       ))}
     </View>
   );
 }
 
-function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "onBack" | "onSeeEvents"> & { host: OrganiserDetail }) {
-  const { following, onToggleFollow, onOpenLink, onShare, dates, onOpenEvent } = props;
+function Ready({
+  host,
+  live,
+  ...props
+}: Omit<HostViewProps, "state" | "onRetry" | "onBack" | "onSeeEvents"> & Lit & { host: OrganiserDetail; live: boolean }) {
+  const { following, onToggleFollow, onOpenLink, onShare, dates, onOpenEvent, wave } = props;
+  const lit = { wave };
+  const window = useWindowDimensions();
+  const size = fitDisplaySize(host.name, window.width - 32, "display-poster", 2);
+  const [, mid] = LIGHT;
   return (
-    <ScrollView contentContainerClassName="gap-6 pb-8">
-      <Enter className="gap-3 px-4">
-        <Text variant="display" accessibilityRole="header">
-          {host.name}
-        </Text>
-        <View className="flex-row flex-wrap gap-1">
+    <View className="gap-8 pt-1">
+      <View className="gap-3.5 px-4">
+        <WaveRow wave={wave} index={0}>
+          <HostSign name={host.name} following={following} live={live} />
+        </WaveRow>
+        <WaveRow wave={wave} index={1}>
+          <Text
+            variant="display"
+            allowFontScaling={false}
+            className="font-display font-black uppercase text-on-photo"
+            style={{ fontSize: size, lineHeight: size * displayFaces["display-poster"].lineHeightRatio }}
+            accessibilityRole="header"
+          >
+            {host.name}
+          </Text>
+        </WaveRow>
+        <WaveRow wave={wave} index={2} className="flex-row flex-wrap gap-1">
           {host.instagram ? (
             <TextButton
               icon={InstagramLogo}
@@ -136,22 +193,36 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
             className="px-0"
             testID="host-share"
           />
-        </View>
-        <Button
-          variant={following ? "secondary" : "primary"}
-          icon={following ? Check : Plus}
-          title={following ? copy.following : copy.follow}
-          accessibilityLabel={following ? copy.followingLabel(host.name) : copy.followLabel(host.name)}
-          accessibilityState={{ selected: following }}
-          onPress={onToggleFollow}
-          testID="host-follow"
-        />
-      </Enter>
-      <Section title={copy.upcoming}>
-        <Dates dates={dates} onOpenEvent={onOpenEvent} />
+        </WaveRow>
+        <WaveRow wave={wave} index={3}>
+          {following ? null : (
+            <View
+              className="absolute -inset-x-3 -bottom-5 top-1"
+              pointerEvents="none"
+              style={{ backgroundImage: `radial-gradient(ellipse closest-side, ${fade(mid, 0.4)}, ${fade(mid, 0)})` }}
+            />
+          )}
+          <LitToggle on={following}>
+            <Button
+              variant={following ? "secondary" : "primary"}
+              icon={following ? Check : Plus}
+              on={following}
+              title={following ? copy.following : copy.follow}
+              accessibilityLabel={following ? copy.followingLabel(host.name) : copy.followLabel(host.name)}
+              accessibilityState={{ selected: following }}
+              onPress={onToggleFollow}
+              testID="host-follow"
+            />
+          </LitToggle>
+        </WaveRow>
+      </View>
+      <Section title={copy.upcoming} icon={CalendarBlank} index={4} {...lit}>
+        <Swap on={dates.status}>
+          <Dates dates={dates} onOpenEvent={onOpenEvent} />
+        </Swap>
       </Section>
       {host.series.some((series) => series.repeats) ? (
-        <Section title={copy.repeats}>
+        <Section title={copy.repeats} icon={Repeat} index={5} {...lit}>
           {host.series.map((series) =>
             series.repeats ? (
               <Note key={series.id} icon={Repeat}>
@@ -161,35 +232,45 @@ function Ready({ host, ...props }: Omit<HostViewProps, "state" | "onRetry" | "on
           )}
         </Section>
       ) : null}
-      <GoingAlone newcomer={host.newcomer} />
-      <Section title={copy.reviews}>
+      <GoingAlone newcomer={host.newcomer} {...lit} />
+      <Section title={copy.reviews} icon={Star} index={6} {...lit}>
         <RatingRollup rollup={host.rating} />
       </Section>
-    </ScrollView>
+    </View>
   );
 }
 
 /** A host's page, B-guide: who they are, follow, their next dates, how going alone works and what members said. */
 export function HostView({ state, onBack, onRetry, onSeeEvents, ...props }: HostViewProps) {
+  const page = useLitPage();
+  const { bottom } = useSafeAreaInsets();
+  const wave = useWave({ on: state.status, settled: page.settled, ready: state.status !== "loading", delay: 0 });
   return (
-    <SafeAreaView className="flex-1 bg-bg" testID="host-screen">
-      <BackBar onBack={onBack} />
+    <LitPage page={page} x={0.16} bar={<BackBar onBack={onBack} />} testID="host-screen">
       {state.status === "loading" ? (
-        <View accessibilityLabel={copy.loading} className="px-4">
+        <View accessibilityLabel={copy.loading}>
           <SkeletonRow />
-          <SkeletonRow />
+          <SkeletonRow card />
         </View>
       ) : null}
-      {state.status === "error" ? <ErrorState kind={state.kind} onRetry={onRetry} /> : null}
-      {state.status === "not_found" ? (
-        <EmptyState
-          icon={Compass}
-          title={copy.notFound.title}
-          body={copy.notFound.body}
-          action={{ title: copy.notFound.action, onPress: onSeeEvents }}
-        />
+      {state.status === "error" ? (
+        <WaveRow wave={wave} index={0} still className="grow">
+          <ErrorState kind={state.kind} retrying={state.retrying} onRetry={onRetry} />
+        </WaveRow>
       ) : null}
-      {state.status === "ready" ? <Ready host={state.host} {...props} /> : null}
-    </SafeAreaView>
+      {state.status === "not_found" ? (
+        <WaveRow wave={wave} index={0} className="grow">
+          <EmptyState
+            icon={Compass}
+            title={copy.notFound.title}
+            body={copy.notFound.body}
+            action={{ title: copy.notFound.action, onPress: onSeeEvents }}
+          />
+        </WaveRow>
+      ) : null}
+      {state.status === "ready" ? <Ready host={state.host} wave={wave} live={page.live} {...props} /> : null}
+      {/* Outside the tabs nothing else keeps the end of the page off Android's bar. iOS insets the scroll itself. */}
+      {Platform.OS === "android" ? <View style={{ height: bottom }} /> : null}
+    </LitPage>
   );
 }

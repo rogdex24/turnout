@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { common } from "@/copy/common";
 import { review } from "@/copy/review";
 import { eventReviewsFixture, myReviewFixture } from "@/model/reviewFixtures";
 import { AppProviders } from "@/providers/AppProviders";
@@ -100,4 +101,45 @@ it("says the event is gone when it was delisted", async () => {
   const app = await open({ [READ]: json(404, { error: { code: "not_found", message: "gone" } }) });
   await fireEvent.press(await screen.findByLabelText(copy.seeEvents));
   expect(app.onSeeEvents).toHaveBeenCalled();
+});
+
+it("keeps the same text field when the note comes and goes, so the keyboard stays", async () => {
+  await open({ [READ]: json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" })) });
+  const field = await screen.findByTestId("review-body");
+  await fireEvent.press(screen.getByLabelText(copy.save));
+  expect(screen.getByText(copy.missing)).toBeOnTheScreen();
+  await fireEvent.changeText(field, "Kind people");
+  expect(screen.queryByText(copy.missing)).toBeNull();
+  expect(screen.getByTestId("review-body")).toBe(field);
+});
+
+it("keeps the error on screen, with the button busy, while Try again waits", async () => {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failed = false;
+  await open({
+    [READ]: async () => {
+      if (!failed) {
+        failed = true;
+        return json(400, { error: { code: "validation", message: "x" } });
+      }
+      await gate;
+      return json(200, eventReviewsFixture({ attended: true, reviewWindow: "open" }));
+    },
+  });
+  await fireEvent.press(await screen.findByRole("button", { name: common.retry }));
+  await waitFor(() => expect(screen.getByRole("button", { name: common.retry })).toBeBusy());
+  expect(screen.queryByLabelText(copy.loading)).toBeNull();
+  await act(async () => release());
+  expect(await screen.findByText(copy.rating)).toBeOnTheScreen();
+});
+
+it("stays gone, with no Try again, while a gone event is read again", async () => {
+  const app = await open({ [READ]: json(404, { error: { code: "not_found", message: "x" } }) });
+  await screen.findByText(copy.gone);
+  app.transport.set(READ, () => new Promise(() => {}));
+  await act(async () => void app.queryClient.invalidateQueries());
+  expect(screen.queryByText(common.retry)).toBeNull();
 });

@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import type { Reel } from "@turnout/contract/app/reels";
-import { BackHandler, Linking, Text } from "react-native";
+import { Animated, BackHandler, Linking, Text } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { common } from "@/copy/common";
 import { reels as copy } from "@/copy/reels";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { EMBED_DEADLINE_MS } from "./InstagramEmbed";
-import type { EventPageProps } from "./ReelPage";
+import { type EventPageProps, ReelPage } from "./ReelPage";
 import { ReelsScreen } from "./ReelsScreen";
 import { PRIME_AFTER_MS } from "./ReelsView";
 
@@ -54,7 +56,9 @@ const reel = (n: number, saved = false): Reel => ({
   saved,
 });
 
-const EventPage = ({ eventId }: EventPageProps) => <Text>{`event page ${eventId}`}</Text>;
+const EventPage = ({ eventId, active }: EventPageProps) => (
+  <Text accessibilityHint={active ? "in view" : "out of view"}>{`event page ${eventId}`}</Text>
+);
 
 async function open(routes: Record<string, RouteReply | RouteReply[]>, playing = true) {
   const app = await createTestApp({ me: meFixture({ handle: { state: "approved" } }), welcomeSeen: true, routes });
@@ -112,6 +116,38 @@ describe("ReelsScreen", () => {
     await waitFor(() => expect(app.transport.callsTo("PUT /reels/reel-1/save").length).toBe(1));
   });
 
+  test("the heart pops when its reel is saved, not when the page is reused for a saved one", async () => {
+    const spring = jest.spyOn(Animated, "spring");
+    const { deps } = await createTestApp({ me: meFixture(), welcomeSeen: true });
+    const page = (shown: Reel) => (
+      <AppProviders deps={deps}>
+        <ReelPage
+          reel={shown}
+          index={0}
+          scroll={{ get: () => 0 } as SharedValue<number>}
+          width={390}
+          height={844}
+          active={false}
+          near={false}
+          prime={false}
+          onToggleSave={() => undefined}
+          EventPage={EventPage}
+        />
+      </AppProviders>
+    );
+    await render(page(reel(1)));
+    // Its art is there before it is the video's turn to load.
+    expect(screen.getByTestId("reel-wait", { includeHiddenElements: true })).toBeOnTheScreen();
+    await screen.rerender(page(reel(2, true)));
+    await settle();
+    expect(spring).not.toHaveBeenCalled();
+    await screen.rerender(page(reel(2)));
+    await screen.rerender(page(reel(2, true)));
+    await settle();
+    expect(spring).toHaveBeenCalledTimes(1);
+    spring.mockRestore();
+  });
+
   test("a refused save puts the heart back", async () => {
     await open({
       "GET /reels": json(200, { reels: [reel(1)], next: null }),
@@ -156,7 +192,7 @@ describe("ReelsScreen", () => {
     const line = await screen.findByTestId("reel-show-line");
     expect(line.props.accessibilityHint).toBe(copy.openShow);
     await fireEvent.press(line);
-    expect(screen.getByText("event page event-1")).toBeOnTheScreen();
+    expect(screen.getByText("event page event-1").props.accessibilityHint).toBe("in view");
     expect(screen.getAllByTestId("reel-show")[0]?.props.importantForAccessibility).toBe("auto");
   });
 
@@ -165,7 +201,8 @@ describe("ReelsScreen", () => {
     const [pager] = await screen.findAllByTestId("reel-page");
     if (!pager) throw new Error("no pager");
     await fireEvent(pager, "scrollBeginDrag", { nativeEvent: { contentOffset: { x: 10, y: 0 } } });
-    expect(screen.getByText("event page event-1", { includeHiddenElements: true })).toBeTruthy();
+    // Mounted beside the reel, its light stands still until it is in view.
+    expect(screen.getByText("event page event-1", { includeHiddenElements: true }).props.accessibilityHint).toBe("out of view");
   });
 
   test("Android Back on the show returns to the reel instead of leaving the tab", async () => {
@@ -234,7 +271,11 @@ describe("ReelsScreen", () => {
   test("the reel on screen falls back when no frame comes in time, and not once it is ready", () =>
     withFakeTimers(async () => {
       await open({ "GET /reels": json(200, { reels: [reel(1), reel(2)], next: null }) });
-      await fireEvent(await firstEmbed(), "message", message(1, "ready"));
+      const embed = await firstEmbed();
+      const waiting = () => screen.queryAllByTestId("reel-wait", { includeHiddenElements: true }).length;
+      expect(waiting()).toBe(2);
+      await fireEvent(embed, "message", message(1, "ready"));
+      expect(waiting()).toBe(1);
       await act(() => jest.advanceTimersByTimeAsync(EMBED_DEADLINE_MS));
       expect(screen.queryByTestId("reel-fallback")).toBeNull();
     }));
@@ -363,6 +404,20 @@ describe("ReelsScreen", () => {
     expect(app.transport.callsTo("GET /reels")).toHaveLength(3);
     expect(screen.getByLabelText(copy.video.playing)).toBeOnTheScreen();
     expect(screen.getByText("Event 2")).toBeOnTheScreen();
+  });
+
+  test("keeps the error on screen, with the button busy, while Try again waits", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const app = await open({ "GET /reels": json(404, { error: { code: "not_found", message: "x" } }) });
+    app.transport.set("GET /reels", () => gate.then(() => json(200, { reels: [], next: null })));
+    await fireEvent.press(await screen.findByRole("button", { name: common.retry }));
+    await waitFor(() => expect(screen.getByRole("button", { name: common.retry })).toBeBusy());
+    expect(screen.queryByLabelText(copy.loading)).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByText(copy.empty.title)).toBeOnTheScreen();
   });
 
   test("says so when there are no reels", async () => {

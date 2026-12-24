@@ -12,6 +12,11 @@ name: open sign-in
           visible:
             id: welcome
           timeout: 30000
+      # Skip comes with the invite, a second after the mark.
+      - extendedWaitUntil:
+          visible:
+            id: welcome-skip
+          timeout: 10000
       - tapOn:
           id: welcome-skip
       - extendedWaitUntil:

@@ -1,5 +1,7 @@
 import { View } from "react-native";
 import { settings } from "@/copy/settings";
+import { Card, Paragraph } from "@/screens/notice/NoticeView";
+import { Reveal } from "@/ui/motion";
 import { Text } from "@/ui/primitives/Text";
 import { SettingsPage } from "./SettingsPage";
 
@@ -24,11 +26,13 @@ export function PrivacyView({ version, onBack }: PrivacyViewProps) {
       onBack={onBack}
       testID="settings-privacy"
     >
-      <View className="gap-4">
-        {copy.paragraphs.map((paragraph) => (
-          <Text key={paragraph} variant="body">
-            {paragraph}
-          </Text>
+      <View className="gap-3">
+        {copy.paragraphs.map((paragraph, i) => (
+          <Reveal key={paragraph} index={i}>
+            <Card>
+              <Paragraph text={paragraph} />
+            </Card>
+          </Reveal>
         ))}
       </View>
     </SettingsPage>

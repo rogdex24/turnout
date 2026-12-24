@@ -1,6 +1,8 @@
 import { View } from "react-native";
 import type { PushPermission } from "@/api/notifications";
 import { settings } from "@/copy/settings";
+import { LitCard } from "@/ui/LitCard";
+import { Swap } from "@/ui/motion";
 import { Button } from "@/ui/primitives/Button";
 import { Text } from "@/ui/primitives/Text";
 import { SettingsPage } from "./SettingsPage";
@@ -23,24 +25,28 @@ export function NotificationsView({ permission, registrationFailed = false, onBa
   const status = permission === "granted" && registrationFailed ? "failed" : permission;
   return (
     <SettingsPage title={copy.title} lead={copy.lead} onBack={onBack} testID="settings-notifications">
-      {status ? (
-        <View
-          className="rounded-field bg-surface px-4 py-3"
-          accessible
-          accessibilityLabel={`${copy.status.label}, ${copy.status[status]}. ${copy.hint[status]}`}
-          testID="notifications-status"
-        >
-          <Text variant="label" className="text-muted">
-            {copy.status.label}
-          </Text>
-          <Text variant="control" className="mt-1 font-semibold">
-            {copy.status[status]}
-          </Text>
-          <Text variant="meta" className="mt-1 text-muted">
-            {copy.hint[status]}
-          </Text>
-        </View>
-      ) : null}
+      <Swap on={status ?? "none"}>
+        {status ? (
+          <LitCard on={status === "granted"}>
+            <View
+              className="px-4 py-3.5"
+              accessible
+              accessibilityLabel={`${copy.status.label}, ${copy.status[status]}. ${copy.hint[status]}`}
+              testID="notifications-status"
+            >
+              <Text variant="label" className="text-muted">
+                {copy.status.label}
+              </Text>
+              <Text variant="control" className="mt-1 font-semibold">
+                {copy.status[status]}
+              </Text>
+              <Text variant="meta" className="mt-1 text-muted">
+                {copy.hint[status]}
+              </Text>
+            </View>
+          </LitCard>
+        ) : null}
+      </Swap>
 
       {onAsk ? <Button title={copy.ask} onPress={onAsk} testID="notifications-ask" /> : null}
       <Button variant="secondary" title={copy.openSettings} onPress={onOpenSettings} testID="notifications-open-settings" />

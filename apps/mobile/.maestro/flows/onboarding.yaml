@@ -1,4 +1,4 @@
-# A fresh install walks the Welcome cards with the Next button, reads and agrees to the notice, signs in a new seeded member with the
+# A fresh install walks the Welcome pages with the Next button and the slide, reads and agrees to the notice, signs in a new seeded member with the
 # code from the server's test route, gives a first name (the only thing the guide asks for) and lands on Events. Written for CI;
 # it has not run on a device yet.
 appId: com.turnout.app.e2e
@@ -14,14 +14,18 @@ env:
     visible:
       id: welcome
     timeout: 30000
-# On iOS the trust line is only part of the card's label, so match it anywhere in the text.
-- assertVisible: ".*Everyone signs in with a phone number.*"
+# Next comes with the invite, a second after the mark. Each page is read as one element that ends in its place.
+- extendedWaitUntil:
+    visible:
+      id: welcome-next
+    timeout: 10000
 - assertVisible: ".*1 of 3"
 - tapOn:
     id: welcome-next
-- assertVisible: ".*2 of 3"
-# On iOS in run 41084310971 the swipe landed and the pager stayed on 2 of 3, so the swipe goes again when 3 of 3 does not come.
-# A swipe on the last page does nothing, so a late first swipe cannot go past it.
+- extendedWaitUntil:
+    visible: ".*2 of 3"
+    timeout: 5000
+# A swipe that does not land goes again. On the last page a swipe does nothing, so a late first one cannot go past it.
 - retry:
     maxRetries: 2
     commands:
@@ -30,7 +34,8 @@ env:
       - extendedWaitUntil:
           visible: ".*3 of 3"
           timeout: 5000
-- assertVisible: "Get started"
+- assertVisible: ".*Everyone signs in with a phone number.*"
+# The slide to come in also goes by itself at a tap.
 - tapOn:
     id: welcome-next
 - extendedWaitUntil:
@@ -88,7 +93,7 @@ env:
 - pressKey: Enter
 - tapOn:
     id: save
-# A first name completes the profile, so the router leaves onboarding for the Events tab.
+# A first name completes the profile, so the router leaves onboarding for the Events tab, which shows through the invite.
 - extendedWaitUntil:
     visible:
       id: home

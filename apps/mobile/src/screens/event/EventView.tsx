@@ -1,32 +1,41 @@
-import type { ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
-import { ArrowSquareOut, BookmarkSimple, CaretLeft, Compass, Repeat, UsersThree } from "phosphor-react-native";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import type { ApiEvent, ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
+import { useIsFocused } from "expo-router";
+import { Backpack, CaretLeft, CaretRight, Compass, Repeat, Stairs, Translate, Users, UsersThree } from "phosphor-react-native";
+import { type ComponentRef, type ReactNode, useRef, useState } from "react";
+import { useWindowDimensions, View } from "react-native";
+import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
-import { areaLabel } from "@/model/eventList";
-import { formatEventWhen, priceFrom } from "@/model/eventTime";
+import { formatEventWhen } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
 import { tagLabels } from "@/model/tags";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
-import { Poster } from "@/ui/Poster";
-import { Button } from "@/ui/primitives/Button";
+import { Ripple } from "@/ui/fx/Ripple";
+import { PAGE_REST, useLoopClock } from "@/ui/fx/useLoopClock";
+import { EDGE, IconWell } from "@/ui/IconWell";
+import { LitBadge } from "@/ui/LitBadge";
+import { LitCard } from "@/ui/LitCard";
+import { FadeIn, Waiting } from "@/ui/motion";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
-import { dimOnPress } from "@/ui/primitives/press";
-import { Row } from "@/ui/primitives/Row";
+import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
-import { displayFaceStyle } from "@/ui/textScale";
+import { Hero, LIGHT_GONE, Marquee, PageLight, TopBar } from "./EventHero";
+import { EventPageContext, Section } from "./page";
+import { BookDock, DOCK, TicketStub } from "./TicketStub";
+import { ZoomInto } from "./ZoomLink";
 
-export type EventDetailState =
-  | { status: "loading" }
-  | { status: "not_found" }
-  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
-  | { status: "ready"; event: ApiEventDetail };
+type EventPending = { status: "loading" } | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean };
+
+export type EventReadState = EventPending | { status: "not_found" } | { status: "ready"; event: ApiEventDetail };
+
+/** `listed`: the phone has the event from a list, so the top of the page is drawn while the rest is read. */
+export type EventDetailState = EventReadState | { status: "listed"; event: ApiEvent; read: EventPending };
 
 export interface EventViewProps {
   detail: EventDetailState;
@@ -55,137 +64,28 @@ export interface EventViewProps {
   seriesFollow?: ReactNode;
   /** Share, on the poster opposite Back. */
   shareAction?: ReactNode;
-}
-
-const BULBS = Array.from({ length: 28 }, (_, index) => `bulb-${index}`);
-
-/** The date band. A loud moment (one of two), dark in both themes. The bulbs are for looks only and hidden from screen readers. */
-function Marquee({ when }: { when: string }) {
-  const row = (
-    <View className="h-1 flex-row justify-between px-2.5" accessible={false}>
-      {BULBS.map((id) => (
-        <View key={id} className="size-1 rounded-pill bg-on-photo opacity-80" />
-      ))}
-    </View>
-  );
-  return (
-    <View
-      accessible
-      accessibilityLabel={when}
-      className="h-14 justify-between border-b border-line bg-marquee py-1.5"
-      testID="event-marquee"
-      importantForAccessibility="yes"
-    >
-      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {row}
-      </View>
-      <Text variant="display-band" className="text-center uppercase text-on-photo" tabular importantForAccessibility="no">
-        {when}
-      </Text>
-      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-        {row}
-      </View>
-    </View>
-  );
-}
-
-function Facts({ event }: { event: ApiEventDetail }) {
-  const price = priceFrom(event);
-  const area = areaLabel(event.venue.area);
-  return (
-    <View className="flex-row items-center justify-between gap-3 px-4 pb-3.5 pt-3">
-      <View className="min-w-0 flex-1">
-        <Text variant="control" className="font-semibold" numberOfLines={2}>
-          {event.venue.name ?? area}
-        </Text>
-        {event.venue.name ? (
-          <Text variant="meta" className="text-muted">
-            {area}
-          </Text>
-        ) : null}
-      </View>
-      {price ? (
-        <View className="items-end" accessible accessibilityLabel={price.isRange ? `${copy.from} ${price.amount}` : price.amount}>
-          {price.isRange ? (
-            <Text variant="label" className="text-muted">
-              {copy.from}
-            </Text>
-          ) : null}
-          <Text
-            variant="body"
-            tabular
-            allowFontScaling={false}
-            className="font-display font-extrabold"
-            style={displayFaceStyle("display-numeral", 28)}
-          >
-            {price.amount}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** The ticket stub: venue and price over a dashed tear line, then Book (opens the browser tab) and Save until the event starts. */
-function TicketStub({
-  event,
-  saved,
-  started,
-  bookingAnswer,
-  onBook,
-  onToggleSave,
-}: Pick<EventViewProps, "saved" | "started" | "bookingAnswer" | "onBook" | "onToggleSave"> & { event: ApiEventDetail }) {
-  const ticketUrl = safeWebUrl(event.ticket_url);
-  const source = event.source.name;
-  return (
-    <View accessible={false} className="overflow-hidden rounded-card border border-line bg-surface" testID="event-ticket">
-      <Facts event={event} />
-      {started ? null : (
-        <>
-          <View accessible={false} className="mx-3.5 border-t border-dashed border-line" />
-          <View className="gap-2.5 px-3.5 pb-3.5 pt-3">
-            {bookingAnswer}
-            {ticketUrl ? (
-              <Button
-                title={source ? copy.book(source) : copy.bookFallback}
-                accessibilityLabel={source ? copy.bookLabel(source) : copy.bookLabelFallback}
-                icon={ArrowSquareOut}
-                onPress={() => onBook(ticketUrl)}
-                testID="event-book"
-              />
-            ) : null}
-            <Button
-              variant="secondary"
-              title={saved ? copy.saved : copy.save}
-              accessibilityLabel={saved ? copy.savedLabel : copy.saveLabel}
-              accessibilityState={{ selected: saved }}
-              icon={BookmarkSimple}
-              onPress={onToggleSave}
-              testID="event-save"
-            />
-          </View>
-        </>
-      )}
-    </View>
-  );
+  /** False while the page is mounted out of sight, beside a reel: its light stands still. */
+  active?: boolean;
 }
 
 function TagChips({ tags }: { tags: readonly string[] }) {
   const labels = tagLabels(tags);
   if (labels.length === 0) return null;
   return (
-    <View
-      className="flex-row flex-wrap gap-2"
-      accessible
-      accessibilityLabel={`${copy.tagsLabel}: ${labels.map((t) => t.label).join(", ")}`}
-      testID="event-tags"
-    >
-      {labels.map((tag) => (
-        <View key={tag.id} className="rounded-pill border border-line px-3 py-1">
-          <Text variant="label">{tag.label}</Text>
-        </View>
-      ))}
-    </View>
+    <Section>
+      <View
+        className="flex-row flex-wrap gap-2"
+        accessible
+        accessibilityLabel={`${copy.tagsLabel}: ${labels.map((t) => t.label).join(", ")}`}
+        testID="event-tags"
+      >
+        {labels.map((tag) => (
+          <View key={tag.id} className="rounded-pill bg-surface-raised px-3 py-1.5">
+            <Text variant="label">{tag.label}</Text>
+          </View>
+        ))}
+      </View>
+    </Section>
   );
 }
 
@@ -193,30 +93,35 @@ function TagChips({ tags }: { tags: readonly string[] }) {
 function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
   const g = copy.goingAlone;
   const lines = [
-    newcomer.skill_level ? { key: "skill", label: g.skill, value: g.skillLevel[newcomer.skill_level] } : null,
-    newcomer.what_to_bring ? { key: "bring", label: g.bring, value: newcomer.what_to_bring } : null,
-    newcomer.typical_size ? { key: "size", label: g.size, value: g.typicalSize[newcomer.typical_size] } : null,
-    newcomer.languages.length > 0 ? { key: "languages", label: g.languages, value: newcomer.languages.join(", ") } : null,
+    newcomer.skill_level ? { key: "skill", icon: Stairs, label: g.skill, value: g.skillLevel[newcomer.skill_level] } : null,
+    newcomer.what_to_bring ? { key: "bring", icon: Backpack, label: g.bring, value: newcomer.what_to_bring } : null,
+    newcomer.typical_size ? { key: "size", icon: Users, label: g.size, value: g.typicalSize[newcomer.typical_size] } : null,
+    newcomer.languages.length > 0 ? { key: "languages", icon: Translate, label: g.languages, value: newcomer.languages.join(", ") } : null,
   ].filter((line) => line !== null);
   if (newcomer.note === null && lines.length === 0) return null;
   return (
-    <View className="gap-2.5 rounded-card bg-surface-raised p-4" testID="event-going-alone">
-      <View className="flex-row items-center gap-2">
-        <Icon icon={UsersThree} size="sm" tone="muted" />
-        <Text variant="title" accessibilityRole="header">
-          {g.title}
-        </Text>
-      </View>
-      {newcomer.note ? <Text variant="body">{newcomer.note}</Text> : null}
-      {lines.map((line) => (
-        <View key={line.key} accessible accessibilityLabel={`${line.label}: ${line.value}`}>
-          <Text variant="label" className="text-muted">
-            {line.label}
+    <Section testID="event-going-alone">
+      <LitCard on={false} className="gap-3.5 p-4">
+        <View className="flex-row items-center gap-3">
+          <LitBadge icon={UsersThree} />
+          <Text variant="title" className="shrink" accessibilityRole="header">
+            {g.title}
           </Text>
-          <Text variant="body">{line.value}</Text>
         </View>
-      ))}
-    </View>
+        {newcomer.note ? <Text variant="body">{newcomer.note}</Text> : null}
+        {lines.map((line) => (
+          <View key={line.key} className="flex-row items-center gap-3" accessible accessibilityLabel={`${line.label}: ${line.value}`}>
+            <IconWell icon={line.icon} />
+            <View className="flex-1">
+              <Text variant="label" className="text-muted">
+                {line.label}
+              </Text>
+              <Text variant="body">{line.value}</Text>
+            </View>
+          </View>
+        ))}
+      </LitCard>
+    </Section>
   );
 }
 
@@ -225,101 +130,218 @@ function Credit({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url
   if (!event.source.name) return null;
   if (!sourceUrl) {
     return (
-      <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
-        {copy.credit(event.source.name)}
-      </Text>
+      <Section>
+        <Text variant="meta" className="mt-1 text-muted" testID="event-credit">
+          {copy.credit(event.source.name)}
+        </Text>
+      </Section>
     );
   }
   return (
-    <View className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
+    <Section className="mt-0.5 flex-row items-center gap-1" testID="event-credit">
       <Text variant="meta" className="text-muted">
         {copy.creditPrefix}
       </Text>
-      <Pressable
+      <Press
+        effect="dim"
         accessibilityRole="link"
         accessibilityLabel={copy.creditLabel(event.source.name)}
         onPress={() => onOpenLink(sourceUrl)}
         className="min-h-11 justify-center"
-        style={dimOnPress}
         testID="event-source"
       >
         <Text variant="meta" className="underline">
           {event.source.name}
         </Text>
-      </Pressable>
-    </View>
+      </Press>
+    </Section>
   );
 }
 
-function ReadyEvent({ event, ...props }: EventViewProps & { event: ApiEventDetail }) {
-  const insets = useSafeAreaInsets();
-  const host = event.organiser;
+/** Who hosts it, on its own raised line: the initial, the name, and a caret because it opens the host's page. */
+function HostRow({ name, onPress }: { name: string; onPress: () => void }) {
   return (
-    <View className="flex-1 bg-bg">
-      <ScrollView contentContainerClassName="pb-6">
-        <View>
-          <Poster variant="hero" title={event.title} category={event.category} imageUrl={event.image_url} className="rounded-none" />
-          <View className="absolute left-2" style={{ top: insets.top + 4 }}>
-            <IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />
-          </View>
-          {props.shareAction ? (
-            <View className="absolute right-2" style={{ top: insets.top + 4 }}>
-              {props.shareAction}
-            </View>
-          ) : null}
-        </View>
-        <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} />
-        {host ? (
-          <Row
-            title={copy.host(host.name)}
-            accessibilityLabel={copy.hostLabel(host.name)}
-            icon={UsersThree}
-            caret
-            onPress={() => props.onOpenHost(host.id)}
-            testID="event-host"
-          />
-        ) : null}
-        <View className="gap-3.5 px-4 pt-3.5">
-          {event.series ? (
-            <View>
-              <View className="flex-row items-center gap-2" testID="event-repeats">
-                <Icon icon={Repeat} size="sm" tone="muted" />
-                <Text variant="meta" className="flex-1 text-muted">
-                  {event.series.repeats ? copy.repeats(event.series.repeats) : copy.repeatsPlain}
-                </Text>
+    <Press
+      effect="dim"
+      accessibilityRole="button"
+      accessibilityLabel={copy.hostLabel(name)}
+      onPress={onPress}
+      className="mx-4 mt-4 flex-row items-center gap-3 rounded-card bg-surface px-3 py-2.5"
+      style={{ boxShadow: EDGE }}
+      testID="event-host"
+    >
+      {/* A character, not a code unit: a name can start with an emoji. */}
+      <LitBadge letter={[...name.trim()][0] ?? ""} />
+      <Text variant="control" className="flex-1 font-semibold">
+        {copy.host(name)}
+      </Text>
+      <Icon icon={CaretRight} size="sm" tone="muted" />
+    </Press>
+  );
+}
+
+/**
+ * Poster, date band and host, then the rest of the page. Book, Save and all below them come with the detail and never from the list's
+ * copy: a line that arrived late above them would move a button under the finger.
+ *
+ * `first` is what the page opened with. A top that came later fades in, and never the buttons on the poster: glass does not draw inside
+ * a fade. The sections of the rest arrive by themselves (`Section`).
+ */
+function EventPage({
+  detail,
+  first,
+  active = true,
+  ...props
+}: EventViewProps & { detail: Extract<EventDetailState, { event: ApiEvent }>; first: EventDetailState["status"] }) {
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const { event } = detail;
+  const Top = first === "ready" || first === "listed" ? View : FadeIn;
+  const host = event.organiser;
+
+  const scroll = useSharedValue(0);
+  const ended = useSharedValue(false);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const onScroll = useAnimatedScrollHandler((moved) => {
+    scroll.set(moved.contentOffset.y);
+    ended.set(moved.contentOffset.y + moved.layoutMeasurement.height >= moved.contentSize.height - 1);
+  });
+  const [atTop, setAtTop] = useState(true);
+  useAnimatedReaction(
+    () => scroll.get() < LIGHT_GONE,
+    (now, before) => {
+      if (before !== null && now !== before) scheduleOnRN(setAtTop, now);
+    },
+  );
+  const inFront = useIsFocused();
+  const focused = inFront && active;
+  const lit = focused && atTop;
+
+  const bookUrl = detail.status === "ready" && !props.started ? safeWebUrl(detail.event.ticket_url) : null;
+  const bookFoot = useSharedValue<number | null>(null);
+  const [docked, setDocked] = useState(false);
+  const covered = insets.top + 60;
+  useAnimatedReaction(
+    () => scroll.get() + covered > (bookFoot.get() ?? Number.POSITIVE_INFINITY),
+    (now, before) => {
+      if (before !== null && now !== before) scheduleOnRN(setDocked, now);
+    },
+  );
+
+  const clock = useLoopClock(lit || (focused && docked), PAGE_REST);
+
+  // Where the finger last came down, in shares of the window: a ripple opens from the button that called for it.
+  const touched = useRef<{ x?: number; y?: number }>({});
+  const [ripple, setRipple] = useState<{ at: { x?: number; y?: number }; id: number } | null>(null);
+  const wash = () => setRipple({ at: touched.current, id: Date.now() });
+
+  return (
+    <EventPageContext value={{ scroll, ended, content, wash }}>
+      <View
+        className="flex-1 bg-bg"
+        onTouchStart={({ nativeEvent }) => {
+          touched.current = { x: nativeEvent.pageX / window.width, y: nativeEvent.pageY / window.height };
+        }}
+      >
+        <PageLight on={lit} scroll={scroll} />
+        {/* Before the page in the order a screen reader follows, and drawn over it. */}
+        <TopBar
+          title={event.title}
+          scroll={scroll}
+          left={<IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />}
+          right={props.shareAction}
+        />
+        <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} testID="event-scroll">
+          <View ref={content} collapsable={false} className="pb-6">
+            <Top>
+              <ZoomInto>
+                <Hero event={event} scroll={scroll} />
+              </ZoomInto>
+              <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} clock={clock} />
+              {host ? <HostRow name={host.name} onPress={() => props.onOpenHost(host.id)} /> : null}
+            </Top>
+            {detail.status === "ready" ? (
+              <View className="gap-4 px-4 pt-4">
+                <Details
+                  {...props}
+                  event={detail.event}
+                  ticket={
+                    <TicketStub
+                      event={detail.event}
+                      clock={clock}
+                      bookFoot={bookFoot}
+                      saved={props.saved}
+                      started={props.started}
+                      bookingAnswer={props.bookingAnswer}
+                      onBook={props.onBook}
+                      onToggleSave={props.onToggleSave}
+                    />
+                  }
+                />
               </View>
-              {props.seriesFollow}
-            </View>
-          ) : null}
-          <TagChips tags={event.tags} />
-          <TicketStub
-            event={event}
-            saved={props.saved}
-            started={props.started}
-            bookingAnswer={props.bookingAnswer}
-            onBook={props.onBook}
-            onToggleSave={props.onToggleSave}
-          />
-          <GoingAlone newcomer={event.newcomer} />
-          {props.goingAloneAction}
-          {props.reviewAction}
-          {props.reviews}
-          <Credit event={event} onOpenLink={props.onOpenLink} />
-        </View>
-        {/* With no bar docked below, the end of the page clears the home indicator itself. */}
-        <View style={{ height: insets.bottom }} />
-      </ScrollView>
-    </View>
+            ) : detail.read.status === "error" ? (
+              <FadeIn>
+                <ErrorState kind={detail.read.kind} retrying={detail.read.retrying} onRetry={props.onRetry} />
+              </FadeIn>
+            ) : (
+              <View accessible accessibilityLabel={copy.loading} accessibilityState={{ busy: true }} testID="event-loading">
+                <Waiting className="gap-3 px-4 pt-3.5">
+                  <View className="h-4 w-3/4 rounded-pill bg-skeleton" />
+                  <View className="h-3 w-1/2 rounded-pill bg-skeleton" />
+                </Waiting>
+              </View>
+            )}
+            {/* The end of the page clears the home indicator itself, and the docked Book where there is one. */}
+            <View style={{ height: insets.bottom + (bookUrl ? DOCK : 0) }} />
+          </View>
+        </Animated.ScrollView>
+        {docked && bookUrl && detail.status === "ready" ? (
+          <BookDock url={bookUrl} source={detail.event.source.name} clock={clock} onBook={props.onBook} />
+        ) : null}
+        {ripple ? <Ripple key={ripple.id} {...ripple.at} end="wash" onDone={() => setRipple(null)} /> : null}
+      </View>
+    </EventPageContext>
+  );
+}
+
+type DetailsProps = Pick<EventViewProps, "seriesFollow" | "goingAloneAction" | "reviewAction" | "reviews" | "onOpenLink"> & {
+  event: ApiEventDetail;
+  ticket: ReactNode;
+};
+
+function Details({ event, ticket, ...props }: DetailsProps) {
+  return (
+    <>
+      {event.series ? (
+        <Section className="gap-2">
+          <View className="flex-row items-center gap-3" testID="event-repeats">
+            <LitBadge icon={Repeat} />
+            <Text variant="body" className="flex-1">
+              {event.series.repeats ? copy.repeats(event.series.repeats) : copy.repeatsPlain}
+            </Text>
+          </View>
+          {props.seriesFollow}
+        </Section>
+      ) : null}
+      <TagChips tags={event.tags} />
+      {ticket}
+      <GoingAlone newcomer={event.newcomer} />
+      {props.goingAloneAction}
+      {props.reviewAction}
+      {props.reviews}
+      <Credit event={event} onOpenLink={props.onOpenLink} />
+    </>
   );
 }
 
 /** The event page: poster, date band, host, tags, ticket stub with Book and Save, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
-  if (detail.status === "ready") {
+  const [first] = useState(detail.status);
+  if (detail.status === "ready" || detail.status === "listed") {
     return (
       <View className="flex-1 bg-bg" testID="event">
-        <ReadyEvent {...props} event={detail.event} />
+        <EventPage {...props} detail={detail} first={first} />
       </View>
     );
   }
@@ -327,26 +349,26 @@ export function EventView(props: EventViewProps) {
     <SafeAreaView className="flex-1 bg-bg" testID="event">
       <BackBar onBack={props.onBack} />
       {detail.status === "loading" ? (
-        <View
-          className="gap-3 px-4"
-          accessible
-          accessibilityLabel={copy.loading}
-          accessibilityState={{ busy: true }}
-          testID="event-loading"
-        >
-          <View className="h-72 rounded-card bg-skeleton" />
-          <View className="h-4 w-3/4 rounded-pill bg-skeleton" />
-          <View className="h-3 w-1/2 rounded-pill bg-skeleton" />
+        <View accessible accessibilityLabel={copy.loading} accessibilityState={{ busy: true }} testID="event-loading">
+          <Waiting className="gap-3 px-4">
+            <View className="h-72 rounded-card bg-skeleton" />
+            <View className="h-4 w-3/4 rounded-pill bg-skeleton" />
+            <View className="h-3 w-1/2 rounded-pill bg-skeleton" />
+          </Waiting>
         </View>
       ) : detail.status === "not_found" ? (
-        <EmptyState
-          icon={Compass}
-          title={copy.notFound.title}
-          body={copy.notFound.body}
-          action={{ title: copy.notFound.action, onPress: props.onSeeEvents }}
-        />
+        <FadeIn className="flex-1">
+          <EmptyState
+            icon={Compass}
+            title={copy.notFound.title}
+            body={copy.notFound.body}
+            action={{ title: copy.notFound.action, onPress: props.onSeeEvents }}
+          />
+        </FadeIn>
       ) : (
-        <ErrorState kind={detail.kind} onRetry={props.onRetry} />
+        <FadeIn className="flex-1">
+          <ErrorState kind={detail.kind} retrying={detail.retrying} onRetry={props.onRetry} />
+        </FadeIn>
       )}
     </SafeAreaView>
   );

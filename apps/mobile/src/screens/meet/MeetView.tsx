@@ -13,7 +13,7 @@ import {
   UsersThree,
 } from "phosphor-react-native";
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { after as afterCopy } from "@/copy/after";
 import { meet as copy } from "@/copy/meet";
 import { countdownText, hereButton, hereCount, istClock, type LocationLine, venueWalkMinutes } from "@/model/meetCard";
@@ -27,7 +27,7 @@ import { PersonAvatar } from "@/ui/PersonAvatar";
 import { Button } from "@/ui/primitives/Button";
 import { Icon } from "@/ui/primitives/Icon";
 import { Note } from "@/ui/primitives/Note";
-import { dimOnPress } from "@/ui/primitives/press";
+import { Press } from "@/ui/primitives/press";
 import { Row } from "@/ui/primitives/Row";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
@@ -267,18 +267,18 @@ function Ready({ card, ...props }: MeetViewProps & { card: MeetCardData }) {
     <>
       <ScrollView contentContainerClassName="px-4 pb-6 pt-1" testID="meet-scroll">
         {props.onOpenEvent ? (
-          <Pressable
+          <Press
+            effect="dim"
             accessibilityRole="button"
             accessibilityLabel={showRow}
             onPress={props.onOpenEvent}
             className="min-h-11 justify-center"
-            style={dimOnPress}
             testID="meet-show"
           >
             <Text variant="meta" tabular className="text-muted" importantForAccessibility="no">
               {showRow}
             </Text>
-          </Pressable>
+          </Press>
         ) : (
           <View className="min-h-11 justify-center" testID="meet-show">
             <Text variant="meta" tabular className="text-muted">

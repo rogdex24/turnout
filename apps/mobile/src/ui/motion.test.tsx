@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { motion, springs } from "@turnout/design-tokens";
 import { AccessibilityInfo, Animated, Text, View } from "react-native";
-import { Enter, Reveal, useCelebrate } from "./motion";
+import { Enter, FadeIn, Pop, Reveal, Swap, useCelebrate, Waiting } from "./motion";
 
 const flush = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
@@ -94,6 +94,75 @@ describe("with Reduce Motion on", () => {
     await act(() => screen.getByText("Posted").props.onPress());
     await flush();
     expect(moment).toHaveBeenCalledTimes(1);
+    expect(spring).not.toHaveBeenCalled();
+  });
+});
+
+describe("swap", () => {
+  const fades = () => timing.mock.calls.filter(([, config]) => (config as { duration: number }).duration === motion.swapMs);
+  const page = (on: string, text: string | null) => <Swap on={on}>{text === null ? null : <Text>{text}</Text>}</Swap>;
+
+  it("is still on the first draw, then fades each new state in", async () => {
+    await render(page("ask", "Did you book?"));
+    expect(fades()).toHaveLength(0);
+    await screen.rerender(page("ask", "Did you book it?"));
+    expect(fades()).toHaveLength(0);
+    await screen.rerender(page("yes", "You booked"));
+    expect(screen.getByText("You booked")).toBeOnTheScreen();
+    expect(fades()).toHaveLength(1);
+    await screen.rerender(page("ask", "Did you book?"));
+    expect(fades()).toHaveLength(2);
+  });
+
+  it("draws no empty box, and fades in content that arrives later", async () => {
+    await render(page("none", null));
+    expect(screen.toJSON()).toBeNull();
+    await screen.rerender(page("ready", "4 reviews"));
+    expect(screen.getByText("4 reviews")).toBeOnTheScreen();
+    expect(fades()).toHaveLength(1);
+  });
+});
+
+it("a placeholder is in the tree at once and shows after the wait", async () => {
+  await render(
+    <>
+      <Waiting>
+        <Text>Loading</Text>
+      </Waiting>
+      <FadeIn>
+        <Text>Here</Text>
+      </FadeIn>
+    </>,
+  );
+  expect(screen.getByText("Loading")).toBeOnTheScreen();
+  expect(timing.mock.calls.map(([, config]) => (config as { delay: number }).delay).sort()).toEqual([0, motion.waitMs]);
+});
+
+describe("pop", () => {
+  const star = (on: boolean) => (
+    <Pop on={on}>
+      <Text>star</Text>
+    </Pop>
+  );
+
+  it("plays when it turns on, not on the first draw or when it turns off", async () => {
+    reduceMotionIs(false);
+    await render(star(true));
+    await flush();
+    await screen.rerender(star(false));
+    await flush();
+    expect(spring).not.toHaveBeenCalled();
+    await screen.rerender(star(true));
+    await flush();
+    expect(spring).toHaveBeenCalledTimes(1);
+    expect(spring).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ ...springs.snappy, toValue: 1 }));
+  });
+
+  it("is still with Reduce Motion", async () => {
+    reduceMotionIs(true);
+    await render(star(false));
+    await screen.rerender(star(true));
+    await flush();
     expect(spring).not.toHaveBeenCalled();
   });
 });

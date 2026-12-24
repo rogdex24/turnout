@@ -1,12 +1,14 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Share } from "react-native";
 import { eventFixture, eventPage } from "@/api/eventFixtures";
 import { hostFixture } from "@/api/hostFixtures";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
+import { common } from "@/copy/common";
 import { host as copy } from "@/copy/host";
 import { review as reviewCopy } from "@/copy/review";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
+import { moments } from "@/ui/moments";
 import { HostScreen } from "./HostScreen";
 import { instagramUrl } from "./HostView";
 
@@ -62,6 +64,30 @@ it("follows the host", async () => {
   expect(await screen.findByLabelText(copy.followingLabel("Boardroom Club"))).toBeOnTheScreen();
   expect(app.transport.callsTo("PUT /organisers/org-1/follow")).toHaveLength(1);
   expect(mockTrack).toHaveBeenCalledWith("host_followed", { host_id: "org-1", followed: true });
+});
+
+it("warns with a buzz when the follow does not save, and puts Follow back", async () => {
+  const error = jest.spyOn(moments, "error").mockImplementation(() => undefined);
+  await open({ "PUT /organisers/org-1/follow": json(500, { error: { code: "internal", message: "x" } }) });
+  await fireEvent.press(await screen.findByLabelText(copy.followLabel("Boardroom Club")));
+  await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+  expect(await screen.findByLabelText(copy.followLabel("Boardroom Club"))).toBeOnTheScreen();
+  error.mockRestore();
+});
+
+it("keeps the error up, its button busy, while Try again is under way", async () => {
+  const app = await open({ "GET /api/organisers/org-1": json(400, { error: "bad" }) });
+  await screen.findByText(common.errorGeneric);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  app.transport.set("GET /api/organisers/org-1", () => gate.then(() => json(200, hostFixture())));
+  await fireEvent.press(screen.getByText(common.retry));
+  await waitFor(() => expect(screen.getByLabelText(common.retry).props.accessibilityState).toMatchObject({ busy: true }));
+  expect(screen.queryByLabelText(copy.loading)).toBeNull();
+  await act(async () => release());
+  expect(await screen.findByText("Boardroom Club")).toBeOnTheScreen();
 });
 
 it("shows the newcomer note from members' reviews, and shares the host's page", async () => {

@@ -18,6 +18,9 @@ export function setAppOpen(open: boolean): void {
   if (!open) onboardingShown = true;
 }
 
+/** A link is waiting for `(app)`, so nothing should play before its page. */
+export const linkIsHeld = (): boolean => pending !== null;
+
 /**
  * The held link, once, for `(app)` as it opens. A cold start straight into the app returns null: the router opened that link itself,
  * since no onboarding screen stood in the way.

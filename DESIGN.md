@@ -95,6 +95,22 @@ colors:
   app-poster-music-dark: "#2a2826"
   app-poster-theatre: "#3a2c22"
   app-poster-theatre-dark: "#3a2c22"
+  app-lip: "#6e5a4b"
+  app-lip-dark: "#a08c79"
+  app-gleam: "#ffffff2e"
+  app-gleam-dark: "#ffffffcc"
+  app-stage: "#121212"
+  app-stage-dark: "#121212"
+  app-stage-raised: "#232323"
+  app-stage-raised-dark: "#232323"
+  app-stage-muted: "#b3ada5"
+  app-stage-muted-dark: "#b3ada5"
+  app-light-hot: "#ffb36b"
+  app-light-hot-dark: "#ffb36b"
+  app-light-mid: "#ea6e12"
+  app-light-mid-dark: "#ea6e12"
+  app-light-deep: "#3a1a0a"
+  app-light-deep-dark: "#3a1a0a"
 typography:
   heading:
     fontFamily: '"Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
@@ -480,6 +496,38 @@ components:
   app-poster-theatre-dark:
     backgroundColor: "{colors.app-poster-theatre-dark}"
     textColor: "{colors.app-on-photo-dark}"
+  app-lip-tone:
+    backgroundColor: "{colors.app-lip}"
+  app-lip-dark-tone:
+    backgroundColor: "{colors.app-lip-dark}"
+  app-gleam-tone:
+    backgroundColor: "{colors.app-gleam}"
+  app-gleam-dark-tone:
+    backgroundColor: "{colors.app-gleam-dark}"
+  app-stage-tone:
+    backgroundColor: "{colors.app-stage}"
+    textColor: "{colors.app-stage-muted}"
+  app-stage-dark-tone:
+    backgroundColor: "{colors.app-stage-dark}"
+    textColor: "{colors.app-stage-muted-dark}"
+  app-stage-raised-tone:
+    backgroundColor: "{colors.app-stage-raised}"
+    textColor: "{colors.app-stage-muted}"
+  app-stage-raised-dark-tone:
+    backgroundColor: "{colors.app-stage-raised-dark}"
+    textColor: "{colors.app-stage-muted-dark}"
+  app-light-hot-tone:
+    backgroundColor: "{colors.app-light-hot}"
+  app-light-hot-dark-tone:
+    backgroundColor: "{colors.app-light-hot-dark}"
+  app-light-mid-tone:
+    backgroundColor: "{colors.app-light-mid}"
+  app-light-mid-dark-tone:
+    backgroundColor: "{colors.app-light-mid-dark}"
+  app-light-deep-tone:
+    backgroundColor: "{colors.app-light-deep}"
+  app-light-deep-dark-tone:
+    backgroundColor: "{colors.app-light-deep-dark}"
 ---
 
 # Hyd Tonight map
@@ -1034,11 +1082,13 @@ The Turnout app (`apps/mobile`) has its own palette and type scale in this file,
 CSS, and `scripts/build-mobile-tokens.ts` turns them into `packages/design-tokens` (`bun run tokens:mobile`). The reference
 mockups and the full spec are in `docs/product/design/mobile-final/`.
 
-Direction: Nightlife in Gallery Night. A warm near-black and a warm paper, ivory or ink for the one primary button,
-and a single orange that only ever means something is live. The app follows the system theme; there is no theme toggle.
+Direction: Nightlife in Gallery Night, from quiet to lit. Neutral near-black surfaces, ivory for words and the one primary button, and
+one orange light. At rest a page is neutral. Color comes on a touch, on arrival and on an "on" state, and it is loud only in the
+moments that happen once: the invite, coming in, a booking, a posted review. The app is always in the dark palette (`userInterfaceStyle: "dark"`, 2026-12-24); the light values
+stay in this file and in the tokens, so going back to following the system is that one setting.
 
-- **Orange is the live signal and nothing else**: finding your group, "In 48 min", the thread is open, someone just arrived.
-  Never a price, a count, a button or a heading.
+- **`app-signal` is the live signal and nothing else**: finding your group, "In 48 min", the thread is open, someone just arrived.
+  Never a price, a count, a button or a heading. The warm light behind a page is decoration, not this token.
 - **Waiting and checking use `app-muted`**, not orange. Done states use `app-ink`.
 - **Rejected and called-off states use the neutral note** (`app-surface-raised` with an icon). Never `danger`; the app has
   no red.
@@ -1052,10 +1102,49 @@ and a single orange that only ever means something is live. The app follows the 
 - `app-pressed` (ink at 8%) and `app-skeleton` (the `app-surface-raised` tone) are not in the mockups; they are derived from
   its ink and raised surface.
 
+Light. The `app-light-*` tokens are one light, three colors from its hot middle to its dark edge; the middle is the orange of
+`app-signal`. `src/ui/fx/light.ts` is its only source, and no screen, category or state has a light of its own.
+
+- Light is decoration. It never carries a meaning on its own and is never a text color.
+- Cards, tickets, stubs, chips, icon wells and badges are neutral (`app-surface`, `app-surface-raised`) with a hairline of ivory on
+  their top edge (`EDGE` in `src/ui/IconWell.tsx`) and a black shadow. They have no colored fill, border or glow at rest.
+- A page has one light: behind its top (Home, Saved, You, a host) or behind the date band (an event). Settings pages have none.
+- A poster without a photo is art on one of the three poster tones: rust (`app-poster-comedy`: comedy, food), warm gray
+  (`app-poster-music`: music, nightlife, sports, kids) and clay (`app-poster-theatre`: the rest).
+- Light stands where text is not. Body text over it keeps 4.5 to 1; muted text on the stage is `app-stage-muted`.
+- The onboarding is one stage (`src/ui/fx/Stage.tsx`) under all its steps. Each screen says where the light stands, and it flows
+  there instead of being cut. Two steps are never on screen together: the words of the one that leaves go out in 120 ms, then the
+  next comes in, and going back works the same (`src/ui/fx/useStepFade.ts`). The keyboard stays up from the phone number to the code.
+- The living light and the foil are drawn with Skia. At most two of those are on screen at a time, none in a list row, and each
+  stops when its page is covered, in the background and with Reduce Motion. Rows use gradients.
+
+Logo. One person in the middle and one arriving at each side; together they make a T (`src/ui/markShape.ts`). The splash holds the
+one who waits, and the app's first frame lands on it, at full strength, before the others turn up. The icons in `apps/mobile/assets` are drawn from the
+same shape by `apps/mobile/scripts/build-icons.ts`; never edit a PNG by hand.
+
+The invite. A ticket with a bite at each side of its tear line, in the light's foil, with the person's first name in the display
+face (`src/ui/fx/InviteCard.tsx`). It leans with the phone and with a drag. It claims nothing: no member number, no rank, no
+"verified". On the last step of signing up the name is stamped on letter by letter, hot and then white (`PrintedName`), as large as the
+card allows and never cut. The back of a person's own card is the mark, large, in the light's hot color. When someone comes in, the card
+flies up with their name and turns over, and a ring of light opens onto Home once its events are there
+(`src/screens/boot/WelcomeIn.tsx`; a slow network holds it 2.6 s at most). It plays once per sign-in, never over a page a link or a notification opens. The You tab keeps
+the card at its top: it turns to its front each time the tab opens, and a tap spins it.
+
+Saved, You and the host page stand under Home's top light (`src/screens/LitPage.tsx`). A saved event and a host's date are tickets on
+their side (`TicketRow`): the poster art with the title, a tear line, the day on the stub. The icon of a row sits in a small raised well
+(`src/ui/IconWell.tsx`); a switch that is off and the rows that leave (Sign out, Delete account) have a gray icon. A page under the top
+light has a still picture of it, and its title, on its first frame: a tab tap never passes through black, and the living light comes up
+over that. The settings pages have their title in the display face and no light, and the privacy notice, the terms and the grievance
+officer stand on the cards of the notice in the onboarding.
+
+On Home an event alone at the end of a day takes the whole width. A poster title in a list steps down in size, to 20 in a tile, before it
+is cut.
+
 Liquid Glass (iOS 26 and later). Glass is for chrome that floats over content, never for content itself: cards, posters,
 rows, the meet card, sheets and fields stay solid, so every pair in the contrast table keeps its surface.
 
-- The tab bar is the system's own glass (native tabs). On iOS 26 the active plan rides in the tab bar's bottom accessory,
+- The tab bar is the system's own glass (native tabs). The page goes dark behind it (`TabFade`), so a poster title never crosses its
+  labels. On iOS 26 the active plan rides in the tab bar's bottom accessory,
   so it is glass too and follows the tab bar when it shrinks on scroll; on Android and older iOS it stays the solid strip
   docked on top of the tab bar.
 - A round icon button that floats is interactive glass: the back button of a pushed screen and the round buttons on a
@@ -1097,8 +1186,10 @@ app shows Instagram's own embed and the server keeps only the link.
   on its first frame, so the next swipe starts at once. The reel above and the rest load nothing. While another tab or
   screen is in front or the app is in the background nothing is loaded at all, and the feed comes back on the same reel.
 - The feed keeps the reel on screen when reels are added or expire ahead of it. When the next reels are loading or would
-  not load, the feed ends on one more page, the stage with `app-on-photo` text: a spinner, or "We couldn't load more
+  not load, the feed ends on one more page, the stage with `app-on-photo` text: the running dots, or "We couldn't load more
   reels." and Try again.
+- Until a reel's video has a frame, poster art stands over it, close up, on its category's tone, with a slow faint streak across it and the running dots. It fades off the video. The feed's own first read shows the same art.
+- The show's page beside a reel holds its light still until it is in view.
 - Loading, empty and error states sit on `app-bg` like any other tab, so the status icons follow the theme there and turn
   light only once reels are on the stage. Scrolls the app makes (back from the show, a recycled page) jump instead of slide with Reduce
   Motion.
@@ -1145,21 +1236,74 @@ Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every ro
 | `app-outline` on bg | 3.13 | 3.29 | 3 (SC 1.4.11) |
 | `app-signal` on bg (dot, ring) | 5.75 | 6.01 | 3 |
 
-Motion. The app moves in four named ways and no others. `src/ui/motion.ts` holds them; a screen never picks its own spring,
-offset or duration. The numbers are `motion` and `springs` in `packages/design-tokens/native.ts`.
+The event page. The poster and the date band are lit; the rest is neutral cards.
+
+- The light stands low behind the date band and spills a little onto the content under it. It scrolls away with it.
+- The poster gives as the page is pulled down and moves at about half the page's speed as it scrolls. Its title shrinks and fades
+  while the event's name comes up into the top bar, which is glass where glass is drawn. Back and Share stay in reach over it.
+- The bulbs of the date band run in three steps, like a real marquee, while the band is in view.
+- A section waits half lit and arrives when it comes on screen, once, in order from the top, and at the end of the page all are there. Its icon grows
+  into place on a raised disc. The first ones come up while the page itself is still opening.
+- The going-alone notes, "I'm going alone", "I went" and the reviews stand on neutral cards. A card gets a low light in the corner behind
+  its badge only once what it says is true of the person ("I'm going", "I went").
+- A name too long for the top bar runs out into the dark at its right end, with no three dots.
+- Book stands over a low light that flares under the finger. Once it is out of view a copy docks at the foot of the page, and the page ends that much lower so
+  nothing stays under it.
+- Save and Follow rise to `app-surface-raised` with a lit edge while they are on.
+- A yes to "Did you book?" sends a ripple over the page, led by white, from the button that was pressed, and stamps the ticket with a tick. The stamp repeats what the person said
+  and the line beside it says so; it is never our word that a booking exists.
+- On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
+
+Motion. The app moves in the named ways below. `src/ui/motion.tsx`, `src/ui/primitives/press.tsx` and `src/ui/fx/` hold them; a screen
+uses those rather than drawing its own. The numbers are `motion`, `pressed` and `springs` in `packages/design-tokens/native.ts`.
 
 | Name | Use | Shape | With Reduce Motion |
 |---|---|---|---|
 | `enter` | A section or sheet arriving | Rises 12 dp on the `gentle` spring while it fades in over `base` | Fades in over `base`, no rise |
-| `press` | Any tappable surface | The pressed feedback: buttons, chips and icon buttons shrink to 0.97, rows, cards and links dim to 0.85, within 100 ms | The same: it is a state, not travel |
+| `press` | Any tappable surface | Down in 80 ms, back up on the `press` spring: buttons shrink to 0.97, chips and icon buttons to 0.94. Rows, cards and links dim to 0.85 and come back over 160 ms | The same: it is a state, not travel |
 | `reveal` | Items appearing in a list | Each rises 8 dp on the `reveal` spring and fades in over `base`, 40 ms after the one before; only the first 6 are staggered | Fades in over `base`, no rise, no stagger |
 | `celebrate` | A milestone: a review posted | Scales to 1.12 and back on the `snappy` spring, with the matching haptic moment | No scale and no haptic |
+| `swap` | One state taking another's place while the person looks at it: loading to content, a question to its answer | The new one fades in over 150 ms where the old one was. Nothing on the first draw. Home's rows stay up while a new area or filter loads and dim to 0.55; the new rows take their place at that light and rise 30 dp, and a row that is in both lists in the same place stays there. The list is never dark | The same: a fade |
+| `pop` | A toggle turning on: Save, Follow, a star | The icon grows from 0.7 on the `snappy` spring. Turning off is still | No scale |
+| `follow` | Something tied to the finger: the slide to come in, a header under a scroll | Moves with the finger, 1 to 1 | The same: the finger moves it |
+| `sink` | The primary button | The face drops onto its lip, 4 dp, and comes back on the `press` spring | The same: it is a state |
+| `sheen` | The one thing to press on a page | A streak of light crosses it and rests between passes | Left out |
+| `burst` | A toggle turning on: Save, Follow | Sparks in orange and ivory fly from behind the icon with `pop` | Left out |
+| `ripple` | A step done: the right code, a booking told, a review posted | Rings of light cross the page and clear | A fade |
+| `dots` | A button waiting for an answer | The label gives way to four dots in a wave, then a tick when it is done | Still dots, then the tick |
+| `code` | The boxes of the sign-in code | Each digit springs in and lights its box. While the code is checked the digits are dots in a wave | The digit and its light are there; still dots |
+| `focus` | A stage headline | Each line comes out of a blur and a light runs through the letters once | A fade |
+| `tilt` | The invite, the featured ticket | The invite leans with the phone or the finger, and its foil slides. The ticket on Home leans a fifth of that | Only the finger moves it |
 
-- Springs for anything that travels, durations only for fades. Fades use `base` (250 ms) and the ease-out curve.
-- Only transform and opacity animate, on the native driver. Motion never blocks input: a tap during it goes through.
+- What is opened every day is calm: a card sinks to 0.97 and leans at most 3 degrees to the finger, a row or a section rises about 30 dp
+  and stops, with no swing, no overshoot and no light crossing it. The rich motion is kept for the moments that happen once.
+- Springs for anything that a finger moves, durations for fades and for rows that arrive. Fades use `base` (250 ms) and the ease-out curve, except `swap` and
+  `press`, which answer a tap and are quicker.
+- Layout does not animate: transform, opacity and what a canvas draws do, on the UI thread. The one exception is a row taken out of
+  Saved: it is pulled off to the side and the rows under it spring up into its place. Motion never blocks input: a tap during
+  it goes through. A moment that covers the page lasts 1.5 s at most and a touch ends it. Coming in after sign-in is the exception:
+  it lasts as long as Home needs to fill, then opens over 0.9 s.
+- Good news may move. Bad news only fades: an error, a refusal or an offline bar never springs. The exceptions are a phone number
+  that will not do and a wrong code: the row shakes once, because the mistake is in the row, and the line under it says why.
+- A loading placeholder shows after 150 ms, so a read that answers at once shows none. A slow faint streak
+  of ivory may cross it; with Reduce Motion it holds still.
+- The light of a page someone reads (Home, Saved, You, a host, an event) moves for 6 s after the page comes up, slowing over the last
+  2 s, and then holds still until the page comes up again or is scrolled back to its top. The onboarding's light never rests.
+- What the phone already has is drawn at once. An event opened from a list shows its poster, date and host from the list's copy
+  while the page is read. Book, Save and the rest come with the page, so nothing arrives above them and moves them.
+- A poster photo from the network fades in like a `swap`; one from the cache is just there.
+- A page opened by the notification that started the app is placed without the system's slide, under the splash.
+- A row, card or link takes one press in 500 ms, so a double tap opens one page.
+- On Home, Reels, Saved and the event, host and review pages, a press on Try again keeps the error on screen with the button busy;
+  the page does not go back to its placeholder.
+- The offline bar waits 1.5 s and then stays at least 3 s, so one failed request does not move the page.
+- These stay still: the system's own slides of the other pages and its tabs, times and prices. No confetti, no sound.
 - Haptics follow moments, not taps: `saved` (light), `booked` (medium), `reviewPosted` (success), the selection tick and the
   error warning, all in `src/ui/moments.ts`.
-- `morph` (a poster opening into the event page) waits until the event screens are final.
+- An event opens out of its card: on iOS 18 and later the pressed poster grows into the page's poster and goes back into the card on the
+  way back (the system's zoom, `src/screens/event/ZoomLink.tsx`; with Reduce Motion the system fades). Elsewhere the page fades in and
+  rises a little. A swipe from the left edge goes back; a pull down only stretches the poster. A link or a notification has no card, so
+  it keeps the system's slide.
 
 Type. The app takes its scale from the Typography table, with these additions and overrides:
 
@@ -1182,7 +1326,7 @@ data numerals; everything else is Inter. Section heads are sentence case; no eye
 counts and codes use tabular figures. No style grows past 2 times its size: that is 200 percent (WCAG 1.4.4), the most Android
 gives, and the size the stories and tests check. The largest iOS size goes past 3 for body text, where one message filled the thread
 and the phone field hid its +91. A poster title takes the largest `display-poster` size at which it fits the box in both
-directions: at most three lines (four on the show hero) across, and above the category line, which scales, down. The meet time
+directions: at most three lines (four on the show hero, five on a tile, which may go down to 20) across, and above the category line, which scales, down. The meet time
 stays on one line: where the hour has two digits and the phone is narrow, it shrinks to fit and never wraps. At a text size
 of 1.3 or more the layout takes its large-text form: the countdown goes on its own row under the meet time, so the time keeps
 its width, the plan steps stack in a column, each bar beside its label, so no label breaks inside a word, and on the code
@@ -1190,7 +1334,7 @@ screen Paste goes on its own row under "Not there yet? Send again", which wraps 
 with its text to four lines but never past a fifth of the window's height, so on a small phone with the keyboard open the
 messages and the send button stay in view. Radii (14 fields and
 faces, 16 cards, 20 the featured card, 24 sheet top, pill), spacing in
-dp, hit areas (44 minimum, 56 primary button, 48 secondary), the springs and the pressed feedback are in `native.ts` too.
+dp, hit areas (44 minimum, 56 primary button above its 4 lip, 48 secondary), the springs and the pressed feedback are in `native.ts` too.
 
 A report opened from chat is about the selected message and its sender. It shows the message context instead of a person picker
 and can be composed through the thread's reporting window.
@@ -1267,6 +1411,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-24 app motion: `press` animates, and `swap`, `pop` and `follow` join the vocabulary, with rules for placeholders, retry, the offline bar and double taps (Mobile app, Motion).
 - 2026-12-23 mobile app: Book opens the system's browser tab over the app, and the ticket stub asks "Did you book?" afterwards (Mobile app, Booking).
 - 2026-12-10 app motion vocabulary: `enter`, `press`, `reveal`, `celebrate` with their Reduce Motion forms, and the guide's haptic moments (Mobile app, Motion).
 - 2026-10-27 mobile app: `app-*` palette with dark twins, the display and title-large type styles and the display-face styles, and a Mobile app section (Colors, Typography, Mobile app).

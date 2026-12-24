@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { View } from "react-native";
 import { WebView } from "react-native-webview";
 import { mayLoadInEmbed, readEmbedMessage, reelEmbedUrl } from "@/model/reelEmbed";
 import { useColors } from "@/ui/theme";
@@ -14,6 +14,8 @@ export interface InstagramEmbedProps {
   onFail: () => void;
   /** The page's renderer died (memory pressure or a crash). The reel page mounts a new embed. */
   onGone: () => void;
+  /** What stands over the page until the video has a frame. */
+  cover: (ready: boolean) => ReactNode;
 }
 
 /** How long the reel on screen may go without a first frame before the app offers the fallback (DESIGN.md, Reels). */
@@ -81,7 +83,7 @@ const want = (active: boolean, prime: boolean) =>
  * touch: the reel page lays a clear layer over it, so a swipe always moves the reels (Android's WebView would keep a sideways
  * swipe). The page never leaves the embed: every other navigation is stopped, and Instagram opens only from the reel page's button.
  */
-export function InstagramEmbed({ shortcode, active, prime, onFail, onGone }: InstagramEmbedProps) {
+export function InstagramEmbed({ shortcode, active, prime, onFail, onGone, cover }: InstagramEmbedProps) {
   const colors = useColors();
   // The package's class defaults its extra props to `undefined`, which makes every prop `never`: name `object` instead.
   const web = useRef<WebView<object>>(null);
@@ -129,14 +131,11 @@ export function InstagramEmbed({ shortcode, active, prime, onFail, onGone }: Ins
         originWhitelist={["*"]}
         onShouldStartLoadWithRequest={(request) => mayLoadInEmbed(request, shortcode)}
         startInLoadingState
-        renderLoading={() => (
-          <View className="absolute inset-0 items-center justify-center bg-marquee">
-            <ActivityIndicator color={colors.onPhoto} />
-          </View>
-        )}
+        renderLoading={() => <View className="absolute inset-0 bg-marquee" />}
         onLoadEnd={() => web.current?.injectJavaScript(want(active, prime))}
         testID="reel-embed"
       />
+      {cover(ready)}
     </View>
   );
 }

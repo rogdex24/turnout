@@ -2,7 +2,8 @@ import { sizes } from "@turnout/design-tokens";
 import type { Icon as PhosphorIcon } from "phosphor-react-native";
 import { View } from "react-native";
 import { cn } from "./cn";
-import { Icon } from "./primitives/Icon";
+import { Burst } from "./fx/Burst";
+import { IconWell } from "./IconWell";
 import { Switch } from "./primitives/Switch";
 import { Text } from "./primitives/Text";
 
@@ -21,12 +22,16 @@ export interface ToggleRowProps {
   testID?: string;
 }
 
-/** A settings row with a switch at the end. The switch carries the name and the sub line, so a screen reader says both. */
+/** A settings row with a switch at the end. Its icon lights up with the switch. The switch carries the name and the sub line, so a screen reader says both. */
 export function ToggleRow({ title, sub, icon, value, onValueChange, disabled = false, error, className, testID }: ToggleRowProps) {
   return (
     <View className={className}>
       <View className="flex-row items-center gap-3 px-4 py-2" style={{ minHeight: sizes.row }}>
-        {icon ? <Icon icon={icon} tone="muted" /> : null}
+        {icon ? (
+          <Burst on={value}>
+            <IconWell icon={icon} lit={value} />
+          </Burst>
+        ) : null}
         <View className="flex-1">
           <Text variant="control" className="font-semibold">
             {title}
@@ -48,7 +53,7 @@ export function ToggleRow({ title, sub, icon, value, onValueChange, disabled = f
       {error ? (
         <Text
           variant="meta"
-          className={cn("px-4 pb-2", icon && "pl-14")}
+          className={cn("px-4 pb-2", icon && "pl-16")}
           accessibilityLiveRegion="polite"
           testID={testID ? `${testID}-error` : undefined}
         >

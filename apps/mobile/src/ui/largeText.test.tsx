@@ -30,7 +30,7 @@ describe("rows grow with the largest text size", () => {
       </TextScaleContext>,
     );
     const className = screen.getByRole("button").props.className as string;
-    expect(className).toMatch(/(^|\s)min-h-1[24](\s|$)/);
+    expect(className).toMatch(/(^|\s)min-h-1[25](\s|$)/);
     expect(className).not.toMatch(fixedHeight);
   });
 

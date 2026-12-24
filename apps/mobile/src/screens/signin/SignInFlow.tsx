@@ -1,14 +1,14 @@
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
-import { phoneFieldText } from "@/model/otpFlow";
 import { useDeps } from "@/providers/AppProviders";
+import { EMPTY_PHONE, type PhoneDraft, readPhone } from "./phone";
 import { type Challenge, forgetChallenge, loadChallenge, saveChallenge } from "./savedChallenge";
 
 export type { Challenge } from "./savedChallenge";
 
 interface SignInFlow {
-  /** What is typed in the phone field, kept so Change number comes back to it. */
-  draft: string;
-  setDraft: (text: string) => void;
+  /** The country and what is typed in the phone field, kept so Change number comes back to them. */
+  draft: PhoneDraft;
+  setDraft: (draft: PhoneDraft) => void;
   challenge: Challenge | null;
   /** A code was sent: hold it and save it, so it survives the app being closed while the person is in WhatsApp. */
   begin: (challenge: Challenge) => void;
@@ -28,10 +28,10 @@ export function SignInFlowProvider({
 }: {
   children: ReactNode;
   /** Start with a code already sent (stories and tests). */
-  initial?: { draft?: string; challenge?: Challenge };
+  initial?: { draft?: PhoneDraft; challenge?: Challenge };
 }) {
   const { secure } = useDeps();
-  const [draft, setDraft] = useState(initial?.draft ?? "");
+  const [draft, setDraft] = useState(initial?.draft ?? EMPTY_PHONE);
   const [challenge, setChallenge] = useState<Challenge | null>(initial?.challenge ?? null);
   const [resume, setResume] = useState(false);
   const seeded = initial?.challenge !== undefined;
@@ -44,7 +44,7 @@ export function SignInFlowProvider({
       .then((saved) => {
         if (!live || saved === null) return;
         setChallenge((current) => current ?? saved);
-        setDraft((current) => current || phoneFieldText(saved.phone));
+        setDraft((current) => (current.text === "" ? readPhone(saved.phone, current.country) : current));
         setResume(true);
       });
     return () => {

@@ -70,7 +70,7 @@ function isReviewer(config: AppConfig, e164: string, now: Date): boolean {
 export async function requestOtp(app: AppContext, input: OtpRequest, ip: string, now: Date): Promise<OtpChallengeResponse> {
   const { config, db } = app;
   const e164 = normalizePhone(input.phone, config.phoneAllowlist);
-  if (e164 === null) throw new AppError(400, "bad_phone", "enter an Indian mobile number");
+  if (e164 === null) throw new AppError(400, "bad_phone", "enter a mobile number with its country code");
   const silent =
     isPhoneRefused(db, config.banPepper, e164) ||
     isPhoneBlocked(db, config.otpPepper, e164, now) ||
@@ -290,7 +290,7 @@ export async function verifyOtp(app: AppContext, input: OtpVerifyRequest, now: D
   if (input.noticeVersion !== NOTICE_VERSION)
     throw new AppError(400, "unknown_notice_version", "the privacy notice has been updated, reload the app");
   const e164 = normalizePhone(input.phone, config.phoneAllowlist);
-  if (e164 === null) throw new AppError(400, "bad_phone", "enter an Indian mobile number");
+  if (e164 === null) throw new AppError(400, "bad_phone", "enter a mobile number with its country code");
   const challengeId = await checkCode(app, input, e164, "sign_in", now);
 
   const session = db.transaction(() => {

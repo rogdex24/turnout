@@ -5,7 +5,8 @@ import { EmptyState } from "./EmptyState";
 import { ErrorState } from "./ErrorState";
 import { OfflineBar } from "./OfflineBar";
 import { PersonAvatar } from "./PersonAvatar";
-import { POSTER_HEIGHT, Poster, posterTone } from "./Poster";
+import { POSTER_HEIGHT, Poster } from "./Poster";
+import { artOf } from "./PosterArt";
 import { SkeletonRow } from "./SkeletonRow";
 import { StatusStep } from "./StatusStep";
 import { TimeText } from "./TimeText";
@@ -25,17 +26,17 @@ describe("Poster", () => {
     expect(POSTER_HEIGHT).toEqual({ featured: 180, tile: 196, hero: 336, thumb: 40 });
   });
 
-  it("has a tone for the three designed categories and the smoke tone for the rest", () => {
-    expect(posterTone("comedy")).toBe("comedy");
-    expect(posterTone("theatre")).toBe("theatre");
-    expect(posterTone("music")).toBe("music");
-    expect(posterTone("workshop")).toBe("music");
-    expect(posterTone("unheard-of")).toBe("music");
+  it("draws a poster without a photo in the light of its category, the same each time and different per title", () => {
+    const titles = ["Swami", "Seed live music", "Open mic at the lake", "Board games for beginners", "Sunday long run"];
+    expect(artOf("Swami", "theatre")).toBe(artOf("Swami", "theatre"));
+    expect(new Set(titles.map((title) => artOf(title, "music"))).size).toBe(titles.length);
+    expect(artOf("Swami", "theatre")).not.toBe(artOf("Swami", "comedy"));
+    expect(artOf("Swami", "unheard-of")).toContain("gradient(");
   });
 
-  it("uses the tone class and names the category in text", async () => {
+  it("names the category in text", async () => {
     await render(<Poster variant="tile" title="Swami" category="theatre" />);
-    expect(screen.getByLabelText("Swami, Theatre").props.className).toContain("bg-poster-theatre");
+    expect(screen.getByLabelText("Swami, Theatre")).toBeTruthy();
     expect(screen.getByText("Theatre")).toBeTruthy();
   });
 

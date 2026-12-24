@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { BackHandler } from "react-native";
 import { PREF_KEYS } from "@/api/prefs";
 import { SECRET_KEYS } from "@/api/secureStorage";
@@ -6,6 +6,7 @@ import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { deleteAccount as copy } from "@/copy/deleteAccount";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
+import { moments } from "@/ui/moments";
 import { DeleteAccountScreen } from "./DeleteAccountScreen";
 
 afterEach(() => clearTestClients());
@@ -123,6 +124,60 @@ describe("DeleteAccountScreen", () => {
     expect(await app.secure.get(SECRET_KEYS.refreshToken)).not.toBeNull();
     expect(app.prefs.getString(PREF_KEYS.welcomeSeen)).toBe("1");
     expect(app.clearImages).not.toHaveBeenCalled();
+  });
+
+  describe("a refused code", () => {
+    const field = () => screen.getByTestId("delete-code-field-input");
+    const type = (text: string) => fireEvent.changeText(field(), text);
+    const boxes = () =>
+      [0, 1, 2, 3, 4, 5]
+        .map((i) => screen.getByTestId(`delete-code-field-box-${i}`, { includeHiddenElements: true }))
+        .map((box) => within(box).queryByText(/\d/, { includeHiddenElements: true })?.props.children ?? "")
+        .join("");
+    let buzz: jest.SpyInstance;
+    beforeEach(() => {
+      buzz = jest.spyOn(moments, "error").mockImplementation(() => undefined);
+    });
+    afterEach(() => buzz.mockRestore());
+
+    it("stays on screen, buzzes once and is never sent twice", async () => {
+      const app = await open({ "DELETE /me": json(400, { error: { code: "invalid_code", message: "No." } }) });
+      await toCode();
+      await type("111111");
+      expect(await screen.findByText(copy.errors.wrong(4))).toBeOnTheScreen();
+      expect(boxes()).toBe("111111");
+      await type("1111111");
+      expect(boxes()).toBe("1");
+      await type("111111");
+      expect(screen.getByText(copy.errors.wrong(4))).toBeOnTheScreen();
+      expect(app.transport.callsTo("DELETE /me")).toHaveLength(1);
+      expect(buzz).toHaveBeenCalledTimes(1);
+      await type("222222");
+      expect(await screen.findByText(copy.errors.wrong(3))).toBeOnTheScreen();
+      expect(app.transport.callsTo("DELETE /me")).toHaveLength(2);
+    });
+
+    it("another failure clears the digits, so no tap or late key deletes the account", async () => {
+      const app = await open({ "DELETE /me": new Error("down") });
+      await toCode();
+      await type("482913");
+      expect(await screen.findByText(copy.errors.offline)).toBeOnTheScreen();
+      expect(boxes()).toBe("");
+      await fireEvent.press(field());
+      await type("4829137");
+      expect(boxes()).toBe("7");
+      expect(app.transport.callsTo("DELETE /me")).toHaveLength(1);
+      expect(buzz).not.toHaveBeenCalled();
+    });
+
+    it("the keyboard stays up while the account is being deleted", async () => {
+      await open({ "DELETE /me": () => new Promise(() => {}) });
+      await toCode();
+      await type("482913");
+      await type("48291");
+      expect(field().props.value).toBe("482913");
+      expect(field().props.editable).not.toBe(false);
+    });
   });
 
   it("says plainly when the code could not be sent, and stays on the question", async () => {

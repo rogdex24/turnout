@@ -9,18 +9,21 @@ export function waitPhrase(seconds: number): string {
 
 export const signin = {
   phone: {
-    title: "Your phone number",
+    title: "Your phone\nnumber",
     lead: "We'll send a code on WhatsApp.",
     label: "Phone number",
-    prefixLabel: "Country code plus 91",
-    prefix: "+91",
+    country: (name: string, dial: string) => `Country, ${name}, plus ${dial}`,
+    countryHint: "Opens the list of countries",
     help: "It can be on another phone.",
     /** Shown instead of the help line when this phone has no WhatsApp app. */
     noWhatsApp: "We'll send the code on WhatsApp. It can be on another phone.",
     send: "Send code",
     sending: "Sending the code",
     errors: {
-      badPhone: "Enter a 10 digit mobile number.",
+      empty: "Type your mobile number first.",
+      short: (dial: string) => `That's too short for a +${dial} number.`,
+      wrong: (dial: string) => `That isn't a +${dial} mobile number.`,
+      badPhone: "That number doesn't work. Check it and its country.",
       refused: "We can't sign you in with this number.",
       paused: "Sign-in is paused for today. Try again tomorrow.",
       wait: (seconds: number) => `Too many tries. Try again in ${waitPhrase(seconds)}.`,
@@ -28,6 +31,14 @@ export const signin = {
       offline: "You're offline. Connect and try again.",
       server: "Something went wrong on our side. Try again in a moment.",
     },
+  },
+  countries: {
+    title: "Where is your number from?",
+    search: "Search countries",
+    searchHint: "Country, code or +44",
+    clear: "Clear the search",
+    row: (name: string, dial: string) => `${name}, plus ${dial}`,
+    none: "No country matches that.",
   },
   code: {
     title: "Enter the code",
@@ -54,7 +65,7 @@ export const signin = {
     couldNotSend: "We couldn't send a new code. Try again in a minute.",
     notDelivered: "The code didn't arrive. Send it again.",
     notOnWhatsApp: {
-      title: "That number isn't on WhatsApp",
+      title: "That number\nisn't on WhatsApp",
       body: "We send the code on WhatsApp. Change the number to one that has it.",
     },
   },

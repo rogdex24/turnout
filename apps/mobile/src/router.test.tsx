@@ -56,7 +56,8 @@ describe("signed out", () => {
   test("Skip on welcome is remembered and opens the notice", async () => {
     await launch({});
     await on("welcome");
-    await fireEvent.press(screen.getByTestId("welcome-skip"));
+    // Skip comes with the invite, once the mark has gathered.
+    await fireEvent.press(await screen.findByTestId("welcome-skip", undefined, { timeout: 5_000 }));
     await on("notice");
     expect(mockApp.deps.localFlags.getSnapshot().welcomeSeen).toBe(true);
   });
@@ -184,9 +185,27 @@ describe("signed in", () => {
     holdIfGated("/event/monsoon-theory");
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
     await on("event");
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
     expect(screen).toHavePathname("/event/monsoon-theory");
     await fireEvent.press(screen.getByTestId("back"));
     await on("home");
+  });
+
+  test("Home comes through the invite after the name is saved, and it goes by itself or at a touch", async () => {
+    await launch({ me: meFixture({ profile: { firstName: null } }) });
+    await on("profile");
+    await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
+    await on("home");
+    const hidden = { includeHiddenElements: true };
+    await fireEvent(screen.getByTestId("welcome-in", hidden), "touchStart");
+    await waitFor(() => expect(screen.queryByTestId("welcome-in", hidden)).toBeNull());
+    expect(screen).toHavePathname("/");
+  });
+
+  test("a member who was signed in already gets no invite over Home", async () => {
+    await launch({ me: meFixture() });
+    await on("home");
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
   });
 
   test("the three tabs open", async () => {

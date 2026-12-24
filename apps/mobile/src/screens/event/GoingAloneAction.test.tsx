@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Animated } from "react-native";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { goingAlone as copy } from "@/copy/goingAlone";
 import { AppProviders } from "@/providers/AppProviders";
@@ -88,5 +89,18 @@ describe("GoingAloneActionView", () => {
     await rerender(<GoingAloneActionView count={2} mine={{ tellHost: true }} started onChange={noop} />);
     expect(screen.getByText(copy.count(2))).toBeOnTheScreen();
     expect(screen.getByLabelText(copy.undo)).toBeOnTheScreen();
+  });
+
+  it("fades from the offer to the mark, and leaves the switch alone when it changes", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    const { rerender } = await render(<GoingAloneActionView count={0} mine={null} started={false} onChange={noop} />);
+    expect(timing).not.toHaveBeenCalled();
+    await rerender(<GoingAloneActionView count={0} mine={{ tellHost: false }} started={false} onChange={noop} />);
+    expect(timing).toHaveBeenCalledTimes(1);
+    const toggle = screen.getByTestId("going-alone-tell-host");
+    await rerender(<GoingAloneActionView count={0} mine={{ tellHost: true }} started={false} onChange={noop} />);
+    expect(screen.getByTestId("going-alone-tell-host")).toBe(toggle);
+    expect(timing).toHaveBeenCalledTimes(1);
+    timing.mockRestore();
   });
 });

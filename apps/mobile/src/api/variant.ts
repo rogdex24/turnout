@@ -14,15 +14,6 @@ export function configuredVariant(): string | undefined {
 }
 
 /**
- * Every build takes a full +1 555-01xx seed number: staging's allowlist holds the seed members, and the store reviewer signs in to the
- * production build with REVIEWER_PHONE, which the server requires in that range. The range is fiction, so no real person types one, and
- * the server still refuses any number it does not allow.
- */
-export function allowSeedNumbers(_variant: string = appVariant()): boolean {
-  return true;
-}
-
-/**
  * The real map needs a Maps key on Android (iOS draws Apple Maps, which needs none). A build without a key, and the e2e build, which
  * never has one, shows the static map card.
  */

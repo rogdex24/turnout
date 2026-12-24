@@ -174,17 +174,31 @@ describe("native.ts", () => {
   });
 
   test("the springs and the pressed feedback are the documented ones (F5)", () => {
-    expect(Object.keys(springs)).toEqual(["snappy", "gentle", "reveal"]);
+    expect(Object.keys(springs)).toEqual(["snappy", "press", "gentle", "reveal"]);
     expect(pressed.opacity).toBe(0.85);
     expect(pressed.scale).toBe(0.97);
-    expect(pressed.durationMs).toBeLessThanOrEqual(100);
+    expect(pressed.scaleSmall).toBe(0.94);
+    expect(pressed.inMs).toBeLessThanOrEqual(100);
     expect(pressed.opacityFor).toEqual(["row", "card", "link"]);
-    expect(pressed.scaleFor).toEqual(["button", "chip", "iconButton"]);
+    expect(pressed.scaleFor).toEqual(["button"]);
+    expect(pressed.scaleSmallFor).toEqual(["chip", "iconButton"]);
     for (const plays of Object.values(loopPlays)) expect(plays).toBeLessThanOrEqual(3);
   });
 
   test("the motion vocabulary's numbers are the documented ones", () => {
-    expect(motion).toEqual({ fadeMs: 250, enterOffset: 12, revealOffset: 8, revealStaggerMs: 40, revealCap: 6, celebrateScale: 1.12 });
+    expect(motion).toEqual({
+      fadeMs: 250,
+      enterOffset: 12,
+      revealOffset: 8,
+      revealStaggerMs: 40,
+      revealCap: 6,
+      celebrateScale: 1.12,
+      swapMs: 150,
+      popFrom: 0.7,
+      waitMs: 150,
+      dimTo: 0.4,
+      dimAfterMs: 100,
+    });
   });
 });
 

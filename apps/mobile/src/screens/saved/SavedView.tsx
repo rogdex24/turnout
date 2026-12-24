@@ -1,21 +1,28 @@
 import type { Follow, SavedEvent } from "@turnout/contract/app/activity";
-import { Bookmark, Repeat, UsersThree } from "phosphor-react-native";
-import { ScrollView, View } from "react-native";
+import { BookmarkSimple, Repeat, UsersThree } from "phosphor-react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { View } from "react-native";
+import Animated, { LinearTransition, withTiming } from "react-native-reanimated";
 import { saved as copy } from "@/copy/saved";
 import { areaLabel } from "@/model/eventList";
 import { istDay, istWhen } from "@/model/planTime";
+import { SHADOW, Tear } from "@/screens/home/EventCard";
+import { useWave, type Wave, WaveRow } from "@/screens/home/wave";
+import { LitPage, LitTitle, useLitPage } from "@/screens/LitPage";
 import { ErrorState, type ErrorStateProps } from "@/ui/ErrorState";
-import { Reveal } from "@/ui/motion";
-import { Icon } from "@/ui/primitives/Icon";
+import { EDGE, IconWell } from "@/ui/IconWell";
+import { LitCard } from "@/ui/LitCard";
+import { LitIcon } from "@/ui/LitIcon";
+import { Button } from "@/ui/primitives/Button";
 import { Row } from "@/ui/primitives/Row";
-import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
 import { SkeletonRow } from "@/ui/SkeletonRow";
+import { TicketRow } from "./TicketRow";
 
 export type SavedState =
   | { status: "loading" }
-  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]> }
+  | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
   | { status: "ready"; saves: SavedEvent[]; hosts: Follow[]; series: Follow[] };
 
 export interface SavedViewProps {
@@ -34,13 +41,67 @@ export function savedLine(event: SavedEvent): string {
   return [when, where].filter(Boolean).join(", ");
 }
 
-function EmptyLine({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
+function idsOf(state: SavedState): string[] {
+  if (state.status !== "ready") return [];
+  return [...state.saves.map((event) => event.eventId), ...[...state.hosts, ...state.series].map((follow) => follow.id)];
+}
+
+/** The system's slide back to this page is over by now, so a ticket that leaves is seen leaving. */
+const ARRIVED_MS = 450;
+
+/** What is under a row that was taken out springs up into its place, once the row is on its way. */
+const close = LinearTransition.delay(150).springify().damping(17).stiffness(170).mass(0.9);
+
+/** A row taken out is pulled off to the side. */
+function pulledOff() {
+  "worklet";
+  const timing = { duration: 340 };
+  return {
+    initialValues: { opacity: 1, transform: [{ translateX: 0 }, { rotate: "0deg" }, { scale: 1 }] },
+    animations: {
+      opacity: withTiming(0, timing),
+      transform: [{ translateX: withTiming(220, timing) }, { rotate: withTiming("9deg", timing) }, { scale: withTiming(0.92, timing) }],
+    },
+  };
+}
+
+/** Each lies over the next, so one that is pulled off is not covered by those that close up under it. */
+function Item({ wave, index, children }: { wave: Wave; index: number; children: ReactNode }) {
   return (
-    <View className="items-start px-4">
-      <Text variant="body" className="text-muted">
-        {text}
-      </Text>
-      <TextButton title={action} link onPress={onPress} className="px-0" />
+    <Animated.View layout={close} exiting={pulledOff} style={{ zIndex: -index }}>
+      <WaveRow wave={wave} index={index}>
+        {children}
+      </WaveRow>
+    </Animated.View>
+  );
+}
+
+function Heading({ wave, index, children }: { wave: Wave; index: number; children: string }) {
+  return (
+    <Animated.View layout={close}>
+      <WaveRow wave={wave} index={index}>
+        <Text variant="title" className="px-4" accessibilityRole="header">
+          {children}
+        </Text>
+      </WaveRow>
+    </Animated.View>
+  );
+}
+
+/** A ticket with nothing printed on it yet, with the way to fill it on the stub. */
+function EmptyTicket({ onPress }: { onPress: () => void }) {
+  return (
+    <View className="mx-4 rounded-featured" style={{ boxShadow: SHADOW }}>
+      <View className="items-center overflow-hidden rounded-t-featured bg-surface-raised pb-3" style={{ boxShadow: EDGE }}>
+        <LitIcon icon={BookmarkSimple} />
+        <Text variant="title-large" className="px-4 text-center text-on-photo">
+          {copy.noEvents}
+        </Text>
+      </View>
+      <Tear />
+      <View className="rounded-b-featured bg-surface-raised px-4 pb-4 pt-2">
+        <Button title={copy.findEvents} onPress={onPress} />
+      </View>
     </View>
   );
 }
@@ -48,8 +109,8 @@ function EmptyLine({ text, action, onPress }: { text: string; action: string; on
 /** A followed series: no page of its own to open, so the row carries Unfollow instead of a caret. */
 function SeriesRow({ follow, onUnfollow }: { follow: Follow; onUnfollow: () => void }) {
   return (
-    <View className="flex-row items-center gap-3 pl-4 pr-1" testID={`saved-series-${follow.id}`}>
-      <Icon icon={Repeat} tone="muted" />
+    <View className="flex-row items-center gap-3 py-1.5 pl-4 pr-1" testID={`saved-series-${follow.id}`}>
+      <IconWell icon={Repeat} />
       <View className="flex-1">
         <Text variant="control" className="font-semibold">
           {follow.name}
@@ -64,67 +125,102 @@ function SeriesRow({ follow, onUnfollow }: { follow: Follow; onUnfollow: () => v
 }
 
 /**
- * The Saved tab: the events the member saved, the hosts they follow, each section with its own way back to Events when empty, and
- * the series they follow when there are any (a series is followed from its event page).
+ * The Saved tab: the events the member saved as tickets, the hosts they follow, each section with its own way back to Events when
+ * empty, and the series they follow when there are any (a series is followed from its event page). An event taken out on its own page is
+ * still here on the way back, and leaves once this page is in front.
  */
 export function SavedView({ state, onOpenEvent, onOpenHost, onUnfollowSeries, onFindEvents, onRetry }: SavedViewProps) {
+  const page = useLitPage();
+  const { settled, focused } = page;
+  const [shown, setShown] = useState(state);
+  const [arrived, setArrived] = useState(focused);
+  useEffect(() => {
+    const timer = setTimeout(() => setArrived(focused), focused ? ARRIVED_MS : 0);
+    return () => clearTimeout(timer);
+  }, [focused]);
+  // Only what leaves waits to be seen leaving: an event just saved is on the page's first frame.
+  const now = idsOf(state);
+  if (shown !== state && (arrived || idsOf(shown).every((id) => now.includes(id)))) setShown(state);
+  const rows = useWave({ on: shown.status, settled, ready: shown.status !== "loading", lit: true, delay: 0 });
   return (
-    <SafeAreaView className="flex-1 bg-bg" edges={["top"]} testID="saved">
-      <Text variant="title-large" className="px-4 pb-2 pt-4" accessibilityRole="header">
-        {copy.title}
-      </Text>
-      {state.status === "loading" ? (
-        <View accessibilityLabel={copy.loading} className="px-4">
-          <SkeletonRow />
-          <SkeletonRow />
+    <LitPage page={page} testID="saved">
+      <LitTitle page={page} title={copy.title} />
+      <View className="h-4" />
+      {shown.status === "loading" ? (
+        <View accessibilityLabel={copy.loading}>
+          <SkeletonRow card />
+          <SkeletonRow card />
         </View>
       ) : null}
-      {state.status === "error" ? <ErrorState kind={state.kind} onRetry={onRetry} /> : null}
-      {state.status === "ready" ? (
-        <ScrollView contentContainerClassName="gap-6 pb-8" contentInsetAdjustmentBehavior="automatic">
-          <View className="gap-1">
-            <Text variant="title" className="px-4" accessibilityRole="header">
+      {shown.status === "error" ? (
+        <WaveRow wave={rows} index={0} still className="grow">
+          <ErrorState kind={shown.kind} retrying={shown.retrying} onRetry={onRetry} />
+        </WaveRow>
+      ) : null}
+      {shown.status === "ready" ? (
+        <View className="gap-8">
+          <View className="gap-3.5">
+            <Heading wave={rows} index={0}>
               {copy.events}
-            </Text>
-            {state.saves.length === 0 ? <EmptyLine text={copy.noEvents} action={copy.findEvents} onPress={onFindEvents} /> : null}
-            {state.saves.map((event, index) => (
-              <Reveal key={event.eventId} index={index}>
-                <Row
-                  icon={Bookmark}
+            </Heading>
+            {shown.saves.length === 0 ? (
+              <WaveRow wave={rows} index={1}>
+                <EmptyTicket onPress={onFindEvents} />
+              </WaveRow>
+            ) : null}
+            {shown.saves.map((event, index) => (
+              <Item key={event.eventId} wave={rows} index={index + 1}>
+                <TicketRow
+                  eventId={event.eventId}
                   title={event.title}
-                  sub={savedLine(event)}
-                  caret
+                  category={event.category ?? ""}
+                  line={savedLine(event)}
+                  day={istDay(event.startsAt)}
                   onPress={() => onOpenEvent(event.eventId)}
                   testID={`saved-event-${event.eventId}`}
                 />
-              </Reveal>
+              </Item>
             ))}
           </View>
-          <View className="gap-1">
-            <Text variant="title" className="px-4" accessibilityRole="header">
+          <View className="gap-1.5">
+            <Heading wave={rows} index={3}>
               {copy.hosts}
-            </Text>
-            {state.hosts.length === 0 ? <EmptyLine text={copy.noHosts} action={copy.findHosts} onPress={onFindEvents} /> : null}
-            {state.hosts.map((follow, index) => (
-              <Reveal key={follow.id} index={index}>
+            </Heading>
+            {shown.hosts.length === 0 ? (
+              <Animated.View layout={close}>
+                <WaveRow wave={rows} index={4} className="mx-4 mt-2">
+                  <LitCard on={false} className="gap-3.5 rounded-featured p-4">
+                    <View className="flex-row items-center gap-3">
+                      <IconWell icon={UsersThree} />
+                      <Text variant="control" className="flex-1 font-semibold">
+                        {copy.noHosts}
+                      </Text>
+                    </View>
+                    <Button variant="secondary" title={copy.findHosts} onPress={onFindEvents} />
+                  </LitCard>
+                </WaveRow>
+              </Animated.View>
+            ) : null}
+            {shown.hosts.map((follow, index) => (
+              <Item key={follow.id} wave={rows} index={index + 4}>
                 <Row icon={UsersThree} title={follow.name} caret onPress={() => onOpenHost(follow.id)} testID={`saved-host-${follow.id}`} />
-              </Reveal>
+              </Item>
             ))}
           </View>
-          {state.series.length > 0 ? (
-            <View className="gap-1">
-              <Text variant="title" className="px-4" accessibilityRole="header">
+          {shown.series.length > 0 ? (
+            <View className="gap-1.5">
+              <Heading wave={rows} index={5}>
                 {copy.series}
-              </Text>
-              {state.series.map((follow, index) => (
-                <Reveal key={follow.id} index={index}>
+              </Heading>
+              {shown.series.map((follow, index) => (
+                <Item key={follow.id} wave={rows} index={index + 6}>
                   <SeriesRow follow={follow} onUnfollow={() => onUnfollowSeries(follow)} />
-                </Reveal>
+                </Item>
               ))}
             </View>
           ) : null}
-        </ScrollView>
+        </View>
       ) : null}
-    </SafeAreaView>
+    </LitPage>
   );
 }

@@ -42,14 +42,14 @@ describe("hit areas", () => {
     expect(flat(screen.getByRole("button").props.style)).toMatchObject({ minHeight: sizes.row });
   });
 
-  it("buttons are 56 and 48", async () => {
+  it("buttons are 56 above a 4 dp lip, and 48", async () => {
     await render(
       <>
         <Button title="Primary" onPress={() => undefined} />
         <Button variant="secondary" title="Secondary" onPress={() => undefined} />
       </>,
     );
-    expect(screen.getByRole("button", { name: "Primary" }).props.className).toContain("min-h-14");
+    expect(screen.getByRole("button", { name: "Primary" }).props.className).toContain("min-h-15");
     expect(screen.getByRole("button", { name: "Secondary" }).props.className).toContain("min-h-12");
   });
 });
@@ -66,11 +66,10 @@ describe("Button", () => {
 });
 
 describe("Chip", () => {
-  it("reports its selected state and inverts to ink", async () => {
+  it("reports its selected state and inverts to dark text on the light pill", async () => {
     await render(<Chip label="All" selected onPress={() => undefined} />);
-    const chip = screen.getByRole("button", { name: "All" });
-    expect(chip.props.accessibilityState).toMatchObject({ selected: true });
-    expect(chip.props.className).toContain("bg-ink");
+    expect(screen.getByRole("button", { name: "All" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByText("All").props.className).toContain("text-bg");
   });
 });
 

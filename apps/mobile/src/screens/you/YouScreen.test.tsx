@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { MeResponse } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients } from "@/api/testing";
 import { you } from "@/copy/you";
@@ -25,6 +26,7 @@ async function open(me: MeResponse) {
     <AppProviders deps={app.deps}>
       <YouScreen onOpen={onOpen} onSignOut={onSignOut} />
     </AppProviders>,
+    { wrapper: GestureHandlerRootView },
   );
   return { ...app, onOpen, onSignOut };
 }

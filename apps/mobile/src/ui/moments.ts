@@ -37,6 +37,8 @@ export const moments = {
   saved: () => play(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)),
   /** Tapped through to the organiser's booking page. */
   booked: () => play(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)),
+  /** The slide to come in reached the end, or the code was right: a new scene opens. */
+  entered: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   /** Plays with the `celebrate` motion. */
   reviewPosted: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   error: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)),
