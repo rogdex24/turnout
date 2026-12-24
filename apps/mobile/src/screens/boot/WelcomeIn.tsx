@@ -12,6 +12,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { ScopedTheme } from "uniwind";
+import { queryKeys } from "@/api/keys";
 import { invite } from "@/copy/invite";
 import { Aurora } from "@/ui/fx/Aurora";
 import { BlurHeadline } from "@/ui/fx/BlurHeadline";
@@ -61,7 +62,7 @@ export function WelcomeIn({ name, back, onDone }: Arrival & { onDone: () => void
   const level = useSharedValue(0.38);
   const x = useSharedValue(0.5);
   const y = useSharedValue(0.1);
-  const loading = useIsFetching({ queryKey: ["events", "list"] }) > 0;
+  const loading = useIsFetching({ queryKey: queryKeys.eventsHome() }) > 0;
 
   const leave = (ms: number) => {
     setLeaving(true);

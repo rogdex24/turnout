@@ -125,14 +125,17 @@ function Routes() {
   const gate = useGate();
   const me = useMe().data;
   const [held, setHeld] = useState<OnboardingStep | null>(null);
+  /** The last step of signing in this person took in this run, kept over the questions that follow it. */
+  const [cameFrom, setCameFrom] = useState<"sign_in" | "profile" | null>(null);
   const [arrival, setArrival] = useState<Arrival | null>(null);
   if (gate.kind === "ready" && gate.step !== held) {
     setHeld(gate.step);
-    // Signing in just ended on Home: the card flies in first, unless a page is on its way over Home.
-    const back = held === "sign_in";
+    // Signing in just ended on Home, with or without a question on the way: the card flies in first, unless a page is on its way over Home.
+    const last = held === "sign_in" || held === "profile" ? held : cameFrom;
+    setCameFrom(gate.step === "done" ? null : last);
     const name = me?.profile.firstName?.trim();
     if (gate.step !== "done") setArrival(null);
-    else if ((back || held === "profile") && name && !linkIsHeld() && !isLanding()) setArrival({ name, back });
+    else if (last && name && !linkIsHeld() && !isLanding()) setArrival({ name, back: last === "sign_in" });
   }
   const step = gate.kind === "ready" ? gate.step : held;
   const { userId } = useSessionState();

@@ -50,6 +50,13 @@ function guide(): Database {
 }
 
 describe("GET /api/events?q=", () => {
+  test("a sale tagged as trade does not answer a search for jobs", async () => {
+    const db = guide();
+    list(db, { title: "Bandhani saree sale" });
+    expect(db.query("SELECT count(*) AS n FROM event_tag WHERE tag_id = 'audience:trade'").get()).toEqual({ n: 1 });
+    expect((await find(db, "jobs")).match).not.toBe("exact");
+  });
+
   test("finds an event by its title, kind, host, venue, area and description, and says the match is exact", async () => {
     const db = guide();
     expect(await find(db, "badminton")).toMatchObject({ match: "exact", found: ["Badminton doubles"] });

@@ -3,7 +3,7 @@ import type { ApiEvent } from "@turnout/contract/events";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { useIsFocused } from "expo-router";
 import { CalendarBlank, CaretDown, CaretUp, MagnifyingGlass } from "phosphor-react-native";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { View } from "react-native";
 import { useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { fieldWords } from "@/copy/filters";
@@ -66,6 +66,8 @@ export interface HomeViewProps {
   onReset: () => void;
   near: NearState;
   onFindNear: () => Promise<NearPlace | null>;
+  /** Stops a Near me that is still looking, and takes back what came of the last one. */
+  onLeaveNear: () => void;
   /** The phone has no connection: the list shown is the one saved on the phone. */
   offline: boolean;
   refreshing: boolean;
@@ -84,17 +86,18 @@ function dayMeta(item: Extract<HomeItem, { kind: "day" }>): string {
   return item.relative === null ? count : `${formatEventDay(item.date)}, ${count}`;
 }
 
-interface EmptyProps extends Pick<HomeViewProps, "filters" | "now" | "onReset"> {
+interface EmptyProps extends Pick<HomeViewProps, "filters" | "now"> {
   events: readonly Listed[];
+  onClear: () => void;
   onRemove: (field: Field) => void;
 }
 
 /** Nothing to show: it names the one choice to let go of and what that brings, or clears them all when no single one is enough. */
-function Empty({ events, filters, now, onRemove, onReset }: EmptyProps) {
+function Empty({ events, filters, now, onRemove, onClear }: EmptyProps) {
   if (sameFilters(filters, ANYTHING)) return <EmptyState icon={CalendarBlank} title={home.empty.title} body={home.empty.body} />;
   const best = bestWithout(events, filters, now);
   if (best === null) {
-    return <EmptyState icon={CalendarBlank} title={home.empty.narrowed} action={{ title: home.empty.clear, onPress: onReset }} />;
+    return <EmptyState icon={CalendarBlank} title={home.empty.narrowed} action={{ title: home.empty.clear, onPress: onClear }} />;
   }
   const words = fieldWords(filters, best.field);
   return (
@@ -121,6 +124,12 @@ export function HomeView(props: HomeViewProps) {
   const [atTop, setAtTop] = useState(true);
   const live = focused && atTop && settled;
   const [sheet, setSheet] = useState(false);
+  // A notification or a link opens its page while the sheet is up, and a sheet stands over every page.
+  if (sheet && !focused) setSheet(false);
+  const leaveNear = useEffectEvent(props.onLeaveNear);
+  useEffect(() => {
+    if (!sheet) leaveNear();
+  }, [sheet]);
   const [opened, setOpened] = useState(NO_CARDS);
   const [tradeOpen, setTradeOpen] = useState(false);
 
@@ -156,17 +165,19 @@ export function HomeView(props: HomeViewProps) {
       <WaveRow wave={head} index={1} className="px-4 pt-2">
         <BlurHeadline key={String(settled)} lines={[home.title]} maxSize={64} delay={openingMs() + 120} />
       </WaveRow>
-      <WaveRow wave={head} index={2} className="pb-1 pt-3">
-        <FilterControl
-          filters={filters}
-          opening={opening.filters}
-          count={list.status === "ready" ? countOf(events, filters, now) : null}
-          few={list.status === "ready" ? opening.few : null}
-          onOpen={() => list.status === "ready" && setSheet(true)}
-          onRemove={remove}
-          onReset={onReset}
-        />
-      </WaveRow>
+      {list.status === "error" ? null : (
+        <WaveRow wave={head} index={2} className="pb-1 pt-3">
+          <FilterControl
+            filters={filters}
+            opening={opening.filters}
+            count={list.status === "ready" ? countOf(events, filters, now) : null}
+            few={list.status === "ready" ? opening.few : null}
+            onOpen={() => setSheet(true)}
+            onRemove={remove}
+            onReset={onReset}
+          />
+        </WaveRow>
+      )}
     </View>
   );
 
@@ -197,7 +208,15 @@ export function HomeView(props: HomeViewProps) {
       );
     }
     if (item.kind === "empty") {
-      return <Empty events={events} filters={filters} now={now} onRemove={remove} onReset={onReset} />;
+      return (
+        <Empty
+          events={events}
+          filters={filters}
+          now={now}
+          onRemove={remove}
+          onClear={() => change(props.fresh, { areas: [], price: "any" })}
+        />
+      );
     }
     if (item.kind === "featured") {
       const more = hidden.get(item.event.id) ?? 0;
@@ -301,6 +320,7 @@ export function HomeView(props: HomeViewProps) {
           fresh={props.fresh}
           near={props.near}
           onFindNear={props.onFindNear}
+          onLeaveNear={props.onLeaveNear}
           onShow={(next) => change(next, next.near === null ? { areas: next.areas, price: next.price } : { price: next.price })}
           onClose={() => setSheet(false)}
         />

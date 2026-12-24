@@ -42,7 +42,8 @@ const joinedPairs = (words: string[]): string[] => words.slice(1).map((word, i) 
 // Titles come in styled letters ("𝐏𝐎𝐓𝐓𝐄𝐑𝐘"); NFKC makes them plain ones, here and in the query.
 const plain = (text: string | null): string => (text ?? "").normalize("NFKC");
 
-const TAG_LABELS = new Map(TAGS.map((tag) => [tagId(tag.facet, tag.slug), tag.label]));
+// "Trade and jobs" names a group, so a saree sale does not answer a search for "jobs".
+const TAG_LABELS = new Map(TAGS.filter(({ slug }) => slug !== "trade").map((tag) => [tagId(tag.facet, tag.slug), tag.label]));
 
 // TEMP tables live in this connection, so the site's read-only handle can hold them.
 const INDEX_SQL = `

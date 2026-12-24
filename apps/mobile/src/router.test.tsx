@@ -167,15 +167,21 @@ describe("signed in", () => {
     await on("home");
     // The phone said no, and this phone does not know what the server holds, so the server is told to forget.
     await waitFor(() => expect(mockApp.transport.callsTo("DELETE /me/location")).toHaveLength(1));
+    expect(screen.queryByTestId("welcome-in", { includeHiddenElements: true })).toBeNull();
   });
 
   test("after the profile comes the location question, not the usage one that was answered before sign-in", async () => {
-    await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true });
+    const forget = { "DELETE /me/location": { status: 204, text: "", retryAfter: null } };
+    await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true, routes: forget });
     await on("usage");
     await fireEvent.press(screen.getByTestId("usage-no"));
     await on("profile");
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
     await on("location");
+    await fireEvent.press(screen.getByTestId("location-yes"));
+    await on("home");
+    // The question on the way does not cost a new member their arrival.
+    expect(screen.getByTestId("welcome-in", { includeHiddenElements: true })).toBeTruthy();
   });
 
   test("a ready account lands on Home at the root", async () => {

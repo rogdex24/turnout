@@ -52,15 +52,6 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, pref
   return { ...app, onOpenEvent, onSearch };
 }
 
-/** A reply that waits until `release` is called. */
-function _heldReply(reply: Awaited<ReturnType<typeof json>>) {
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { reply: () => held.then(() => reply), release: () => act(async () => release()) };
-}
-
 /** The list's pull to refresh, read from the scroll view that holds the header. */
 function pull(): { refreshing: boolean; onRefresh: () => void } {
   let node = screen.getByTestId("home-filters").parent;
@@ -249,6 +240,25 @@ describe("Near me on Home", () => {
     await again();
     expect(checked("area-near")).toBe(false);
     expect(checked("area-jubilee-hills")).toBe(true);
+  });
+
+  it("stops looking when an area is picked or the sheet closes, and says nothing about it later", async () => {
+    await open();
+    await screen.findByTestId(CARD);
+    const answer = slowPhone();
+    await where();
+    await press("area-near", "area-banjara-hills");
+    expect(screen.getByTestId("area-near").props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+    phone.enabled.mockResolvedValue(false);
+    await answer();
+    expect(screen.queryByText(home.near.off)).toBeNull();
+
+    await settle(pressed.againMs);
+    await press("area-near");
+    expect(await screen.findByText(home.near.off)).toBeOnTheScreen();
+    await show();
+    await where();
+    expect(screen.queryByText(home.near.off)).toBeNull();
   });
 
   it("changes nothing after a fresh no", async () => {

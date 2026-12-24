@@ -3,7 +3,6 @@ import { View } from "react-native";
 import { fieldWords, whenWords, whereWords } from "@/copy/filters";
 import { home } from "@/copy/home";
 import { type Field, type HomeFilters, type Prompt, sameFilters } from "@/model/homeFilters";
-import { useAnnounce } from "@/ui/announce";
 import { EDGE } from "@/ui/IconWell";
 import { moments } from "@/ui/moments";
 import { Swap } from "@/ui/motion";
@@ -36,13 +35,14 @@ export function FilterControl({ filters, opening, count, few, onOpen, onRemove, 
   const own = sameFilters(filters, opening);
   const wide = own && few !== null ? copy.few(few, filters.when === "week" ? copy.wider.week : copy.wider.any) : null;
   const spoken = [choice, ...tokens.map((field) => fieldWords(filters, field))].join(", ");
-  useAnnounce(own ? null : found);
   return (
     <View className="px-4">
       <Press
         effect="scale"
         accessibilityRole="button"
         accessibilityLabel={copy.label(spoken.charAt(0).toLowerCase() + spoken.slice(1), found ?? home.days.loading)}
+        accessibilityState={{ disabled: count === null }}
+        disabled={count === null}
         onPress={onOpen}
         className="flex-row items-center gap-3 rounded-card border border-outline bg-surface-raised py-2.5 pl-4 pr-3.5"
         style={{ minHeight: 72, boxShadow: EDGE }}
@@ -50,9 +50,7 @@ export function FilterControl({ filters, opening, count, few, onOpen, onRemove, 
       >
         <View className="min-w-0 flex-1">
           <Swap on={choice}>
-            <Text variant="title" numberOfLines={2}>
-              {choice}
-            </Text>
+            <Text variant="title">{choice}</Text>
           </Swap>
           <Swap on={found ?? ""}>
             <Text variant="meta" tabular className="mt-0.5 text-muted" accessibilityLiveRegion="polite" testID="home-count">

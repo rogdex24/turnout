@@ -1,5 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
+import { type ReactNode, useState } from "react";
 import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { homeKept, PREF_KEYS } from "@/api/prefs";
@@ -35,6 +37,14 @@ afterEach(async () => {
   jest.mocked(Date.now).mockRestore();
 });
 
+/** Whether Home is the page in front. */
+let setFront: (front: boolean) => void = () => undefined;
+function Front({ children }: { children: ReactNode }) {
+  const [front, set] = useState(true);
+  setFront = set;
+  return <IsFocusedContext value={front}>{children}</IsFocusedContext>;
+}
+
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}) {
   const onOpenEvent = jest.fn();
   const onSearch = jest.fn();
@@ -44,7 +54,9 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, pref
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
+      <Front>
+        <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
+      </Front>
     </AppProviders>,
   );
   await settle();
@@ -292,12 +304,41 @@ describe("HomeScreen", () => {
     expect(mockTrack).toHaveBeenCalledTimes(1);
   });
 
+  it("still shows a kept area that has no events, ticked, and clears it with the rest", async () => {
+    const paid = EVENTS.map((event) => ({ ...event, is_free: false, price_min: 900 }));
+    await open(
+      { "GET /api/events": json(200, eventPage(paid)) },
+      { [PREF_KEYS.homeKept]: JSON.stringify({ areas: ["uppal"], price: "free" }) },
+    );
+    expect(control()).toContain("in Uppal");
+    await press("home-filters", "filter-where");
+    expect(checked("area-uppal")).toBe(true);
+    await press("filters-scrim");
+    await waitFor(() => expect(screen.queryByTestId("filters-sheet")).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: home.empty.clear }));
+    await settle();
+    expect(control()).toContain("anywhere. 5 events");
+    expect(screen.queryByTestId("home-reset")).toBeNull();
+  });
+
+  it("closes the sheet when a page opens over Home, so it does not stand on top of it", async () => {
+    await open();
+    await screen.findByTestId(CARD);
+    await press("home-filters");
+    expect(screen.getByTestId("filters-sheet")).toBeOnTheScreen();
+    await act(() => setFront(false));
+    expect(screen.queryByTestId("filters-sheet")).toBeNull();
+    await act(() => setFront(true));
+    expect(screen.queryByTestId("filters-sheet")).toBeNull();
+  });
+
   describe("reading the list", () => {
     it("shows a plain error with Try again, keeps it up while it tries, and then the list", async () => {
       const second = heldReply(json(200, eventPage(EVENTS)));
       await open({ "GET /api/events": [json(400, { error: "bad" }), second.reply] });
-      const filters = screen.getByTestId("home-filters");
       expect(await screen.findByText(common.errorGeneric)).toBeOnTheScreen();
+      // There is nothing to filter, and nothing to say about it.
+      expect(screen.queryByTestId("home-filters")).toBeNull();
       const retry = () => screen.getByRole("button", { name: common.retry });
       await fireEvent.press(retry());
       await waitFor(() => expect(retry().props.accessibilityState).toMatchObject({ busy: true }));
@@ -305,8 +346,7 @@ describe("HomeScreen", () => {
       await second.release();
       expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
       expect(screen.queryByText(common.errorGeneric)).toBeNull();
-      // The header is the same one all along.
-      expect(screen.getByTestId("home-filters")).toBe(filters);
+      expect(screen.getByTestId("home-filters").props.accessibilityState).toEqual({ disabled: false });
     });
 
     it("says offline when there is no list yet, and shows it once the network is back", async () => {

@@ -8,7 +8,7 @@ import { homeKept, keepHome } from "@/api/prefs";
 import { resumeReads } from "@/api/queryClient";
 import { pendingRead } from "@/model/apiError";
 import { istDate } from "@/model/eventList";
-import { ANYTHING, countOf, filterNames, type HomeFilters, type Kept, openingFilters, upcoming } from "@/model/homeFilters";
+import { ANYTHING, countOf, filterNames, type HomeFilters, type Kept, openingFilters, THIS_WEEKEND, upcoming } from "@/model/homeFilters";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi } from "@/providers/hooks";
 import { findNearMe, findNearMeAgain } from "@/providers/location";
@@ -40,8 +40,9 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
   const [chosen, setChosen] = useState<{ day: string; filters: HomeFilters } | null>(null);
   const work = (): { on: string; opening: HomeViewProps["opening"]; fresh: HomeFilters } => ({
     on: openedOn,
-    opening: openingFilters(events ?? [], kept, now),
-    fresh: openingFilters(events ?? [], ANYTHING, now).filters,
+    // Until there is a list to count, it says the weekend, which is what it nearly always opens on.
+    opening: events ? openingFilters(events, kept, now) : { filters: { ...THIS_WEEKEND, ...kept }, few: null },
+    fresh: events ? openingFilters(events, ANYTHING, now).filters : THIS_WEEKEND,
   });
   // Home's own choice is made when the list, the day or what is kept changes, not on each minute, so the list never widens under a thumb.
   const openedOn = `${today} ${query.dataUpdatedAt} ${JSON.stringify(kept)}`;
@@ -74,6 +75,10 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
     setNear(found.kind === "off" || found.kind === "not_found" ? found.kind : "idle");
     if (found.kind === "blocked") void Linking.openSettings();
     return found.kind === "found" ? found.near : null;
+  };
+  const leaveNear = () => {
+    search.current += 1;
+    setNear("idle");
   };
   /** Keeps a Near me that is on with the person, or ends it when we may not read their place any more. */
   const followNear = async () => {
@@ -121,6 +126,7 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
       onReset={() => setChosen(null)}
       near={near}
       onFindNear={onFindNear}
+      onLeaveNear={leaveNear}
       offline={offline}
       refreshing={refreshing}
       onRefresh={() => {

@@ -1,6 +1,6 @@
 import { motion, sizes, springs } from "@turnout/design-tokens";
 import { CaretRight, Check, MapPinLine, type Icon as PhosphorIcon } from "phosphor-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { ScrollView, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,6 +38,7 @@ import { Press } from "@/ui/primitives/press";
 import { Row } from "@/ui/primitives/Row";
 import { Text } from "@/ui/primitives/Text";
 import { TextButton } from "@/ui/primitives/TextButton";
+import { useFontScale } from "@/ui/textScale";
 import { useColors } from "@/ui/theme";
 
 /** What came of the last tap on Near me: the phone is still looking, or why it could not say where it is. */
@@ -53,6 +54,8 @@ export interface FilterSheetProps {
   near: NearState;
   /** Finds the person, asking for their location when it has to. Null when there is no place to use. */
   onFindNear: () => Promise<NearPlace | null>;
+  /** Another place was picked: stops the looking and takes back what came of it. */
+  onLeaveNear: () => void;
   onShow: (filters: HomeFilters) => void;
   onClose: () => void;
 }
@@ -61,7 +64,7 @@ type Page = "main" | "day" | "where" | "kinds";
 const TITLES: Record<Page, string> = { main: copy.title, day: copy.pickDay, where: copy.where, kinds: copy.kind };
 
 /** Every filter Home has, in one sheet. Each option says how many events it leaves with the others kept, and one that leaves none is off. */
-export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onShow, onClose }: FilterSheetProps) {
+export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onLeaveNear, onShow, onClose }: FilterSheetProps) {
   const { bottom } = useSafeAreaInsets();
   const [draft, setDraft] = useState(filters);
   const [page, setPage] = useState<Page>("main");
@@ -72,19 +75,15 @@ export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onS
   const [first] = useState(show);
   useAnnounce(show === first ? null : show);
 
-  /** Counts the choices of a place, so a slow Near me does not take the place of an area picked after it. */
-  const places = useRef(0);
   const change = (next: Partial<HomeFilters>) => {
     moments.selection();
-    if ("areas" in next) places.current += 1;
+    if ("areas" in next) onLeaveNear();
     setDraft((current) => ({ ...current, ...next }));
   };
   const pickAreas = (areas: readonly string[]) => change({ areas, near: null });
   const findNear = async () => {
-    places.current += 1;
-    const mine = places.current;
     const place = await onFindNear();
-    if (place !== null && mine === places.current) change({ near: place, areas: [] });
+    if (place !== null) change({ near: place, areas: [] });
   };
 
   const count = (next: Partial<HomeFilters>) => countOf(events, { ...draft, ...next }, now);
@@ -226,7 +225,11 @@ export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onS
           testID="area-west"
         />
         <View className="my-2 h-px bg-line" />
-        {options(events, now, areasIn(events), draft.areas, (area) => ({ ...draft, areas: [area], near: null })).map(({ value, count }) => (
+        {options(events, now, new Set([...draft.areas, ...areasIn(events)]), draft.areas, (area) => ({
+          ...draft,
+          areas: [area],
+          near: null,
+        })).map(({ value, count }) => (
           <OptionRow
             key={value}
             label={areaLabel(value) ?? value}
@@ -386,6 +389,8 @@ function Choice({ label, sub, count, on, third = false, role = "radio", onPress,
   const fill = useSharedValue(on ? 1 : 0);
   useEffect(() => fill.set(withTiming(on ? 1 : 0, { duration: motion.swapMs })), [on, fill]);
   const lit = useAnimatedStyle(() => ({ opacity: fill.get() }));
+  // The longest word fits a third of the narrowest phone at the default text size and at none above it.
+  const atDefault = useFontScale() <= 1;
   return (
     <Press
       effect="scaleSmall"
@@ -396,7 +401,7 @@ function Choice({ label, sub, count, on, third = false, role = "radio", onPress,
       onPress={onPress}
       className={cn(
         "grow justify-center overflow-hidden rounded-card border bg-stage px-3 py-2",
-        third ? "basis-[29%]" : "basis-[45%]",
+        third && atDefault ? "basis-[29%]" : "basis-[45%]",
         on ? "border-ink" : "border-outline",
         off && "opacity-40",
       )}
@@ -456,35 +461,36 @@ function OptionRow({ label, sub, icon, count, on, role = "checkbox", busy = fals
       accessibilityState={{ checked: on, disabled: off || busy, busy }}
       disabled={off || busy}
       onPress={onPress}
-      className={cn("flex-row items-center gap-3 py-1.5", (off || busy) && "opacity-40")}
-      style={{ minHeight: 52 }}
       testID={testID}
     >
-      <View
-        className={cn(
-          "size-6 items-center justify-center border",
-          role === "radio" ? "rounded-pill" : "rounded-md",
-          on ? "border-ink bg-ink" : "border-outline",
-        )}
-      >
-        <Pop on={on}>{on ? <Check size={16} color={colors.bg} weight="bold" /> : null}</Pop>
-      </View>
-      {icon ? <Icon icon={icon} size="sm" tone={on ? "ink" : "muted"} /> : null}
-      <View className="flex-1">
-        <Text variant="body" className="font-medium text-on-photo">
-          {label}
-        </Text>
-        {sub ? (
-          <Text variant="meta" className="text-stage-muted">
-            {sub}
+      {/* The dimming is in here because the press sets the opacity of its own box. */}
+      <View className={cn("flex-row items-center gap-3 py-1.5", (off || busy) && "opacity-40")} style={{ minHeight: 52 }}>
+        <View
+          className={cn(
+            "size-6 items-center justify-center border",
+            role === "radio" ? "rounded-pill" : "rounded-md",
+            on ? "border-ink bg-ink" : "border-outline",
+          )}
+        >
+          <Pop on={on}>{on ? <Check size={16} color={colors.bg} weight="bold" /> : null}</Pop>
+        </View>
+        {icon ? <Icon icon={icon} size="sm" tone={on ? "ink" : "muted"} /> : null}
+        <View className="flex-1">
+          <Text variant="body" className="font-medium text-on-photo">
+            {label}
           </Text>
-        ) : null}
+          {sub ? (
+            <Text variant="meta" className="text-stage-muted">
+              {sub}
+            </Text>
+          ) : null}
+        </View>
+        {count === null ? null : (
+          <Text variant="body" tabular className="text-stage-muted">
+            {count === 0 ? copy.none : count}
+          </Text>
+        )}
       </View>
-      {count === null ? null : (
-        <Text variant="body" tabular className="text-stage-muted">
-          {count === 0 ? copy.none : count}
-        </Text>
-      )}
     </Press>
   );
 }

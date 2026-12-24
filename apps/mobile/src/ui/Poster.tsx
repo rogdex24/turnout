@@ -27,8 +27,8 @@ const { stage } = colors.dark;
 const FADE_ABOVE = 56;
 const FOOT = `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.5)} ${FADE_ABOVE}px, ${fade(stage, 0.82)})`;
 
-/** The foot of the event page's poster, kept clear of its photo for the title. */
-const HERO_FOOT = 104;
+/** The foot of the event page's poster, kept clear of its photo for the title. A 16:9 picture as wide as the phone just fits above it. */
+export const HERO_FOOT = 132;
 const FILL = { position: "absolute", top: 0, right: 0, left: 0 } as const;
 
 /** A photo as its host made it: the whole of it, over a dark blurred copy that fills the box. */
@@ -101,18 +101,25 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, onP
 
   const width = (measured ?? window.width - 2 * gutter.page) - 2 * gutter.page; // the box less the title's own side padding
   // The title sits above the category line, which grows with the text size, inside the scrim's padding (pt-3, mt-1, pb-4).
+  const underPhoto = variant === "hero" && imageUrl !== null;
   const titleHeight =
-    height -
-    (moving?.below ?? 0) -
+    (underPhoto ? HERO_FOOT : height - (moving?.below ?? 0)) -
     spacing[3] -
     spacing[1] -
     spacing[4] -
     scaledMetrics("meta", Math.min(fontScale, SUB_LINE_MAX_SCALE)).lineHeight;
-  const size = fitDisplaySize(title, width, "display-poster", TITLE_LINES[variant], titleHeight, variant === "tile" ? TILE_MIN : undefined);
+  const size = fitDisplaySize(
+    title,
+    width,
+    "display-poster",
+    TITLE_LINES[variant],
+    titleHeight,
+    variant === "tile" || underPhoto ? TILE_MIN : undefined,
+  );
   const radius = cn(variant === "featured" ? "rounded-featured" : "rounded-card", className);
   const printed = imageUrl === null || variant === "hero";
   const art = imageUrl ? (
-    <Photo uri={imageUrl} foot={variant === "hero" ? HERO_FOOT : 0} onError={onPhotoError} />
+    <Photo uri={imageUrl} foot={underPhoto ? HERO_FOOT : 0} onError={onPhotoError} />
   ) : (
     <PosterArt title={title} category={category} height={height} />
   );

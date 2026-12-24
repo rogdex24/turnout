@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { motion } from "@turnout/design-tokens";
 import { StyleSheet } from "react-native";
-import { Poster, usePhoto } from "./Poster";
+import { HERO_FOOT, Poster, usePhoto } from "./Poster";
 
 /** The props of the images on screen, read from the rendered tree. */
 function images(): Record<string, unknown>[] {
@@ -34,9 +34,17 @@ test.each(["tile", "featured"] as const)(
 );
 
 test("the event page's poster keeps its title, below the photo", async () => {
-  await render(<Poster variant="hero" title="Open mic" category="comedy" imageUrl={A} />);
-  expect(screen.getByText("Open mic")).toBeOnTheScreen();
-  expect(StyleSheet.flatten(screen.getByTestId("poster-photo").props.style).bottom).toBeGreaterThan(0);
+  for (const [title, lines] of [
+    ["Open mic", 1],
+    ["Sunday board games at the cafe", 2],
+  ] as const) {
+    await render(<Poster variant="hero" title={title} category="comedy" imageUrl={A} />);
+    const { lineHeight } = StyleSheet.flatten(screen.getByText(title).props.style);
+    // The title, the 20 dp line under it and the 32 dp around them.
+    expect(lines * lineHeight + 52).toBeLessThanOrEqual(HERO_FOOT);
+    expect(StyleSheet.flatten(screen.getByTestId("poster-photo").props.style).bottom).toBe(HERO_FOOT);
+    await screen.unmount();
+  }
 });
 
 test("a photo fades in from the network, and one the phone has is drawn at once", async () => {

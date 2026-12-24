@@ -1114,7 +1114,7 @@ Light. The `app-light-*` tokens are one light, three colors from its hot middle 
   their top edge (`EDGE` in `src/ui/IconWell.tsx`) and a black shadow. They have no colored fill, border or glow at rest.
 - A page has one light: behind its top (Home, Saved, You, a host) or behind the date band (an event). Settings pages have none.
 - A card's photo is the event's own, shown whole over a dark blurred copy of itself, with nothing printed on it: the title is text
-  under the picture. On the event page the title stands at the poster's foot, below the photo. A photo that is missing or does not
+  under the picture. On the event page the title stands at the poster's foot, in the 132 dp below the photo, and shrinks to 20 dp to stay there. A photo that is missing or does not
   load gives way to the drawn poster. The event page names where the photo is from.
 - A poster without a photo is art on one of the three poster tones: rust (`app-poster-comedy`: comedy, food), warm gray
   (`app-poster-music`: music, nightlife, sports, kids) and clay (`app-poster-theatre`: the rest).
@@ -1244,14 +1244,14 @@ their location (after the profile). Each is asked once per phone and per person,
 Finding an event. Home opens on a list, never on a question. The reasons are in `docs/technical/plans/mobile-finding-events.md`.
 
 - One control stands under the title (`FilterControl`): a bordered card at least 72 dp high that says the choice in words ("This weekend, in
-  Kondapur"), the count under it in `meta`, and the word Filters with its icon at the right. A press opens the sheet. A new filter goes
-  into the sheet. Nothing that filters scrolls sideways.
+  Kondapur"), the count under it in `meta`, and the word Filters with its icon at the right. The words are never cut; the card grows. A press opens the sheet. A new filter goes
+  into the sheet. The control is left out while the list could not be read. Nothing that filters scrolls sideways.
 - Home opens on this weekend (Friday from 5 pm). With fewer than 10 events left in it, it opens on the next 7 days or on any date, and a line
   under the control says so. The area and the price a person picked are kept for other days. The time and the kind start fresh each day.
 - Kind and Price stand under the control while they are on, as ivory pills with a cross that takes each one off. "Back to this
   weekend" stands beside them when the choice is not Home's own.
 - The sheet (`FilterSheet` on `LiftSheet`) has When, Time of day, Where, Kind and Price, in that order. Short sets are a grid of cells
-  at least 56 dp high, two or three to a row. Where, Kind and Pick a day open an inner page of rows 52 dp high with a box or a ring at
+  at least 56 dp high, two or three to a row, and two at any text size above the default. Where, Kind and Pick a day open an inner page of rows 52 dp high with a box or a ring at
   the left. A chosen option is ivory with a tick; it is never told by color alone.
 - Every option says how many events it leaves with the other choices kept. One that leaves none is dimmed to 40% and cannot be pressed.
   When a choice leaves out events because we do not know their price, area or kind, a line in `app-stage-muted` says how many.
@@ -1272,7 +1272,7 @@ clears it.
 - The place never leaves the phone for this: the list is read whole and measured on the phone.
 - It follows the person. Coming back to the app and pulling to refresh find the place again, once the last one is 2 minutes old. When we
   may not read it any more, the choice is Anywhere again.
-- While the phone looks for itself the row dims to 40%, like a disabled button, and is marked busy. Picking an area ends the looking.
+- While the phone looks for itself the row dims to 40%, like a disabled button, and is marked busy. Picking an area or closing the sheet ends the looking.
 - When location is off for the whole phone, or the phone cannot find itself, a neutral note under the row says so in one
   sentence. A person who has just said no to the phone's question sees nothing more.
 - On the You tab a Location row under Notifications says On or Off. It opens the phone's settings, or asks the phone's question

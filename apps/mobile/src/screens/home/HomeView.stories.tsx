@@ -24,6 +24,7 @@ const base: HomeViewProps = {
   onReset: noop,
   near: "idle",
   onFindNear: async () => null,
+  onLeaveNear: () => undefined,
   offline: false,
   refreshing: false,
   onRefresh: noop,
@@ -69,6 +70,7 @@ const sheet = (props: Partial<FilterSheetProps>): Story => ({
       fresh={ANYTHING}
       near="idle"
       onFindNear={async () => null}
+      onLeaveNear={() => undefined}
       onShow={noop}
       onClose={noop}
       {...props}

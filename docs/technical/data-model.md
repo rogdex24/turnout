@@ -171,7 +171,7 @@ removed from the code is deleted with its `event_tag` rows. Each `tag.id` is
 | Facet | Slugs |
 |---|---|
 | `activity` | running, cycling, trekking, yoga, dance, board-games, quiz, open-mic, karaoke, pottery, painting, book-club, writing, photography, walks, networking, tech, chess, volunteering |
-| `audience` | solo-friendly, family, women, students, professionals, lgbtq |
+| `audience` | solo-friendly, family, women, students, professionals, lgbtq, trade (labelled Trade and jobs; the app lists these apart) |
 | `skill` | beginner (labelled Beginner-friendly), all-levels, intermediate, advanced |
 | `language` | english, hindi, telugu, urdu, tamil, kannada, malayalam |
 | `setting` | outdoor, rooftop, cafe |
@@ -446,7 +446,7 @@ Rules:
 `max_price` (rupees), `lat`, `lng`, `radius_km`, one slug per tag facet
 (`activity`, `audience`, `skill`, `language`, `setting`, `access`, section 4.3;
 an event must carry every one given, an unknown slug is a 400), `organiser` (a host id),
-`q`, `sort`, `limit` (default 50, max 200), `cursor`. Without `to` the list covers a week; with `organiser` it
+`q`, `sort`, `limit` (default 50, max 1000; a `q` search answers at most 50), `cursor`. Without `to` the list covers a week; with `organiser` it
 covers 400 days, as the host's page does. A `from` before today means today. `group_eligible` is still accepted and ignored.
 
 `lat`, `lng` and `radius_km` go together and order the list by distance. With `sort=time`, the only value it takes, the list
