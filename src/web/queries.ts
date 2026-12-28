@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
+import { LIVE_LISTING_SQL, MANUAL_SOURCE } from "../catalog/listability.js";
 import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
 import { findTag, TAG_FACETS, TAGS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
@@ -10,17 +11,18 @@ import type { EventCard, EventCursor, FacetCounts, ListingFilters, NewcomerDetai
 
 // latitude and longitude are the venue's point, and only when it is exact: a listing's own coordinates are a claim, and an
 // area centre is not a place to give as a location or to measure "near me" from.
-const EVENT_SELECT = `SELECT id, source_event_id AS sourceEventId,
+const selectEvents = (view: "listable_event" | "gone_event") => `SELECT id, source_event_id AS sourceEventId,
               id AS publicId,
               title, time_kind AS timeKind, starts_at AS startsAt, ends_at AS endsAt, venue_name AS venueName, address,
               area,
-              (SELECT v.lat FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
-              (SELECT v.lng FROM venue v WHERE v.id = listable_event.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
+              (SELECT v.lat FROM venue v WHERE v.id = ${view}.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
+              (SELECT v.lng FROM venue v WHERE v.id = ${view}.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
               categories, category, is_free AS isFree, price_min AS priceMin, tickets, source, booking_url AS sourceUrl, image_url AS imageUrl,
               description, organiser_id AS organiserId,
-              (SELECT o.name FROM organiser o WHERE o.id = listable_event.organiser_id) AS organiserName,
-              (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = listable_event.id) AS tagIds
-       FROM listable_event`;
+              (SELECT o.name FROM organiser o WHERE o.id = ${view}.organiser_id) AS organiserName,
+              (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = ${view}.id) AS tagIds
+       FROM ${view}`;
+const EVENT_SELECT = selectEvents("listable_event");
 
 /** An event's tag ids in vocabulary order, from the comma list `EVENT_SELECT` reads. */
 export function eventTagIds(row: Pick<EventCard, "tagIds">): string[] {
@@ -297,6 +299,25 @@ export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): E
   const ahead = dates.filter((date) => date.startsAt >= (date.timeKind === "date-only" ? today : nowIso));
   const meant = ahead.length > 0 ? ahead : dates.slice(-1);
   return meant.length === 1 ? meant[0]! : null; // length is 1
+}
+
+/** The event with this id or slug that the operator called off. For its own page only: it is in no list. */
+export function loadCalledOffEvent(db: Database, publicId: string): EventCard | null {
+  const rows = db
+    .prepare(`${selectEvents("gone_event")} WHERE state = 'cancelled' AND (id = ?1 OR slug = ?1)`)
+    .all(publicId) as EventCard[];
+  return rows.length === 1 ? rows[0]! : null; // length is 1
+}
+
+/** When a site last printed the event, or null for one only the operator added. */
+export function lastChecked(db: Database, eventId: string): string | null {
+  const row = db
+    .prepare(
+      `SELECT MAX(l.last_seen_at) AS at FROM listing l JOIN source s ON s.id = l.source_id
+       WHERE l.event_id = ? AND s.key <> ? AND ${LIVE_LISTING_SQL}`,
+    )
+    .get(eventId, MANUAL_SOURCE) as { at: string | null };
+  return row.at;
 }
 
 /** The newcomer details for a listed event. The event's note overrides its host's. */

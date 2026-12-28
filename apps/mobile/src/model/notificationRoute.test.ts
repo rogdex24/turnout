@@ -31,6 +31,8 @@ describe("routeForNotice", () => {
     ["event_reminder", "/event/e1?from=notice"],
     ["new_date_from_followed", "/event/e1?from=notice"],
     ["host_reply", "/event/e1?from=notice"],
+    ["event_changed", "/event/e1?from=notice"],
+    ["event_called_off", "/event/e1?from=notice"],
     ["review_request", "/event/e1/review"],
   ] as const)("opens %s at %s", (kind, route) => {
     expect(routeForNotice({ kind, eventId: "e1" })).toBe(route);
@@ -44,7 +46,14 @@ describe("routeForNotice", () => {
   });
 
   it("opens Home for every go-together kind while those screens are parked", () => {
-    const guide = new Set(["event_reminder", "new_date_from_followed", "host_reply", "review_request"]);
+    const guide = new Set([
+      "event_reminder",
+      "new_date_from_followed",
+      "host_reply",
+      "review_request",
+      "event_changed",
+      "event_called_off",
+    ]);
     for (const kind of NOTICE_KINDS.filter((k) => !guide.has(k))) expect(routeForNotice({ kind, eventId: "e1" })).toBe("/");
     expect(UNKNOWN_PUSH_ROUTE).toBe("/");
   });

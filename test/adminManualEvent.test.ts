@@ -105,7 +105,7 @@ describe("an event added by hand", () => {
     expect((await send(db, "PUT", `/api/events/${id}/host`, attach)).status).toBe(200);
     updateOrganiser(db, other!, { name: "Real Host HYD" }, NOW.toISOString());
     // The form starts from the host the event has now, by its new name.
-    expect(getEvent(db, id).event).toMatchObject({ host: "Real Host HYD" });
+    expect(getEvent(db, id, new Date()).event).toMatchObject({ host: "Real Host HYD" });
     const before = hosts();
     expect((await send(db, "PUT", `/api/events/${id}`, { ...EVENT, host: "Real Host HYD" })).status).toBe(200);
     expect(place()).toEqual({ host: other, series, note: "Come early." });
@@ -213,4 +213,14 @@ describe("an event added by hand", () => {
     expect((await send(db, "PUT", `/api/events/${synced.id}`, EVENT)).status).toBe(409);
     expect((await send(db, "PUT", "/api/events/nope", EVENT)).status).toBe(404);
   });
+});
+
+test("an event added by hand can be called off, and is not edited until that is undone", async () => {
+  const db = memoryDb();
+  const id = await added(db);
+  expect((await send(db, "POST", `/api/events/${id}/call-off`, {})).status).toBe(200);
+  expect(await detail(db, id)).toBeNull();
+  expect((await send(db, "PUT", `/api/events/${id}`, { ...EVENT, state: "active" })).status).toBe(409);
+  expect((await send(db, "POST", `/api/events/${id}/call-off-undo`, {})).status).toBe(200);
+  expect((await detail(db, id))?.title).toBe(EVENT.title);
 });

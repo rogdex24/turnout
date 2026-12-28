@@ -382,6 +382,7 @@ function storeListings(
 /**
  * Listings not seen in this run get one strike; a second consecutive miss delists them. Never deleted. A listing whose event has
  * started gets none: sources drop what is over, so a miss then says nothing, and the event's page, reviews and host need it.
+ * Nor does one whose event was called off: its page needs the listing, and sources drop what is off.
  * Only sources that succeeded this run are reconciled, so a dead adapter cannot delist its peers.
  */
 function reconcileStale(db: Database, runId: string, now: () => Date, succeededSources: string[]): number {
@@ -391,7 +392,8 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
   const stale = db
     .prepare(
       `SELECT l.id, l.missed_runs FROM listing l JOIN source s ON s.id = l.source_id
-       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})`,
+       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})
+         AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = l.event_id AND e.state = 'cancelled')`,
     )
     .all(runId, nowIso, ...succeededSources) as { id: string; missed_runs: number }[];
 
@@ -416,7 +418,7 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
  * when one moves to a new date, when the event is delisted (its source was off and is on again) and when its primary's source is off.
  */
 const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_id IN (
-  SELECT id FROM event WHERE state != 'active' OR starts_at >= ?1 OR ends_at >= ?1
+  SELECT id FROM event WHERE state NOT IN ('active', 'cancelled') OR starts_at >= ?1 OR ends_at >= ?1
   UNION SELECT event_id FROM listing WHERE src_starts_at >= ?1 OR src_ends_at >= ?1
     OR (is_primary = 1 AND source_id IN (SELECT id FROM source WHERE is_enabled = 0))))`;
 
@@ -424,7 +426,8 @@ const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_i
  * Resolves the live listings (`TO_RESOLVE_SQL`) to events. Fuzzy dedupe groups the listings that are the same occurrence; each group
  * keeps the event its primary listing already had (or any member's, or a new one), so an event's id survives re-ranking, and the
  * primary listing's claims refresh the event. An event left with no live listing is delisted; a failed or unhealthy source's
- * listings were not reconciled, so they still count and their events stay.
+ * listings were not reconciled, so they still count and their events stay. An event the operator called off keeps its state and its
+ * facts until they undo it, and every listing of it stays with it, so no other source brings it back as a new event.
  */
 function resolveEvents(db: Database, now: () => Date): void {
   const nowIso = now().toISOString();
@@ -476,10 +479,13 @@ function resolveEvents(db: Database, now: () => Date): void {
        SELECT l.id FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL})`,
   ).run(cutoff);
 
+  const calledOff = new Set((db.query("SELECT id FROM event WHERE state = 'cancelled'").all() as { id: string }[]).map((row) => row.id));
   const claimed = new Set<string>();
   for (const [primaryId, memberIds] of groupDuplicates(rows)) {
     const candidates = [primaryId, ...memberIds].map((id) => eventOf.get(id) ?? null);
-    let eventId = candidates.find((id): id is string => id !== null && !claimed.has(id));
+    let eventId =
+      candidates.find((id): id is string => id !== null && calledOff.has(id)) ??
+      candidates.find((id): id is string => id !== null && !claimed.has(id));
     if (!eventId) {
       eventId = ulid(now());
       insertEvent.run(eventId, nowIso, nowIso, primaryId);
@@ -487,6 +493,7 @@ function resolveEvents(db: Database, now: () => Date): void {
     claimed.add(eventId);
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
+    if (calledOff.has(eventId)) continue;
     const primary = primaryClaims.get(primaryId) as Record<"src_title" | "src_categories" | "src_tags", string> & {
       src_price_min: number | null;
       src_is_free: number;

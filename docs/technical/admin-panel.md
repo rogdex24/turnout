@@ -54,8 +54,9 @@ parameter and request body at the boundary and return 400 with a message on bad 
 | `GET /api/runs?limit=` | recent `sync_run` rows, newest first, with per-source rows |
 | `GET /api/runs/:id` | one run, its per-source rows, and for each agent source the parsed `data/agent-runs/<runId>-<harness>/report.json` if it exists (shape in `docs/technical/agent-harness.md`; tolerate it being absent) |
 | `POST /api/runs` `{ sources: string[] }` | starts a sync; 202 with the run id; 409 if a `sync_run` is `running`; 400 for an unknown source name |
-| `GET /api/events?…` | paged events. Filters: `source`, `status` (active, delisted), `visibility` (listed, hidden), `category`, `area`, `from`, `to`, `q` (title or venue substring), `page`, `pageSize` (max 200). Each row carries `listed: boolean` and `hiddenReasons: string[]` |
+| `GET /api/events?…` | paged events. Filters: `source`, `status` (active, delisted, cancelled), `visibility` (listed, hidden), `category`, `area`, `from`, `to`, `q` (title or venue substring), `page`, `pageSize` (max 200). Each row carries `listed: boolean` and `hiddenReasons: string[]` |
 | `GET /api/events/:id` | the row, its `hiddenReasons`, the other members of its dedupe group, and the newest `raw_payload` body for its `source_event_id` |
+| `POST /api/events/:id/call-off`, `POST /api/events/:id/call-off-undo` | call an event off, and take that back. The detail says how many members will be told (`toTell`), and the page asks before it does it |
 | `GET /api/mutes`, `POST /api/mutes`, `DELETE /api/mutes/:id` | mute rules with the count of events from today on that each one hides; add takes `{ field, value, note? }` |
 
 `hiddenReasons` is the main debugging feature. Derive it from the same conditions as

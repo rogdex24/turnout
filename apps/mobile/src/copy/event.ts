@@ -73,6 +73,18 @@ export const event = {
   creditPrefix: (photo: boolean) => (photo ? "Listing and photo from" : "Listing from"),
   credit: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}`,
   creditLabel: (source: string, photo: boolean) => `${photo ? "Listing and photo from" : "Listing from"} ${source}, opens the listing`,
+  /** When the source last printed the event. Past 3 days it says what that means. */
+  checked: (days: number) => {
+    const when = days === 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
+    return days > 3 ? `Checked ${when}. It may have changed, so check before you go.` : `Checked ${when}`;
+  },
+  calledOff: "Called off. This event is not happening.",
+  /** What moved, for someone we told. Each is one whole line. */
+  change: {
+    time: (was: string, now: string) => `Was ${was}, now ${now}`,
+    place: (was: string, now: string) => `Was at ${was}, now at ${now}`,
+    backOn: "This event is on again.",
+  },
   /** An event added for a host with no site: the credit is the host's own WhatsApp or Instagram. */
   hostCreditPrefix: "Details from the host's",
   hostCreditLabel: (app: string) => `Details from the host's ${app}, opens ${app}`,

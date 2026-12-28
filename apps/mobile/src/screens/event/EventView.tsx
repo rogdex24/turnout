@@ -1,7 +1,20 @@
+import type { EventChange } from "@turnout/contract/app/activity";
 import type { ApiEvent, ApiEventDetail, EventNewcomer } from "@turnout/contract/events";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { useIsFocused } from "expo-router";
-import { Backpack, CaretLeft, CaretRight, Compass, Repeat, Stairs, Translate, Users, UsersThree } from "phosphor-react-native";
+import {
+  ArrowsClockwise,
+  Backpack,
+  CalendarX,
+  CaretLeft,
+  CaretRight,
+  Compass,
+  Repeat,
+  Stairs,
+  Translate,
+  Users,
+  UsersThree,
+} from "phosphor-react-native";
 import { type ComponentRef, type ReactNode, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
@@ -11,6 +24,7 @@ import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { formatEventWhen } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
+import { istDay, istWhen } from "@/model/planTime";
 import { tagLabels } from "@/model/tags";
 import { BackBar } from "@/ui/BackBar";
 import { EmptyState } from "@/ui/EmptyState";
@@ -23,6 +37,7 @@ import { LitCard } from "@/ui/LitCard";
 import { FadeIn, Waiting } from "@/ui/motion";
 import { Icon } from "@/ui/primitives/Icon";
 import { IconButton } from "@/ui/primitives/IconButton";
+import { Note } from "@/ui/primitives/Note";
 import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
@@ -53,6 +68,10 @@ export interface EventViewProps {
   onToggleSave: () => void;
   /** The event has begun: Book and Save are left out, the review action stays. */
   started: boolean;
+  /** What moved since the person heard of the event, or null. */
+  change?: EventChange | null;
+  /** "Checked today": when the source last printed the event, or null. */
+  checked?: string | null;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
   bookingAnswer?: ReactNode;
   /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
@@ -225,7 +244,8 @@ function EventPage({
   const focused = inFront && active;
   const lit = focused && atTop;
 
-  const bookUrl = detail.status === "ready" && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
+  const bookUrl =
+    detail.status === "ready" && !detail.event.status && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
   const bookFoot = useSharedValue<number | null>(null);
   const [docked, setDocked] = useState(false);
   const covered = insets.top + 60;
@@ -268,7 +288,11 @@ function EventPage({
               <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} clock={clock} />
               {host ? <HostRow name={host.name} onPress={() => props.onOpenHost(host.id)} /> : null}
             </Top>
-            {detail.status === "ready" ? (
+            {detail.status === "ready" && detail.event.status === "called_off" ? (
+              <View className="gap-4 px-4 pt-4">
+                <CalledOff event={detail.event} onOpenLink={props.onOpenLink} />
+              </View>
+            ) : detail.status === "ready" ? (
               <View className="gap-4 px-4 pt-4">
                 <Details
                   {...props}
@@ -315,15 +339,63 @@ function EventPage({
 
 type DetailsProps = Pick<
   EventViewProps,
-  "seriesFollow" | "rsvpAction" | "gettingHome" | "goingAloneAction" | "reviewAction" | "reviews" | "onOpenLink"
+  | "change"
+  | "checked"
+  | "started"
+  | "seriesFollow"
+  | "rsvpAction"
+  | "gettingHome"
+  | "goingAloneAction"
+  | "reviewAction"
+  | "reviews"
+  | "onOpenLink"
 > & {
   event: ApiEventDetail;
   ticket: ReactNode;
 };
 
+const whenOf = ({ startsAt, isAllDay }: { startsAt: string; isAllDay: boolean }) => (isAllDay ? istDay(startsAt) : istWhen(startsAt));
+
+/** What moved, one line each. */
+function Changed({ change }: { change: EventChange }) {
+  const { time, place, backOn } = change;
+  const lines = [
+    backOn ? copy.change.backOn : null,
+    time ? copy.change.time(whenOf(time.was), whenOf(time.now)) : null,
+    place ? copy.change.place(place.was, place.now) : null,
+  ];
+  return (
+    <Section testID="event-changed">
+      <Note icon={ArrowsClockwise}>{lines.filter(Boolean).join("\n")}</Note>
+    </Section>
+  );
+}
+
+/** The page of an event that is not happening: it says so, and keeps what tells the person which event it was. Nothing on it leads to going. */
+function CalledOff({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (url: string) => void }) {
+  return (
+    <>
+      <Section testID="event-called-off">
+        <Note icon={CalendarX} live>
+          {copy.calledOff}
+        </Note>
+      </Section>
+      {event.venue.name ? (
+        <Section>
+          <Text variant="title" className="text-muted">
+            {event.venue.name}
+          </Text>
+        </Section>
+      ) : null}
+      <Credit event={event} onOpenLink={onOpenLink} />
+    </>
+  );
+}
+
 function Details({ event, ticket, ...props }: DetailsProps) {
   return (
     <>
+      {props.change && !props.started ? <Changed change={props.change} /> : null}
       {event.series ? (
         <Section className="gap-2">
           <View className="flex-row items-center gap-3" testID="event-repeats">
@@ -349,7 +421,16 @@ function Details({ event, ticket, ...props }: DetailsProps) {
       {props.goingAloneAction}
       {props.reviewAction}
       {props.reviews}
-      <Credit event={event} onOpenLink={props.onOpenLink} />
+      <View>
+        <Credit event={event} onOpenLink={props.onOpenLink} />
+        {props.checked ? (
+          <Section>
+            <Text variant="meta" className="text-muted" testID="event-checked">
+              {props.checked}
+            </Text>
+          </Section>
+        ) : null}
+      </View>
     </>
   );
 }

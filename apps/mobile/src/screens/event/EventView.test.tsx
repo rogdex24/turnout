@@ -213,6 +213,68 @@ describe("EventView, the guide parts", () => {
   });
 });
 
+describe("EventView, changed or called off", () => {
+  const change = {
+    eventId: "monsoon-theory",
+    time: {
+      was: { startsAt: "2026-10-29T13:30:00.000Z", isAllDay: false },
+      now: { startsAt: "2026-10-30T14:30:00.000Z", isAllDay: false },
+    },
+    place: { was: "Lamakaan", now: "Phoenix Arena" },
+    backOn: false,
+  };
+
+  it("says what moved until the event starts, and keeps Book", async () => {
+    const props = await draw({ change });
+    expect(
+      within(screen.getByTestId("event-changed")).getByText(
+        "Was Thu 29 Oct, 7:00 PM, now Fri 30 Oct, 8:00 PM\nWas at Lamakaan, now at Phoenix Arena",
+      ),
+    ).toBeOnTheScreen();
+    expect(screen.getByTestId("event-book")).toBeOnTheScreen();
+    await screen.rerender(<EventView {...props} started />);
+    expect(screen.queryByTestId("event-changed")).toBeNull();
+  });
+
+  it("gives only the day for a date with no time, and says when an event is on again", async () => {
+    await draw({
+      change: {
+        ...change,
+        time: { ...change.time, was: { startsAt: "2026-10-28T18:30:00.000Z", isAllDay: true } },
+        place: null,
+        backOn: true,
+      },
+    });
+    expect(screen.getByText("This event is on again.\nWas Thu 29 Oct, now Fri 30 Oct, 8:00 PM")).toBeOnTheScreen();
+  });
+
+  it("says a called-off event is off and offers nothing that leads to going", async () => {
+    const slot = <Text testID="slot">slot</Text>;
+    await draw({
+      detail: { status: "ready", event: eventDetailFixture({ status: "called_off" }) },
+      change,
+      bookingAnswer: slot,
+      rsvpAction: slot,
+      gettingHome: slot,
+      goingAloneAction: slot,
+      reviewAction: slot,
+      reviews: slot,
+      seriesFollow: slot,
+    });
+    expect(within(screen.getByTestId("event-called-off")).getByText(copy.calledOff)).toBeOnTheScreen();
+    expect(screen.getByText("Phoenix Arena")).toBeOnTheScreen();
+    expect(screen.getByTestId("event-source")).toBeOnTheScreen();
+    for (const id of ["slot", "event-book", "event-save", "event-ticket", "event-changed"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it("says when the listing was checked, and what an old one means only past three days", async () => {
+    await draw({ checked: copy.checked(0) });
+    expect(screen.getByTestId("event-checked")).toHaveTextContent("Checked today");
+    expect([copy.checked(1), copy.checked(3)]).toEqual(["Checked yesterday", "Checked 3 days ago"]);
+    expect(copy.checked(4)).toBe("Checked 4 days ago. It may have changed, so check before you go.");
+  });
+});
+
 describe("EventView, go-together is parked", () => {
   it("has no Go button, looking count or how-it-works section", async () => {
     await draw();

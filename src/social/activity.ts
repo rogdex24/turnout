@@ -5,11 +5,13 @@ import {
   type ClickChannel,
   type Follow,
   type FollowKind,
+  type GoneSave,
   type SavedEvent,
 } from "@turnout/contract/app/activity";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { addDays, addMinutes } from "./dates.js";
+import { rememberTold } from "./eventChanges.js";
 import { type EventTimes, eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
@@ -97,6 +99,7 @@ export function setEventSaved(
     .get(eventId) as EventTimes | null;
   if (event === null || now.getTime() >= eventEndsAt(event, t).getTime()) return false;
   // A save made inside the reminder window counts as reminded: the member just looked at the event, so a push 30 s later is noise.
+  rememberTold(db, eventId);
   const remindedAt = event.startsAt <= reminderHorizon(now, t) ? now.toISOString() : null;
   db.query("INSERT OR IGNORE INTO event_save (member_id, event_id, created_at, reminded_at) VALUES (?, ?, ?, ?)").run(
     memberId,
@@ -134,16 +137,34 @@ export function listSavedEvents(db: Database, memberId: string, now: Date): Save
        ORDER BY e.starts_at, e.id LIMIT ?4`,
     )
     .all(memberId, now.toISOString(), startOfDayIst(istCalendarDate(now)), SAVES_LIMIT) as SavedRow[];
-  return rows.map((row) => ({
-    eventId: row.event_id,
-    title: row.title,
-    startsAt: row.starts_at,
-    isAllDay: row.time_kind === "date-only",
-    savedAt: row.created_at,
-    area: row.area,
-    category: row.category,
-    venueName: row.venue_name,
-  }));
+  return rows.map(savedEvent);
+}
+
+const savedEvent = (row: SavedRow): SavedEvent => ({
+  eventId: row.event_id,
+  title: row.title,
+  startsAt: row.starts_at,
+  isAllDay: row.time_kind === "date-only",
+  savedAt: row.created_at,
+  area: row.area,
+  category: row.category,
+  venueName: row.venue_name,
+});
+
+/**
+ * The member's saves that are not listed any more, until their day ends: called off by the operator, or listed by no site now.
+ */
+export function listGoneSaves(db: Database, memberId: string, now: Date): GoneSave[] {
+  const rows = db
+    .query(
+      `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at, e.area, e.category, e.state,
+              COALESCE(e.venue_name, (SELECT v.name FROM venue v WHERE v.id = e.venue_id)) AS venue_name
+       FROM event_save s JOIN gone_event e ON e.id = s.event_id
+       WHERE s.member_id = ?1 AND e.starts_at >= ?2
+       ORDER BY e.starts_at, e.id LIMIT ?3`,
+    )
+    .all(memberId, startOfDayIst(istCalendarDate(now)), SAVES_LIMIT) as (SavedRow & { state: string })[];
+  return rows.map((row) => ({ ...savedEvent(row), status: row.state === "delisted" ? "delisted" : "called_off" }));
 }
 
 const FOLLOW_COLUMN: Readonly<Record<FollowKind, "organiser_id" | "series_id">> = { organiser: "organiser_id", series: "series_id" };
@@ -249,6 +270,7 @@ export function bookingState(db: Database, memberId: string, eventId: string): B
  */
 export function setBookingAnswer(db: Database, memberId: string, eventId: string, booked: boolean, now: Date): boolean {
   if (db.query(`SELECT 1 FROM ${booked ? "listable_event" : "event"} WHERE id = ?`).get(eventId) === null) return false;
+  if (booked) rememberTold(db, eventId);
   db.query(
     `INSERT INTO booking_answer (member_id, event_id, is_booked, answered_at) VALUES (?, ?, ?, ?)
      ON CONFLICT (member_id, event_id) DO UPDATE SET is_booked = excluded.is_booked, answered_at = excluded.answered_at`,

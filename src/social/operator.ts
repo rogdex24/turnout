@@ -1,9 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { instagramShortcode, instagramShortcodeSchema } from "@turnout/contract/app/reels";
+import { HAS_LIVE_LISTING_SQL } from "../catalog/listability.js";
 import { ulid } from "../utils/ulid.js";
 import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
+import { countPlanners, rememberTold } from "./eventChanges.js";
 import { getMember } from "./members.js";
+import { type EventTimes, eventEndsAt } from "./model/review.js";
+import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
 import { addReel, TO_COME, toComeBinds } from "./reels.js";
 import { type HostReplyResult, type ModerationState, setHostReply, setReviewState } from "./reviews.js";
@@ -198,6 +202,53 @@ export function passRsvpsToHost(db: Database, eventId: string, now: Date): RsvpG
         recordAction(db, { action: "rsvp_pass", subjectKind: "event", subjectId: eventId, detail: { guests: guests.length }, now });
       }
       return guests;
+    })
+    .immediate();
+}
+
+export type CallOffResult = { ok: true; members: number } | { ok: false; error: "not_found" | "not_allowed" };
+
+/**
+ * Calls an event off, a listed one or one the operator added, also when its site has dropped it already. Sync leaves it alone until it
+ * is undone, and the ticker tells every member who planned to go once it has stood for a few minutes, so a slip can be undone unseen.
+ * Not for an event that is over.
+ */
+export function callOffEvent(db: Database, eventId: string, now: Date, t: Pick<Tunables, "review"> = DEFAULT_TUNABLES): CallOffResult {
+  return db
+    .transaction((): CallOffResult => {
+      const event = db
+        .query("SELECT state, starts_at AS startsAt, ends_at AS endsAt, time_kind AS timeKind FROM event WHERE id = ?")
+        .get(eventId) as (EventTimes & { state: string }) | null;
+      if (event === null) return { ok: false, error: "not_found" };
+      if ((event.state !== "active" && event.state !== "delisted") || now.getTime() >= eventEndsAt(event, t).getTime()) {
+        return { ok: false, error: "not_allowed" };
+      }
+      // A delisted event has no primary listing, and its page reads the venue's name and the source from it.
+      db.query(
+        `UPDATE listing SET is_primary = 1 WHERE id = (SELECT id FROM listing WHERE event_id = ?1 ORDER BY last_seen_at DESC, id LIMIT 1)
+           AND NOT EXISTS (SELECT 1 FROM listing WHERE event_id = ?1 AND is_primary = 1)`,
+      ).run(eventId);
+      rememberTold(db, eventId);
+      const members = countPlanners(db, eventId, now);
+      db.query("UPDATE event SET state = 'cancelled', updated_at = ? WHERE id = ?").run(now.toISOString(), eventId);
+      recordAction(db, { action: "event_call_off", subjectKind: "event", subjectId: eventId, detail: { members }, now });
+      return { ok: true, members };
+    })
+    .immediate();
+}
+
+/** Undoes it: the event is listed again while a site still lists it, else it is delisted as any other. */
+export function undoCallOff(db: Database, eventId: string, now: Date): AccountActionResult {
+  return db
+    .transaction((): AccountActionResult => {
+      const event = db.query("SELECT state FROM event WHERE id = ?").get(eventId) as { state: string } | null;
+      if (event === null) return { ok: false, error: "not_found" };
+      if (event.state !== "cancelled") return { ok: false, error: "not_allowed" };
+      db.query(
+        `UPDATE event SET state = CASE WHEN ${HAS_LIVE_LISTING_SQL} THEN 'active' ELSE 'delisted' END, updated_at = ? WHERE id = ?`,
+      ).run(now.toISOString(), eventId);
+      recordAction(db, { action: "event_call_off_undo", subjectKind: "event", subjectId: eventId, now });
+      return { ok: true };
     })
     .immediate();
 }

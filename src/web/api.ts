@@ -11,7 +11,9 @@ import {
   cursorForEvent,
   emptyFilters,
   eventTagIds,
+  lastChecked,
   loadActiveSeries,
+  loadCalledOffEvent,
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
@@ -162,14 +164,17 @@ export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   return filters.lat === null ? jsonResponse(body) : personal(body);
 }
 
-export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
-  const row = loadEligibleEvent(db, publicId, now);
+/** One listed event. With `calledOff` also one that was called off, which says so: only a caller that knows `status` may ask for it. */
+export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn, calledOff = false): Response {
+  const listed = loadEligibleEvent(db, publicId, now);
+  const row = listed ?? (calledOff ? loadCalledOffEvent(db, publicId) : null);
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }
   const details = loadNewcomerDetails(db, row.id);
   return jsonResponse({
     ...toApiEvent(row, origin, true),
+    ...(listed ? { checked_at: lastChecked(db, row.id) } : { status: "called_off" }),
     organiser:
       details.organiserId === null
         ? null

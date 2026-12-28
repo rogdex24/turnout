@@ -249,7 +249,15 @@ describe("pushes", () => {
     };
     await pass(t);
     const steps = (t.db.query("SELECT step FROM ticker_step ORDER BY step").all() as { step: string }[]).map((r) => r.step);
-    expect(steps).toEqual(["event-reminders", "going-alone-cleanup", "new-dates", "push", "review-requests", "rsvp-cleanup"]);
+    expect(steps).toEqual([
+      "event-changes",
+      "event-reminders",
+      "going-alone-cleanup",
+      "new-dates",
+      "push",
+      "review-requests",
+      "rsvp-cleanup",
+    ]);
     expect(leaseStatus(t.db)?.holder).toBe("other-process");
   });
 

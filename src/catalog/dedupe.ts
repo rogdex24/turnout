@@ -10,7 +10,7 @@ const DEFAULT_TITLE_THRESHOLD = 0.82;
 // against "Novotel Hyderabad Convention Centre" (0.828), which the old 0.85
 // rejected, while still rejecting genuinely different venues (Lamakaan against
 // Roastery Coffee House scores 0.391).
-const VENUE_NAME_THRESHOLD = 0.8;
+export const VENUE_NAME_THRESHOLD = 0.8;
 const MATCH_WINDOW_MS = 90 * 60 * 1000;
 // A venue selling many different things at one time slot (seen live: a craft
 // cafe running ~9 differently-themed workshops back to back) makes a handful
@@ -103,7 +103,7 @@ export function titleSimilarity(a: string, b: string): number {
   return jaroWinklerSimilarity(normalizeTitle(a), normalizeTitle(b));
 }
 
-function venueSimilarity(a: string | null, b: string | null): number {
+export function venueSimilarity(a: string | null, b: string | null): number {
   const normalizedA = normalizeVenue(a);
   const normalizedB = normalizeVenue(b);
   if (!normalizedA || !normalizedB) return 0;

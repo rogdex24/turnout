@@ -144,6 +144,27 @@ export function Detail({
   );
 }
 
+/** /e/<id> of an event the operator called off: which event it was, and that it is not on. Nothing on it leads to going. */
+export function CalledOff({ row }: { row: EventCard }) {
+  return (
+    <>
+      <Header />
+      <a className="link back" href="/">
+        <Glyph as={ArrowLeft} />
+        Back to listing
+      </a>
+      <h1>{row.title}</h1>
+      <p className="lede">Called off. This event is not happening.</p>
+      <dl>
+        <dt>When</dt>
+        <dd>{row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt)}</dd>
+        <dt>Where</dt>
+        <dd>{row.venueName ?? "Venue TBA"}</dd>
+      </dl>
+    </>
+  );
+}
+
 export interface DetailReviews {
   rollup: ReviewRollup;
   reviews: PublicReview[];

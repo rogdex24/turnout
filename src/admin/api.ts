@@ -35,9 +35,13 @@ import { DIRECT_RUN_ID, putEvent } from "../ingestion/putEvent.js";
 import { SOURCE_ADAPTERS } from "../ingestion/sources/registry.js";
 import { accountDetail, comingAloneForHosts, failedNotices, memberIdByPhone, reelList, rsvpEvents } from "../social/adminReads.js";
 import { pepperCheck } from "../social/bans.js";
+import { countPlanners } from "../social/eventChanges.js";
 import { normalizePhone } from "../social/model/phone.js";
+import { type EventTimes, eventEndsAt } from "../social/model/review.js";
+import { DEFAULT_TUNABLES } from "../social/model/tunables.js";
 import {
   banMember,
+  callOffEvent,
   eraseMemberOnRequest,
   liftBan,
   moderateReview,
@@ -46,6 +50,7 @@ import {
   reinstateMember,
   replyToReview,
   suspendMember,
+  undoCallOff,
   unpublishReel,
 } from "../social/operator.js";
 import { moderationList } from "../social/reviews.js";
@@ -201,7 +206,7 @@ export function getRun(db: Database, id: string, agentRunsDir: string) {
 
 // ---- events ----
 
-const STATUSES = ["active", "delisted"] as const;
+const STATUSES = ["active", "delisted", "cancelled"] as const;
 const VISIBILITIES = ["listed", "hidden"] as const;
 
 interface EventListRow {
@@ -305,13 +310,23 @@ interface ListingSummary {
   status: string;
 }
 
-export function getEvent(db: Database, id: string) {
+export function getEvent(db: Database, id: string, now: Date) {
   const row = db
     .prepare(
       `SELECT event.*, ${IS_LISTED_SQL} AS listed, (SELECT name FROM organiser WHERE id = event.organiser_id) AS host
        FROM event_summary AS event WHERE event.id = ?`,
     )
-    .get(id) as (Record<string, unknown> & { listed: number; source: string | null; source_event_id: string | null }) | null;
+    .get(id) as
+    | (Record<string, unknown> & {
+        state: string;
+        starts_at: string;
+        ends_at: string | null;
+        time_kind: EventTimes["timeKind"];
+        listed: number;
+        source: string | null;
+        source_event_id: string | null;
+      })
+    | null;
   if (!row) throw new HttpError(404, "no such event");
 
   // Every listing dedupe linked to this event, the primary first: what each source said about it.
@@ -344,6 +359,11 @@ export function getEvent(db: Database, id: string) {
     hiddenReasons: listed === 1 ? [] : hiddenReasons(db, id),
     listings,
     rawPayload,
+    /** How many members hear of it when the event is called off now. Null once it is over: there is nobody left to warn. */
+    toTell:
+      now < eventEndsAt({ startsAt: row.starts_at, endsAt: row.ends_at, timeKind: row.time_kind }, DEFAULT_TUNABLES)
+        ? countPlanners(db, id, now)
+        : null,
   };
 }
 
@@ -724,6 +744,7 @@ const manualEventBody = z
 
 /** What an edit needs to know about the event before it changes. Null for a new one. */
 interface HeldEvent {
+  state: string;
   source: string | null;
   startsAt: string;
   venueId: string | null;
@@ -807,7 +828,7 @@ export function updateManualEventAction(db: Database, id: string, body: unknown,
   const event = parseBody(manualEventBody, body);
   const held = db
     .query(
-      `SELECT source, starts_at AS startsAt, venue_id AS venueId, address, organiser_id AS organiserId,
+      `SELECT source, state, starts_at AS startsAt, venue_id AS venueId, address, organiser_id AS organiserId,
               (SELECT name FROM organiser WHERE id = organiser_id) AS host, newcomer_note AS newcomerNote
        FROM event_summary WHERE id = ?`,
     )
@@ -815,7 +836,21 @@ export function updateManualEventAction(db: Database, id: string, body: unknown,
   if (held === null) throw HOST_ERRORS.no_event;
   if (held.source !== MANUAL_SOURCE)
     throw new HttpError(409, `this event comes from ${held.source ?? "a site"}, so it cannot be edited here`);
+  if (held.state === "cancelled") throw new HttpError(409, "this event is called off: undo that first, then edit it");
   return writeManualEvent(db, id, event, held, now);
+}
+
+/** Calls an event off, a listed one or one added here. The ticker in the app's process tells the members. */
+export function callOffEventAction(db: Database, id: string, now: Date) {
+  const result = callOffEvent(db, id, now);
+  if (result.ok) return { members: result.members };
+  throw result.error === "not_found" ? HOST_ERRORS.no_event : new HttpError(409, "this event is over or already called off");
+}
+
+export function undoCallOffAction(db: Database, id: string, now: Date) {
+  const result = undoCallOff(db, id, now);
+  if (result.ok) return { ok: true };
+  throw result.error === "not_found" ? HOST_ERRORS.no_event : new HttpError(409, "this event is not called off");
 }
 
 // ---- "I'm coming" lists ----

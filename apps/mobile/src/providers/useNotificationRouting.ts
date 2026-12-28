@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import type { PushPayload } from "@turnout/contract/app/notices";
 import { useRouter } from "expo-router";
 import { useEffect, useReducer } from "react";
 import { AppState } from "react-native";
 import { telemetry } from "@/analytics";
 import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
-import { queryKeys } from "@/api/keys";
+import { type QueryKey, queryKeys } from "@/api/keys";
 import { FOREGROUND, onPermissionChanged, type PushNative, pushRegistration, registerDevice, resolveTapRoute } from "@/api/notifications";
 import { parsePushData } from "@/model/notificationRoute";
 import { useDeps } from "./AppProviders";
@@ -43,16 +44,27 @@ export function useNotificationRouting(native: PushNative): void {
 
   useEffect(() => {
     void native.setUpChannels().catch(() => undefined);
+    /** Reads again what the push is about: this phone may hold it without the news, on the page that is open or the one a tap opens. */
+    const refresh = (push: PushPayload | null) => {
+      const read = (queryKey: QueryKey) => void queryClient.invalidateQueries({ queryKey });
+      if (push?.kind === "host_reply" && push.eventId) read(queryKeys.reviews(push.eventId));
+      if (push?.kind === "event_changed" || push?.kind === "event_called_off") {
+        // The page may be held under a slug, so every detail counts as old.
+        read(queryKeys.eventDetails());
+        read(queryKeys.saves());
+        read(queryKeys.eventsHome());
+      }
+    };
     native.setForegroundHandler(async (data) => {
-      const push = parsePushData(data);
-      // The reply is on a review this phone may hold without it, on the page that is open or the one a tap on this push opens.
-      if (push?.kind === "host_reply" && push.eventId) void queryClient.invalidateQueries({ queryKey: queryKeys.reviews(push.eventId) });
+      refresh(parsePushData(data));
       return FOREGROUND;
     });
     // The tap that started the app is handed over before `onTap` returns; every later one comes after.
     let starting = true;
     const stop = native.onTap((data) => {
       const payload = parsePushData(data);
+      // A push that came while the app was closed told nobody here.
+      refresh(payload);
       if (payload !== null) telemetry(prefs).track("notification_opened", { kind: payload.kind });
       if (starting && resolveTapRoute(data) !== "/") startLanding();
       closeInApp();

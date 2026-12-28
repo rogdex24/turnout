@@ -164,7 +164,10 @@ CREATE TABLE IF NOT EXISTS notice (
   claimed_at TEXT,
   pushed_at TEXT,
   -- A push that got no ticket waits until then before the next try.
-  retry_at TEXT
+  retry_at TEXT,
+  -- What an event_changed notice reports, as JSON: the start and place it had, and whether it is on again (eventChanges.ts). Facts of
+  -- the event only, never of a person.
+  detail TEXT CHECK (detail IS NULL OR json_valid(detail))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS idx_notice_member ON notice(member_id, id);
 CREATE INDEX IF NOT EXISTS idx_notice_push ON notice(push_state, created_at);

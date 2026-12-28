@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { GoingAloneResponse } from "@turnout/contract/app/goingAlone";
+import { rememberTold } from "./eventChanges.js";
 import { goingAloneOpen } from "./model/goingAlone.js";
 import type { EventTimes } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
@@ -39,6 +40,7 @@ export function setGoingAlone(
   const event = db.query(`${EVENT_TIMES} listable_event WHERE id = ?`).get(eventId) as EventTimes | null;
   if (event === null) return { ok: false, error: "not_found" };
   if (!goingAloneOpen(event, now, t)) return { ok: false, error: "outside_window" };
+  rememberTold(db, eventId);
   db.query(
     `INSERT INTO going_alone (member_id, event_id, tell_host, created_at) VALUES (?, ?, ?, ?)
      ON CONFLICT (member_id, event_id) DO UPDATE SET tell_host = excluded.tell_host`,

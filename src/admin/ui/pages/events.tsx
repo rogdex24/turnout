@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useApi } from "../api";
+import { request, useApi } from "../api";
 import { istTime, price } from "../lib/format";
 import { navigate, useLocation } from "../router";
 import type { EventDetail, EventRow, EventsResponse, SourcesResponse } from "../types";
@@ -87,7 +87,12 @@ export function EventsPage() {
           onChange={(source) => set({ source })}
           options={sources?.sources.map((s) => s.name) ?? []}
         />
-        <Filter label="Status" value={search.get("status")} onChange={(status) => set({ status })} options={["active", "delisted"]} />
+        <Filter
+          label="Status"
+          value={search.get("status")}
+          onChange={(status) => set({ status })}
+          options={["active", "delisted", "cancelled"]}
+        />
         <Filter
           label="Visibility"
           value={search.get("visibility")}
@@ -240,7 +245,7 @@ function EventSheet({
         {error && <ErrorAlert error={error} />}
         {data && event && (
           <div className="space-y-5 px-4 pb-6 text-sm">
-            {event.source === "manual" && (
+            {event.source === "manual" && event.state !== "cancelled" && (
               <ManualEventDialog
                 key={String(event.updated_at)}
                 event={event}
@@ -250,6 +255,16 @@ function EventSheet({
                 }}
               />
             )}
+            <CallOff
+              key={`${String(event.id)}-${String(event.state)}`}
+              id={String(event.id)}
+              isOff={event.state === "cancelled"}
+              toTell={data.toTell}
+              saved={() => {
+                reload();
+                onSaved();
+              }}
+            />
             <section>
               <h3 className="mb-1 font-semibold">Visibility</h3>
               {data.listed ? (
@@ -318,5 +333,61 @@ function EventSheet({
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Calls the event off after a second click that says who will hear of it, or undoes it. */
+function CallOff({ id, isOff, toTell, saved }: { id: string; isOff: boolean; toTell: number | null; saved: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  if (!isOff && toTell === null) return null;
+  const members = toTell === 1 ? "1 member" : `${toTell ?? 0} members`;
+
+  const send = async (verb: "call-off" | "call-off-undo") => {
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await request(`/api/events/${encodeURIComponent(id)}/${verb}`, { method: "POST" });
+      saved();
+    } catch (caught) {
+      setFailure(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold">Called off</h3>
+      {failure && <ErrorAlert error={failure} title="Could not change the event" />}
+      <p className="text-muted-foreground">
+        {isOff
+          ? "This event is called off. It is in no list, and syncs leave it alone. Undo within 5 minutes and nobody hears of it. Later, the members we told hear that it is on again."
+          : `For an event that will not happen, on any site or added here. ${members} who saved it, are coming, are going alone or booked will be told in about 5 minutes. You can undo it.`}
+      </p>
+      {isOff ? (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => send("call-off-undo")}>
+          Undo
+        </Button>
+      ) : (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={confirming ? "destructive" : "outline"}
+            disabled={busy}
+            onClick={() => (confirming ? send("call-off") : setConfirming(true))}
+          >
+            {confirming ? `Call it off and tell ${members}` : "Called off"}
+          </Button>
+          {confirming && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>
+              Keep it
+            </Button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

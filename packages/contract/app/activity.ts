@@ -32,8 +32,39 @@ export const savedEventSchema = z.object({
 });
 export type SavedEvent = z.infer<typeof savedEventSchema>;
 
-/** GET /saves: the caller's saved events that are still listed and still to come. */
-export const savedEventsResponseSchema = z.object({ saves: z.array(savedEventSchema) });
+/**
+ * A saved event that is not in the catalogue any more, until its day ends. `called_off`: the operator called it off. `delisted`: no
+ * site lists it now, and nobody told us why.
+ */
+export const goneSaveSchema = savedEventSchema.extend({ status: z.enum(["called_off", "delisted"]) });
+export type GoneSave = z.infer<typeof goneSaveSchema>;
+
+/** A start as people were told it. For an all-day event it is IST midnight of the day. */
+export const eventTimeSchema = z.object({ startsAt: z.string(), isAllDay: z.boolean() });
+export type EventTime = z.infer<typeof eventTimeSchema>;
+
+/**
+ * What moved for an event the caller plans to go to, since they first heard of it: from the notices we sent them, against what the
+ * event says now. `backOn`: it was called off and is on again.
+ */
+export const eventChangeSchema = z.object({
+  eventId: z.string(),
+  time: z.object({ was: eventTimeSchema, now: eventTimeSchema }).nullable(),
+  place: z.object({ was: z.string(), now: z.string() }).nullable(),
+  backOn: z.boolean(),
+});
+export type EventChange = z.infer<typeof eventChangeSchema>;
+
+/**
+ * GET /saves: the caller's saved events that are still listed and still to come. `gone` holds those that are not listed any more, on
+ * their own so an older app never shows one as if it were on. `changes` is every listed event of theirs that moved and has not started,
+ * saved or not. Both are optional so an older server still parses.
+ */
+export const savedEventsResponseSchema = z.object({
+  saves: z.array(savedEventSchema),
+  gone: z.array(goneSaveSchema).optional(),
+  changes: z.array(eventChangeSchema).optional(),
+});
 export type SavedEventsResponse = z.infer<typeof savedEventsResponseSchema>;
 
 export const FOLLOW_KINDS = ["organiser", "series"] as const;

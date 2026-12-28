@@ -11,5 +11,10 @@ export const saved = {
   unfollowLabel: (name: string) => `Stop following ${name}`,
   findEvents: "Find something on Events",
   findHosts: "Find a host on Events",
+  calledOff: "Called off",
+  /** No site lists it, and nobody said why, so it is never called "called off". */
+  delisted: "No longer listed. Check with the organiser before you go.",
+  remove: "Remove",
+  removeLabel: (title: string) => `Remove ${title} from Saved`,
   loading: "Loading what you saved",
 } as const;

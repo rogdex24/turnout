@@ -24,6 +24,8 @@ const EVENT_ROUTES: Partial<Record<NoticeKind, (eventId: string) => string>> = {
   event_reminder: (id) => `/event/${id}?from=notice`,
   new_date_from_followed: (id) => `/event/${id}?from=notice`,
   host_reply: (id) => `/event/${id}?from=notice`,
+  event_changed: (id) => `/event/${id}?from=notice`,
+  event_called_off: (id) => `/event/${id}?from=notice`,
   review_request: (id) => `/event/${id}/review`,
 };
 

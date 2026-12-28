@@ -38,6 +38,9 @@ describe("withSave", () => {
       third.eventId,
     ]);
     expect(withSave(saved(first, second), { event: first, saved: false })?.saves.map((s) => s.eventId)).toEqual([second.eventId]);
+    const moved = { eventId: first.eventId, time: null, place: null, backOn: true };
+    const list = { ...saved(first), gone: [{ ...second, status: "delisted" as const }], changes: [moved] };
+    expect(withSave(list, { event: second, saved: false })).toEqual({ ...saved(first), gone: [], changes: [moved] });
     expect(withSave(undefined, { event: first, saved: true })).toBeUndefined();
   });
 });

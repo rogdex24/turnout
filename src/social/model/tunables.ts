@@ -120,6 +120,15 @@ export interface Tunables {
   memberOpensPerTargetDay: number;
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
+  /** When members hear that an event they plan to go to moved or is called off (`eventChange.ts`). */
+  eventChange: {
+    /** The new value has to hold this long first, so a slip or a source that flips between two values is not told. */
+    settleMinutes: number;
+    /** Once members were told, a further change of time or place waits until this long after. */
+    againMinutes: number;
+    /** A start that moves by less than this is not told. */
+    smallMoveMinutes: number;
+  };
   /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
   hostNamesLeadHours: number;
   /** A notice older than this many minutes is listed but no longer pushed. */
@@ -220,6 +229,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   },
   memberOpensPerTargetDay: 20,
   eventReminderHours: 24,
+  eventChange: { settleMinutes: 5, againMinutes: 30, smallMoveMinutes: 15 },
   hostNamesLeadHours: 24,
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,
@@ -238,6 +248,9 @@ export const DEFAULT_TUNABLES: Tunables = {
     new_date_from_followed: 24 * 60,
     review_request: 12 * 60,
     host_reply: 24 * 60,
+    // Long enough for a phone that is off overnight.
+    event_changed: 12 * 60,
+    event_called_off: 12 * 60,
   },
   noticeRetentionDays: 30,
   fileLinkMinutes: 5,
@@ -289,6 +302,7 @@ export function tunables(overrides: DeepPartial<Tunables> = {}): Tunables {
     plan: { ...base.plan, ...overrides.plan },
     ticker: { ...base.ticker, ...overrides.ticker },
     review: { ...base.review, ...overrides.review },
+    eventChange: { ...base.eventChange, ...overrides.eventChange },
     noticeStaleMinutes: { ...base.noticeStaleMinutes, ...(overrides.noticeStaleMinutes as Partial<Tunables["noticeStaleMinutes"]>) },
     rate: { ...base.rate, ...(overrides.rate as Partial<Tunables["rate"]>) },
   };

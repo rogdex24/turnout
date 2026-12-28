@@ -42,7 +42,7 @@ To build for launch, in order:
    - Typical group size, how many come alone, the age and gender mix if the host shares it.
    - Language, and whether the format is structured or free-flowing.
 3. **Recurring events (series).** "Every Saturday, 4 pm" is one series with many dates. Members follow a series or a host and hear when the next date is posted.
-4. **Saves and follows.** Save an event; follow a host or series. These drive the reminder ("tomorrow, 4 pm") and the "new date from a host you follow" notice.
+4. **Saves and follows.** Save an event; follow a host or series. These drive the reminder ("tomorrow, 4 pm") and the "new date from a host you follow" notice. Whoever saved an event, or said they are coming, going alone or have booked, is told when it moves or is called off. The operator calls an event off on its page in the admin.
 5. **Reviews and ratings.** After the date, ask members who saved the event or tapped "book": "Did you go?" If yes, a rating and a short review, with questions that serve the next newcomer:
    - Was it newcomer-friendly? (yes, somewhat, no)
    - Did someone welcome you?

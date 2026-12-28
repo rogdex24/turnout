@@ -116,7 +116,10 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/assets\/icons\/categories\.[0-9a-f]+\.svg$/, ({ url }) => iconSpriteResponse(url.pathname)],
   [/^\/map$/, ({ db, url, now }) => mapPage(db, url, now, mapAssetsNow())],
   [/^\/api\/map$/, ({ db, url, now }) => mapApi(db, url, now)],
-  [/^\/api\/events\/([^/]+)$/, ({ db, url, now, params }) => eventsApiDetail(db, params[0], url.origin, now)],
+  [
+    /^\/api\/events\/([^/]+)$/,
+    ({ db, url, now, params }) => eventsApiDetail(db, params[0], url.origin, now, url.searchParams.get("called_off") === "1"),
+  ],
   [/^\/api\/organisers\/([^/]+)$/, ({ db, url, params }) => organiserApiDetail(db, params[0], url.origin)],
   [/^\/api\/editions\/current$/, ({ db, url, now }) => currentEditionsApi(db, url.origin, now)],
   [/^\/api\/editions\/([^/]+)$/, ({ db, url, now, params }) => editionApi(db, params[0], url.origin, now)],

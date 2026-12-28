@@ -74,6 +74,29 @@ it("gives each empty section its own line back to Events", async () => {
   expect(props.onFindEvents).toHaveBeenCalled();
 });
 
+it("keeps an event that is not listed any more, says what is known, and lets the person take it out", async () => {
+  const off = { ...quiz, eventId: "ev-off", title: "Called off night", status: "called_off" };
+  const unlisted = { ...quiz, eventId: "ev-gone", title: "Lost listing", startsAt: "2026-12-11T13:30:00.000Z", status: "delisted" };
+  const { transport, ...props } = await open({
+    "GET /saves": [json(200, { saves: [quiz], gone: [unlisted, off] }), json(200, { saves: [quiz], gone: [off] })],
+    "GET /follows": json(200, { follows: [] }),
+    "DELETE /events/ev-gone/save": NO_CONTENT,
+  });
+  // One list by time, so the unlisted one of the day before comes first.
+  const tickets = await screen.findAllByTestId(/^saved-event-/);
+  expect(tickets.map((ticket) => ticket.props.testID)).toEqual(["saved-event-ev-gone", "saved-event-ev-1", "saved-event-ev-off"]);
+  expect(screen.getByLabelText(/^Called off night, Called off, /)).toBeOnTheScreen();
+  expect(screen.getByText(copy.delisted)).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("saved-event-ev-gone"));
+  expect(props.onOpenEvent).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId("saved-event-ev-off"));
+  await waitFor(() => expect(props.onOpenEvent).toHaveBeenCalledWith("ev-off"));
+  expect(screen.queryByLabelText(copy.removeLabel(quiz.title))).toBeNull();
+  await fireEvent.press(screen.getByLabelText(copy.removeLabel("Lost listing")));
+  await waitFor(() => expect(screen.queryByTestId("saved-event-ev-gone")).toBeNull());
+  expect(transport.callsTo("DELETE /events/ev-gone/save")).toHaveLength(1);
+});
+
 it("writes the day in Indian time and the area when there is no venue", () => {
   expect(savedLine(quiz)).toBe("Sat 12 Dec, 7:00 PM, Kondapur");
   expect(savedLine({ ...quiz, isAllDay: true, venueName: "Lamakaan" })).toBe("Sat 12 Dec, Lamakaan");
@@ -113,6 +136,7 @@ describe("an event changed on its own page", () => {
     const none = {
       onOpenEvent: jest.fn(),
       onOpenHost: jest.fn(),
+      onRemove: jest.fn(),
       onUnfollowSeries: jest.fn(),
       onFindEvents: jest.fn(),
       onRetry: jest.fn(),
@@ -129,6 +153,7 @@ describe("an event changed on its own page", () => {
         state={{ status: "ready", saves, hosts: [], series: [] }}
         onOpenEvent={jest.fn()}
         onOpenHost={jest.fn()}
+        onRemove={jest.fn()}
         onUnfollowSeries={jest.fn()}
         onFindEvents={jest.fn()}
         onRetry={jest.fn()}

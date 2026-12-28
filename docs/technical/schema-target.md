@@ -111,7 +111,7 @@ Not in the baseline: the guide-first rewrite removes go-together from `main` (se
 
 ### Delivery and operations
 
-`notice` (the outbox, deduplicated by milestone key), `push_delivery`, `operator_action`, `scheduler_lease`, `ticker_step` and `alert_sent` stay as today. New notice kinds for the guide: `event_reminder`, `new_date_from_followed`, `review_request`, `host_reply`.
+`notice` (the outbox, deduplicated by milestone key), `push_delivery`, `operator_action`, `scheduler_lease`, `ticker_step` and `alert_sent` stay as today. New notice kinds for the guide: `event_reminder`, `new_date_from_followed`, `review_request`, `host_reply`, `event_changed`, `event_called_off`.
 
 ## Kept on purpose
 

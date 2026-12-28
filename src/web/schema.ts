@@ -37,8 +37,22 @@ WHERE state = 'active'
   AND ${NOT_MUTED};
 `;
 
+/**
+ * What a member who had plans may still see of an event that is not listed any more: called off by the operator (its own page, Saved and
+ * the notice), or delisted because no site lists it (Saved only). In no list: everything else reads listable_event. A site often drops
+ * an event before anyone hears that it is off, so no live listing is needed, but a source that is turned off or a mute hides it.
+ */
+const GONE_EVENT_SQL = `
+CREATE VIEW gone_event AS
+SELECT * FROM event_summary AS event
+WHERE (state = 'delisted' OR (state = 'cancelled' AND EXISTS (SELECT 1 FROM source s WHERE s.key = event.source AND s.is_enabled = 1)))
+  AND venue_id IS NOT NULL
+  AND ${NOT_MUTED};
+`;
+
 /** Replaced when its definition changed, so a changed definition always applies and an unchanged one is left alone. */
 export function migrate(db: Database): void {
   replaceIfChanged(db, "view", "event_summary", EVENT_SUMMARY_SQL);
   replaceIfChanged(db, "view", "listable_event", LISTABLE_EVENT_SQL);
+  replaceIfChanged(db, "view", "gone_event", GONE_EVENT_SQL);
 }

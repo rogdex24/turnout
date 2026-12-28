@@ -30,7 +30,7 @@ export function hiddenReasons(db: Database, eventId: string): string[] {
   if (!flags) return [];
 
   const reasons: string[] = [];
-  if (flags.state !== "active") reasons.push(flags.state);
+  if (flags.state !== "active") reasons.push(flags.state === "cancelled" ? "called off by the operator" : flags.state);
   // Sync attaches a venue to every real name, so a missing venue is a blank or a placeholder name.
   if (!flags.venue_id) reasons.push(flags.venue_name?.trim() && !hasRealVenue(flags.venue_name) ? "placeholder venue" : "no venue");
   if (!flags.live) reasons.push("no live listing from an enabled source");

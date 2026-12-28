@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { BASELINE_APPLICATION_ID, migrate, STEPS, schemaVersion } from "../src/migrate.js";
+import { addNotice } from "../src/social/notices.js";
 import { openDb } from "../src/utils/openDb.js";
+import { seedMember, seedSession } from "./helpers/socialFixture.js";
 
 const viewSql = (db: ReturnType<typeof openDb>, name: string) =>
   (db.query("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?").get(name) as { sql: string } | null)?.sql;
@@ -120,8 +122,8 @@ test("step 1 gives a filled database the ticket columns and keeps its rows", () 
     at: "2026-12-01T00:00:00.000Z",
   });
   // As version 0 left the file: neither column. The views are rebuilt around the change, as a deployed file would have them.
-  const views = ["event_summary", "listable_event"].map((name) => viewSql(db, name)!); // both exist after migrate
-  db.exec("DROP VIEW listable_event; DROP VIEW event_summary");
+  const views = ["event_summary", "listable_event", "gone_event"].map((name) => viewSql(db, name)!); // both exist after migrate
+  db.exec("DROP VIEW gone_event; DROP VIEW listable_event; DROP VIEW event_summary");
   db.exec("ALTER TABLE event DROP COLUMN tickets; ALTER TABLE listing DROP COLUMN src_tickets");
   for (const sql of views) db.exec(sql);
   db.exec("PRAGMA user_version = 0");
@@ -156,5 +158,55 @@ test("step 2 lets the views say they came from the picks and keeps the counts", 
   ]);
   expect(() => add("elsewhere")).toThrow("CHECK");
   expect(db.query("SELECT 1 AS found FROM sqlite_master WHERE name = 'idx_view_log_target'").get()).toEqual({ found: 1 });
+  db.close();
+});
+
+test("step 3 lets a notice say that an event moved, and keeps the notices and their deliveries", () => {
+  const db = openDb(":memory:");
+  migrate(db);
+  const now = new Date("2026-12-28T06:00:00.000Z");
+  const memberId = seedMember(db, now);
+  const sessionId = seedSession(db, memberId, now);
+  const add = (kind: "host_reply" | "event_changed", detail?: unknown) =>
+    addNotice(db, { memberId, kind, planId: null, groupId: null, eventId: "e1", dedupeKey: `${kind}:1`, detail, now });
+  const sql = (name: string) => (db.query("SELECT sql FROM sqlite_master WHERE name = ?").get(name) as { sql: string }).sql;
+  const [notice, delivery] = [sql("notice"), sql("push_delivery")];
+  // As version 2 left the file.
+  db.exec("DROP TABLE push_delivery; DROP TABLE notice");
+  db.exec(
+    notice.replace(", 'event_changed', 'event_called_off'", "").replace(/,\s*--[^\n]*\n\s*--[^\n]*\n\s*detail TEXT CHECK \(.*\)\)/, ""),
+  );
+  db.exec(delivery);
+  expect(sql("notice")).not.toContain("detail");
+  db.query(
+    `INSERT INTO notice (id, member_id, kind, event_id, dedupe_key, created_at, stale_after, push_state) VALUES ('n1', ?, 'host_reply', 'e1', 'old', ?2, ?2, 'sent')`,
+  ).run(memberId, now.toISOString());
+  db.query(
+    "INSERT INTO device (id, member_id, session_id, platform, expo_token, created_at, last_seen_at) VALUES ('d1', ?, ?, 'ios', 'token', ?3, ?3)",
+  ).run(memberId, sessionId, now.toISOString());
+  db.query(
+    "INSERT INTO push_delivery (id, notice_id, device_id, expo_ticket_id, state, created_at) VALUES ('p1', 'n1', 'd1', 't1', 'ticketed', ?)",
+  ).run(now.toISOString());
+  db.exec("PRAGMA user_version = 2");
+  migrate(db);
+  expect(schemaVersion(db)).toBe(STEPS.length);
+  expect(db.query("SELECT id, kind, push_state, detail FROM notice").all()).toEqual([
+    { id: "n1", kind: "host_reply", push_state: "sent", detail: null },
+  ]);
+  expect(db.query("SELECT id, notice_id, expo_ticket_id FROM push_delivery").all()).toEqual([
+    { id: "p1", notice_id: "n1", expo_ticket_id: "t1" },
+  ]);
+  expect(add("event_changed", { backOn: true })).not.toBeNull();
+  expect(db.query("PRAGMA foreign_key_check").all()).toEqual([]);
+  // The deliveries still go with their notice.
+  db.exec("DELETE FROM notice WHERE id = 'n1'");
+  expect(db.query("SELECT COUNT(*) AS n FROM push_delivery").get()).toEqual({ n: 0 });
+  const indexes = db
+    .query(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('notice', 'push_delivery') AND sql IS NOT NULL ORDER BY name",
+    )
+    .all();
+  expect(indexes).toHaveLength(6);
+  migrate(db);
   db.close();
 });
