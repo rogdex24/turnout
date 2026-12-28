@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { EventChange, EventTime } from "@turnout/contract/app/activity";
 import { areaLabel } from "../catalog/area.js";
+import { type Place, readPlace, samePlace } from "../catalog/place.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
-import { aheadUntil, type Place, type Start, samePlace, sameStart } from "./model/eventChange.js";
+import { aheadUntil, type Start, sameStart } from "./model/eventChange.js";
 import { eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
@@ -100,14 +101,6 @@ interface ChangeDetail {
 
 const asTime = (start: Start): EventTime => ({ startsAt: start.startsAt, isAllDay: start.timeKind === "date-only" });
 
-function place(db: Database, id: string | null): Place {
-  const row = db
-    .query("SELECT id, name, area, lat, lng, geocode_state IN ('resolved', 'manual') AS exact FROM venue WHERE id = ?")
-    .get(id) as (Place & { exact: number }) | null;
-  if (row === null) return { id, name: null, area: null, lat: null, lng: null };
-  return row.exact === 1 ? row : { ...row, lat: null, lng: null };
-}
-
 /**
  * The ticker's pass: compares each event members have plans for with what they were last told, and writes one `event_changed` or
  * `event_called_off` per member once a new value has held for `settleMinutes`. An event that is neither listed nor called off is left
@@ -182,7 +175,7 @@ function check(db: Database, row: ToldRow, now: Date, at: string, t: Tunables): 
 
   const backOn = !off && row.toldOff === 1;
   const moved = !off && !sameStart(told, next, t);
-  const elsewhere = !off && row.toldVenueId !== row.venueId && !samePlace(place(db, row.toldVenueId), place(db, row.venueId));
+  const elsewhere = !off && row.toldVenueId !== row.venueId && !samePlace(readPlace(db, row.toldVenueId), readPlace(db, row.venueId));
   if (off ? row.toldOff === 1 : !backOn && !moved && !elsewhere) {
     // Nothing to tell. A time that came to a day, and a new row or spelling of the same place, are what counts from now on. A small move
     // is not: many of them add up to one that matters.
@@ -295,8 +288,8 @@ export function memberEventChanges(
     const details = sent.map((row) => JSON.parse(row.detail) as ChangeDetail);
     const was = details.find((detail) => detail.time !== null)?.time ?? null;
     const wasAt = details.find((detail) => detail.place !== null)?.place ?? null;
-    const from = wasAt && { ...place(db, wasAt.id), name: wasAt.name };
-    const to = event.venueName === null ? null : { ...place(db, event.venueId), name: event.venueName };
+    const from = wasAt && { ...readPlace(db, wasAt.id), name: wasAt.name };
+    const to = event.venueName === null ? null : { ...readPlace(db, event.venueId), name: event.venueName };
     const moved = was !== null && !sameStart({ startsAt: was.startsAt, timeKind: was.isAllDay ? "date-only" : "timed" }, event, t);
     const change: EventChange = {
       eventId,

@@ -137,6 +137,6 @@ If anything on your page is wrong, or you'd rather not be listed, tell me and I'
 Thanks, <name>
 ```
 
-If a host answers only some of it, send the short list of questions later: Hosts in the admin, Edit, "Copy questions for the host". Leave a question they skipped as "Not asked yet", and never fill one in from the event's title or photos. When "Ask again" shows beside a host, ask if their line on how to find them is still right, then press "Still right" or write the new one.
+If a host answers only some of it, send the short list of questions later: Hosts in the admin, Edit, "Copy questions for the host". Leave a question they skipped as "Not asked yet", and never fill one in from the event's title or photos. The line on how to find them needs the place it is about; if they also meet somewhere else, give that date a line of its own. When "Ask again" shows beside a host, ask if their line on how to find them is still right, then press "Still right" or write the new one.
 
 What not to say to hosts: that members are checked or vetted, a number of members we do not have, or that Turnout will bring a certain number of people.

@@ -33,10 +33,12 @@ const PAGES_ON_DISK = 50;
  */
 function pagesToKeep(queries: DehydratedQuery[], now: number): Set<DehydratedQuery> {
   const start = (query: DehydratedQuery) => (query.state.data as ApiEventDetail).starts_at_local;
+  const recent = (query: DehydratedQuery) => {
+    const { ends_at } = query.state.data as ApiEventDetail;
+    return start(query) >= istDate(now - DAY_MS) || (ends_at !== null && Date.parse(ends_at) >= now - DAY_MS);
+  };
   const gone = ({ state }: DehydratedQuery) => isApiError(state.error) && state.error.kind === "not_found";
-  const pages = queries.filter(
-    (query) => keyStartsWith(query.queryKey, queryKeys.eventDetails()) && start(query) >= istDate(now - DAY_MS) && !gone(query),
-  );
+  const pages = queries.filter((query) => keyStartsWith(query.queryKey, queryKeys.eventDetails()) && recent(query) && !gone(query));
   return new Set(pages.sort((a, b) => (start(a) < start(b) ? -1 : 1)).slice(0, PAGES_ON_DISK));
 }
 

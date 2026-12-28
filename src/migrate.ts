@@ -111,7 +111,7 @@ export const STEPS: readonly ((db: Database) => void)[] = [
     `);
   },
   // 4. What the evening is like and how to find the host, on the organiser, and the event's own line (2026-12-28). A fresh file has them
-  // from the base. `find_us` comes before `find_us_checked_at`, whose CHECK reads it.
+  // from the base. `find_us` comes before the two columns whose CHECK reads it.
   (db) => {
     for (const [table, column, check] of [
       ["organiser", "food", "food IS NULL OR food IN ('veg_only', 'veg_available', 'none')"],
@@ -122,6 +122,11 @@ export const STEPS: readonly ((db: Database) => void)[] = [
       ["event", "find_us", "find_us IS NULL OR length(find_us) BETWEEN 1 AND 120"],
     ] as const) {
       if (!hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT CHECK (${check})`);
+    }
+    if (!hasColumn(db, "organiser", "find_us_venue_id")) {
+      db.exec(
+        "ALTER TABLE organiser ADD COLUMN find_us_venue_id TEXT REFERENCES venue(id) CHECK ((find_us_venue_id IS NULL) = (find_us IS NULL))",
+      );
     }
   },
 ];

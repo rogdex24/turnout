@@ -332,7 +332,7 @@ const GUIDE_HOSTS = {
       food: "veg_available",
       alcohol: "none",
       takingPart: "watch_ok",
-      findUs: "The long table by the yellow lamp. Ask for board games.",
+      findUs: { line: "The long table by the yellow lamp. Ask for board games.", at: "madhapur" },
     },
   },
   run: {
@@ -374,7 +374,8 @@ function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
     Object.entries(GUIDE_HOSTS).map(([key, host]) => {
       // Invariant: the name gives a slug, so resolveOrganiserId always returns an id.
       const id = resolveOrganiserId(db, host.name, at) as string;
-      updateOrganiser(db, id, { ...host.fields, languages: [...host.fields.languages] }, at);
+      const findUs = "findUs" in host.fields ? { line: host.fields.findUs.line, venueId: venueIds[host.fields.findUs.at] } : null;
+      updateOrganiser(db, id, { ...host.fields, languages: [...host.fields.languages], findUs }, at);
       // A line an earlier run wrote may be too old to show.
       confirmFindUs(db, id, at);
       db.query(

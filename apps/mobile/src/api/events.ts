@@ -95,8 +95,16 @@ export function fetchEvent(api: ApiClient, eventId: string): Promise<ApiEventDet
   });
 }
 
-/** One event. The server answers 404 for an event that is gone, which the screen reads as "not found". */
-export const eventDetailQuery = (api: ApiClient, eventId: string) => ({
-  queryKey: queryKeys.eventDetail(eventId),
-  queryFn: () => fetchEvent(api, eventId),
-});
+/**
+ * One event. The server answers 404 for an event that is gone, which the screen reads as "not found". A link opens it by its slug, and Saved and
+ * the lists by its id, so the answer is kept under the id too: with no signal it is found from either.
+ */
+export const eventDetailQuery = (api: ApiClient, eventId: string) =>
+  queryOptions({
+    queryKey: queryKeys.eventDetail(eventId),
+    queryFn: async ({ client }) => {
+      const event = await fetchEvent(api, eventId);
+      if (event.id !== eventId) client.setQueryData(queryKeys.eventDetail(event.id), event);
+      return event;
+    },
+  });

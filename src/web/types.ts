@@ -108,7 +108,7 @@ export interface NewcomerDetails {
   food: string | null;
   alcohol: string | null;
   takingPart: string | null;
-  /** The event's own line, else the host's while it is fresh (`findUsFreshSince`). */
+  /** The event's own line, else the host's while it is fresh (`findUsFreshSince`) and the event is at the place it is about. */
   findUs: string | null;
   /** JSON array of language names. */
   languages: string;

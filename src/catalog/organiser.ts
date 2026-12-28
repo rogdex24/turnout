@@ -58,9 +58,10 @@ CREATE TABLE IF NOT EXISTS organiser (
   food TEXT CHECK (food IS NULL OR food IN (${quoted(FOODS)})),
   alcohol TEXT CHECK (alcohol IS NULL OR alcohol IN (${quoted(ALCOHOLS)})),
   taking_part TEXT CHECK (taking_part IS NULL OR taking_part IN (${quoted(TAKING_PARTS)})),
-  -- One public line on how to find the host at the door, and when the operator last knew it to be right.
+  -- One public line on how to find the host at the door, when the operator last knew it to be right, and the venue it is about.
   find_us TEXT CHECK (find_us IS NULL OR length(find_us) BETWEEN 1 AND ${FIND_US_MAX}),
   find_us_checked_at TEXT CHECK ((find_us_checked_at IS NULL) = (find_us IS NULL)),
+  find_us_venue_id TEXT REFERENCES venue(id) CHECK ((find_us_venue_id IS NULL) = (find_us IS NULL)),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
@@ -138,10 +139,11 @@ export interface OrganiserFields {
   food?: Food | null;
   alcohol?: Alcohol | null;
   takingPart?: TakingPart | null;
-  findUs?: string | null;
+  /** The line and the venue it is about, which are only ever written together. */
+  findUs?: { line: string; venueId: string } | null;
 }
 
-const COLUMNS: Record<keyof OrganiserFields, string> = {
+const COLUMNS: Record<Exclude<keyof OrganiserFields, "findUs">, string> = {
   name: "name",
   instagram: "instagram",
   website: "website",
@@ -154,10 +156,9 @@ const COLUMNS: Record<keyof OrganiserFields, string> = {
   food: "food",
   alcohol: "alcohol",
   takingPart: "taking_part",
-  findUs: "find_us",
 };
 
-const toColumn = (key: keyof OrganiserFields, value: unknown): string | number | null =>
+const toColumn = (key: keyof typeof COLUMNS, value: unknown): string | number | null =>
   key === "isPartner" ? (value ? 1 : 0) : key === "languages" ? JSON.stringify(value) : (value as string | null);
 
 /** An operator creates a host by hand. The slug is fixed from then on, because sync finds a host by it. Null when the slug is taken. */
@@ -172,17 +173,22 @@ export function createOrganiser(db: Database, slug: string, fields: OrganiserFie
 }
 
 /**
- * False when there is no such organiser. A new `findUs` line counts as checked now. The same line sent again does not: the form sends
+ * False when there is no such organiser. A new `findUs` line or place counts as checked now. The same ones sent again do not: the form sends
  * every field, so saving another one must not vouch for it.
  */
 export function updateOrganiser(db: Database, id: string, fields: OrganiserFields, nowIso: string): boolean {
-  const keys = (Object.keys(fields) as (keyof OrganiserFields)[]).filter((key) => fields[key] !== undefined);
+  const keys = (Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).filter((key) => fields[key] !== undefined);
   const sets = keys.map((key) => `${COLUMNS[key]} = ?`);
   const values = keys.map((key) => toColumn(key, fields[key]));
   if (fields.findUs !== undefined) {
     // Every right side reads the row as it was before the update.
-    sets.push("find_us_checked_at = CASE WHEN find_us IS ? THEN find_us_checked_at ELSE ? END");
-    values.push(fields.findUs, fields.findUs === null ? null : nowIso);
+    sets.push(
+      "find_us = ?",
+      "find_us_venue_id = ?",
+      "find_us_checked_at = CASE WHEN find_us IS ? AND find_us_venue_id IS ? THEN find_us_checked_at ELSE ? END",
+    );
+    const said = fields.findUs === null ? [null, null] : [fields.findUs.line, fields.findUs.venueId];
+    values.push(...said, ...said, fields.findUs === null ? null : nowIso);
   }
   return db.query(`UPDATE organiser SET ${[...sets, "updated_at = ?"].join(", ")} WHERE id = ?`).run(...values, nowIso, id).changes > 0;
 }

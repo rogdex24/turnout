@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { BASELINE_APPLICATION_ID, migrate, STEPS, schemaVersion } from "../src/migrate.js";
 import { addNotice } from "../src/social/notices.js";
@@ -222,7 +223,7 @@ test("step 4 lets a host say what the evening is like and how to find them, and 
   // As version 3 left the file.
   const views = ["event_summary", "listable_event", "gone_event"].map((name) => viewSql(db, name)!); // all exist after migrate
   db.exec("DROP VIEW gone_event; DROP VIEW listable_event; DROP VIEW event_summary; ALTER TABLE event DROP COLUMN find_us");
-  for (const column of ["find_us_checked_at", "find_us", "taking_part", "alcohol", "food"]) {
+  for (const column of ["find_us_venue_id", "find_us_checked_at", "find_us", "taking_part", "alcohol", "food"]) {
     db.exec(`ALTER TABLE organiser DROP COLUMN ${column}`);
   }
   for (const sql of views) db.exec(sql);
@@ -230,7 +231,11 @@ test("step 4 lets a host say what the evening is like and how to find them, and 
   migrate(db);
   expect(schemaVersion(db)).toBe(STEPS.length);
   expect(
-    db.query("SELECT name, newcomer_note, skill_level, food, alcohol, taking_part, find_us, find_us_checked_at FROM organiser").all(),
+    db
+      .query(
+        "SELECT name, newcomer_note, skill_level, food, alcohol, taking_part, find_us, find_us_checked_at, find_us_venue_id FROM organiser",
+      )
+      .all(),
   ).toEqual([
     {
       name: "Board Room Club",
@@ -241,6 +246,7 @@ test("step 4 lets a host say what the evening is like and how to find them, and 
       taking_part: null,
       find_us: null,
       find_us_checked_at: null,
+      find_us_venue_id: null,
     },
   ]);
   expect(db.query("SELECT id, newcomer_note, find_us FROM event_summary").all()).toEqual([
@@ -253,14 +259,17 @@ test("step 4 lets a host say what the evening is like and how to find them, and 
     "organiser SET taking_part = 'no'",
     "organiser SET find_us = 'The long table'",
     `organiser SET find_us_checked_at = '${at}'`,
+    `organiser SET find_us = 'A line about no place', find_us_checked_at = '${at}'`,
     `organiser SET find_us = '${"x".repeat(121)}', find_us_checked_at = '${at}'`,
     "event SET find_us = ''",
   ]) {
     expect(() => db.exec(`UPDATE ${bad}`)).toThrow("CHECK");
   }
-  db.exec(
-    `UPDATE organiser SET food = 'veg_only', alcohol = 'none', taking_part = 'watch_ok', find_us = 'x', find_us_checked_at = '${at}'`,
-  );
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  db.query(
+    "UPDATE organiser SET food = 'veg_only', alcohol = 'none', taking_part = 'watch_ok', find_us = 'x', find_us_checked_at = ?, find_us_venue_id = ?",
+  ).run(at, venueId);
+  expect(() => db.exec("UPDATE organiser SET find_us_venue_id = 'nowhere'")).toThrow("FOREIGN KEY");
   migrate(db);
   db.close();
 });

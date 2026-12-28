@@ -580,6 +580,7 @@ interface OrganiserRow {
   alcohol: Alcohol | null;
   takingPart: TakingPart | null;
   findUs: string | null;
+  findUsVenueId: string | null;
   /** 1 when the line is too old to show members, so the operator has to ask the host again. */
   findUsStale: number;
   updatedAt: string;
@@ -604,6 +605,7 @@ export function listOrganisers(db: Database, now: Date) {
       `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
               o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
               o.food, o.alcohol, o.taking_part AS takingPart, o.find_us AS findUs,
+              o.find_us_venue_id AS findUsVenueId,
               o.find_us IS NOT NULL AND o.find_us_checked_at < ?2 AS findUsStale, o.updated_at AS updatedAt,
               (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active' AND e.starts_at >= ?1) AS upcomingEvents
        FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
@@ -616,9 +618,19 @@ export function listOrganisers(db: Database, now: Date) {
        FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
     )
     .all(today) as SeriesRow[];
+  // Where each host's events have been: the places their line on how to find them can be about.
+  const places = db
+    .prepare(
+      `SELECT e.organiser_id AS organiserId, v.id AS value, v.name AS label FROM event e JOIN venue v ON v.id = e.venue_id
+       WHERE e.organiser_id IS NOT NULL
+       UNION SELECT o.id, v.id, v.name FROM organiser o JOIN venue v ON v.id = o.find_us_venue_id
+       ORDER BY label, value`,
+    )
+    .all() as { organiserId: string; value: string; label: string }[];
   return {
     organisers: organisers.map((row) => ({
       ...row,
+      places: places.filter((place) => place.organiserId === row.id),
       isPartner: row.isPartner === 1,
       findUsStale: row.findUsStale === 1,
       languages: parseList(row.languages).map(String),
@@ -673,7 +685,8 @@ const organiserFields = {
   food: z.enum(FOODS).nullable(),
   alcohol: z.enum(ALCOHOLS).nullable(),
   takingPart: z.enum(TAKING_PARTS).nullable(),
-  findUs: findUsLine,
+  /** The line and the venue it is about. An event anywhere else does not show it. */
+  findUs: z.strictObject({ line: findUsLine.pipe(z.string("write the line")), venueId: z.string().trim().min(1).max(100) }).nullable(),
 };
 
 const organiserUpdate = z.strictObject(organiserFields).partial();
@@ -688,17 +701,24 @@ const organiserCreate = z.strictObject({
     .optional(),
 });
 
+function knownPlace(db: Database, findUs: { venueId: string } | null | undefined) {
+  if (findUs && !db.query("SELECT 1 FROM venue WHERE id = ?").get(findUs.venueId)) throw new HttpError(404, "no such venue");
+}
+
 export function createOrganiserAction(db: Database, body: unknown, now: Date) {
   const { slug, ...fields } = parseBody(organiserCreate, body);
   const chosen = slug ?? organiserSlug(fields.name);
   if (!chosen) throw bad("that name gives no slug; set one");
+  knownPlace(db, fields.findUs);
   const id = createOrganiser(db, chosen, fields, now.toISOString());
   if (id === null) throw new HttpError(409, `the slug ${chosen} is taken`);
   return { id, slug: chosen };
 }
 
 export function updateOrganiserAction(db: Database, id: string, body: unknown, now: Date) {
-  if (!updateOrganiser(db, id, parseBody(organiserUpdate, body), now.toISOString())) throw new HttpError(404, "no such organiser");
+  const fields = parseBody(organiserUpdate, body);
+  knownPlace(db, fields.findUs);
+  if (!updateOrganiser(db, id, fields, now.toISOString())) throw new HttpError(404, "no such organiser");
   return { id };
 }
 

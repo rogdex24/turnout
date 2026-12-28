@@ -1440,10 +1440,10 @@ What the evening is like, and how to find them. Rows of the going-alone card, ea
   "You can just watch" or "Everyone joins in". They are facts: no praise, no color and no warning sign. A fact the host has not given has
   no row, and nothing says that it is missing.
 - "How to find them" is the host's own line ("The long table by the yellow lamp"), first of the rows. It is gone once the event is over,
-  and when the operator has not asked the host for 60 days.
+  when the operator has not asked the host for 60 days, and on an event at another place than the one the line is about.
 - On the day of the event (India time), until it ends, that line leaves the going-alone card for a card of its own right above the ticket stub:
   the pin on a raised disc, the label in `label`, muted, and the line in `title`. The low light is on behind the disc, because this is the one
-  thing to read at the door. It stands still and adds no button. It opens with no signal, from the copy the phone kept.
+  thing to read at the door. It stands still and adds no button. It opens with no signal, from the copy the phone kept, for 14 days after the app was last used.
 - The host's page in the app has the facts as lines of its going-alone card, and no line about finding them, because that is about one date.
 
 Changed or called off. Someone going alone has nobody to warn them, so the page says it. Every line below is the neutral note

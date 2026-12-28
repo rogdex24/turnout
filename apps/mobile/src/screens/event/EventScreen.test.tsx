@@ -681,7 +681,7 @@ describe("an event the phone has in a list", () => {
     await act(async () => read.release());
   });
 
-  it("says how to find the host with no signal after a cold start, on the day", async () => {
+  it("says how to find the host with no signal after a cold start, on the day, from the page they opened two days before", async () => {
     const door = Date.parse("2026-10-30T19:30:00+05:30");
     now.mockReturnValue(door);
     const last = testQueryClient();
@@ -690,7 +690,7 @@ describe("an event the phone has in a list", () => {
     const cacheStore = memoryKv();
     const persister = createCachePersister(cacheStore, { throttleMs: 0 });
     const clientState = dehydrate(last, dehydrateOptions);
-    void persister.persistClient({ timestamp: door, buster: cacheBuster("0.0.0-test", TEST_USER), clientState });
+    void persister.persistClient({ timestamp: door - 2 * 86_400_000, buster: cacheBuster("0.0.0-test", TEST_USER), clientState });
     await settle();
     const app = await open({ [DETAIL]: new Error("no network") }, { cacheStore });
     expect(await screen.findByTestId("event-find-them")).toHaveTextContent(/The long table by the yellow lamp/);

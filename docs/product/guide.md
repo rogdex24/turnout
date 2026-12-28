@@ -40,7 +40,7 @@ To build for launch, in order:
    - What happens when you arrive alone (who greets you, are you seated or partnered).
    - Skill level and what to bring.
    - Food (vegetarian only, vegetarian available, none), whether alcohol is served, and whether you can just watch or everyone joins in. Plain facts the host gave us, never guessed from a title.
-   - How to find them at the door, in one line, with a line of its own for a date when the place changes. On the day it is the first practical thing on the event page. We ask the host again every 60 days, because a landmark that moved is worse than none.
+   - How to find them at the door, in one line, with a line of its own for a date when the place changes. On the day it is the first practical thing on the event page. We ask the host again every 60 days, because a landmark that moved is worse than none. The line is about one place, so the host's events anywhere else do not show it.
    - Typical group size, how many come alone, the age and gender mix if the host shares it.
    - Language, and whether the format is structured or free-flowing.
 3. **Recurring events (series).** "Every Saturday, 4 pm" is one series with many dates. Members follow a series or a host and hear when the next date is posted.

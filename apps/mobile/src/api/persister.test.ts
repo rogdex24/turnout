@@ -80,6 +80,15 @@ describe("event pages on disk", () => {
     expect(kept(client)).toEqual(["last-night", "tonight", "a-day-with-no-time", undefined]);
   });
 
+  it("keeps an event of several days until it is over", () => {
+    const client = testQueryClient();
+    const days = (id: string, ends_at: string) =>
+      client.setQueryData(queryKeys.eventDetail(id), eventDetailFixture({ id, starts_at_local: "2026-10-27T10:00:00+05:30", ends_at }));
+    days("still-on", "2026-10-31T14:00:00.000Z");
+    days("over", "2026-10-28T14:00:00.000Z");
+    expect(kept(client)).toEqual(["still-on"]);
+  });
+
   it("drops a page the server has since said is gone", async () => {
     const client = testQueryClient();
     page(client, "tonight", "2026-10-30T20:00:00+05:30");

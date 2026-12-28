@@ -9,12 +9,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WhatsAppMessage } from "@/components/whatsapp-message";
 import { request, useApi } from "../api";
+import { NONE } from "../lib/choice";
 import { hostQuestions } from "../lib/host-questions";
 import { Link } from "../router";
 import type { EventDetail, Organiser, OrganisersResponse, Series } from "../types";
-
-/** Radix Select has no empty value, so "no choice" is this. */
-const NONE = "none";
 
 const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   // biome-ignore lint/a11y/noLabelWithoutControl: every caller passes the control as children, which the rule cannot see.
@@ -71,13 +69,16 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
   const [alcohol, setAlcohol] = useState<string>(organiser.alcohol ?? NONE);
   const [takingPart, setTakingPart] = useState<string>(organiser.takingPart ?? NONE);
   const [findUs, setFindUs] = useState(organiser.findUs ?? "");
+  const [findUsPlace, setFindUsPlace] = useState(
+    organiser.findUsVenueId ?? (organiser.places.length === 1 ? organiser.places[0]!.value : NONE), // the length says it is there
+  );
   return (
     <EditDialog
       trigger="Edit"
       title={`Edit ${organiser.name}`}
       description="What a newcomer reads on the event and host pages. Sync never changes these."
       path={`/api/organisers/${organiser.id}`}
-      disabled={!name.trim()}
+      disabled={!name.trim() || (findUs.trim() !== "" && findUsPlace === NONE)}
       saved={saved}
       body={() => ({
         name,
@@ -95,7 +96,7 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
         food: food === NONE ? null : food,
         alcohol: alcohol === NONE ? null : alcohol,
         takingPart: takingPart === NONE ? null : takingPart,
-        findUs,
+        findUs: findUs.trim() ? { line: findUs, venueId: findUsPlace } : null,
       })}
     >
       <Field label="Name">
@@ -137,6 +138,9 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
       </Field>
       <Field label="How to find them at the door, in one line. Everyone can see it, so no phone number or email">
         <Input value={findUs} maxLength={120} onChange={(e) => setFindUs(e.target.value)} placeholder="The long table by the yellow lamp" />
+      </Field>
+      <Field label="The place that line is about. Their events anywhere else do not show it">
+        <Choice value={findUsPlace} onChange={setFindUsPlace} options={organiser.places} none="Pick the place" />
       </Field>
       <section>
         <h3 className="mb-1 text-xs">Questions to send the host</h3>
@@ -208,6 +212,11 @@ export function OrganisersPage() {
       cell: (organiser) => (
         <div className="space-y-1">
           <div>{organiser.findUs ?? "-"}</div>
+          {organiser.findUs && (
+            <div className="text-muted-foreground text-xs">
+              At {organiser.places.find((place) => place.value === organiser.findUsVenueId)?.label}
+            </div>
+          )}
           {organiser.findUsStale && (
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">Ask again</Badge>

@@ -3,8 +3,12 @@ import { isApiError } from "../model/apiError";
 import type { Connectivity } from "./connectivity";
 import { STALE_TIMES } from "./keys";
 
-/** Kept in memory at least as long as the disk cache is kept, or a restored query would be collected the moment it loads. */
-export const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/**
+ * How long the disk cache is good for after the app was last used. A page opened on Thursday is read at the door on Saturday, with no signal, so
+ * it covers the days between planning and going. Everything restored is asked for again once there is a network. Kept in memory as long,
+ * or a restored query would be collected. A timer holds at most 24.8 days.
+ */
+export const CACHE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 /** Offline and server errors are worth another go; a 4xx will answer the same way again. */
 export function shouldRetry(failureCount: number, error: unknown): boolean {

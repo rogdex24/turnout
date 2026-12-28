@@ -3,6 +3,7 @@ import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
 import { LIVE_LISTING_SQL, MANUAL_SOURCE } from "../catalog/listability.js";
 import { findUsFreshSince } from "../catalog/organiser.js";
+import { readPlace, sameDoor } from "../catalog/place.js";
 import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
 import { findTag, TAG_FACETS, TAGS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
@@ -321,21 +322,28 @@ export function lastChecked(db: Database, eventId: string): string | null {
   return row.at;
 }
 
-/** The newcomer details for a listed event. The event's note and findUs line override its host's. */
+/**
+ * The newcomer details for a listed event. The event's note and findUs line override its host's. The host's line is about one venue,
+ * so an event somewhere else goes without: no line is better than a landmark that is not there.
+ */
 export function loadNewcomerDetails(db: Database, eventId: string, now: Date): NewcomerDetails {
-  return db
+  const { eventLine, hostLine, lineVenueId, venueId, ...details } = db
     .prepare(
       `SELECT o.id AS organiserId, o.name AS organiserName, o.slug AS organiserSlug, o.instagram, o.website,
               COALESCE(e.newcomer_note, o.newcomer_note) AS newcomerNote, o.skill_level AS skillLevel,
               o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, COALESCE(o.languages, '[]') AS languages,
               o.food, o.alcohol, o.taking_part AS takingPart,
-              COALESCE(e.find_us, CASE WHEN o.find_us_checked_at >= ?2 THEN o.find_us END) AS findUs,
+              e.find_us AS eventLine, CASE WHEN o.find_us_checked_at >= ?2 THEN o.find_us END AS hostLine,
+              o.find_us_venue_id AS lineVenueId, e.venue_id AS venueId,
               CASE WHEN s.state = 'active' THEN s.rule_text END AS repeats,
               CASE WHEN s.state = 'active' THEN s.id END AS seriesId
        FROM event e LEFT JOIN organiser o ON o.id = e.organiser_id LEFT JOIN series s ON s.id = e.series_id
        WHERE e.id = ?1`,
     )
-    .get(eventId, findUsFreshSince(now)) as NewcomerDetails;
+    .get(eventId, findUsFreshSince(now)) as Omit<NewcomerDetails, "findUs"> &
+    Record<"eventLine" | "hostLine" | "lineVenueId" | "venueId", string | null>;
+  const here = hostLine !== null && sameDoor(readPlace(db, lineVenueId), readPlace(db, venueId));
+  return { ...details, findUs: eventLine ?? (here ? hostLine : null) };
 }
 
 /**

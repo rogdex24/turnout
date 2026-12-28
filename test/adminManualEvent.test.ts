@@ -130,7 +130,8 @@ describe("an event added by hand", () => {
     expect(await line()).toBeNull();
     // The host's line comes back into view with one tap once it is old.
     const { id: host } = db.query("SELECT id FROM organiser").get() as { id: string };
-    updateOrganiser(db, host, { findUs: "The gate" }, "2026-01-01T00:00:00.000Z");
+    const { venueId } = db.query("SELECT venue_id AS venueId FROM event").get() as { venueId: string };
+    updateOrganiser(db, host, { findUs: { line: "The gate", venueId } }, "2026-01-01T00:00:00.000Z");
     expect(await line()).toBeNull();
     expect((await send(db, "POST", `/api/organisers/${host}/find-us-checked`, {})).status).toBe(200);
     expect(await line()).toBe("The gate");
