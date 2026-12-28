@@ -19,6 +19,7 @@ import {
   saveEdition,
   setEditionState,
 } from "../catalog/edition.js";
+import { mergedInto } from "../catalog/listability.js";
 import { recordAction } from "../social/operator.js";
 import { addDaysToDate, endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { bad, HttpError, parseBody } from "./api.js";
@@ -128,7 +129,9 @@ export function createEditionAction(db: Database, body: unknown, now: Date) {
 
 /** Saves the whole edition. An event that is new in it must be one the public can see; one that was there stays, so a line can still be corrected. */
 export function saveEditionAction(db: Database, id: string, body: unknown, now: Date) {
-  const content = parseBody(saveBody, body);
+  const sent = parseBody(saveBody, body);
+  // A page that was open while two events were merged still sends the old id.
+  const content = { ...sent, items: sent.items.map((item) => ({ ...item, eventId: mergedInto(db, item.eventId) ?? item.eventId })) };
   return db
     .transaction(() => {
       const edition = needEdition(db, id);

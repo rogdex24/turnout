@@ -107,7 +107,7 @@ describe("useNotificationRouting", () => {
     expect(stale()).toEqual([true, false, false, false]);
   });
 
-  it("reads the event and Saved again when a push says it changed or is off, on arrival and on the tap", async () => {
+  it("reads the event, Saved, the lists, the picks and the places' pages again when a push says it changed or is off, on arrival and on the tap", async () => {
     let arrive: (data: unknown) => Promise<unknown> = async () => undefined;
     const { native, tap } = fakeNative({
       setForegroundHandler: (decide) => {
@@ -115,17 +115,27 @@ describe("useNotificationRouting", () => {
       },
     });
     const app = await open(native);
-    const keys = [queryKeys.eventDetail("e1"), queryKeys.saves(), queryKeys.eventsHome(), queryKeys.reviews("e1")];
+    const old = [
+      queryKeys.eventDetail("e1"),
+      queryKeys.saves(),
+      queryKeys.eventsHome(),
+      queryKeys.eventsList({ organiser: "o1" }),
+      queryKeys.editionsCurrent(),
+      queryKeys.edition("weekend"),
+      queryKeys.place("tank-bund"),
+    ];
+    const keys = [...old, queryKeys.places(), queryKeys.reviews("e1")];
+    const expected = keys.map((_, at) => at < old.length);
     const fill = () => {
       for (const key of keys) app.queryClient.setQueryData(key, {});
     };
     const stale = () => keys.map((key) => app.queryClient.getQueryState(key)?.isInvalidated);
     fill();
     await arrive({ kind: "event_called_off", noticeId: "n1", planId: null, eventId: "e1" });
-    expect(stale()).toEqual([true, true, true, false]);
+    expect(stale()).toEqual(expected);
     fill();
     await act(async () => tap({ kind: "event_changed", noticeId: "n2", planId: null, eventId: "e1" }));
-    expect(stale()).toEqual([true, true, true, false]);
+    expect(stale()).toEqual(expected);
     expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice&changed=1");
   });
 

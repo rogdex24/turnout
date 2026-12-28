@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { isPlaceholderVenueName, normalizeVenueKey } from "./venue.js";
 
 /** Catalog facts shared by primary selection, the public view, sync and admin reasons. */
@@ -15,6 +16,17 @@ export const LIVE_LISTING_SQL = "l.state = 'active' AND s.is_enabled = 1";
 export const HAS_LIVE_LISTING_SQL = `EXISTS (
     SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id
     WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`;
+
+/**
+ * The event that dedupe merged this one into, or null. The app keeps an event's id for weeks, links to it are shared, and the plans for
+ * it move there too. The other one is never merged itself (`ingestion/sync.ts`), so one look is enough.
+ */
+export function mergedInto(db: Database, eventId: string): string | null {
+  const row = db.query("SELECT merged_into AS id FROM event WHERE id = ? AND state = 'delisted'").get(eventId) as {
+    id: string | null;
+  } | null;
+  return row?.id ?? null;
+}
 
 /** The source key of an event the operator adds by hand. */
 export const MANUAL_SOURCE = "manual";

@@ -41,7 +41,7 @@ const LOWERED = 70; // what the transform a section waits in adds to a measure t
 type Measured = { props: { testID?: string } };
 
 /** Lays the page out: each named part at its top and with its height, in the page and, lowered, in the window. */
-async function layOut(places: Record<string, [top: number, height: number]>) {
+async function layOut(places: Record<string, [top: number, height: number]>, parts = Object.keys(places)) {
   const { prototype } = View as unknown as { prototype: Record<"measureLayout" | "measureInWindow", jest.Mock> };
   prototype.measureLayout.mockImplementation(function (this: Measured, _of: unknown, on: (...at: number[]) => void) {
     const [top, height] = places[this.props.testID ?? ""] ?? [0, 0];
@@ -51,7 +51,7 @@ async function layOut(places: Record<string, [top: number, height: number]>) {
     const [top, height] = places[this.props.testID ?? ""] ?? [0, 0];
     on(0, top + LOWERED, 100, height);
   });
-  for (const part of Object.keys(places))
+  for (const part of parts)
     await fireEvent(screen.getByTestId(part, { includeHiddenElements: true }), "layout", {
       nativeEvent: { layout: { x: 0, y: places[part]?.[0], width: 100, height: places[part]?.[1] } },
     });
@@ -93,6 +93,57 @@ it("docks Book at the end of a page that is only just long enough to scroll it a
   expect(screen.getByTestId("event-book-dock")).toBeOnTheScreen();
   await scrollTo(0, WINDOW + 460);
   expect(screen.queryByTestId("event-book-dock")).toBeNull();
+});
+
+describe("a page whose Book starts under the first screen", () => {
+  const FOOT = WINDOW - 12; // where the docked Book ends, on a phone with no home indicator
+  const docked = () => screen.queryByTestId("event-book-dock") !== null;
+  const window = { "event-scroll": [0, WINDOW] as [number, number] };
+
+  it("docks Book from the start, hands over where the docked one stood, and docks it again once Book is gone at the top", async () => {
+    await render(<EventView {...props()} />);
+    expect(docked()).toBe(false);
+    await layOut({ ...window, "event-book-place": [WINDOW + 400, 60] });
+    await scrollTo(0, 3 * WINDOW);
+    expect(docked()).toBe(true);
+    const there = WINDOW + 460 - FOOT;
+    await scrollTo(there - 1, 3 * WINDOW);
+    expect(docked()).toBe(true);
+    await scrollTo(there, 3 * WINDOW);
+    expect(docked()).toBe(false);
+    await scrollTo(WINDOW + 460, 3 * WINDOW);
+    expect(docked()).toBe(true);
+  });
+
+  it("does not dock a Book that is on the first screen, also while the page is pulled down", async () => {
+    await render(<EventView {...props()} />);
+    await layOut({ ...window, "event-book-place": [FOOT - 60, 60] });
+    for (const y of [0, -80, 20]) {
+      await scrollTo(y, 3 * WINDOW);
+      expect(docked()).toBe(false);
+    }
+  });
+
+  it("measures Book again when a line comes in above it", async () => {
+    await render(<EventView {...props()} />);
+    await layOut({ ...window, "event-book-place": [FOOT - 60, 60] });
+    await scrollTo(0, 3 * WINDOW);
+    expect(docked()).toBe(false);
+    // Only the top of the page is laid out again: Book kept its place in the ticket.
+    await layOut({ "event-book-place": [FOOT, 60], "event-top": [0, 2000] }, ["event-top"]);
+    await scrollTo(1, 3 * WINDOW);
+    expect(docked()).toBe(true);
+  });
+
+  it("docks nothing for an event with I'm coming in Book's place, or one that has begun", async () => {
+    for (const over of [{ rsvpAction: <View testID="coming" /> }, { started: true }]) {
+      await render(<EventView {...props(over)} />);
+      await layOut(window);
+      await scrollTo(0, 3 * WINDOW);
+      expect(docked()).toBe(false);
+      await screen.unmount();
+    }
+  });
 });
 
 it("shows the source credit at the end of a page with no Book button, though it stands under the mark", async () => {

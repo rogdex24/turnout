@@ -7,7 +7,7 @@ import { z } from "zod";
 import { leave as copy } from "../copy/leave";
 import { isApiError } from "../model/apiError";
 import { areaLabel } from "../model/eventList";
-import { LEAVE_STEP, type Leave, leaveStart } from "../model/leaveTime";
+import { LEAVE_STEP, type Leave, leaveHolds, leaveStart } from "../model/leaveTime";
 import { istTime, toIstLocal } from "../model/planTime";
 import { isSaved, savesQuery } from "./activity";
 import { bookingQuery } from "./booking";
@@ -121,7 +121,7 @@ function latest(queryClient: QueryClient, eventId: string, leave: Leave): Known 
       starts_at_local: toIstLocal(saved.startsAt) ?? "",
       ends_at: null,
     };
-    hear(saves.dataUpdatedAt, { title: saved.title, start: leaveStart(starts), venue: place(saved.venueName, saved.area) });
+    hear(saves.dataUpdatedAt, { title: saved.title, start: leaveStart(starts, leave), venue: place(saved.venueName, saved.area) });
   }
   if (saves?.data?.gone?.some((entry) => entry.eventId === eventId)) hear(saves.dataUpdatedAt, "gone");
   const home = queryClient.getQueryState<ApiEvent[]>(queryKeys.eventsHome());
@@ -130,11 +130,24 @@ function latest(queryClient: QueryClient, eventId: string, leave: Leave): Known 
   return best === null ? null : (best as { known: Known | "gone" }).known;
 }
 
-function reminderFor(eventId: string, { title, venue }: Known, { start, at }: Leave): Reminder {
+function reminderFor(eventId: string, { title, start, venue }: Known & { start: number }, { at }: Leave): Reminder {
   const { bodies } = copy.reminder;
   const body = bodies[(at / LEAVE_STEP) % bodies.length] ?? bodies[0];
   const time = (ms: number) => istTime(new Date(ms).toISOString());
   return { eventId, at, title: copy.reminder.title(title), body: body({ leaves: time(at), starts: time(start), venue }) };
+}
+
+/** Saved or Home says that the start moved. The page goes by its own answer, so one that still has the old start is read again. */
+function readPageAgain(queryClient: QueryClient, eventId: string, leave: Leave): void {
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.eventDetails(),
+    predicate: ({ state }) => {
+      const event = state.data as ApiEventDetail | undefined;
+      if (event?.id !== eventId || state.isInvalidated) return false;
+      const start = leaveStart(event, leave);
+      return start !== null && leaveHolds(leave, start);
+    },
+  });
 }
 
 const same = (a: Reminder, b: Reminder) => a.at === b.at && a.title === b.title && a.body === b.body;
@@ -169,8 +182,9 @@ function followMerged({ prefs, queryClient }: LeaveParts): void {
 
 /**
  * Makes the phone's reminders agree with what is stored and with the newest this phone has heard. A time goes when the event has begun,
- * is called off or gone, or the plan for it is taken back. One set for another start stays stored without a reminder, so the event page
- * can say that the start changed. A reminder nothing explains is cancelled, whoever left it.
+ * is called off or gone, or the plan for it is taken back. A start that moved so little that nobody is told keeps it, and the reminder
+ * says the new start. One set for another start stays stored without a reminder, so the event page can say that the start changed. A
+ * reminder nothing explains is cancelled, whoever left it.
  */
 export async function syncLeaveReminders({ api, prefs, queryClient }: LeaveParts, native: ReminderNative, now: number): Promise<void> {
   followMerged({ api, prefs, queryClient });
@@ -201,8 +215,10 @@ export async function syncLeaveReminders({ api, prefs, queryClient }: LeaveParts
       if (!reads.booking) void queryClient.prefetchQuery(bookingQuery(api, id));
       if (!reads.rsvp) void queryClient.prefetchQuery(rsvpQuery(api, id));
     }
-    if (known && known.start !== leave.start) continue;
-    wanted.set(id, known && reminderFor(id, known, leave));
+    const start = known?.start ?? null;
+    if (known === null) wanted.set(id, null);
+    else if (start !== null && leaveHolds(leave, start)) wanted.set(id, reminderFor(id, { ...known, start }, leave));
+    else readPageAgain(queryClient, id, leave);
   }
 
   const held = new Map((await native.scheduled()).map((reminder) => [reminder.eventId, reminder]));

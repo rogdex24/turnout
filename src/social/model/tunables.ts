@@ -120,14 +120,14 @@ export interface Tunables {
   memberOpensPerTargetDay: number;
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
-  /** When members hear that an event they plan to go to moved or is called off (`eventChange.ts`). */
+  /** When members hear that an event they plan to go to moved or is called off (`eventChanges.ts`). */
   eventChange: {
     /** The new value has to hold this long first, so a slip or a source that flips between two values is not told. */
     settleMinutes: number;
     /** Once members were told, a further change of time or place waits until this long after. */
     againMinutes: number;
-    /** A start that moves by less than this is not told. */
-    smallMoveMinutes: number;
+    /** A saved event's reminder waits for a change that is about to be told, but goes out by itself this long before the start. */
+    reminderByMinutes: number;
   };
   /** The first names of members coming alone (with tell_host) reach the host's team from this many hours before the event. */
   hostNamesLeadHours: number;
@@ -229,7 +229,7 @@ export const DEFAULT_TUNABLES: Tunables = {
   },
   memberOpensPerTargetDay: 20,
   eventReminderHours: 24,
-  eventChange: { settleMinutes: 5, againMinutes: 30, smallMoveMinutes: 15 },
+  eventChange: { settleMinutes: 5, againMinutes: 30, reminderByMinutes: 30 },
   hostNamesLeadHours: 24,
   noticeStaleMinutes: {
     ticket_approved: 6 * 60,

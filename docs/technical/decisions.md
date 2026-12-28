@@ -1288,6 +1288,8 @@ A member who saved an event, said "I'm coming" or "I'm going alone", or answered
   change. That needs no new data about anyone. Events people already plan for start from today's values, so the first run tells nobody.
 - **A new value is told after 5 minutes, and a second move not before 30 minutes after the first** (`tunables.eventChange`). Dedupe can
   switch between two listings and back, and an operator can slip. Called off, and on again, wait only the 5 minutes.
+- **One push for one change.** The reminder of an event waits while a change is about to be told, and the notice of a change then stands for the reminder when the event starts within 24 hours.
+  It waits until 30 minutes before the start at most (`reminderByMinutes`), so a source that keeps flipping cannot hold it back for good.
 - **Quiet changes.** A start that moves by less than 15 minutes, measured from what was told, so small moves add up. A day that gets a
   time or loses it. The end, the price. A new venue row for the same place: exact points within 100 m, or a similar name in the same
   area and not more than 1 km apart. A listing that rolls on to its next date after the start has passed.
@@ -1302,7 +1304,8 @@ A member who saved an event, said "I'm coming" or "I'm going alone", or answered
 - **A move to another day keeps the event.** Luma, District and MeraEvents have no slot id, so we use the day of the start. A record with
   one date, whose only other date was still to come, takes its listing along. Sources with their own slot ids are left alone: to
   them a new id is another occasion, not a move.
-- **An event that dedupe merges into another points at it** (`event.merged_into`). The ticker tells its members what moved, and moves their
+- **An event that dedupe merges into another points at it** (`event.merged_into`). Its old page and calendar file lead to the other one with a 302, and a pick of it
+  is a pick of the other one (`editionPicks`). A `/go/<old id>` link stays a 404: only an event's own page makes one, and that page has moved. The ticker tells its members what moved, and moves their
   plans to the event that stays. "Tell the host" does not go along to another host.
 - **A site that drops a listing has not called the event off.** Saved says it is no longer listed. There is no push and no page.
 - **`GET /api/events/:id` stays a 404 for a called-off event unless the caller sends `?called_off=1`.** An app from before this change
@@ -1437,6 +1440,10 @@ What it does is in `docs/product/guide.md`, and the evidence in `docs/product/fe
 - **One sync makes the phone agree with what is known.** It compares the stored times with the newest copy among the event page, Saved and Home, and with the plan, then cancels
   and schedules the difference. It can run at any moment and any number of times. A failed read changes nothing.
 - **A moved start keeps the old entry without a reminder,** so the page can say that the start changed. Called off, gone, begun or no plan deletes it.
+- **What counts as moved is the server's rule** (`sameStart` in `packages/contract/eventStart.ts`), or the phone would drop a reminder over a move nobody is told of. The entry keeps
+  the start the time was set for, so small moves add up, and the card and the sync work it out from the same two values whichever answer comes first. The server measures
+  from what it last told, which is at most a small move away from that start. Between the two, a move of 15 minutes or a little more can reach the phone without a notice, and then the card says so.
+  When Saved or Home brings a real move first, the sync has the event's page read again.
 - **An event page is asked for again** at each start and return while a time is set, one read for each event.
 - **The reminder is shaped like the server's `event_reminder`,** with its own `noticeId`, so a tap goes through the routing there is. That tap is not counted: `notification_opened` would
   say when someone leaves. The page it opens counts one view as any opened event does, with the source `saved`. As `notice` it would stand out, and it would add to a host's

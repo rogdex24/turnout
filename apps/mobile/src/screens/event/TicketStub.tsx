@@ -2,7 +2,7 @@ import type { ApiEventDetail } from "@turnout/contract/events";
 import { type TicketPrice, ticketPrices } from "@turnout/contract/price";
 import { colors, springs } from "@turnout/design-tokens";
 import { ArrowSquareOut, BookmarkSimple } from "phosphor-react-native";
-import { type ComponentRef, type ReactNode, useRef } from "react";
+import type { ComponentRef, ReactNode, RefObject } from "react";
 import { View } from "react-native";
 import Animated, {
   type SharedValue,
@@ -25,7 +25,7 @@ import { EDGE } from "@/ui/IconWell";
 import { LitToggle } from "@/ui/LitToggle";
 import { Button } from "@/ui/primitives/Button";
 import { Text } from "@/ui/primitives/Text";
-import { Section, usePlace } from "./page";
+import { Section } from "./page";
 
 const { stage } = colors.dark;
 
@@ -144,8 +144,9 @@ export function BookButton({ url, source, clock, onBook, testID }: BookButtonPro
 export interface TicketStubProps {
   event: ApiEventDetail;
   clock: SharedValue<number>;
-  /** The foot of the Book button, from the top of the page. The page docks a second one once it is out of view. */
-  bookFoot: SharedValue<number | null>;
+  /** The Book button. The page measures it, and docks a second one while it is out of view. */
+  book: RefObject<ComponentRef<typeof View> | null>;
+  onBookLayout: () => void;
   saved: boolean;
   started: boolean;
   bookingAnswer?: ReactNode;
@@ -156,9 +157,18 @@ export interface TicketStubProps {
 }
 
 /** The ticket stub: venue, price and the tickets by name over a tear line, then Book (opens the browser tab) or "I'm coming", and Save until the event starts. */
-export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnswer, rsvpAction, onBook, onToggleSave }: TicketStubProps) {
-  const book = useRef<ComponentRef<typeof View>>(null);
-  const onBookLayout = usePlace(book, (_top, foot) => bookFoot.set(foot));
+export function TicketStub({
+  event,
+  clock,
+  book,
+  onBookLayout,
+  saved,
+  started,
+  bookingAnswer,
+  rsvpAction,
+  onBook,
+  onToggleSave,
+}: TicketStubProps) {
   const ticketUrl = safeWebUrl(event.ticket_url);
   return (
     <Section testID="event-ticket">
@@ -201,6 +211,8 @@ export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnsw
 
 /** The room the docked Book takes at the foot of the page, over the home indicator. */
 export const DOCK = 84;
+/** What stays free under it. */
+export const dockFoot = (bottomInset: number) => Math.max(bottomInset, 12);
 
 /** Book again at the foot of the page while the ticket's own is out of view. */
 export function BookDock(props: Omit<BookButtonProps, "testID">) {
@@ -210,7 +222,7 @@ export function BookDock(props: Omit<BookButtonProps, "testID">) {
       className="absolute inset-x-0 bottom-0 px-4 pt-7"
       pointerEvents="box-none"
       style={{
-        paddingBottom: Math.max(bottom, 12),
+        paddingBottom: dockFoot(bottom),
         backgroundImage: `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.92)} 30%)`,
       }}
       entering={SlideInDown.springify().damping(17).stiffness(150)}

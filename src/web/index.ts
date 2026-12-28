@@ -40,6 +40,7 @@ import {
   venuePage,
 } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
+import { mergedPath } from "./queries.js";
 import { termsPage } from "./terms.js";
 import type { NowFn, OnView } from "./types.js";
 
@@ -147,6 +148,16 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/tools\/list_venues$/, ({ db, url, now }) => listVenuesTool(db, url, now)],
   [/^\/tools\/list_areas$/, ({ db, now }) => listAreasTool(db, now)],
 
+  // The page and the calendar file of an event that dedupe merged into another. Its old address was shared, so it leads to the other one.
+  [
+    /^\/e\/([^/]+?)(\.ics|)$/,
+    ({ db, url, now, params }) => {
+      const moved = mergedPath(db, params[0], now);
+      if (moved === null) return null;
+      const headers = { location: moved + params[1] + url.search, "access-control-allow-origin": "*" };
+      return new Response(null, { status: 302, headers });
+    },
+  ],
   [/^\/e\/([^/]+)\.ics$/, ({ db, url, now, params }) => eventIcs(db, params[0], url.origin, now)],
   [/^\/v\/([^/]+)$/, ({ db, url, now, params }) => venuePage(db, url, now, params[0])],
   [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],

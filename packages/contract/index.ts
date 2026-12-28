@@ -19,6 +19,7 @@ export * from "./app/stats.js";
 export * from "./app/thread.js";
 export * from "./category.js";
 export * from "./editions.js";
+export * from "./eventStart.js";
 export * from "./events.js";
 export * from "./geo.js";
 export * from "./gettingHome.js";

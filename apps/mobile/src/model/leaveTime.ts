@@ -1,3 +1,4 @@
+import { sameStart } from "@turnout/contract/eventStart";
 import type { ApiEvent } from "@turnout/contract/events";
 import { dayOnly } from "./eventTime";
 import { istDay, istTime } from "./planTime";
@@ -14,23 +15,36 @@ const FURTHEST = 4 * HOUR;
 
 const down = (at: number) => Math.floor(at / LEAVE_STEP) * LEAVE_STEP;
 
-/** What the person agreed to, and the start they agreed it for. */
+/** What the person agreed to, and the start they agreed it for. That start stays as it was, so small moves add up, as on the server. */
 export interface Leave {
   start: number;
   at: number;
 }
 
 /**
+ * Whether a time still stands for an event that now starts at `start`: the server tells nobody of a move this small, so the phone keeps
+ * the reminder too. `isAllDay`: the listing has lost its clock time.
+ */
+export function leaveHolds(leave: Leave, start: number, isAllDay = false): boolean {
+  const time = (ms: number, allDay: boolean) => ({ startsAt: new Date(ms).toISOString(), isAllDay: allDay });
+  return sameStart(time(leave.start, false), time(start, isAllDay)) && (isAllDay || leave.at < start);
+}
+
+/**
  * The start someone can leave for, or null: only the day is known, or the event goes on past noon of the next day. A party that ends at
- * five in the morning is still one evening. A time already set for this start holds when the listing gains such an end later.
+ * five in the morning is still one evening. A time already set for this start holds when the listing gains such an end later, or keeps
+ * the day and loses the clock time: then the start they agreed it for still counts.
  */
 export function leaveStart(
   event: Pick<ApiEvent, "is_all_day" | "starts_at" | "starts_at_local" | "ends_at">,
   stored?: Leave,
 ): number | null {
   const start = Date.parse(event.starts_at ?? event.starts_at_local);
-  if (Number.isNaN(start) || dayOnly(event)) return null;
-  if (stored?.start === start) return start;
+  if (Number.isNaN(start)) return null;
+  const holds = stored !== undefined && leaveHolds(stored, start, event.is_all_day);
+  if (event.is_all_day && holds) return stored.start;
+  if (dayOnly(event)) return null;
+  if (holds) return start;
   const nextNoon = Date.parse(`${event.starts_at_local.slice(0, 10)}T00:00:00+05:30`) + 36 * HOUR;
   return Date.parse(event.ends_at ?? "") >= nextNoon ? null : start;
 }
@@ -66,7 +80,7 @@ export type LeaveCard = { kind: "ask"; was: number | null } | { kind: "set"; at:
 /** What the card shows, or null for no card. A time that has come is not asked about again. */
 export function leaveCard(start: number | null, stored: Leave | undefined, now: number): LeaveCard | null {
   if (start === null) return null;
-  if (stored?.start === start) return stored.at > now ? { kind: "set", at: stored.at } : null;
+  if (stored && leaveHolds(stored, start)) return stored.at > now ? { kind: "set", at: stored.at } : null;
   return leaveRange(start, now) ? { kind: "ask", was: stored?.start ?? null } : null;
 }
 

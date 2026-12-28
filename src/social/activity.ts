@@ -11,7 +11,7 @@ import {
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { addDays, addMinutes } from "./dates.js";
-import { rememberTold } from "./eventChanges.js";
+import { changeComing, rememberTold } from "./eventChanges.js";
 import { type EventTimes, eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
@@ -288,22 +288,24 @@ export function eraseActivity(db: Database, memberId: string): void {
 /**
  * Writes an `event_reminder` for each save whose event is listed and starts within `eventReminderHours`, once per save. Rows in
  * state "not reminded" due before now plus the window: the partial index on unreminded saves and the event start index find
- * them, and `reminded_at` makes a second pass a no-op. Only active members get one. Returns how many notices were written.
+ * them, and `reminded_at` makes a second pass a no-op. Only active members get one. While members are about to be told that the event
+ * changed, its reminder waits, and that notice then stands for it (`eventChanges.ts`). Returns how many notices were written.
  */
 export function queueEventReminders(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): number {
   return db.transaction(() => {
     const due = db
       .query(
-        `SELECT s.member_id, s.event_id
+        `SELECT s.member_id, s.event_id, e.starts_at
          FROM event e JOIN event_save s ON s.event_id = e.id AND s.reminded_at IS NULL
          JOIN member m ON m.id = s.member_id AND m.state = 'active'
          WHERE e.state = 'active' AND e.starts_at > ?1 AND e.starts_at <= ?2
            AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id)`,
       )
-      .all(now.toISOString(), reminderHorizon(now, t)) as { member_id: string; event_id: string }[];
+      .all(now.toISOString(), reminderHorizon(now, t)) as { member_id: string; event_id: string; starts_at: string }[];
     const mark = db.query("UPDATE event_save SET reminded_at = ? WHERE member_id = ? AND event_id = ?");
     let written = 0;
-    for (const { member_id, event_id } of due) {
+    for (const { member_id, event_id, starts_at } of due) {
+      if (changeComing(db, event_id, starts_at, t)) continue;
       const id = addNotice(
         db,
         {

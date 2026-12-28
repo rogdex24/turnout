@@ -1455,8 +1455,9 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - The going-alone notes, "I'm going alone", "I went" and the reviews stand on neutral cards. A card gets a low light in the corner behind
   its badge only once what it says is true of the person ("I'm going", "I went"), or, for "How to find them", on the day of the event.
 - A name too long for the top bar runs out into the dark at its right end, with no three dots.
-- Book stands over a low light that flares under the finger. Once it is out of view a copy docks at the foot of the page, and the page ends that much lower so
-  nothing stays under it.
+- Book stands over a low light that flares under the finger. While it is out of view, further down or gone off the top, a copy is docked at the foot of the
+  page, so there is always one Book in reach and never two. The docked one comes only once the page is measured. Coming from below, Book passes behind it
+  and takes over where it stood. A page whose Book is on the first screen opens with nothing docked. The page ends that much lower so nothing stays under it.
 - Save and Follow rise to `app-surface-raised` with a lit edge while they are on.
 - A yes to "Did you book?" sends a ripple over the page, led by white, from the button that was pressed, and stamps the ticket with a tick. The stamp repeats what the person said
   and the line beside it says so; it is never our word that a booking exists.
@@ -1493,8 +1494,8 @@ booked. It agrees a time to leave, and the phone says when it has come (`src/scr
   goes in above it. The same when it leaves.
 - It asks only while a time can still be chosen, for a start with a known clock time. An event called off, one that has started, one with
   only its day known and one that goes on past noon of the next day have no card. A start at midnight sharp is a listing with no time.
-  A time that is already set stays, with its reminder, when the listing later says that the event goes on for days. Only a start that moves
-  ends it.
+  A time that is already set stays, with its reminder, when the listing later says that the event goes on for days, or keeps its day and
+  loses its clock time. A start that moves by less than 15 minutes keeps it too, as nobody is told of such a move. Only a bigger move ends it.
 - **Asking.** A neutral card: a door on a raised disc and "When will you leave?" in `title`. Under it one time in `display-numeral` at 36, between two ringed
   icon buttons of 48 dp, 15 minutes earlier and later. Then "Remind me then", a secondary button, because Book is the one primary button of
   the page. No row of times to choose from.
@@ -1728,6 +1729,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 a docked Book also while the page's own is still further down, and a set time to leave stays over a small move (Mobile app, The event page and When will you leave).
 - 2026-12-28 a holiday break: one more choice under When, a card on Home and a line on the event page (Mobile app, A holiday break).
 - 2026-12-28 when will you leave: one time to move under the ticket stub, for someone with a plan, and `roll` joins the motion table (Mobile app, When will you leave).
 - 2026-12-28 places: a row on Home, the places screen and a place's page in the app, and `/places` on the site (Mobile app, Places).

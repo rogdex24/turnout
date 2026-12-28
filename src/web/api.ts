@@ -3,6 +3,7 @@ import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS, areaLabel } from "../catalog/area.js";
 import { publishedPlace } from "../catalog/cityPlace.js";
+import { mergedInto } from "../catalog/listability.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
@@ -19,7 +20,6 @@ import {
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
-  mergedInto,
   ordersByDistance,
   parseCategories,
   queryEventPage,
