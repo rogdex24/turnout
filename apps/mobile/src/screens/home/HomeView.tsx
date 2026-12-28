@@ -1,10 +1,10 @@
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import type { Edition } from "@turnout/contract/editions";
 import type { ApiEvent } from "@turnout/contract/events";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { useIsFocused } from "expo-router";
 import { CalendarBlank, CaretDown, CaretUp, MagnifyingGlass } from "phosphor-react-native";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { fieldWords } from "@/copy/filters";
@@ -204,7 +204,10 @@ export function HomeView(props: HomeViewProps) {
   const head = useWave({ on: "header", settled, delay: openingMs() });
   const rows = useWave({ on: shown, settled, ready: list.status !== "loading", delay: openingMs() + ROWS_AFTER_MS });
 
+  const listRef = useRef<FlashListRef<HomeItem>>(null);
   const change = (next: HomeFilters, keep: Partial<Kept>) => {
+    // A card half way down can choose too. The new list starts at its first event, with the control that names the choice in view.
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
     setOpened(NO_CARDS);
     setTradeOpen(false);
     onChangeFilters(next, keep);
@@ -254,7 +257,9 @@ export function HomeView(props: HomeViewProps) {
     setOpened((current) => new Set([...current, eventId]));
   };
 
-  const row = (item: HomeItem) => {
+  const row = (item: HomeItem, index: number) => {
+    // A day's title brings its own room above it.
+    const room = items[index + 1]?.kind === "day" ? "pb-1 pt-3" : "pb-5 pt-3";
     if (item.kind === "day") {
       return (
         // At the largest text sizes the title and the date do not fit on one line, so the date wraps under the title.
@@ -281,14 +286,14 @@ export function HomeView(props: HomeViewProps) {
     }
     if (item.kind === "edition") {
       return (
-        <View className="pb-1 pt-3">
+        <View className={room}>
           <EditionCard edition={item.edition} onPress={props.onOpenPicks} />
         </View>
       );
     }
     if (item.kind === "holiday") {
       return (
-        <View className="pb-1 pt-3">
+        <View className={room}>
           <HolidayCard
             holiday={item.holiday}
             onPress={(slug) => {
@@ -355,6 +360,7 @@ export function HomeView(props: HomeViewProps) {
         <OfflineBar offline={props.offline} />
         <View className="flex-1">
           <FlashList<HomeItem>
+            ref={listRef}
             data={items}
             contentInsetAdjustmentBehavior="automatic"
             // The error sits in the middle of the room under the header.
@@ -372,7 +378,7 @@ export function HomeView(props: HomeViewProps) {
             onRefresh={props.onRefresh}
             renderItem={({ item, index }) => (
               <WaveRow wave={rows} index={index} kept={lists.before[index] === item.key}>
-                {row(item)}
+                {row(item, index)}
               </WaveRow>
             )}
             // One list for every state, so the header stays mounted.

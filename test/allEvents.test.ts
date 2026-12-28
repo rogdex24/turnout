@@ -153,6 +153,7 @@ test("holds advertisements and empty titles, and keeps short, odd and other-lang
     "A cup of warmth \u2615 Streaming Jan 22 on SOME TV.",
     "MBA Admissions Open",
     "Cctv",
+    "##This Sankranti, let your home shine brihter#",
     "V",
     "ab!",
     indianMobile(),
