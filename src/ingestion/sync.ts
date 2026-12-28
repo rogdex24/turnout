@@ -7,8 +7,9 @@ import { LIVE_LISTING_SQL } from "../catalog/listability.js";
 import { resolveOrganiserId } from "../catalog/organiser.js";
 import { eventPrice } from "../catalog/price.js";
 import { eventTagWriter } from "../catalog/tag.js";
-import type { ListingRow } from "../catalog/types.js";
+import type { ListingRow, Occurrence } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
+import { decodeEntities } from "../utils/entities.js";
 import type { FetchLike } from "../utils/http.js";
 import { DAY_MS } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
@@ -223,6 +224,19 @@ function disabledSources(db: Database, keys: string[]): Set<string> {
   return disabled;
 }
 
+/** A source's words as people read them. Decoded here, once for every source, so a new one cannot forget. */
+function withPlainText(sent: Occurrence): Occurrence {
+  return {
+    ...sent,
+    title: decodeEntities(sent.title),
+    description: sent.description && decodeEntities(sent.description),
+    venueName: sent.venueName && decodeEntities(sent.venueName),
+    address: sent.address && decodeEntities(sent.address),
+    organiser: sent.organiser && decodeEntities(sent.organiser),
+    tickets: sent.tickets?.map((ticket) => ({ ...ticket, name: decodeEntities(ticket.name) })) ?? sent.tickets,
+  };
+}
+
 /**
  * Upserts one listing per occurrence. A new listing has no event yet; only dedupe links it, so a run that dies between batches
  * shows nothing half-done. A listing seen again keeps its event and comes back to active.
@@ -298,7 +312,8 @@ function storeListings(
     // disabledSources made the row for every key this run stores.
     const { id: sourceRowId } = sourceId.get(source) as { id: string };
 
-    for (const occurrence of item.occurrences) {
+    for (const sent of item.occurrences) {
+      const occurrence = withPlainText(sent);
       const existing = findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as {
         id: string;
         src_tickets: string;
