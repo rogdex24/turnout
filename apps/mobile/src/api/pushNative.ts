@@ -5,14 +5,7 @@ import { Platform } from "react-native";
 import { notifications } from "@/copy/notifications";
 import { LEAVE_NOTICE } from "@/model/notificationRoute";
 import type { ReminderNative } from "./leaveTimes";
-import type { PushNative, PushPermission } from "./notifications";
-
-function toPermission(response: Notifications.NotificationPermissionsStatus): PushPermission {
-  return {
-    status: response.granted ? "granted" : response.status === Notifications.PermissionStatus.DENIED ? "denied" : "undetermined",
-    canAskAgain: response.canAskAgain,
-  };
-}
+import { type PushNative, pushPermission } from "./notifications";
 
 /** One reminder per event, so a new time takes the old one's place. */
 const reminderId = (eventId: string) => `leave:${eventId}`;
@@ -21,10 +14,10 @@ const reminderId = (eventId: string) => `leave:${eventId}`;
 export const nativePush: PushNative & ReminderNative = {
   platform: Platform.OS === "android" ? "android" : Platform.OS === "ios" ? "ios" : "other",
   async permission() {
-    return toPermission(await Notifications.getPermissionsAsync());
+    return pushPermission(await Notifications.getPermissionsAsync());
   },
   async requestPermission() {
-    return toPermission(await Notifications.requestPermissionsAsync());
+    return pushPermission(await Notifications.requestPermissionsAsync());
   },
   async expoToken() {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;

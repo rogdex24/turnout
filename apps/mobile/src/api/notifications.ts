@@ -6,6 +6,14 @@ import { type KeyValueStore, PREF_KEYS } from "./prefs";
 
 export type PushPermission = { status: "granted" | "denied" | "undetermined"; canAskAgain: boolean };
 
+/**
+ * What the phone says, as the app reads it. Android 13 and up starts with notifications off, and Expo calls that "denied" on a phone
+ * nobody has asked, so Expo's own status is not read: while the system can still ask, the question is open.
+ */
+export function pushPermission({ granted, canAskAgain }: { granted: boolean; canAskAgain: boolean }): PushPermission {
+  return { status: granted ? "granted" : canAskAgain ? "undetermined" : "denied", canAskAgain };
+}
+
 /** What the app needs of the phone's notification service, so the rules below can be tested without a phone. */
 export interface PushNative {
   platform: "android" | "ios" | "other";
