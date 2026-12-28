@@ -35,9 +35,12 @@ export const eventSchema = z.object({
   category: z.enum(CATEGORIES),
   venue: eventVenueSchema,
   is_free: z.boolean(),
+  /** The lowest price that lets one person in, whoever they are (`ticketPrices`). Null when unknown, or when every ticket is for a couple or a group. */
   price_min: z.number().nullable(),
   price_max: z.number().nullable(),
   currency: z.string(),
+  /** The tickets the source lists, in its words and order (`TicketPrice`). Empty when it gives no names. Optional so an older server still parses. */
+  tickets: z.array(z.object({ name: z.string(), price: z.number(), sold_out: z.boolean() })).optional(),
   source: z.object({ name: z.string(), url: z.string() }),
   ticket_url: z.string(),
   image_url: z.string().nullable(),

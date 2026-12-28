@@ -2,10 +2,12 @@ import type { PublicReview, ReviewRollup } from "@turnout/contract/app/reviews";
 import { GETTING_HOME_TITLE, type GettingHome, METRO_TIMINGS_LINK } from "@turnout/contract/gettingHome";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { LAST_TRAIN } from "@turnout/contract/metro";
+import { ticketPrices } from "@turnout/contract/price";
 import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
+import { priceWords, readTickets, rupees } from "../price.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { EventCard, NewcomerDetails } from "../types.js";
 import { Header } from "./Header.js";
@@ -38,7 +40,8 @@ export function Detail({
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const chat = hostApp(sourceUrl);
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
-  const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "Price TBA";
+  const price = priceWords(row) ?? "Price TBA";
+  const tickets = readTickets(row.tickets);
   return (
     <>
       <Header />
@@ -78,7 +81,21 @@ export function Detail({
           </>
         ) : null}
         <dt>Price</dt>
-        <dd>{price}</dd>
+        <dd>
+          {price}
+          {ticketPrices(tickets)?.list ? (
+            <ul className="tickets">
+              {tickets.map((ticket, at) => (
+                // A name can come twice, and the list never changes on the page.
+                // biome-ignore lint/suspicious/noArrayIndexKey: server-rendered once, in the source's order
+                <li key={at}>
+                  {ticket.name}: {rupees(ticket.price)}
+                  {ticket.sold_out ? " (sold out)" : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </dd>
         <dt>Category</dt>
         <dd>
           <CategoryTag category={row.category} size={LAYOUT.categoryIcon.inline} />

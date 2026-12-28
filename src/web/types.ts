@@ -20,6 +20,8 @@ export interface EventCard {
   category: Category;
   isFree: number;
   priceMin: number | null;
+  /** JSON array of `TicketPrice`. */
+  tickets: string;
   source: string;
   sourceUrl: string;
   /** The source's own picture, as it gave it. */

@@ -10,8 +10,12 @@ stable; do not renumber.
 - **Time.** All timestamps stored as UTC ISO 8601 with an explicit `Z`. All
   display and all date filtering happen in `Asia/Kolkata`. Never store a naive
   local time. "This weekend" means Friday 00:00 IST to Sunday 23:59 IST.
-- **Money.** `event.price_min` is rupees as `REAL`, as the source gave it, and
-  null when the price is unknown. `is_free` is a separate boolean, not
+- **Money.** Prices are rupees as `REAL`. `listing.src_price_min` is the lowest
+  price as the source gave it. `event.price_min` is the price for one person: with
+  tickets it is worked out from them at ingest (`ticketPrices` in
+  `packages/contract/price.ts`, called by `src/catalog/price.ts`), without them it is
+  the source's number. It is null when the price is unknown, and when every ticket is
+  for a couple or a group. `is_free` is a separate boolean, not
   `price == 0`, because "free entry, pay for food" and "price unknown" are
   different states.
 - **IDs.** `TEXT` primary keys. `venue`, `source`, `listing`, `event` and the
@@ -81,6 +85,7 @@ fields are copied from it. `listing` and `source` live in
 | `src_lat`, `src_lng` | real | yes | The source's point. Only venue resolution reads it; the map and "near me" read the venue's point. |
 | `src_categories`, `src_tags` | text | no | JSON arrays (`json_valid`) |
 | `src_price_min`, `src_is_free` | real, int | | Rupees, null when unknown; 0/1 |
+| `src_tickets` | text | no | JSON array of `{name, price, sold_out}` in the source's words and order (`json_valid`), at most 12. `[]` when it lists none. A run that could not read them leaves them as they were. District only. |
 | `src_url`, `src_image_url`, `src_organiser` | text | | Booking link (required), image link, organiser as printed |
 | `venue_id` | text | yes | FK `venue.id`, resolved at ingest from the venue name |
 | `category`, `area` | text | no | Sections 4.1 and 4.2, decided once at ingest |
@@ -97,7 +102,8 @@ fields are copied from it. `listing` and `source` live in
 | `starts_at`, `time_kind`, `ends_at` | text | | Same rules as the listing |
 | `venue_id` | text | yes | FK `venue.id` |
 | `category`, `area` | text | no | |
-| `price_min`, `is_free` | real, int | | |
+| `price_min`, `is_free` | real, int | | The lowest price that lets one person in, whoever they are, and whether anyone can go alone without paying. Decided from `tickets` when there are any, so a free women's ticket next to a paid one is not a free event. |
+| `tickets` | text | no | The primary listing's `src_tickets` |
 | `booking_url`, `image_url` | text | yes | The primary listing's links |
 | `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
 | `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |
@@ -482,6 +488,7 @@ an event's text changes. The API does not record what was searched; the app and 
     },
     "is_free": true,
     "price_min": null, "price_max": null, "currency": "INR",
+    "tickets": [],
     "source": { "name": "Instagram", "url": "https://..." },
     "ticket_url": null,
     "image_url": "https://.../thumb.jpg",
@@ -493,7 +500,8 @@ an event's text changes. The API does not record what was searched; the app and 
 ```
 
 `tags` are tag ids (`facet:slug`) in vocabulary order (`@turnout/contract/tags`); `organiser` is
-null for an event with no host.
+null for an event with no host. `tickets` are the source's own, as `{ "name", "price", "sold_out" }`;
+`price_min` and `max_price` go by the price for one person (section 1).
 
 No API key, no rate limit beyond basic abuse protection, CORS open. The point is
 to be quoted, including by AI assistants. `next_cursor` is null on the last page.
@@ -542,7 +550,8 @@ partial markup: `name`, `startDate` (with offset), `endDate` when known,
 as a `Place` with a nested `PostalAddress` including `addressLocality:
 "Hyderabad"`, `addressRegion: "TS"`, `addressCountry: "IN"`, `image`,
 `description`, `offers` with `price`, `priceCurrency: "INR"`, `availability` and
-`url`, plus `organizer` and `performer` when known.
+`url`, plus `organizer` and `performer` when known. An event with tickets has one
+offer per ticket, with its `name` and whether it is sold out.
 
 Validate against the Rich Results test before declaring Phase 2 done. Do not emit
 JSON-LD for `held` or `delisted` events. An event that is over has no `offers`.

@@ -11,6 +11,7 @@ const event = (id: string): MapEvent => ({
   category: "music",
   priceMin: null,
   isFree: false,
+  pricesDiffer: false,
   moreDates: 0,
   source: "luma",
   sourceUrl: null,

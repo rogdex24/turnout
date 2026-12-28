@@ -922,7 +922,7 @@ is the row's 16 minus its 4 and the thumbnail lines up with the heading text. Th
 (`event-thumbnail`) and the text sit `spacing.3` (12) apart. The text is up to three lines, each
 `spacing.1` (4) from the next and nothing else adds space between them: the title in `control` at
 600 with a 2-line clamp, the meta in `card-meta` ("Sat 12 Oct · 7:00 PM", or "Sat 12 Oct" when the
-source gave no time; price "Free" or "from ₹499"; category word), and, in the type and day lists,
+source gave no time; price "Free", "from ₹499" or "Prices differ"; category word), and, in the type and day lists,
 the venue line. Rows are `spacing.2` (8) apart, and the height is at least `event-row` height (64).
 States: default, hover, pressed, expanded, loading skeleton.
 
@@ -934,6 +934,11 @@ category, the category moves to the venue line ("Madhapur · 11 events · Comedy
 the rows leave it out; a venue with mixed categories keeps it on each row, where it tells
 them apart. The " · " separators sit at 50% opacity.
 Price is the one accent in the line, so the eye finds cost first after the date.
+
+**Tickets and prices** (the listing's cards, `/e/<id>` and the map's rows): the rule is `ticketPrices` in `packages/contract/price.ts`,
+the same as in the app (Mobile app, Tickets and prices). A range says "From ₹799". When the price depends on who you are, the line says
+"Prices differ" and no amount. The event page lists the tickets under its price, one to a line in body text `spacing.1` (4) apart, in the source's words and
+order, with "(sold out)" after one that is gone.
 
 **Expanded event** (one open at a time): the row becomes a card (radius `card`, **surface**, 1 px
 **line**, e1) and its own thumbnail and lines go away, so the cover is the only image. Top to
@@ -1212,6 +1217,20 @@ the system's own look: no bar color, no custom buttons, so the address and the p
   Book stays the one primary button.
 - A yes turns the question into one `app-body` line with a text button to take it back. Not yet removes it until the next Book tap.
 - It never blocks the page: no sheet, no dialog, no badge. It goes with Book when the event starts.
+
+Tickets and prices. When a source lists its tickets, the stub shows them, so a person going alone sees what applies to them before Book.
+
+- The rows stand under the venue and above the tear line, `spacing.2` (8) apart: the ticket's name in `meta`, in the source's words and
+  order and never cut, and its price at the right in `meta` at 600 with tabular figures. A ticket that is gone has its name and price in
+  `app-muted` and "Sold out" under the price in `label`. A screen reader hears a row as one line.
+- They show when there is more than one ticket, or when the only one is for a couple, a group or some people. The rows do not move and
+  carry no icon, tint or remark. We state the price and never comment on it.
+- The headline price is the amount when there is one, "From" over the lowest on sale when anyone can choose, and "Prices differ" when
+  the price depends on who you are (women, men, a couple, a group, a kid). It never says "From" over a price that only some people pay.
+  "Prices differ" is set in `control` at 600, not in the numeral face, and wraps at large text sizes.
+- Cards and tiles on every list say the same words in the price's place, and so does what a screen reader hears.
+- "Up to ₹500" counts the price for one person: the lowest amount that lets anyone in, whoever they are. A couple's or a group's ticket
+  is never a price for one.
 
 No booking page. When an event's link opens WhatsApp or Instagram, the host has nothing to book, so the ticket stub has "I'm coming"
 in Book's place and Save under it.
@@ -1555,6 +1574,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 tickets and prices: the ticket stub and the site list the tickets by name, and "Prices differ" replaces "From" when the price depends on who you are (Mobile app, Tickets and prices).
 - 2026-12-28 sending an event: Share opens a short sheet with the plan, a question for someone to come along, and the link (Mobile app, Sending an event).
 - 2026-12-28 getting home: the nearest metro, the last trains and Directions under the ticket stub, and the same words on the site (Mobile app, Getting home).
 - 2026-12-24 finding an event: one control and one sheet replace the three rows of pills and chips on Home, prompts, photos shown whole, and the `slide` motion (Mobile app, Finding an event).

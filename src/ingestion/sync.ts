@@ -5,6 +5,7 @@ import { classify } from "../catalog/category.js";
 import { groupDuplicates } from "../catalog/dedupe.js";
 import { LIVE_LISTING_SQL } from "../catalog/listability.js";
 import { resolveOrganiserId } from "../catalog/organiser.js";
+import { eventPrice } from "../catalog/price.js";
 import { eventTagWriter } from "../catalog/tag.js";
 import type { ListingRow } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
@@ -239,15 +240,15 @@ function storeListings(
     "SELECT content_hash FROM raw_payload WHERE source = ? AND source_event_id = ? ORDER BY fetched_at DESC, id DESC LIMIT 1",
   );
   const sourceId = db.prepare("SELECT id FROM source WHERE key = ?");
-  const findExisting = db.prepare("SELECT id FROM listing WHERE source_id = ? AND src_event_id = ? AND src_slot_id = ?");
+  const findExisting = db.prepare("SELECT id, src_tickets FROM listing WHERE source_id = ? AND src_event_id = ? AND src_slot_id = ?");
   const upsertListing = db.prepare(`
     INSERT INTO listing (
       id, source_id, src_event_id, src_slot_id, src_slug, src_title, src_description, src_starts_at, src_ends_at, src_time_kind,
-      src_venue_name, src_address, src_lat, src_lng, src_categories, src_tags, src_price_min, src_is_free, src_url, src_image_url,
+      src_venue_name, src_address, src_lat, src_lng, src_categories, src_tags, src_price_min, src_is_free, src_tickets, src_url, src_image_url,
       src_organiser, venue_id, category, area, content_hash, state, missed_runs, first_seen_at, last_seen_at, last_seen_run_id,
       updated_at
     ) VALUES (
-      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?
+      ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 0, ?, ?, ?, ?
     )
     ON CONFLICT(source_id, src_event_id, src_slot_id) DO UPDATE SET
       src_slug = excluded.src_slug,
@@ -264,6 +265,7 @@ function storeListings(
       src_tags = excluded.src_tags,
       src_price_min = excluded.src_price_min,
       src_is_free = excluded.src_is_free,
+      src_tickets = excluded.src_tickets,
       src_url = excluded.src_url,
       src_image_url = excluded.src_image_url,
       src_organiser = excluded.src_organiser,
@@ -297,7 +299,10 @@ function storeListings(
     const { id: sourceRowId } = sourceId.get(source) as { id: string };
 
     for (const occurrence of item.occurrences) {
-      const existing = findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string } | null;
+      const existing = findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as {
+        id: string;
+        src_tickets: string;
+      } | null;
 
       const inferredArea = inferArea(occurrence.venueName, occurrence.address);
       const venueId = resolveVenueId(db, {
@@ -329,6 +334,8 @@ function storeListings(
         JSON.stringify(occurrence.tags),
         occurrence.priceMin,
         occurrence.isFree ? 1 : 0,
+        // Not read this time says nothing about them. Dropping them would show the lowest price as everyone's until the next run.
+        occurrence.tickets === null ? (existing?.src_tickets ?? "[]") : JSON.stringify(occurrence.tickets ?? []),
         occurrence.sourceUrl,
         occurrence.imageUrl ?? null,
         occurrence.organiser ?? null,
@@ -420,18 +427,18 @@ function resolveEvents(db: Database, now: () => Date): void {
     `INSERT INTO event (id, title, starts_at, time_kind, category, area, is_free, origin, state, created_at, updated_at)
      SELECT ?, src_title, src_starts_at, src_time_kind, category, area, src_is_free, 'source', 'active', ?, ? FROM listing WHERE id = ?`,
   );
-  // The event shows its primary listing. updated_at moves only when something the event holds changed.
+  // The event shows its primary listing, with the price as eventPrice decides it (?4, ?5). updated_at moves only when something the event holds changed.
   const refreshEvent = db.prepare(
-    `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, price_min, is_free,
+    `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, tickets, price_min, is_free,
                        booking_url, image_url, state, updated_at) =
-       (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, src_price_min,
-               src_is_free, src_url, src_image_url, 'active', ?1 FROM listing WHERE id = ?2)
+       (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, src_tickets, ?4,
+               ?5, src_url, src_image_url, 'active', ?1 FROM listing WHERE id = ?2)
      WHERE id = ?3 AND EXISTS (
        SELECT 1 FROM listing l WHERE l.id = ?2 AND (
          event.title IS NOT l.src_title OR event.description IS NOT l.src_description OR event.starts_at IS NOT l.src_starts_at
          OR event.time_kind IS NOT l.src_time_kind OR event.ends_at IS NOT l.src_ends_at OR event.venue_id IS NOT l.venue_id
-         OR event.category IS NOT l.category OR event.area IS NOT l.area OR event.price_min IS NOT l.src_price_min
-         OR event.is_free IS NOT l.src_is_free OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
+         OR event.category IS NOT l.category OR event.area IS NOT l.area OR event.price_min IS NOT ?4
+         OR event.is_free IS NOT ?5 OR event.tickets IS NOT l.src_tickets OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
          OR event.state != 'active'))`,
   );
   // The host is decided once: an event that has one keeps it, so an operator's choice is never undone by a later run. The primary
@@ -443,7 +450,9 @@ function resolveEvents(db: Database, now: () => Date): void {
   );
   const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
-  const primaryLabels = db.prepare("SELECT src_title, src_categories, src_tags FROM listing WHERE id = ?");
+  const primaryClaims = db.prepare(
+    "SELECT src_title, src_categories, src_tags, src_tickets, src_price_min, src_is_free FROM listing WHERE id = ?",
+  );
   const writeTags = eventTagWriter(db);
   const link = db.prepare("UPDATE listing SET event_id = ?, is_primary = ? WHERE id = ?");
 
@@ -464,9 +473,16 @@ function resolveEvents(db: Database, now: () => Date): void {
     claimed.add(eventId);
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
-    refreshEvent.run(nowIso, primaryId, eventId);
+    const primary = primaryClaims.get(primaryId) as Record<"src_title" | "src_categories" | "src_tags" | "src_tickets", string> & {
+      src_price_min: number | null;
+      src_is_free: number;
+    };
+    const { priceMin, isFree } = eventPrice(JSON.parse(primary.src_tickets), {
+      priceMin: primary.src_price_min,
+      isFree: primary.src_is_free === 1,
+    });
+    refreshEvent.run(nowIso, primaryId, eventId, priceMin, isFree ? 1 : 0);
     // Tags follow the primary listing, decided here like category and never re-derived when serving.
-    const primary = primaryLabels.get(primaryId) as { src_title: string; src_categories: string; src_tags: string };
     writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
   }
   // Only once every listing is linked: until then a listing of a later group can still point at an event it is leaving, and the

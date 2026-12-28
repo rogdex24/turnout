@@ -1,3 +1,5 @@
+import { PRICES_DIFFER, type TicketPrice, ticketPrices } from "@turnout/contract/price";
+
 /** Show times as the server writes them: `starts_at_local` is Indian time with its offset, or a bare date. Shown as written, whatever the phone's zone. */
 export interface LocalTime {
   year: number;
@@ -69,6 +71,7 @@ export interface PriceFields {
   price_min: number | null;
   price_max: number | null;
   currency: string;
+  tickets?: readonly TicketPrice[] | undefined;
 }
 
 /** Indian digit grouping: 1,25,000. */
@@ -85,13 +88,28 @@ export function formatPrice(p: PriceFields): string | null {
   const low = p.price_min ?? p.price_max;
   if (low === null) return null;
   const high = p.price_max ?? low;
-  const money = (n: number) => (p.currency === "INR" ? `₹${groupIndian(n)}` : `${p.currency} ${groupIndian(n)}`);
-  return low === high ? money(low) : `${money(low)} to ${money(high)}`;
+  return low === high ? money(low, p.currency) : `${money(low, p.currency)} to ${money(high, p.currency)}`;
 }
 
-/** The price as a card shows it: the lowest price, and whether the show has a range ("From" goes before it). Null with no price. */
-export function priceFrom(p: PriceFields): { amount: string; isRange: boolean } | null {
+const money = (n: number, currency: string) => (currency === "INR" ? `₹${groupIndian(n)}` : `${currency} ${groupIndian(n)}`);
+
+/** What a ticket costs, as its row says it. */
+export const ticketAmount = (price: number, currency: string): string => (price === 0 ? "Free" : money(price, currency));
+
+export interface PriceHeadline {
+  amount: string;
+  /** "From" goes before the amount. */
+  isRange: boolean;
+  /** The price depends on who you are, so `amount` is words. */
+  differs?: true;
+}
+
+/** The price as a card shows it: the lowest price, and whether the show has a range. Null with no price. */
+export function priceFrom(p: PriceFields): PriceHeadline | null {
   if (p.is_free) return { amount: "Free", isRange: false };
+  const prices = ticketPrices(p.tickets);
+  if (prices?.kind === "who") return { amount: PRICES_DIFFER, isRange: false, differs: true };
+  if (prices) return { amount: money(prices.from, p.currency), isRange: prices.kind === "range" };
   const low = p.price_min ?? p.price_max;
   if (low === null) return null;
   const high = p.price_max ?? low;

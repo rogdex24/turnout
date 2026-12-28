@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS event (
   area TEXT NOT NULL,
   price_min REAL,
   is_free INTEGER NOT NULL CHECK (is_free IN (0, 1)),
+  -- The primary listing's tickets. price_min and is_free are worked out from them when there are any (catalog/price.ts).
+  tickets TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(tickets)),
   booking_url TEXT,
   image_url TEXT,
   origin TEXT NOT NULL CHECK (origin IN ('source', 'organiser', 'operator', 'member')),

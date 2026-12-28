@@ -112,6 +112,7 @@ function partOf(hour: number | null): Part | null {
   return hour < 12 ? "morning" : hour < EVENING ? "afternoon" : "evening";
 }
 
+/** The server works `price_min` out from the tickets with `ticketPrices`, so this and its `max_price` cannot disagree. */
 const lowest = ({ is_free, price_min, price_max }: ApiEvent): number | null => (is_free ? 0 : (price_min ?? price_max));
 
 function inPrice(price: Price, event: ApiEvent): boolean {
@@ -181,7 +182,7 @@ export function unknown(events: readonly Listed[], filters: HomeFilters, field: 
       ? event.venue.area === "other"
       : field === "kinds"
         ? event.category === "other" && !event.tags.some((tag) => tag.startsWith("activity:"))
-        : lowest(event) === null;
+        : lowest(event) === null && !event.tickets?.length;
   return matching(events, { ...filters, [field]: ANYTHING[field], ...(field === "areas" ? { near: null } : {}) }, now).filter(
     (listed) => !listed.trade && missing(listed),
   ).length;

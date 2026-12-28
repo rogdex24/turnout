@@ -41,6 +41,7 @@ h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0
 dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--spacing-2) var(--spacing-4); margin: var(--spacing-4) 0; padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
 dt { color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); padding-top: var(--spacing-1); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
+dd ul.tickets { display: grid; gap: var(--spacing-1); margin: var(--spacing-1) 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
 .description { white-space: pre-line; max-width: 65ch; }
 .section-heading { margin: var(--spacing-6) 0 var(--spacing-2); font: var(--weight-title) var(--font-body); }

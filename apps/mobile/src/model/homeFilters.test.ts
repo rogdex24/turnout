@@ -126,6 +126,18 @@ describe("matching", () => {
     expect(unknown(upcoming(events, TUESDAY), { ...ANYTHING, price: "low" }, "price", TUESDAY)).toBe(1);
   });
 
+  it("goes by the price for one person, and does not call a couples' event unpriced", () => {
+    const tickets = (...prices: [string, number][]) => ({ tickets: prices.map(([name, price]) => ({ name, price, sold_out: false })) });
+    const events = [
+      // As the server sends them: price_min is what lets one person in, whoever they are.
+      event("2026-10-28T10:00", { price_min: 900, ...tickets(["Female", 300], ["Male", 900]) }),
+      event("2026-10-28T11:00", { price_min: 400, ...tickets(["General", 400], ["Couple", 700]) }),
+      event("2026-10-28T12:00", { price_min: null, ...tickets(["Couple", 450]) }),
+    ];
+    expect(found(events, { price: "low" })).toEqual(["2026-10-28T11:00"]);
+    expect(unknown(upcoming(events, TUESDAY), { ...ANYTHING, price: "low" }, "price", TUESDAY)).toBe(0);
+  });
+
   it("keeps what is within 5 km of the person, by the venue's exact point", () => {
     const near = { lat: 17.44, lng: 78.38, exact: true };
     const venue = (lat: number) => ({ venue: { name: null, area: "madhapur", lat, lng: 78.38 } });

@@ -1,3 +1,4 @@
+import { type TicketPrice, ticketPrices } from "@turnout/contract/price";
 import type { Occurrence } from "../../catalog/types.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
 import type { Json } from "./shared.js";
@@ -25,6 +26,8 @@ export const SITEMAP_URL = "https://cdn.district.in/sitemap/event-detail-pages.x
 const MAX_DETAIL_FETCHES = 250;
 /** More event pages without a date than this, and more than one in ten, is a page we can no longer read, not events still being planned. */
 const MAX_UNDATED = 5;
+const MAX_TICKETS = 12;
+const MAX_TICKET_NAME = 120;
 
 export interface DistrictRawEvent {
   id: string;
@@ -38,6 +41,8 @@ export interface DistrictRawEvent {
   latitude: number | null;
   longitude: number | null;
   priceMin: number | null;
+  /** Read only from an event's own page. Null when that page was not read. */
+  tickets: TicketPrice[] | null;
   imageUrl: string | null;
   /** Read only from an event's own page (`shownHostName`). */
   organiserName: string | null;
@@ -109,6 +114,26 @@ function offerPriceMin(offers: unknown): number | null {
   return readNumber(offer.price);
 }
 
+/**
+ * The tickets on an event's own page, as printed. A sold-out one is kept with that fact: it can be the only one that says what
+ * others pay. Past the limit the ones on sale come first. One with no name or no real price is left out.
+ */
+function readTickets(offers: unknown): TicketPrice[] {
+  const list = asRecord(offers)?.offers;
+  if (!Array.isArray(list)) return [];
+  const tickets = list.flatMap((entry) => {
+    const offer = asRecord(entry);
+    const name = [...cleanTitle(readString(offer?.name) ?? "")].slice(0, MAX_TICKET_NAME).join("").trim();
+    const price = readNumber(offer?.price);
+    return name && price !== null && price >= 0
+      ? [{ name, price, sold_out: /\/SoldOut$/i.test(readString(offer?.availability) ?? "") }]
+      : [];
+  });
+  if (tickets.length <= MAX_TICKETS) return tickets;
+  const kept = new Set([...tickets.filter((t) => !t.sold_out), ...tickets.filter((t) => t.sold_out)].slice(0, MAX_TICKETS));
+  return tickets.filter((ticket) => kept.has(ticket));
+}
+
 function eventFromJsonLd(event: Json): DistrictRawEvent | null {
   if (event["@type"] !== "Event") return null;
   const sourceUrl = readString(event.url);
@@ -130,6 +155,7 @@ function eventFromJsonLd(event: Json): DistrictRawEvent | null {
     latitude: loc.latitude,
     longitude: loc.longitude,
     priceMin: offerPriceMin(event.offers),
+    tickets: null,
     imageUrl: firstImage(event.image),
     organiserName: null,
   };
@@ -177,7 +203,10 @@ function shownHostName(html: string, legalName: string | null): string | null {
 export function parseEventDetailPage(html: string): DistrictRawEvent | null {
   for (const block of extractJsonLdBlocks(html)) {
     const parsed = eventFromJsonLd(block);
-    if (parsed) return { ...parsed, organiserName: shownHostName(html, readHostName(asRecord(block.organizer)?.name)) };
+    if (parsed) {
+      const organiserName = shownHostName(html, readHostName(asRecord(block.organizer)?.name));
+      return { ...parsed, tickets: readTickets(block.offers), organiserName };
+    }
   }
   return null;
 }
@@ -204,7 +233,7 @@ export function toOccurrence(raw: DistrictRawEvent, now: Date = new Date()): Occ
   if (daysFromNow < -1 || daysFromNow > MAX_DAYS_FROM_NOW) return null;
 
   const priceMin = raw.priceMin;
-  const isFree = priceMin !== null && priceMin <= 0;
+  const isFree = ticketPrices(raw.tickets ?? [])?.isFree ?? (priceMin !== null && priceMin <= 0);
   return {
     sourceEventId: raw.id,
     sourceSlotId: raw.startsAt.slice(0, 10),
@@ -222,6 +251,7 @@ export function toOccurrence(raw: DistrictRawEvent, now: Date = new Date()): Occ
     tags: [],
     priceMin,
     isFree,
+    tickets: raw.tickets,
     sourceUrl: raw.sourceUrl,
     imageUrl: httpsCover(raw.imageUrl),
     organiser: raw.organiserName,
@@ -301,15 +331,18 @@ export async function fetchAllEvents(options: FetchAllOptions = {}): Promise<Dis
       // A failed run delists nothing. Skipping them all would delist what we can no longer read.
       if (undated > MAX_UNDATED && undated > detailUrls.length / 10) throw new Error(count);
     }
-    // A listed event is complete but for its host, so a page that fails here costs the name and not the run.
+    // A listed event is complete but for its host and its tickets, so a page that fails here costs those and not the run.
     for (const event of listed) {
       if (!isDistrictUrl(event.sourceUrl)) continue;
       if (sleepMs > 0) await Bun.sleep(sleepMs);
       try {
         const detail = parseEventDetailPage(await fetchText(event.sourceUrl, fetchImpl));
-        if (detail?.id === event.id) event.organiserName = detail.organiserName;
+        if (detail?.id === event.id) {
+          event.organiserName = detail.organiserName;
+          event.tickets = detail.tickets;
+        }
       } catch (error) {
-        console.warn(`District host not read for ${event.sourceUrl}:`, String(error));
+        console.warn(`District host and tickets not read for ${event.sourceUrl}:`, String(error));
       }
     }
   }
@@ -330,6 +363,7 @@ function mergeRaw(a: DistrictRawEvent, b: DistrictRawEvent): DistrictRawEvent {
     latitude: a.latitude ?? b.latitude,
     longitude: a.longitude ?? b.longitude,
     priceMin: a.priceMin ?? b.priceMin,
+    tickets: a.tickets ?? b.tickets,
     imageUrl: a.imageUrl ?? b.imageUrl,
     organiserName: a.organiserName ?? b.organiserName,
   };

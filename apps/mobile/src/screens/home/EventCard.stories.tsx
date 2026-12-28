@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { eventFixture } from "@/api/eventFixtures";
+import { eventFixture, TICKETS_BY_WHO } from "@/api/eventFixtures";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { EventTile, FeaturedCard } from "./EventCard";
 
@@ -38,6 +38,22 @@ export const FeaturedDateOnly: Story = {
   render: () => (
     <Matrix padded>
       <FeaturedCard event={eventFixture({ starts_at_local: "2026-11-07", price_max: null })} onPress={noop} />
+    </Matrix>
+  ),
+};
+
+export const FeaturedPricesDiffer: Story = {
+  render: () => (
+    <Matrix padded>
+      <FeaturedCard event={eventFixture({ price_min: 3499, price_max: null, tickets: TICKETS_BY_WHO })} onPress={noop} />
+    </Matrix>
+  ),
+};
+
+export const TilePricesDiffer: Story = {
+  render: () => (
+    <Matrix padded>
+      <EventTile event={eventFixture({ price_min: 3499, price_max: null, tickets: TICKETS_BY_WHO })} onPress={noop} />
     </Matrix>
   ),
 };

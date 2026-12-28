@@ -9,6 +9,7 @@ import { migrate as migrateReviews } from "./social/reviews.js";
 import { migrate as migrateRsvp } from "./social/rsvp.js";
 import { migrate as migrateSocial } from "./social/schema.js";
 import { migrate as migrateStats } from "./social/stats.js";
+import { hasColumn } from "./utils/db.js";
 import { migrate as migrateWeb } from "./web/schema.js";
 
 /**
@@ -16,9 +17,21 @@ import { migrate as migrateWeb } from "./web/schema.js";
  * step at the end and never edit, reorder or remove one that has shipped. A step must also be correct on a fresh database, where
  * it runs right after the base schema has created empty tables.
  *
- * The baseline of 2026-12-10 replaced the earlier history, so this starts empty again.
+ * The baseline of 2026-12-10 replaced the earlier history, so the count starts there.
  */
-export const STEPS: readonly ((db: Database) => void)[] = [];
+export const STEPS: readonly ((db: Database) => void)[] = [
+  // 1. A source's tickets by name and price, on the listing and the event (2026-12-28). A fresh file has both columns from the base.
+  (db) => {
+    for (const [table, column] of [
+      ["listing", "src_tickets"],
+      ["event", "tickets"],
+    ] as const) {
+      if (!hasColumn(db, table, column)) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(${column}))`);
+      }
+    }
+  },
+];
 
 /**
  * Written to `PRAGMA application_id` by the baseline of 2026-12-10. A file with tables but without it was made by the schema

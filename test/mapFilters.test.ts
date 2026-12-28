@@ -30,6 +30,7 @@ const event = (id: string, over: Partial<MapEvent> = {}): MapEvent => ({
   category: "comedy",
   priceMin: 500,
   isFree: false,
+  pricesDiffer: false,
   moreDates: 0,
   timeKind: "timed",
   source: "district",

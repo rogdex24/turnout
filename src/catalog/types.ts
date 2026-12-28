@@ -1,3 +1,5 @@
+import type { TicketPrice } from "@turnout/contract/price";
+
 interface OccurrenceFields {
   sourceEventId: string;
   sourceSlotId: string;
@@ -13,6 +15,8 @@ interface OccurrenceFields {
   tags: string[];
   priceMin: number | null;
   isFree: boolean;
+  /** Each ticket the source lists, in its order. Null when this run could not read them, so what is stored stays. */
+  tickets?: TicketPrice[] | null;
   sourceUrl: string;
   /** Absolute https cover URL, when the source sends one. */
   imageUrl?: string | null;
