@@ -18,13 +18,15 @@ export interface HolidayBreak {
  *   the break. A day later or earlier there is no break at all. Add it once the day is announced.
  * - Eid ul Fitr is on 10 and 11 March, midweek. If the moon moves it a day later it runs into the weekend: add it then.
  *
+ * A name is short, so that the card's title stays on two lines: 5 April is Babu Jagjivan Ram Jayanti in full.
+ *
  * After the last one the app says nothing by itself, as the last train does when its time is old (`LAST_TRAIN` in metro.ts). The
  * list for the next year comes out around the end of November.
  */
 export const HOLIDAY_BREAKS: readonly HolidayBreak[] = [
   { slug: "sankranti-2027", name: "Sankranti", first_day: "2027-01-14", last_day: "2027-01-17" },
   { slug: "good-friday-2027", name: "Good Friday", first_day: "2027-03-26", last_day: "2027-03-28" },
-  { slug: "jagjivan-ram-jayanti-2027", name: "Jagjivan Ram Jayanti", first_day: "2027-04-03", last_day: "2027-04-05" },
+  { slug: "jagjivan-jayanti-2027", name: "Jagjivan Jayanti", first_day: "2027-04-03", last_day: "2027-04-05" },
   { slug: "bonalu-2027", name: "Bonalu", first_day: "2027-07-31", last_day: "2027-08-02" },
   { slug: "dasara-2027", name: "Dasara", first_day: "2027-10-07", last_day: "2027-10-10" },
   { slug: "deepavali-2027", name: "Deepavali", first_day: "2027-10-29", last_day: "2027-10-31" },

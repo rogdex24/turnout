@@ -4,7 +4,7 @@ import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsF
 import { type ReactNode, useEffect, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 import { collectionFixture, editionFixture } from "@/api/editionFixtures";
-import { BREAK_EVENTS, BREAK_NOW, EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
+import { BEFORE_BREAK_EVENTS, BREAK_EVENTS, BREAK_NOW, EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { homeEventsQuery } from "@/api/events";
 import { queryKeys } from "@/api/keys";
 import { PLACES } from "@/api/placeFixtures";
@@ -531,14 +531,11 @@ describe("a holiday break", () => {
 
   it("has a card with what is on, and a tap lists just that", async () => {
     await open({
-      "GET /api/events": json(
-        200,
-        eventPage([...BREAK_EVENTS, eventFixture({ id: "sooner", starts_at_local: "2027-01-05T19:00:00+05:30" })]),
-      ),
+      "GET /api/events": json(200, eventPage(BEFORE_BREAK_EVENTS)),
     });
     expect(await screen.findByTestId(HOLIDAY)).toHaveProp(
       "accessibilityLabel",
-      "In Hyderabad for Sankranti? 5 things are on, Thu 14 to Sun 17 Jan. Shows them.",
+      "In Hyderabad for Sankranti? 5 events listed, Thu 14 to Sun 17 Jan. Shows them.",
     );
     await press(HOLIDAY);
     await settle();
@@ -574,28 +571,33 @@ describe("a holiday break", () => {
     expect(screen.queryByTestId("when-holiday")).toBeNull();
   });
 
-  it("leaves its place to a collection of those days", async () => {
+  it("leaves its place to a collection of those days, also while Home opens on this weekend", async () => {
+    const weekend = Array.from({ length: 10 }, (_, n) => eventFixture({ id: `now-${n}`, starts_at_local: "2027-01-03T19:00:00+05:30" }));
     const kites = collectionFixture({
       first_day: "2027-01-14",
       last_day: "2027-01-17",
       items: BREAK_EVENTS.map((event) => ({ event, line: "A made-up line." })),
     });
-    await open({ ...EVENTS_THEN, "GET /api/editions/current": json(200, { editions: [kites] }) });
+    await open({
+      "GET /api/events": json(200, eventPage([...weekend, ...BREAK_EVENTS])),
+      "GET /api/editions/current": json(200, { editions: [kites] }),
+    });
     expect(await screen.findByTestId("edition-festival-of-lamps")).toBeOnTheScreen();
+    expect(control()).toContain("this weekend, anywhere. 10 events");
     expect(card()).toBeNull();
   });
 
   it("does not come into a list that is on screen, and is there after a pull", async () => {
-    const two = BREAK_EVENTS.slice(0, 2);
-    const app = await open({ "GET /api/events": json(200, eventPage(two)) });
+    const few = BEFORE_BREAK_EVENTS.slice(0, 3);
+    const app = await open({ "GET /api/events": json(200, eventPage(few)) });
     await screen.findByTestId(CARD);
     await settle(1_500);
     await settle(450);
-    await act(async () => void app.queryClient.setQueryData(homeEventsQuery(app.deps.api).queryKey, BREAK_EVENTS));
+    await act(async () => void app.queryClient.setQueryData(homeEventsQuery(app.deps.api).queryKey, BEFORE_BREAK_EVENTS));
     await settle();
-    expect(control()).toContain("5 events");
+    expect(control()).toContain("6 events");
     expect(card()).toBeNull();
-    app.transport.set("GET /api/events", json(200, eventPage(BREAK_EVENTS)));
+    app.transport.set("GET /api/events", json(200, eventPage(BEFORE_BREAK_EVENTS)));
     await act(async () => pull().onRefresh());
     await waitFor(() => expect(pull().refreshing).toBe(false));
     expect(card()).toBeOnTheScreen();

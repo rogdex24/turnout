@@ -90,6 +90,24 @@ describe("homeEditions", () => {
     expect(slugs("week", at("2026-11-13T09:00"))).toEqual([]);
   });
 
+  it("shows a collection for the coming holiday break on every time Home opens on, from 14 days before", () => {
+    const kites = editionFixture({
+      slug: "kite-days",
+      kind: "collection",
+      title: "Kite days",
+      first_day: "2027-01-14",
+      last_day: "2027-01-17",
+      items: [pick("kites", "2027-01-14T11:00")],
+    });
+    const slugs = (local: string, when: string, edition = kites) =>
+      homeEditions([edition], { ...ANYTHING, when }, ANYTHING, at(local)).map((card) => card.slug);
+    for (const when of ["weekend", "week", "any"]) expect(slugs("2027-01-02T09:00", when)).toEqual(["kite-days"]);
+    expect(slugs("2027-01-02T09:00", "today")).toEqual([]);
+    expect(slugs("2026-12-30T23:59", "weekend")).toEqual([]);
+    expect(slugs("2027-01-02T09:00", "weekend", { ...kites, kind: "weekly" })).toEqual([]);
+    expect(slugs("2027-01-02T09:00", "weekend", { ...kites, first_day: "2027-01-18", last_day: "2027-01-19" })).toEqual([]);
+  });
+
   it("is not hidden by the area and the price Home remembers, and still by others", () => {
     const remembered: Kept = { areas: ["kondapur", "gachibowli"], price: "low" };
     const opened = { ...THIS_WEEKEND, ...remembered };
@@ -144,6 +162,17 @@ describe("homeBreak", () => {
     for (const change of own) expect(card(now, { filters: { ...ANYTHING, ...change } })).toBeNull();
     const remembered: Kept = { areas: ["kondapur"], price: "low" };
     expect(card(now, { filters: { ...THIS_WEEKEND, ...remembered }, remembered })).toBe(SANKRANTI);
+  });
+
+  it("does not offer the list that is on screen already", () => {
+    const saturday = "2027-03-27T09:00";
+    const weekend = ["a", "b", "c"].map((id) => event(id, "2027-03-27T19:00"));
+    expect(card(saturday, { events: weekend, filters: THIS_WEEKEND })).toBeNull();
+    expect(card(saturday, { events: weekend })).toBeNull();
+    expect(card(saturday, { events: [...weekend, event("later", "2027-04-20T19:00")] })).toBe("good-friday-2027");
+    // Home opened on an area it remembers, and the break is for the whole city.
+    const remembered: Kept = { areas: ["nowhere-near"], price: "any" };
+    expect(card(saturday, { events: weekend, filters: { ...THIS_WEEKEND, ...remembered }, remembered })).toBe("good-friday-2027");
   });
 
   it("leaves its place to a collection with a day in the break, and to no other card", () => {

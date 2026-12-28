@@ -71,7 +71,7 @@ export function homeItems(
   const holidayRow: HomeItem[] = holiday ? [{ kind: "holiday", key: `holiday-${holiday.slug}`, holiday }] : [];
 
   const items: HomeItem[] = [];
-  if (shown.length === 0) items.push({ kind: "empty", key: "empty" }, ...promptRow, ...holidayRow);
+  if (shown.length === 0) items.push({ kind: "empty", key: "empty" }, ...promptRow, ...others, ...holidayRow);
   else items.push(...editions.filter((edition) => edition.weekly).map(slip));
   dayGroups(shown, now).forEach((group, index) => {
     const { date, relative } = group;

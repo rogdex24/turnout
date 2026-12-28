@@ -70,10 +70,10 @@ To build for launch, in order:
 
 On a long festival break many flatmates and colleagues go home. Somebody who moved here and stays can see what is on in the city on those days.
 
-- The breaks of 2027 are Sankranti (14 to 17 January), Good Friday (26 to 28 March), Jagjivan Ram Jayanti (3 to 5 April), Bonalu (31 July to 2 August), Dasara (7 to 10 October) and Deepavali (29 to 31 October). They come from the state's holiday list. 8 October is only an optional holiday, so some people work that day. Bakrid is left out, because its day is known only about ten days before.
+- The breaks of 2027 are Sankranti (14 to 17 January), Good Friday (26 to 28 March), Jagjivan Jayanti (3 to 5 April), Bonalu (31 July to 2 August), Dasara (7 to 10 October) and Deepavali (29 to 31 October). They come from the state's holiday list. 8 October is only an optional holiday, so some people work that day. Bakrid is left out, because its day is known only about ten days before.
 - The filter offers the break from 21 days before. Home shows its card from 14 days before, once 3 events are listed for those days. Trade fairs and job drives do not count.
 - We do not know which regular events pause for a holiday. So the event page says to check, and nothing says that an event is confirmed.
-- For a festival with gatherings of its own, make a collection on the admin's Picks page. Its card takes the place of this one.
+- For a festival with gatherings of its own, make a collection on the admin's Picks page. From 14 days before the break its card takes the place of this one, whatever time Home opens on.
 - Before a break, look at what is listed for those days in the admin and mute what is no event. Greetings and advertisements come in from the sources too, and the card counts them.
 - In December, add the breaks of the next year to `packages/contract/holidays.ts` and ship an update of the app. Without that the feature is silent after 31 October 2027.
 

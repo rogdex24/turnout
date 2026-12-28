@@ -2,7 +2,8 @@
 export const holiday = {
   name: (name: string) => `${name} break`,
   title: (name: string) => `In Hyderabad for ${name}?`,
-  body: (events: number, days: string) => `${events === 1 ? "1 thing is" : `${events} things are`} on, ${days}.`,
+  /** "Listed", never "on": the event page says to check that it is. */
+  body: (events: number, days: string) => `${events === 1 ? "1 event" : `${events} events`} listed, ${days}.`,
   cardLabel: (title: string, body: string) => `${title} ${body} Shows them.`,
   /** We do not know which regular events pause for a holiday. `host`: the app has a way to reach the host. */
   during: (name: string, host: boolean) =>

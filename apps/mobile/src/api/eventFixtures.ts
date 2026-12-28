@@ -76,6 +76,9 @@ export const BREAK_EVENTS = EVENTS.map(({ starts_at, ...event }, index) =>
   eventFixture({ ...event, starts_at_local: `2027-01-${14 + Math.min(index, 3)}${event.starts_at_local.slice(10)}` }),
 );
 
+/** The same with one before the break, so that Home's list is more than the break. */
+export const BEFORE_BREAK_EVENTS = [eventFixture({ id: "sooner", starts_at_local: "2027-01-05T19:00:00+05:30" }), ...BREAK_EVENTS];
+
 /** The same five a lifetime later, for a test on the real clock: Home shows only what is still to come. */
 export const COMING_EVENTS = EVENTS.map(({ starts_at, ...event }) =>
   eventFixture({ ...event, starts_at_local: event.starts_at_local.replace("2026", "2094") }),

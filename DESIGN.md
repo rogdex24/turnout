@@ -1378,8 +1378,8 @@ festival, and both look the same.
   list is on screen waits, so the list never moves under a thumb. It takes its place before the first rows show, when the choice changes, on
   a pull, or while Home is behind another page or another app.
 - The card belongs to Home as it opens. It shows while the only choice is this weekend, the next 7 days or any date, and the
-  edition has a day in that time. An area or a price remembered from another day hides nothing, because Home opens on it. A kind, an area, a price, a time of day or Near me picked today is a question of the person's own, and then the card is gone.
-- A collection's card stands after the first event and the prompts, and alone it never takes the first place.
+  edition has a day in that time. A collection for a coming holiday break does not wait for its days (A holiday break). An area or a price remembered from another day hides nothing, because Home opens on it. A kind, an area, a price, a time of day or Near me picked today is a question of the person's own, and then the card is gone.
+- A collection's card stands after the first event and the prompts, and alone it never takes the first place. On an empty list it stands under them too.
 - The edition screen (`src/screens/picks`) is a page under the top light: the title large in the display face, the dates, the intro.
   Then each pick: its number in `display-numeral` beside the line in `app-title-large`, and under them the event's own ticket with its date. The line is the
   largest text of the pick, because it is what is new. A line describes the event. It never says that we went.
@@ -1393,11 +1393,13 @@ A holiday break. For three or more days off in a row the app says what is on in 
 `packages/contract/holidays.ts`, and after the last one nothing shows.
 
 - Home has one card for it from 14 days before the first day until the break ends, only with 3 or more events in it (`HolidayCard`). It is the
-  same printed slip as the picks' card (`Slip`), with "In Hyderabad for Sankranti?" as its title and "6 things are on, Thu 14 to Sun 17
-  Jan." in `meta`. Nobody chose these events by hand, so the mark does not sign it: a city on a raised disc stands there. It has no light of its own.
+  same printed slip as the picks' card (`Slip`), with "In Hyderabad for Sankranti?" as its title and "6 events listed, Thu 14 to Sun 17
+  Jan." in `meta`. It says listed and never on, because we do not know. Nobody chose these events by hand, so the mark does not sign it: a city stands there,
+  duotone in the light's colour, at the mark's size and with no disc, which would have the fill of the slip. It has no light of its own.
 - It stands where a collection's card stands, after the first event and the prompts. On an empty list it stands under them too. It shows
-  and hides by the rule of the picks' card, and waits like it, so the list never moves under a thumb. While a collection's card with a day in the break shows,
-  this one does not.
+  and hides by the rule of the picks' card, and waits like it, so the list never moves under a thumb. A collection with a day in the break
+  takes its place in those 14 days, whatever time Home opens on.
+- It is left out when its events are the list already, as on a Saturday inside a break from Friday to Sunday.
 - A tap puts the break on the filter, for the whole city and with nothing else chosen, so the list holds as many events as the card says.
 - The card never says how many people stay or leave, and has no word about how staying feels.
 - An event page on one of those days has one line in `body` and `app-muted` right under the date band and the host, from 21 days before: "This is during the

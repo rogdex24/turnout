@@ -13,7 +13,8 @@ import { TouchCard, TouchLight } from "./TouchCard";
 
 /** The hairline frame stands this far inside the edge. */
 const FRAME = 6;
-const MARK = 44;
+/** The size of what signs a slip. */
+export const MARK = 44;
 
 export interface SlipProps {
   title: string;

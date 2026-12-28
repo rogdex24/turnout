@@ -31,7 +31,7 @@ describe("homeItems", () => {
     expect(items[0]).toMatchObject({ relative: "today", count: 1 });
   });
 
-  it("puts the weekly picks over the first day and a collection after the prompts, and none on an empty list", () => {
+  it("puts the weekly picks over the first day and a collection after the prompts, and only the collection on an empty list", () => {
     const card = { title: "", first_day: "2026-10-30", last_day: "2026-11-01" };
     const editions = [
       { ...card, slug: "weekend", weekly: true },
@@ -45,7 +45,7 @@ describe("homeItems", () => {
       "prompts",
       "edition-lamps",
     ]);
-    expect(homeItems([], { ...options, editions }).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
+    expect(homeItems([], { ...options, editions }).items.map((item) => item.key)).toEqual(["empty", "prompts", "edition-lamps"]);
   });
 
   it("puts the holiday break after the prompts and the other picks, and under an empty list too", () => {

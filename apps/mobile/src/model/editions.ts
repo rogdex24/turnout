@@ -7,6 +7,7 @@ import {
   type HomeFilters,
   type Kept,
   type Listed,
+  matching,
   sameFilters,
   sameSet,
   upcoming,
@@ -45,11 +46,19 @@ function asOpened(filters: HomeFilters, remembered: Kept): boolean {
   return ["weekend", "week", "any"].includes(filters.when) && sameFilters(asked, ANYTHING);
 }
 
-/** Whether an edition's days touch the chosen time, one that `asOpened` takes. */
-function onTime({ first_day, last_day }: Edition, when: HomeFilters["when"], now: number): boolean {
-  if (when === "any") return true;
-  const { from, to } = when === "weekend" ? weekendRange(now) : weekRange(now);
-  return first_day <= to && last_day >= from;
+/** Home speaks of a holiday break from this many days before it, with its own card or a collection's. */
+const HOLIDAY_DAYS_AHEAD = 14;
+/** The holiday card needs this many events. */
+const HOLIDAY_MIN = 3;
+
+const touches = ({ first_day, last_day }: Pick<Edition, "first_day" | "last_day">, { from, to }: { from: string; to: string }) =>
+  first_day <= to && last_day >= from;
+
+/** Whether an edition's days touch the chosen time, one that `asOpened` takes. A collection for the coming break is there on all of them. */
+function onTime(edition: Edition, when: HomeFilters["when"], now: number): boolean {
+  if (when === "any" || touches(edition, when === "weekend" ? weekendRange(now) : weekRange(now))) return true;
+  const next = edition.kind === "collection" ? comingBreak(now, HOLIDAY_DAYS_AHEAD) : null;
+  return next !== null && touches(edition, breakDays(next, now));
 }
 
 /** The cards Home shows: the first weekly edition and the collections in the chosen time, while Home is as it opens. */
@@ -66,14 +75,10 @@ export function homeEditions(editions: readonly Edition[], filters: HomeFilters,
   return [...(weekly ? [weekly] : []), ...cards.filter((card) => !card.weekly)];
 }
 
-/** The holiday card comes this many days before the break, and only for this many events. */
-const HOLIDAY_DAYS_AHEAD = 14;
-const HOLIDAY_MIN = 3;
-
 /** What a tap on the holiday card chooses. The whole city, so the list holds what the card counted. */
 export const duringBreak = (slug: string): HomeFilters => ({ ...ANYTHING, when: slug });
 
-/** The break Home has a card for, or null. A collection's card with a day in the break stands in its place. */
+/** The break Home has a card for, or null: a collection's card with a day in the break stands in its place, or its events are the list already. */
 export function homeBreak(
   events: readonly Listed[],
   cards: readonly EditionCardFacts[],
@@ -83,9 +88,13 @@ export function homeBreak(
 ): string | null {
   const next = comingBreak(now, HOLIDAY_DAYS_AHEAD);
   if (next === null || !asOpened(filters, remembered)) return null;
-  const { from, to } = breakDays(next, now);
-  if (cards.some((card) => !card.weekly && card.first_day <= to && card.last_day >= from)) return null;
-  return countOf(events, duringBreak(next.slug), now) >= HOLIDAY_MIN ? next.slug : null;
+  const days = breakDays(next, now);
+  if (cards.some((card) => !card.weekly && touches(card, days))) return null;
+  const listed = (by: HomeFilters) => matching(events, by, now).filter(({ trade }) => !trade);
+  const during = listed(duringBreak(next.slug));
+  const shown = listed(filters);
+  if (shown.length === during.length && shown.every((entry, index) => entry === during[index])) return null;
+  return during.length >= HOLIDAY_MIN ? next.slug : null;
 }
 
 export interface HolidayCardFacts {

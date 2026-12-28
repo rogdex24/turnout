@@ -55,7 +55,7 @@ describe("comingBreak", () => {
 
   test("names the nearer of two breaks, then the next one", () => {
     expect(coming("2027-03-28T23:59:59")).toBe("good-friday-2027");
-    expect(coming("2027-03-29T00:00:00")).toBe("jagjivan-ram-jayanti-2027");
+    expect(coming("2027-03-29T00:00:00")).toBe("jagjivan-jayanti-2027");
   });
 
   test("goes quiet when the list has run out", () => {
@@ -72,7 +72,7 @@ test("breakOn finds the break of a day, only once it is near", () => {
   expect(on("2027-01-18", "2027-01-10T09:00:00")).toBeNull();
   expect(on("2027-01-16", "2026-12-23T09:00:00")).toBeNull();
   // Good Friday comes first, and the next break is near enough as well.
-  expect(on("2027-04-04", "2027-03-20T09:00:00")).toBe("Jagjivan Ram Jayanti");
+  expect(on("2027-04-04", "2027-03-20T09:00:00")).toBe("Jagjivan Jayanti");
 });
 
 test("a break that has begun starts today", () => {
