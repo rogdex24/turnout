@@ -2,8 +2,10 @@
 # Runs on the host as root, from the release directory deploy.sh unpacked:
 #   bash /srv/turnout/releases/<sha>/deploy/release.sh <sha>
 # Installs dependencies, installs the units and configs from this release, points
-# /srv/turnout/current at it, restarts, and checks health. On a failed check it points
-# current back at the previous release and restarts again.
+# /srv/turnout/current at it, restarts staging, checks its health, and only then restarts
+# production and checks that. On a failed check it points current back at the previous release,
+# unless this release has already migrated a database that one would open: an older build
+# refuses a newer database, so then the only way is a newer release (docs/technical/runbook.md).
 set -euo pipefail
 
 sha="$1"
@@ -21,6 +23,22 @@ install -m 0644 deploy/litestream.yml /etc/litestream.yml
 install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
 systemctl daemon-reload
 
+# The schema version of an environment's database, empty when there is no file. Read as its own
+# user, so that no file of root's is left beside it.
+schema() {
+  [ -e "/data/$1/$1.db" ] || return 0
+  sudo -u "turnout-$1" DB="/data/$1/$1.db" /usr/local/bin/bun -e 'const { Database } = require("bun:sqlite");
+    console.log(new Database(process.env.DB, { readonly: true }).query("PRAGMA user_version").get().user_version)'
+}
+staging_schema="$(schema staging)"
+production_schema="$(schema production)"
+# moved <env> <version before>. Also when it cannot be read any more: switching back would then be a guess.
+moved() {
+  local now
+  now="$(schema "$1")" || return 0
+  [ "$now" != "$2" ]
+}
+
 previous="$(readlink -f /srv/turnout/current 2>/dev/null || true)"
 ln -sfn "$dir" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
 
@@ -30,36 +48,44 @@ if grep -q '^GRIEVANCE_NAME=.' /etc/turnout/production.env; then
   units+=(turnout@production turnout-admin)
 fi
 
+# healthy <unit> <port>
 healthy() {
-  local port
-  for unit in "${units[@]}"; do
-    case "$unit" in
-      turnout@staging) port=3002 ;;
-      turnout@production) port=3000 ;;
-      *) continue ;;
-    esac
-    timeout 90 bash -c "until curl -sf http://127.0.0.1:$port/api/app/v1/health >/dev/null; do sleep 1; done" || {
-      echo "Health check failed for $unit" >&2
-      journalctl -u "$unit" -n 30 --no-pager >&2
-      return 1
-    }
-  done
+  timeout 90 bash -c "until curl -sf http://127.0.0.1:$2/api/app/v1/health >/dev/null; do sleep 1; done" || {
+    echo "Health check failed for $1" >&2
+    journalctl -u "$1" -n 30 --no-pager >&2
+    return 1
+  }
+}
+
+# fail <restarted units>: back to the previous release where that is safe, and exit.
+fail() {
+  local again=("$@")
+  if [ -z "$previous" ] || [ "$previous" = "$dir" ]; then exit 1; fi
+  if moved production "$production_schema" || { [ "${#units[@]}" -eq 1 ] && moved staging "$staging_schema"; }; then
+    echo "NOT switching back: this release has migrated the database, and $previous refuses to open it." >&2
+    echo "Roll forward: fix the fault and deploy a newer release (docs/technical/runbook.md, Roll back)." >&2
+    exit 1
+  fi
+  echo "Rolling back to $previous" >&2
+  ln -sfn "$previous" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
+  if moved staging "$staging_schema"; then
+    echo "Staging is stopped: its database is migrated and $previous refuses to open it. Roll forward with a newer release." >&2
+    systemctl stop turnout@staging
+    again=("${again[@]:1}")
+  fi
+  if [ "${#again[@]}" -gt 0 ]; then systemctl restart "${again[@]}"; fi
+  exit 1
 }
 
 systemctl enable --now caddy >/dev/null
 systemctl reload caddy
 systemctl enable "${units[@]}" >/dev/null
-systemctl restart "${units[@]}"
-if ! healthy; then
-  if [ -n "$previous" ] && [ "$previous" != "$dir" ]; then
-    echo "Rolling back to $previous" >&2
-    ln -sfn "$previous" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
-    systemctl restart "${units[@]}"
-  fi
-  exit 1
-fi
+systemctl restart turnout@staging
+healthy turnout@staging 3002 || fail turnout@staging
 
 if [[ " ${units[*]} " == *" turnout@production "* ]]; then
+  systemctl restart turnout@production turnout-admin
+  healthy turnout@production 3000 || fail "${units[@]}"
   [ -e /etc/turnout/litestream.env ] && systemctl enable --now litestream >/dev/null && systemctl restart litestream
   systemctl enable --now turnout-sync.timer >/dev/null
 fi
