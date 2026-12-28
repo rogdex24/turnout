@@ -1,4 +1,3 @@
-import { PRICES_DIFFER } from "@turnout/contract/price";
 import { CalendarPlus, ExternalLink, MapPin, X } from "lucide-react";
 import type { ReactElement } from "react";
 import { DEFAULT_FILTERS, type MapFilters } from "../model/filters.js";
@@ -34,13 +33,9 @@ function MetaLine({ event, withCategory }: { event: MapEvent; withCategory: bool
         {formatClock(event.startsAt)}
       </span>
     ) : null,
-    event.isFree ? (
+    event.priceWords || event.isFree ? (
       <span key="p" className="m-price">
-        Free
-      </span>
-    ) : event.pricesDiffer ? (
-      <span key="p" className="m-price">
-        {PRICES_DIFFER}
+        {event.priceWords ?? "Free"}
       </span>
     ) : event.priceMin != null ? (
       <span key="p" className="m-price">

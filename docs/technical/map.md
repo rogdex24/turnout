@@ -87,7 +87,7 @@ feature per venue that has at least one row in `listable_event` in the window:
     "venueId": "...", "name": "...", "area": "banjara-hills",
     "precision": "exact",
     "events": [ { "id": "...", "publicId": "...", "title": "...", "startsAt": "...",
-                  "category": "comedy", "priceMin": 499, "isFree": false, "pricesDiffer": false } ] } }
+                  "category": "comedy", "priceMin": 499, "isFree": false, "priceWords": null } ] } }
 ```
 
 - Read events only through `listable_event`. Venues with no usable point are left out,

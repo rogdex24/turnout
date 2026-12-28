@@ -414,7 +414,7 @@ test("a listed event takes its tickets from its own page, and none is made up wh
   expect(toOccurrence(a!, new Date("2026-09-08T12:00:00Z"))?.isFree).toBe(false);
 });
 
-test("bounds the tickets: 12 at most, those on sale first, clean short names and real prices", () => {
+test("bounds the tickets: 12 at most, those on sale before sold-out ones, clean short names and real prices", () => {
   const read = (offers: unknown) =>
     parseEventDetailPage(jsonLd({ "@type": "Event", name: "Clay", url: "https://www.district.in/events/clay-hyderabad", offers }))?.tickets;
   const offer = (name: unknown, price: unknown, availability = "http://schema.org/InStock") => ({ name, price, availability });
@@ -426,6 +426,9 @@ test("bounds the tickets: 12 at most, those on sale first, clean short names and
   expect(read({ offers: [offer("x".repeat(500), 1)] })?.[0]?.name).toHaveLength(120);
   const many = Array.from({ length: 14 }, (_, i) => offer(`T${i}`, i, i < 3 ? "http://schema.org/SoldOut" : undefined));
   expect(read({ offers: many })?.map((t) => t.name)).toEqual(["T0", ...Array.from({ length: 11 }, (_, i) => `T${i + 3}`)]);
+  // The men's ticket is what says the women's price is not everyone's, so it is never the one that is cut.
+  const phases = Array.from({ length: 12 }, (_, i) => offer(`Phase ${i + 1} Female`, 500 + i));
+  expect(read({ offers: [...phases, offer("Male", 3000)] })?.at(-1)?.name).toBe("Male");
   // One plain offer, and a page with no offers, name no ticket.
   expect(read(offer(undefined, 500))).toEqual([]);
   expect(read(undefined)).toEqual([]);

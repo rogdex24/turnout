@@ -1,4 +1,4 @@
-import { PRICES_DIFFER, type TicketPrice, ticketPrices } from "@turnout/contract/price";
+import { type TicketPrice, ticketPrices } from "@turnout/contract/price";
 
 /** Show times as the server writes them: `starts_at_local` is Indian time with its offset, or a bare date. Shown as written, whatever the phone's zone. */
 export interface LocalTime {
@@ -100,16 +100,16 @@ export interface PriceHeadline {
   amount: string;
   /** "From" goes before the amount. */
   isRange: boolean;
-  /** The price depends on who you are, so `amount` is words. */
-  differs?: true;
+  /** `amount` is words, because no amount holds for everyone or nothing is left. */
+  words?: true;
 }
 
-/** The price as a card shows it: the lowest price, and whether the show has a range. Null with no price. */
+/** The price as a card shows it: the lowest price for one person and whether the show has a range, or words. Null with no price. */
 export function priceFrom(p: PriceFields): PriceHeadline | null {
-  if (p.is_free) return { amount: "Free", isRange: false };
   const prices = ticketPrices(p.tickets);
-  if (prices?.kind === "who") return { amount: PRICES_DIFFER, isRange: false, differs: true };
-  if (prices) return { amount: money(prices.from, p.currency), isRange: prices.kind === "range" };
+  if (prices?.words) return { amount: prices.words, isRange: false, words: true };
+  if (p.is_free) return { amount: "Free", isRange: false };
+  if (prices && prices.forOne !== null) return { amount: money(prices.forOne, p.currency), isRange: prices.kind === "range" };
   const low = p.price_min ?? p.price_max;
   if (low === null) return null;
   const high = p.price_max ?? low;

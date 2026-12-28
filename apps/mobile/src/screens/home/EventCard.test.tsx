@@ -40,6 +40,13 @@ describe.each([
     expect(screen.queryByText(/₹|From/)).toBeNull();
   });
 
+  it.each(["Couple Entry", "Phase 1 Female"])("shows no amount when the only ticket is %s", async (name) => {
+    const tickets = [{ name, price: 4499, sold_out: false }];
+    await render(<Card event={eventFixture({ price_min: 4499, price_max: null, tickets })} onPress={jest.fn()} />);
+    expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("See tickets.");
+    expect(screen.queryByText(/₹/)).toBeNull();
+  });
+
   it("says From for tickets anyone can choose between", async () => {
     await render(<Card event={eventFixture({ price_min: 799, price_max: null, tickets: TICKETS_IN_A_RANGE })} onPress={jest.fn()} />);
     expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("From ₹799.");

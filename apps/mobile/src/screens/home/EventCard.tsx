@@ -40,9 +40,9 @@ function priceText(event: ApiEvent): string | null {
   return price && priceLine(price);
 }
 
-/** The price on a ticket's stub: large figures, or plain words when it depends on who you are. `spoken`: it stands alone, not in a card with its own label. */
+/** The price on a ticket's stub: large figures, or plain words when no amount holds for everyone. `spoken`: it stands alone, not in a card with its own label. */
 export function PriceFigure({ price, spoken = false }: { price: PriceHeadline; spoken?: boolean }) {
-  if (price.differs) {
+  if (price.words) {
     return (
       <Text variant="control" className="text-right font-semibold text-on-photo" style={{ maxWidth: "45%" }}>
         {price.amount}

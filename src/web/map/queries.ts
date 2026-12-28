@@ -94,7 +94,6 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
       };
       venues.set(row.venueId!, feature);
     }
-    const prices = ticketPrices(readTickets(row.tickets));
     feature.properties.events.push({
       id: row.id,
       publicId: row.publicId,
@@ -102,9 +101,9 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
       startsAt: row.startsAt,
       timeKind: row.timeKind,
       category: row.category,
-      priceMin: prices ? prices.from : row.priceMin,
+      priceMin: row.priceMin,
       isFree: row.isFree === 1,
-      pricesDiffer: prices?.kind === "who",
+      priceWords: ticketPrices(readTickets(row.tickets))?.words ?? null,
       moreDates,
       source: sourceName(row),
       sourceUrl: publicSourceUrl(row.sourceUrl),

@@ -66,13 +66,16 @@ describe("EventView, a ready event", () => {
     ]);
   });
 
-  it("lists a lone ticket only when it is not for everybody", async () => {
-    const one = (name: string) => eventDetailFixture({ price_max: null, tickets: [{ name, price: 1499, sold_out: false }] });
+  it("lists a lone ticket only when it is sold out or not for everybody", async () => {
+    const one = (name: string, sold_out = false) => eventDetailFixture({ price_max: null, tickets: [{ name, price: 1499, sold_out }] });
     await draw({ detail: { status: "ready", event: one("General") } });
     expect(screen.queryByTestId("event-tickets")).toBeNull();
     expect(screen.getByText("₹1,499")).toBeOnTheScreen();
     await draw({ detail: { status: "ready", event: one("Couple Entry") } });
     expect(screen.getByLabelText("Couple Entry, ₹1,499")).toBeOnTheScreen();
+    expect(screen.getByText("See tickets")).toBeOnTheScreen();
+    await draw({ detail: { status: "ready", event: one("General", true) } });
+    expect(screen.getByLabelText("General, ₹1,499. Sold out")).toBeOnTheScreen();
   });
 
   it("leaves the price out when the source gave none", async () => {

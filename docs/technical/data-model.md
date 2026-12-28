@@ -103,7 +103,7 @@ fields are copied from it. `listing` and `source` live in
 | `venue_id` | text | yes | FK `venue.id` |
 | `category`, `area` | text | no | |
 | `price_min`, `is_free` | real, int | | The lowest price that lets one person in, whoever they are, and whether anyone can go alone without paying. Decided from `tickets` when there are any, so a free women's ticket next to a paid one is not a free event. |
-| `tickets` | text | no | The primary listing's `src_tickets` |
+| `tickets` | text | no | The primary listing's `src_tickets`, or those of another live listing of the event when it has none |
 | `booking_url`, `image_url` | text | yes | The primary listing's links |
 | `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
 | `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |

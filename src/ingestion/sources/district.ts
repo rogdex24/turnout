@@ -1,4 +1,4 @@
-import { type TicketPrice, ticketPrices } from "@turnout/contract/price";
+import { keepTickets, type TicketPrice, ticketPrices } from "@turnout/contract/price";
 import type { Occurrence } from "../../catalog/types.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
 import type { Json } from "./shared.js";
@@ -116,7 +116,7 @@ function offerPriceMin(offers: unknown): number | null {
 
 /**
  * The tickets on an event's own page, as printed. A sold-out one is kept with that fact: it can be the only one that says what
- * others pay. Past the limit the ones on sale come first. One with no name or no real price is left out.
+ * others pay. One with no name or no real price is left out.
  */
 function readTickets(offers: unknown): TicketPrice[] {
   const list = asRecord(offers)?.offers;
@@ -129,9 +129,7 @@ function readTickets(offers: unknown): TicketPrice[] {
       ? [{ name, price, sold_out: /\/SoldOut$/i.test(readString(offer?.availability) ?? "") }]
       : [];
   });
-  if (tickets.length <= MAX_TICKETS) return tickets;
-  const kept = new Set([...tickets.filter((t) => !t.sold_out), ...tickets.filter((t) => t.sold_out)].slice(0, MAX_TICKETS));
-  return tickets.filter((ticket) => kept.has(ticket));
+  return keepTickets(tickets, MAX_TICKETS);
 }
 
 function eventFromJsonLd(event: Json): DistrictRawEvent | null {

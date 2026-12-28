@@ -1234,7 +1234,14 @@ ticket for anyone.
   lowest price stays in `listing.src_price_min`.
 - **With women's and men's prices** that amount is the dearer of the two lowest. With GA and VIP for each, it is the men's GA and not the
   men's VIP: nobody has to buy VIP to get in.
-- **A price only women can pay, beside couples only**, counts as the price for one. The page says "Prices differ" and lists both.
+- **An amount is a headline only when a woman and a man going alone pay the same.** So "General" 500 beside "Group of 4" 1800 says ₹500,
+  and a lone "Couple Entry" or two women's phases say "See tickets". Free needs the same: a lone free ladies' pass is no free event.
+- **A price only women can pay, with no men's or general ticket**, still counts as the price for one in the filter, since it is the only
+  one known. The headline gives no amount.
+- **A number after "entry for" is people only when it ends the name** or leads to "with". "Entry for 7 PM" and "Ticket for 5 km" are for anyone.
+- **Tickets come from another source's listing when the primary has none.** AllEvents and District list the same club nights, and
+  AllEvents gives only the lowest price. The booking link stays the primary's.
+- **At most 12 tickets are kept**, and the cheapest for women, men, anyone, kids and groups is always among them.
 - **Sold-out tickets are kept.** District marks them. They count only when nothing else is left for that person, so a sold-out men's ticket
   still stops the women's price from standing for everyone.
 - **"Stag" alone is a man.** Listings here use it that way beside "Female" and "Couple".
