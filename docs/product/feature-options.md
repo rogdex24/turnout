@@ -48,3 +48,35 @@ For the first ad campaign, in order:
 4. New in Hyderabad (16), as the onboarding path and the ad angle for people who just moved.
 
 Hold the RSVP product (13) and the WhatsApp assistant (8) until the guide passes the day-90 bar. Both are good bets, and each is a second product.
+
+## What the research of 2026-12-28 changed
+
+Five research passes proposed about forty ideas and a sixth checked them against the sources, the code and our own supply. Supply decided most of it. A local snapshot of 24 December had 151 upcoming events: none with a host, 31 with an end time, 139 with a map point and 83 in the category "other".
+
+Kept, in the order we build them:
+
+1. **Getting home.** The nearest metro station, when the last trains leave, and directions, on the event page. Evidence: Hyderabad Metro prints [23:00 for the Red and Blue Lines and 23:35 for the Green Line](https://hmrl.co.in/train-timings/), while [a newspaper says 23:00 for all of them](https://www.siasat.com/hyderabad-metro-timings-revised-last-train-at-1100-pm-3290451/amp). We use the earlier. Nothing shows that such a line raises attendance.
+2. **Send the plan, or ask someone.** Two short messages behind Share. Evidence: in a study of 583 women commuters in Hyderabad, [family opinion shaped how safe public transport felt](https://doi.org/10.1177/03611981251339176). It is about transport, so the step to an evening out is ours.
+3. **The price for one person.** Some party listings sell women's, men's and couples' tickets, and we show the lowest as "From". Evidence: [one District listing](https://www.district.in/events/firefly-nye-27-3-stage-mega-bash-the-hub-hocpity-dec31-2026-buy-tickets) had 2,499, 3,499 and 5,499 on 28 December. District is 14 of the 151 events.
+4. **Weekly picks.** Five events chosen by a person, with one plain line each. The same format carries festivals and long weekends, and a festival edition needs hosts who said outsiders are welcome. Evidence: [Partiful's feed is picked by hand by one of its team](https://www.marketingbrew.com/stories/2026/03/09/partiful-marketing-strategy-organic-mentions-the-pitt). That shows the practice exists, not that it brings people back.
+5. **Changed or called off.** A notice when the time or place of a saved event moves, and a label in Saved when it is called off. Evidence: [reviews of BookMyShow in the App Store](https://itunes.apple.com/in/rss/customerreviews/page=1/id=405894842/sortby=mostrecent/json) tell of people arriving to find nobody there. They are single complaints, not a rate.
+6. **What the evening is like, and how to find us.** Food, alcohol, whether you must take part, and what to look for at the door, all from the host. Evidence: [some Hyderabad hosts choose a setting without alcohol](https://www.siasat.com/hyderabad-weekends-are-changing-and-its-not-about-cafes-anymore-3470395/) while others meet in bars. It shows nothing until hosts are entered.
+7. **Places.** About 20 checked places to visit alone, each leading to what is on nearby. Evidence: solo visitors to [one US gallery enjoyed it about as much as those with company](https://today.umd.edu/dont-say-no-solo-aa35d090-f9f6-4561-b094-23115a7d3efe). We found no measured demand in Hyderabad.
+
+Dropped, with the reason:
+
+- "How will you get there?" and "When will you leave?": the evidence is about voting and the gym, and it adds a question after every save. First in reserve.
+- Your first three, give it three, near work or home every week: they need weekly events with real hosts, and we have none yet.
+- First-timers' date: needs the same hosts. An operator can try it in the newcomer note.
+- Ask for a small job: needs hosts who agree, and hands over names a second time.
+- Expected versus felt: asks for feelings before it gives anything.
+- One small mission: it encourages approaching strangers, and the risk falls on women.
+- Missed it? Here's the next one: a small effect, and it needs better tags and series.
+- A private diary: empty for months, and close to a location history.
+- Cards worth posting: spreads the word but does not help the first member. It stays as option 12.
+- Because you liked this: needs history and tags we do not have.
+- A turnout estimate: needs counts from hosts after each date.
+- Say what went wrong, and see what was done: too few reports at launch. The grievance contact and review reports cover it.
+- In town from this date to that date: the weakest evidence, and Home already filters by day.
+- A comfort score, saved places and a sponsored spot: the score reads as a safety promise, and the other two need users first.
+- Parts of kept ideas: a "home by metro" filter (four in five events have no end time), a sold-out waiting list (no source says), an estimated booking fee (we would invent it), and polls or friends' answers (data about people who are not members).
