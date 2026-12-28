@@ -371,7 +371,7 @@ function storeListings(
         occurrence.imageUrl ?? null,
         occurrence.organiser ?? null,
         venueId,
-        classify(occurrence.categories, occurrence.title, occurrence.tags),
+        classify(occurrence.categories, occurrence.title, occurrence.tags, occurrence.venueName),
         area,
         contentHash,
         nowIso,

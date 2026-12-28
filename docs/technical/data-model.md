@@ -158,15 +158,17 @@ the list needs extending. Track this as a pipeline metric.
 ### 4.2 `category`
 
 ```
-music, comedy, theatre, art, film, food, market, sports, running, cycling,
-tech, workshop, literature, kids, nightlife, community, festival, wellness,
-heritage, other
+comedy, music, theatre, workshop, sports, food, nightlife, community, kids,
+film, other
 ```
 
-`running` and `cycling` are separate from `sports` on purpose: run clubs are one
-of the strongest recurring free-event categories in Hyderabad and deserve their
-own filter and their own page. `heritage` covers Old City walks and Golconda
-tours, which serve the migrant primary ICP specifically.
+One per event, decided by `classify` in `packages/contract/category.ts` when
+sync stores a listing. The source's labels decide first, then words in the title,
+then the venue's name. The venue counts only where it has one kind of evening: a
+comedy club or theatre, and Hard Rock Cafe. An exhibition centre does not, since
+HITEX has concerts too. When nothing says, the kind is `other`: a wrong kind is
+worse than none. Changed rules reach an upcoming event at the next sync that
+sees it. Past events keep what they had.
 
 ### 4.3 Tags
 
@@ -178,7 +180,7 @@ removed from the code is deleted with its `event_tag` rows. Each `tag.id` is
 | Facet | Slugs |
 |---|---|
 | `activity` | running, cycling, trekking, yoga, dance, board-games, quiz, open-mic, karaoke, pottery, painting, book-club, writing, photography, walks, networking, tech, chess, volunteering |
-| `audience` | solo-friendly, family, women, students, professionals, lgbtq, trade (labelled Trade and jobs; the app lists these apart) |
+| `audience` | solo-friendly, family, women, students, professionals, lgbtq, trade (labelled Trade and jobs; the app lists these apart: trade fairs, conferences of one profession, job drives, sales) |
 | `skill` | beginner (labelled Beginner-friendly), all-levels, intermediate, advanced |
 | `language` | english, hindi, telugu, urdu, tamil, kannada, malayalam |
 | `setting` | outdoor, rooftop, cafe |
@@ -329,12 +331,33 @@ silently dead account is visible rather than invisible.
 
 ### 6.1 Junk filter (applies to Tier A HTML sources)
 Reject before storage when any of these hold:
-- Title matches known spam patterns: astrology, "make money", "admission open",
-  "distance MBA", webinar-with-certificate listings, or the same title posted at
-  more than 12 distinct venues.
+- Title matches known spam patterns: astrology, "make money", "distance MBA",
+  webinar-with-certificate listings, or the same title posted at more than 12
+  distinct venues.
+- The title is an advertisement (`isAdvertisement` in `sources/shared.ts`, for
+  AllEvents and MeraEvents): the best training institute, a site visit, selling
+  a car for scrap, a college's presentation, admissions, an entrance or
+  scholarship test, a doctor's hours, a streaming release.
+- AllEvents: the title has at most two Latin letters or digits and nothing else.
+- AllEvents: the listing's own words put it in another state or country. Its page
+  says "Hyderabad, TS" for every event and gives a place it cannot find the
+  nearest address it knows, so only the venue's name and the street line count.
+  "Sindh" or "Pakistan" at the end of the venue's name is enough. Otherwise the
+  point must also be outside the city's box, and the address must end in another
+  state or have a PIN code that does not start with 50 (Telangana).
+  "Tiruvannamalai" is named in the code, because its address was a made-up one.
 - The event is online-only with no Hyderabad venue.
 - `starts_at` is more than 400 days in the future or in the past.
 - The organiser has more than 50 listings in a single week.
+
+What we are not sure of stays: a short title, a home address, a title in any
+language. A held record still counts in `sync_run_source.items_fetched` and not in
+`occurrences`, so the admin's run page shows how many were held. An event already
+stored is delisted after two runs without it, like any other.
+
+`12:00 AM` on AllEvents means whoever posted it gave no time, so the event is
+date-only. A District start at midnight with no end is read the same way (a day
+pass). MeraEvents' midnight starts have an end days later and stay as they are.
 
 ## 7. Pipeline
 
@@ -370,6 +393,10 @@ comedian's Instagram. Rendering it five times makes the site look broken and the
 visitor does not come back.
 
 ### 8.1 Title normalisation
+The stored title is the source's, through `cleanTitle` (`sources/shared.ts`): no
+"presents", no phone number, no "##", "!!!" or loose "|" at the ends. "C#" and
+"#1" keep their hash. The rest of this section is for comparing only.
+
 Before any comparison, lowercase, strip punctuation and emoji, collapse
 whitespace, and remove these noise patterns:
 - Promoter framing: `presents`, `present`, `in association with`, `powered by`,

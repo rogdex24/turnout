@@ -173,6 +173,14 @@ test("normalises a District event into one occurrence keyed by start day", () =>
   expect(occurrence?.priceMin).toBe(999);
 });
 
+test("a District midnight with no end is a day with no time, and one with an end is a time", () => {
+  const raw = parseListingPage(listingHtml).find((event) => toOccurrence(event, new Date("2026-09-08T12:00:00Z")) !== null)!;
+  const at = (endsAt: string | null) =>
+    toOccurrence({ ...raw, startsAt: "2026-10-09T18:30:00.000Z", endsAt }, new Date("2026-09-08T12:00:00Z"))?.timeKind;
+  expect(at(null)).toBe("date-only");
+  expect(at("2026-10-09T21:30:00.000Z")).toBe("timed");
+});
+
 test("sync stores District rows under source=district without breaking Communitie", async () => {
   const db = memoryDb();
   const districtRaw = raw();

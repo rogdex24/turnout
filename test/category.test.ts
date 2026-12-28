@@ -51,3 +51,68 @@ test("isCategory rejects a value the filter would not understand", () => {
   expect(isCategory("comedy")).toBe(true);
   expect(isCategory("Comedy Shows")).toBe(false);
 });
+
+/** Each title at a venue that says nothing, unless it names one after "@". */
+function kinds(cases: Record<string, string>): void {
+  const got = Object.keys(cases).map((line) => {
+    const [title, venue] = line.split(" @ ");
+    return [line, classify([], title!, [], venue ?? "Community Hall")]; // split always gives a first part
+  });
+  expect(Object.fromEntries(got)).toEqual(cases);
+}
+
+test("the venue decides only when the title says nothing, and only where the venue has one kind of evening", () => {
+  kinds({
+    "Going Nowhere @ The Comedy Theatre: Hyderabad.": "comedy",
+    "Ufff... Yellam Sari Agidum @ The Street Comedy Club: Hyderabad": "comedy",
+    "Kids Magic Morning @ The Comedy Theatre": "kids",
+    "Thursday Special . Element 6 @ Hard Rock Cafe: Hyderabad": "music",
+    "Burger Making Workshop @ Hard Rock Cafe: Hyderabad": "workshop",
+    // HITEX has concerts and a Christmas park too.
+    "Santas Secret Paradise @ HITEX Exhibition Centre": "other",
+    "Going Nowhere @ Shilpakala Vedika": "other",
+  });
+});
+
+test("title words that settle a kind", () => {
+  kinds({
+    "Telugu Stand\u2010Ups Night": "comedy",
+    "Stand - up in Hindi": "comedy",
+    "Stand Up Paddling at Dawn": "other",
+    "Hyderabad Comic Con 2026": "community",
+    "City Tennis League": "sports",
+    "Triathlon & Duathlon": "sports",
+    "Limited run: Hamlet": "other",
+    "Kuchipudi Evening": "theatre",
+    "City Theatre Festival": "theatre",
+    "Orchestral Qawwali Evening": "music",
+    Kirtan: "music",
+    "Saturday Live . Band Sample": "music",
+    "Resistance Band Class": "workshop",
+    "IndExpo Hyderabad": "community",
+    "KISAN Agri Show Hyderabad": "community",
+    "Pearl & Gem Fair 2027": "community",
+    "Life Is Not Fair": "other",
+    "Christmas Eve Dinner": "food",
+    "Gen AI Course with Python": "workshop",
+    "Lunch near the Golf Course": "sports", // a known miss: "golf" is worth it for the tournaments
+  });
+});
+
+test("a New Year's Eve party is nightlife, and what only mentions the new year is not", () => {
+  kinds({
+    "Hyderabad NYE 2027": "nightlife",
+    "New Year\u2019s Eve at the Arena": "nightlife",
+    "INFINITI NewYear 2027": "nightlife",
+    "NEW YEAR CARNIVAL 2027": "nightlife",
+    "New Year Gala Dinner": "nightlife",
+    "Biggest Open Air New Year Celebration": "nightlife",
+    "Run Into The New Year": "sports",
+    "Picnic Cinema - New Year's Special": "film",
+    "New Year's Eve Worship Service": "other",
+    "New Year's Eve - The Joy Fest": "community",
+    "New Year Resolutions Workshop": "workshop",
+    "Telugu New Year Celebrations": "other",
+    "Happy New Year Wishes": "other",
+  });
+});
