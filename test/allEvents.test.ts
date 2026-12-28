@@ -278,6 +278,17 @@ test("every epoch of the page's list is the clock in India written as UTC, by th
   }
 });
 
+test("every event gets the start of its own card, a featured one too", () => {
+  const starts = new Map(listed.map((item) => [String(item.event_id), Number(item.start_time)]));
+  const events = parseListingPage(fixture);
+  expect(events).toHaveLength(45);
+  for (const event of events) {
+    // The list is the clock in India written as UTC.
+    const start = new Date((starts.get(event.id)! - 5.5 * 3600) * 1000).toISOString();
+    expect([event.title, parseStartsAt(event.startsAtText!, NOW)]).toEqual([event.title, start]);
+  }
+});
+
 test("the end and the kind of every event of the page", async () => {
   const db = memoryDb();
   const items = parseListingPage(fixture).map((raw) => ({ id: raw.id, raw, occurrences: [toOccurrence(raw, NOW)!] }));
@@ -292,7 +303,7 @@ test("the end and the kind of every event of the page", async () => {
     ["Allow Me!: A Standup Comedy Show by Rahu", "10-03 21:00", "comedy"],
     ["Taylor Swift: The Night Of A Showgirl (F", null, "nightlife"],
     ["Design Democracy 2026", null, "community"],
-    ["UK & Germany Education Fair – Plan with ", null, "community"],
+    ["UK & Germany Education Fair – Plan with ", "09-12 16:00", "community"],
     ["Brew Beats: Hyderabad's Ultimate Brews a", "09-12 21:00", "music"],
     ["Federal Bank Gunners Soldierathon Hydera", null, "sports"],
     ["Jewellery World Exhibition Hyderabad", null, "community"],
@@ -383,7 +394,7 @@ test("a field of the list that is missing or malformed costs only itself", () =>
   for (const custom_params of [undefined, null, [], "x", {}, { merged_lookup: "comedy" }, { merged_lookup: [null, 3, {}] }]) {
     const events = parseListingPage(withList((item) => ({ ...item, custom_params, organizer: 7 })));
     expect(events.map((event) => toOccurrence(event, NOW)?.fallbackKind)).toEqual(Array(45).fill(null));
-    expect(events.filter((event) => toOccurrence(event, NOW)?.endsAt)).toHaveLength(17);
+    expect(events.filter((event) => toOccurrence(event, NOW)?.endsAt)).toHaveLength(18);
   }
   // An entry that is not an event leaves the others as they are.
   const lost = String(listed[20]!.event_id);

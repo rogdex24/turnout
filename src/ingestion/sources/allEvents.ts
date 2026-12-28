@@ -193,8 +193,9 @@ function idFromUrl(url: string | undefined): string | null {
   return match ? match[1]! : null; // group 1 is mandatory in the pattern
 }
 
+/** The event's card in the list. A featured event is also in the banner above it, with the same id and no date. */
 function findCardBlock(html: string, id: string): string | null {
-  const start = html.indexOf(`data-eid="${id}"`);
+  const start = html.search(new RegExp(`<li\\b[^>]*\\bdata-eid="${id}"`));
   if (start === -1) return null;
   const end = html.indexOf("</li>", start);
   return end === -1 ? html.slice(start) : html.slice(start, end);
