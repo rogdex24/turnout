@@ -5,6 +5,8 @@ module.exports = {
   resolver: "react-native-reanimated/jest/resolver",
   roots: ["<rootDir>/src", "<rootDir>/config", "<rootDir>/modules"],
   testMatch: ["**/*.test.ts", "**/*.test.tsx"],
+  // Longer than one `waitFor` (jest.setup.ts), so a wait that fails says what it waited for.
+  testTimeout: 20_000,
   setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
