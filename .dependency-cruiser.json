@@ -74,7 +74,7 @@
       "comment": "The frontend runs in the browser: it may use utils helpers and the API types, never server modules.",
       "severity": "error",
       "from": { "path": "^src/admin/ui/" },
-      "to": { "path": "^src/", "pathNot": "^src/(admin/ui/|utils/|admin/(api|editions)\\.ts$)" }
+      "to": { "path": "^src/", "pathNot": "^src/(admin/ui/|utils/|admin/(api|editions|cityPlaces)\\.ts$)" }
     },
     {
       "name": "web-ui-is-a-leaf",

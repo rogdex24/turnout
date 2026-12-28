@@ -31,8 +31,8 @@ const FOOT = `linear-gradient(180deg, ${fade(stage, 0)}, ${fade(stage, 0.5)} ${F
 export const HERO_FOOT = 132;
 const FILL = { position: "absolute", top: 0, right: 0, left: 0 } as const;
 
-/** A photo as its host made it: the whole of it, over a dark blurred copy that fills the box. */
-function Photo({ uri, foot, onError }: { uri: string; foot: number; onError?: () => void }) {
+/** A photo as its host made it: the whole of it, over a dark blurred copy that fills the box. `cover` is a view of a place, which fills the box itself. */
+function Photo({ uri, foot, cover, onError }: { uri: string; foot: number; cover: boolean; onError?: () => void }) {
   const shared = {
     source: { uri },
     // A recycled list row clears the last event's photo at once instead of showing it until the new one loads.
@@ -40,6 +40,7 @@ function Photo({ uri, foot, onError }: { uri: string; foot: number; onError?: ()
     transition: PHOTO_FADE,
     accessible: false,
   } as const;
+  if (cover) return <Image {...shared} contentFit="cover" onError={onError} style={{ ...FILL, bottom: 0 }} testID="poster-photo" />;
   return (
     <View className="absolute inset-0">
       <Image {...shared} contentFit="cover" blurRadius={24} style={{ ...FILL, bottom: 0, opacity: 0.45 }} />
@@ -71,6 +72,8 @@ export interface PosterProps {
    * is printed on it: a card says the title under the box, and the event page at its foot, below the picture.
    */
   imageUrl?: string | null;
+  /** The photo is a view with no words in it: it is cropped to fill the box. */
+  cover?: boolean;
   /** The photo would not load. `usePhoto` then leaves it out, so the drawn poster takes its place. */
   onPhotoError?: () => void;
   /** The event page only: animated styles that move the art and the words apart, and the room the buttons over it take at the top. */
@@ -79,7 +82,17 @@ export interface PosterProps {
 }
 
 /** The poster: a fixed box with the event's photo, or art on its category's ground with the title in the display face. */
-export function Poster({ variant, title, category, subLine, imageUrl = null, onPhotoError, moving, className }: PosterProps) {
+export function Poster({
+  variant,
+  title,
+  category,
+  subLine,
+  imageUrl = null,
+  cover = false,
+  onPhotoError,
+  moving,
+  className,
+}: PosterProps) {
   const window = useWindowDimensions();
   const fontScale = useFontScale();
   const forcedScale = useContext(TextScaleContext);
@@ -119,7 +132,7 @@ export function Poster({ variant, title, category, subLine, imageUrl = null, onP
   const radius = cn(variant === "featured" ? "rounded-featured" : "rounded-card", className);
   const printed = imageUrl === null || variant === "hero";
   const art = imageUrl ? (
-    <Photo uri={imageUrl} foot={underPhoto ? HERO_FOOT : 0} onError={onPhotoError} />
+    <Photo uri={imageUrl} foot={underPhoto ? HERO_FOOT : 0} cover={cover} onError={onPhotoError} />
   ) : (
     <PosterArt title={title} category={category} height={height} />
   );

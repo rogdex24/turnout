@@ -13,6 +13,8 @@ interface DocumentProps {
   jsonLd?: object;
   /** What a chat or a search shows for the address. */
   share?: { description: string; url: string; image: string | null };
+  /** The page's one address, from the root of the site: the host in front of us decides the rest. */
+  canonical?: string;
   children: ReactNode;
 }
 
@@ -21,7 +23,7 @@ interface DocumentProps {
  * (so a stored choice never flashes) and the theme button's script at the end. No other script, no bundle. The inline blobs
  * are fixed strings from our own code (and the JSON-LD with its `<` escaped), so they go in as raw HTML.
  */
-function Document({ title, jsonLd, share, children }: DocumentProps) {
+function Document({ title, jsonLd, share, canonical, children }: DocumentProps) {
   return (
     <html lang="en">
       <head>
@@ -40,6 +42,7 @@ function Document({ title, jsonLd, share, children }: DocumentProps) {
             <meta name="twitter:card" content={share.image ? "summary_large_image" : "summary"} />
           </>
         ) : null}
+        {canonical ? <link rel="canonical" href={canonical} /> : null}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <RawBlock as="script" html={THEME_BOOT_JS} />
         {jsonLd ? <RawBlock as="script" type="application/ld+json" html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")} /> : null}
@@ -49,7 +52,7 @@ function Document({ title, jsonLd, share, children }: DocumentProps) {
       <body className="site">
         <div className="page">{children}</div>
         <footer className="page foot">
-          Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
+          <a href="/places">Places to go on your own</a> · Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
         </footer>
         <RawBlock as="script" html={THEME_TOGGLE_JS} />
       </body>

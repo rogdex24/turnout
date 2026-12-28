@@ -45,7 +45,8 @@ serves them itself; the app's files route never serves a `tickets/` key.
 A nightly sweep deletes files no row points to. **Photos and tickets are not in the Litestream
 backup**, which covers the SQLite file only. On `disk`, a lost disk means members upload their photo
 again, and a production start logs a warning and sends one operator alert (`files_not_backed_up`)
-saying so. Keep `FILES_DIR` on the same volume as `/data` and outside the web root.
+saying so. The photos of places are in the same store under `places/`: after a lost disk, run
+`bun run src/cli.ts places-import` again and it fetches the ones that are gone. Keep `FILES_DIR` on the same volume as `/data` and outside the web root.
 
 ### Owner step: move files to an S3 bucket
 

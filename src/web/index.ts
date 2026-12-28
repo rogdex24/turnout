@@ -9,6 +9,8 @@ import {
   listAreasTool,
   listVenuesTool,
   organiserApiDetail,
+  placeApi,
+  placesApi,
   whatsOnThisWeekendTool,
 } from "./api.js";
 import { type AppLinksConfig, aasaResponse, assetlinksResponse } from "./appLinks.js";
@@ -30,6 +32,8 @@ import {
   organiserPage,
   picksIndex,
   picksPage,
+  placePage,
+  placesPage,
   programmaticListingPage,
   venuePage,
 } from "./pages.js";
@@ -124,6 +128,9 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/api\/editions\/current$/, ({ db, url, now }) => currentEditionsApi(db, url.origin, now)],
   [/^\/api\/editions\/([^/]+)$/, ({ db, url, now, params }) => editionApi(db, params[0], url.origin, now)],
 
+  [/^\/api\/places$/, ({ db, url }) => placesApi(db, url.origin)],
+  [/^\/api\/places\/([^/]+)$/, ({ db, url, now, params }) => placeApi(db, params[0], url.origin, now)],
+
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],
   [
@@ -143,6 +150,8 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],
   [/^\/picks$/, ({ db, now }) => picksIndex(db, now)],
   [/^\/picks\/([^/]+)$/, ({ db, url, now, params }) => picksPage(db, params[0], url.origin, now)],
+  [/^\/places$/, ({ db, url }) => placesPage(db, url.origin)],
+  [/^\/places\/([^/]+)$/, ({ db, url, now, params }) => placePage(db, params[0], url.origin, now)],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this

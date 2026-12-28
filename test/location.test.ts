@@ -90,8 +90,8 @@ describe("a location is taken in one place", () => {
     const placed = tables.filter(({ name }) =>
       (db.query(`PRAGMA table_info(${name})`).all() as { name: string }[]).some((c) => /(^|_)(lat|lng|latitude|longitude)$/.test(c.name)),
     );
-    // The others are where the city, a venue or a listing is, never a person.
-    expect(placed.map(({ name }) => name).sort()).toEqual(["city", "listing", "member_location", "venue"]);
+    // The others are where the city, a venue, a place to go or a listing is, never a person.
+    expect(placed.map(({ name }) => name).sort()).toEqual(["city", "city_place", "listing", "member_location", "venue"]);
     db.close();
   });
 });

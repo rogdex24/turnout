@@ -981,6 +981,14 @@ the last one a `lede` line, "That is all of them.", then a `link` to the whole l
 left out, and one `lede` line says how many. An edition that is over keeps its page and says so. `/picks` goes to the current edition,
 and with none it says that there are no picks right now, with the same `link`.
 
+**Places** (`/places` and `/places/<slug>`): somewhere to go on any day. The list is the header, the title in `heading`, one `lede` line, then the
+listing `card` for each place with its photo above the words: 3 to 2, cropped to fill, the card's own radius. Under it the name as the
+card's title, the kind and the area in `meta`, and the line in body text. A place's page is the photo in the same shape with the title in
+`heading` under it, the kind and the area in `lede`, the line in body, then the facts list with "On your own", "Before you go" when there is
+something to say, "Metro" when a station is near, then "Official page" and "Directions" as buttons, "Hours and entry can change. Check before you go."
+in `lede`, the events near it as listing cards under a section heading, and the photo's credit in `lede`. The two pages are linked once, in the footer of
+every page. No hours, fees, ratings or "open now" anywhere.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1135,7 +1143,7 @@ Light. The `app-light-*` tokens are one light, three colors from its hot middle 
 - Light is decoration. It never carries a meaning on its own and is never a text color.
 - Cards, tickets, stubs, chips, icon wells and badges are neutral (`app-surface`, `app-surface-raised`) with a hairline of ivory on
   their top edge (`EDGE` in `src/ui/IconWell.tsx`) and a black shadow. They have no colored fill, border or glow at rest.
-- A page has one light: behind its top (Home, Saved, You, a host, the picks) or behind the date band (an event). Settings pages have none.
+- A page has one light: behind its top (Home, Saved, You, a host, the picks, the places) or behind the date band (an event) or the foot of the photo (a place). Settings pages have none.
 - A card's photo is the event's own, shown whole over a dark blurred copy of itself, with nothing printed on it: the title is text
   under the picture. On the event page the title stands at the poster's foot, in the 132 dp below the photo, and shrinks to 20 dp to stay there. A photo that is missing or does not
   load gives way to the drawn poster. The event page names where the photo is from.
@@ -1378,6 +1386,28 @@ festival, and both look the same.
 - It ends. After the last pick come the mark and "That's all of them.", with nothing to load under it.
 - Picks that have started or are no longer listed are left out, and one line in `app-muted` says how many. With none left the page says the picks are
   over, that they have started or are no longer listed, and offers what is on now. It names no other reason, because it knows none.
+
+Places. Somewhere to go alone on any day: a walk, a lake, a museum. A place is no event, so it has no date band, no ticket and no Book.
+Nobody on the team claims to have been there, so nothing on it reads as a visit, a review or a tip.
+
+- Home has one row for them, "Places to go on your own" over "No event needed", with a caret and no count. It is the last row of the
+  prompts' card. Without prompts it stands in a card of its own in the same place, and only while Home is empty or has 6 cards or fewer: a
+  full list has no need of it. It shows once 6 places are published. It waits like the edition's card does, so nothing moves under a thumb, and
+  with no answer there is no gap.
+- The places screen (`src/screens/places`) is a page under the top light: the title large in the display face, then one card per place, all of
+  one shape. The photo fills the card's width at 3 to 2 and is cropped to it, unlike an event's poster, which is shown whole: a poster has words
+  at its edges and a view has none. Under it, on the card, the name in the display face at 30, the kind and the area in `meta`, and
+  the line in `body`. The card gives under the finger like an event's.
+- When the person has said yes to location and the phone allows it, the nearest comes first and each card says how far it is. The
+  screen never asks. The order is set once per visit, so no card moves after it has been seen. Otherwise the order goes round the kinds and the areas.
+- A place's page has its photo as the stage, with the event page's own motion and bar. The photo fills the stage, and the name
+  stands at its foot with the kind and the area under it. Then the line in `app-title-large`, "On your own", "Before you go" lit softly when there is
+  something to know, "Getting there" with the nearest metro and Directions, the official page, what is on within 1 km, and the credit.
+- "Before you go" says what the place itself asks for, such as covered shoulders or phones left at the door, and nothing about whether that is right.
+- "Hours and entry can change. Check before you go." is always there in `meta`. The app gives no hours, no fee and no "open now".
+- The credit is the last thing on the page: the author, the licence and "Source" as links, and "Cropped and resized". A place whose point is
+  OpenStreetMap's also says "© OpenStreetMap contributors", with its link.
+- A photo that does not load gives way to the drawn poster with the name on it.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
@@ -1647,6 +1677,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 places: a row on Home, the places screen and a place's page in the app, and `/places` on the site (Mobile app, Places).
 - 2026-12-28 what the evening is like: food, drinks and taking part on the event and host pages, and "How to find them", lit above the ticket stub on the day (Mobile app, What the evening is like).
 - 2026-12-28 changed or called off: neutral notes on the event page and in Saved for an event that moved, was called off or is no longer listed, and "Checked today" under the credit (Mobile app, Changed or called off).
 - 2026-12-28 tickets and prices: the ticket stub and the site list the tickets by name, and "Prices differ", "See tickets" or "Sold out" replaces an amount that does not hold for everyone (Mobile app, Tickets and prices).

@@ -10,7 +10,7 @@
  * `FAKE_UNDELIVERABLE_PHONES`. Real people never share a number with the seed because 555-01xx numbers are not assigned.
  *
  * The guide data gives every guide screen something to show: three hosts with a weekly series each, who have answered all, some and none of the newcomer questions, tagged
- * upcoming events across areas, one event without a host, a published weekly edition of picks with made-up lines, and for Chitra (the `ready` member) a past event she went to and can
+ * upcoming events across areas, one event without a host, a published weekly edition of picks with made-up lines, seven published places that do not exist, and for Chitra (the `ready` member) a past event she went to and can
  * review, a saved event and a followed host.
  *
  * The go-together states (handles, plans, groups, the live meet group) are on the tag `archive/go-together`. The members below
@@ -20,9 +20,19 @@ import type { Database } from "bun:sqlite";
 import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
+import {
+  createPlace,
+  importedPlace,
+  markPlaceEdited,
+  PLACE_PHOTO_PREFIX,
+  savePlace,
+  setPlacePhoto,
+  setPlaceState,
+} from "../src/catalog/cityPlace.js";
 import { allEditions, createEdition, deleteEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { attachEvent, confirmFindUs, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
+import { placesFileSchema } from "../src/ingestion/placesImport.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
 import { setEventSaved, setFollow } from "../src/social/activity.js";
@@ -122,15 +132,21 @@ function pngChunk(type: string, data: Uint8Array): Buffer {
   return out;
 }
 
-/** A flat-colour picture, a different colour per member, so seeded photos are told apart. */
-async function seedPhoto(index: number): Promise<Uint8Array> {
-  const side = 64;
+/** A flat-colour picture, a different colour per member, so seeded photos are told apart. `dusk` darkens it toward the foot, so a cropped one still reads as a view. */
+async function seedPhoto(
+  index: number,
+  { width, height, dusk }: { width: number; height: number; dusk: boolean } = { width: 64, height: 64, dusk: false },
+): Promise<Uint8Array> {
   const colour = [(index * 53 + 40) % 256, (index * 97 + 90) % 256, (index * 29 + 150) % 256];
-  const raw = Buffer.alloc((side * 3 + 1) * side);
-  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) raw.set(colour, y * (side * 3 + 1) + 1 + x * 3);
+  const line = width * 3 + 1;
+  const raw = Buffer.alloc(line * height);
+  for (let y = 0; y < height; y++) {
+    const shade = colour.map((part) => (dusk ? Math.round(part * (1 - (0.7 * y) / height)) : part));
+    for (let x = 0; x < width; x++) raw.set(shade, y * line + 1 + x * 3);
+  }
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(side, 0);
-  header.writeUInt32BE(side, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 2;
   const png = Buffer.concat([
@@ -461,6 +477,25 @@ function seedEdition(db: Database, now: Date): void {
   setEditionState(db, id, "published", at);
 }
 
+/** The made-up places of the import's own fixture, published, each with a drawn picture in the store. */
+export async function seedPlaces(db: Database, store: ObjectStore, now: Date): Promise<void> {
+  const at = now.toISOString();
+  const items = placesFileSchema.parse(await Bun.file(new URL("../test/fixtures/places.json", import.meta.url)).json());
+  for (const [index, item] of items.entries()) {
+    const facts = { ...item, pointSource: item.point_source, headsUp: item.heads_up, officialUrl: item.official_url };
+    // Invariant: every fixture name has Latin letters, so it gives an address.
+    const id = importedPlace(db, item.name, item.qid)?.id ?? (createPlace(db, facts, item.qid, at) as string);
+    savePlace(db, id, facts, at);
+    const size = { width: 480, height: 320 };
+    const key = `${PLACE_PHOTO_PREFIX}seed-${index + 1}.jpg`;
+    await store.put(key, await seedPhoto(index + 3, { ...size, dusk: true }), "image/jpeg");
+    const { author, licence, licence_url: licenceUrl, file_page: sourceUrl } = item.photo;
+    setPlacePhoto(db, id, { key, ...size, author, licence, licenceUrl, sourceUrl }, at);
+    markPlaceEdited(db, id, istCalendarDate(now), at);
+    setPlaceState(db, id, "published", at);
+  }
+}
+
 /** Puts one member back in their state: the member row, the profile and photo, consent, and no sessions. */
 async function upsertMember(db: Database, store: ObjectStore, entry: SeedMember, index: number, now: Date): Promise<SeededMember> {
   const at = now.toISOString();
@@ -502,6 +537,7 @@ export async function seedStaging(db: Database, store: ObjectStore, now: Date): 
   const idOf = (state: SeedState) => members.find((member) => member.state === state)?.id as string;
   seedGuide(db, now, idOf("ready"), idOf("stopped"));
   seedEdition(db, now);
+  await seedPlaces(db, store, now);
   return { members, shows };
 }
 

@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { migrate as migrateCityPlace } from "./catalog/cityPlace.js";
 import { migrate as migrateEdition } from "./catalog/edition.js";
 import { migrate as migrateCatalog } from "./catalog/schema.js";
 import { migrate as migrateTags } from "./catalog/tag.js";
@@ -175,6 +176,7 @@ export function migrate(db: Database): void {
     migrateCatalog(db);
     migrateTags(db);
     migrateEdition(db);
+    migrateCityPlace(db);
     migrateIngestion(db);
     migrateCuration(db);
     migrateWeb(db);

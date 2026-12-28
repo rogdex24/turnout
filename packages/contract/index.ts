@@ -24,6 +24,7 @@ export * from "./geo.js";
 export * from "./gettingHome.js";
 export * from "./hostLink.js";
 export * from "./metro.js";
+export * from "./places.js";
 export * from "./price.js";
 export * from "./profile.js";
 export * from "./referral.js";

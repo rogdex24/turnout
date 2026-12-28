@@ -22,6 +22,9 @@ jest.mock("@/api/pushNative", () => ({
   },
 }));
 
+// The build names the server; a photo's address is made from it.
+process.env.EXPO_PUBLIC_API_URL ??= "http://test.local";
+
 // Nor does its location service: this phone was never asked, and has no place to give. A test puts its own answers on the mock.
 jest.mock("@/api/locationNative", () => ({
   nativeLocation: {

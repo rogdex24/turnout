@@ -21,7 +21,7 @@ function context(): LinkContext {
 
 /**
  * Every link the system opens (an https link on the link host, or the app's own scheme) comes through here before the router sees it.
- * Only an event or an edition of picks is allowed; anything else opens Home. One opened before onboarding is done waits in `pendingLink`. https://docs.expo.dev/router/advanced/native-intent/
+ * Only an event, an edition of picks or a place is allowed; anything else opens Home. One opened before onboarding is done waits in `pendingLink`. https://docs.expo.dev/router/advanced/native-intent/
  */
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }): string {
   if (!initial) closeInApp();

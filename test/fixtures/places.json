@@ -1,0 +1,163 @@
+[
+  {
+    "qid": "Q99999999901",
+    "name": "Seed Lantern Lake",
+    "kind": "water",
+    "line": "Made-up line: a path goes round the whole lake, and there is a bench at each bend.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: walk one round and stop when you like.",
+    "heads_up": "Made-up: the gate by the road is the only way in.",
+    "official_url": "https://example.com/lantern-lake",
+    "lat": 17.4401,
+    "lng": 78.3489,
+    "point_source": "wikidata",
+    "area": "gachibowli",
+    "photo": {
+      "commons_file": "Seed_Lantern_Lake.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Lantern_Lake.jpg"
+    }
+  },
+  {
+    "qid": "Q99999999902",
+    "name": "Seed Button Museum",
+    "kind": "museum",
+    "line": "Made-up line: three rooms of buttons, each with a card that says whose coat it was on.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: read at your own pace. Nobody leads you round.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.4483,
+    "lng": 78.3915,
+    "point_source": "osm",
+    "area": "madhapur",
+    "photo": {
+      "commons_file": "Seed_Button_Museum.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Button_Museum.jpg"
+    }
+  },
+  {
+    "qid": "",
+    "name": "Seed Paper Kite Shrine",
+    "kind": "heritage",
+    "line": "Made-up line: a small stone hall with paper kites under its roof.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: sit in the shade of the hall for a while.",
+    "heads_up": "Made-up: the board at the door asks for covered shoulders and phones on silent.",
+    "official_url": "",
+    "lat": 17.3616,
+    "lng": 78.4747,
+    "point_source": "manual",
+    "area": "charminar",
+    "photo": {
+      "commons_file": "Seed_Paper_Kite_Shrine.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Paper_Kite_Shrine.jpg"
+    }
+  },
+  {
+    "qid": "Q99999999904",
+    "name": "Seed Long Stair Walk",
+    "kind": "walk",
+    "line": "Made-up line: two hundred steps between two streets, with painted walls all the way.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: go up one side and come down the other.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.4325,
+    "lng": 78.4073,
+    "point_source": "wikidata",
+    "area": "jubilee-hills",
+    "photo": {
+      "commons_file": "Seed_Long_Stair_Walk.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Long_Stair_Walk.jpg"
+    }
+  },
+  {
+    "qid": "Q99999999905",
+    "name": "Seed Tin Roof Studios",
+    "kind": "arts",
+    "line": "Made-up line: five painters work in one shed, and the doors stand open.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: look in from any door.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.46,
+    "lng": 78.357,
+    "point_source": "osm",
+    "area": "kondapur",
+    "photo": {
+      "commons_file": "Seed_Tin_Roof_Studios.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Tin_Roof_Studios.jpg"
+    }
+  },
+  {
+    "qid": "Q99999999906",
+    "name": "Seed Marigold Market",
+    "kind": "market",
+    "line": "Made-up line: flower sellers on both sides of one long lane.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: walk the lane once before you buy anything.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.4399,
+    "lng": 78.4983,
+    "point_source": "wikidata",
+    "area": "secunderabad",
+    "photo": {
+      "commons_file": "Seed_Marigold_Market.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Marigold_Market.jpg"
+    }
+  },
+  {
+    "qid": "Q99999999907",
+    "name": "Seed Reading Garden",
+    "kind": "quiet",
+    "line": "Made-up line: a walled garden with one tap, four trees and a shelf of books.",
+    "line_sources": [
+      "https://example.com/made-up"
+    ],
+    "alone": "Made-up: take a book, sit down, put it back.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.4126,
+    "lng": 78.4482,
+    "point_source": "osm",
+    "area": "banjara-hills",
+    "photo": {
+      "commons_file": "Seed_Reading_Garden.jpg",
+      "author": "A Made-up Photographer",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Seed_Reading_Garden.jpg"
+    }
+  }
+]

@@ -1,0 +1,23 @@
+/** Every user-facing string lives under src/copy. The places screen and a place's page; the words the site shows too are in the contract. */
+export const places = {
+  title: "Places",
+  intro: "Somewhere to go on your own. No event needed.",
+  loading: "Loading the places",
+  cardLabel: (parts: (string | null)[]) => `${parts.filter(Boolean).join(". ")}.`,
+  empty: { title: "No places yet", body: "There is nothing here today. See what's on instead.", action: "See what's on" },
+  notFound: { title: "This place isn't here", body: "The link may be old. See the other places.", action: "See all places" },
+  loadingOne: "Loading the place",
+  share: "Share this place",
+  shareMessage: (name: string, url: string) => `${name}, on Turnout: ${url}`,
+  alone: "On your own",
+  headsUp: "Before you go",
+  gettingThere: "Getting there",
+  official: "Official page",
+  officialLabel: (name: string) => `Official page of ${name}, opens in the browser`,
+  nearby: "On near here",
+  photoBy: (author: string) => `Photo: ${author}`,
+  licenceLabel: (licence: string) => `Photo licence: ${licence}, opens in the browser`,
+  source: "Source",
+  sourceLabel: "Source of the photo, opens in the browser",
+  osmLabel: "OpenStreetMap contributors, who mapped this place, opens in the browser",
+} as const;

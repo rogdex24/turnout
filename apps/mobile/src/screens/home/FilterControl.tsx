@@ -108,43 +108,77 @@ export function FilterControl({ filters, opening, count, few, onOpen, onRemove, 
   );
 }
 
-/** Things a person would say, each a ready set of filters with the events it finds. */
-export function Prompts({ prompts, onPick }: { prompts: readonly Prompt[]; onPick: (filters: HomeFilters) => void }) {
+interface PromptRowProps {
+  say: string;
+  means: string;
+  /** The events it finds. A row that is no question of events has none. */
+  count?: number;
+  /** A line stands over it. */
+  ruled: boolean;
+  onPress: () => void;
+  testID: string;
+}
+
+function PromptRow({ say, means, count, ruled, onPress, testID }: PromptRowProps) {
+  const label = [say, means, count === undefined ? null : home.days.events(count)].filter(Boolean).join(". ");
+  return (
+    <View>
+      {ruled ? <View className="mx-4 h-px bg-line" /> : null}
+      <Press
+        effect="dim"
+        accessibilityRole="button"
+        accessibilityLabel={`${label}.`}
+        onPress={onPress}
+        className="min-h-16 flex-row items-center gap-3 px-4 py-2.5"
+        testID={testID}
+      >
+        <View className="min-w-0 flex-1">
+          <Text variant="title">{say}</Text>
+          <Text variant="meta" className="text-muted">
+            {means}
+          </Text>
+        </View>
+        {count === undefined ? null : (
+          <Text variant="title-large" tabular>
+            {count}
+          </Text>
+        )}
+        <Icon icon={CaretRight} size="sm" tone="muted" />
+      </Press>
+    </View>
+  );
+}
+
+export interface PromptsProps {
+  prompts: readonly Prompt[];
+  onPick: (filters: HomeFilters) => void;
+  /** The way to the places, last of all. Without prompts it is the whole card. */
+  onPlaces?: () => void;
+}
+
+/** Things a person would say, each a ready set of filters with the events it finds, and the way to the places. */
+export function Prompts({ prompts, onPick, onPlaces }: PromptsProps) {
   return (
     <View className="mx-4 mb-5 overflow-hidden rounded-card border border-line bg-surface" style={{ boxShadow: EDGE }} testID="prompts">
-      <Text variant="control" accessibilityRole="header" className="px-4 pb-1 pt-4 text-muted">
-        {home.prompts.title}
-      </Text>
-      {prompts.map(({ name, filters, count }, index) => {
-        const { say, means } = home.prompts.rows[name];
-        return (
-          <View key={name}>
-            {index > 0 ? <View className="mx-4 h-px bg-line" /> : null}
-            <Press
-              effect="dim"
-              accessibilityRole="button"
-              accessibilityLabel={`${say}. ${means}. ${home.days.events(count)}.`}
-              onPress={() => {
-                moments.selection();
-                onPick(filters);
-              }}
-              className="min-h-16 flex-row items-center gap-3 px-4 py-2.5"
-              testID={`prompt-${name}`}
-            >
-              <View className="min-w-0 flex-1">
-                <Text variant="title">{say}</Text>
-                <Text variant="meta" className="text-muted">
-                  {means}
-                </Text>
-              </View>
-              <Text variant="title-large" tabular>
-                {count}
-              </Text>
-              <Icon icon={CaretRight} size="sm" tone="muted" />
-            </Press>
-          </View>
-        );
-      })}
+      {prompts.length > 0 ? (
+        <Text variant="control" accessibilityRole="header" className="px-4 pb-1 pt-4 text-muted">
+          {home.prompts.title}
+        </Text>
+      ) : null}
+      {prompts.map(({ name, filters, count }, index) => (
+        <PromptRow
+          key={name}
+          {...home.prompts.rows[name]}
+          count={count}
+          ruled={index > 0}
+          onPress={() => {
+            moments.selection();
+            onPick(filters);
+          }}
+          testID={`prompt-${name}`}
+        />
+      ))}
+      {onPlaces ? <PromptRow {...home.prompts.places} ruled={prompts.length > 0} onPress={onPlaces} testID="home-places" /> : null}
     </View>
   );
 }

@@ -1358,3 +1358,25 @@ table to walk to. The host answers once, and the operator types it in.
   change when the line does.
 - **"An event's host, note and how to find them" in the admin opens the event first.** The form used to start empty and save all it had, so
   adding one line would have removed the event's host and note.
+
+## 2026-12-28: places to go on any day
+
+Why the product has them is P6 in `docs/product/decisions.md`. How they are built:
+
+- **A table of its own, `city_place`** (`src/catalog/cityPlace.ts`). `venue` is written by sync and merged by dedupe, and `catalog/place.ts` compares
+  venues. A place is written by a person and never merged, so it shares neither.
+- **The import makes drafts and never touches the operator's work.** `edited_at` marks a row the operator has saved, published or unpublished, and
+  the import skips it, with one exception: a photo that failed before is still filled in. The file's sources for each line stay in the file.
+- **Photos are copied, not linked.** They come from `upload.wikimedia.org` only, one a second, at most 15 MB, with no redirect followed, and go through the
+  re-encode that profile photos use (`src/utils/image.ts`, moved out of `app-api`). That drops the camera's data and bounds the size.
+- **A photo is served at `/place-photos/<file>`,** outside `/places/`, whose links open the app. The name must match a fixed pattern and the key is always
+  `places/` plus that name, so no address reaches a member's photo in the same store (`test/places.test.ts`). The name has the picture's hash in it, so it
+  is cached for good. The API gives the path without the host: behind Caddy the server sees `http` and would name the wrong address. The app puts
+  its own server in front.
+- **The app orders the cards once per visit.** The nearest come first when the person has said yes to location and the phone allows it. The screen
+  waits at most 1.2 seconds for the phone, then keeps the server's order, which goes round the kinds and areas. It never asks.
+- **The row on Home** is the last of the prompts, and stands alone only where there are none and the list has 6 cards or fewer. It waits like
+  the weekly card does, so it never pushes the list.
+- **A place's page says where the metro is and nothing about the last train.** That needs an end time, and a place has none.
+- **An event opened from a place counts as `link`.** `view_log.source` has a CHECK, so a source of its own needs a step. It comes with view counting for places.
+- **The page is the event page's own parts** (`Hero`, `TopBar`, `PageLight`, `Section`), with the photo cropped to fill the stage. An event's poster is still shown whole.

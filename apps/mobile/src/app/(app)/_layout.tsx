@@ -30,6 +30,7 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation }}>
       {/* The event page grows out of its card where the phone can do that. Elsewhere it fades in and rises, not the system's slide. */}
       <Stack.Screen name="event/[id]" options={{ animation: animation ?? (ZOOMS ? undefined : "fade_from_bottom") }} />
+      <Stack.Screen name="places/[slug]" options={{ animation: animation ?? "fade_from_bottom" }} />
     </Stack>
   );
 }

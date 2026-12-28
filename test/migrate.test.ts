@@ -97,7 +97,18 @@ test("a fresh file is stamped as the new baseline, and migrating it again is acc
 test("every catalog, ingestion and curation table is STRICT", () => {
   const db = openDb(":memory:");
   migrate(db);
-  for (const table of ["city", "venue", "event", "sync_run", "sync_run_source", "raw_payload", "mute_rule", "edition", "edition_item"]) {
+  for (const table of [
+    "city",
+    "city_place",
+    "venue",
+    "event",
+    "sync_run",
+    "sync_run_source",
+    "raw_payload",
+    "mute_rule",
+    "edition",
+    "edition_item",
+  ]) {
     const row = db.query("SELECT strict FROM pragma_table_list WHERE name = ?").get(table) as { strict: number } | null;
     expect({ table, strict: row?.strict }).toEqual({ table, strict: 1 });
   }

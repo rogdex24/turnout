@@ -30,6 +30,9 @@ export const queryKeys = {
   /** GET /api/editions/current for Home, and one edition by its slug. */
   editionsCurrent: () => ["editions", "current"] as const,
   edition: (slug: string) => ["editions", "one", slug] as const,
+  /** GET /api/places, and one place by its slug. */
+  places: () => ["places", "list"] as const,
+  place: (slug: string) => ["places", "one", slug] as const,
   /** GET /events/:id/reviews, the first page. */
   reviews: (eventId: string) => ["reviews", eventId] as const,
   reels: () => ["reels"] as const,
@@ -55,6 +58,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["follows"], staleTime: 5 * MINUTE },
   { prefix: ["organiser"], staleTime: 5 * MINUTE },
   { prefix: ["editions"], staleTime: 5 * MINUTE },
+  { prefix: ["places"], staleTime: HOUR },
   { prefix: ["reviews"], staleTime: MINUTE },
   { prefix: ["reels"], staleTime: 5 * MINUTE },
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
@@ -65,7 +69,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
 ];
 
 /**
- * Only these are written to disk, so an offline start shows the events, the pages opened of those to come, the picks, the person's saves and follows, and their own account. The
+ * Only these are written to disk, so an offline start shows the events, the pages opened of those to come, the picks, the places, the person's saves and follows, and their own account. The
  * cache is emptied at sign-out. A key that is not listed is never persisted; a new one is added here by the task that builds its screen.
  */
 export const PERSISTED_PREFIXES: readonly QueryKey[] = [
@@ -76,6 +80,7 @@ export const PERSISTED_PREFIXES: readonly QueryKey[] = [
   // How to find the host is read at the door, where there may be no signal. `trimForDisk` keeps only the ones still to come.
   ["events", "detail"],
   ["editions"],
+  ["places"],
   ["saves"],
   ["follows"],
 ];

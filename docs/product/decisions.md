@@ -4,6 +4,25 @@ The decisions that set what Turnout is, newest first. Each says what we chose, w
 
 Technical decisions live in [`../technical/decisions.md`](../technical/decisions.md).
 
+## P6. 2026-12-28: places to go on your own, beside the events
+
+**Decision.** The guide also has places: a walk, a lake, a museum, a market. The launch list is 24 to 32 of them, each somewhere one person can go on any day, with one true line, one line on what to do there alone, and one credited photo. They have a screen of their own in the app behind one row on Home, and `/places` on the site. The operator checks and publishes every one.
+
+**Why.** The owner asked for city exploring and a city guide: things to do, with more kinds of venue that could pay later. Events are thin on a weekday, and someone who opens the app on a Tuesday should still find somewhere to go. A lake is there every day and needs no host.
+
+It widens P4 and does not replace it. The promise is still an event you can show up to alone and be welcomed at. Nobody welcomes you at a lake, so a place says "on your own" and never "you'll be welcomed".
+
+**Rejected.**
+
+- Reviews, ratings or tips in our own voice. Nobody on the team has been to these places, so each line says only what a source we can name says.
+- Hours, fees and "open now". They change without telling us, and a wrong one sends someone to a closed gate. The page links to the place's own site and says to check.
+- "No booking" on the row. Some museums sell tickets. The row says "No event needed", which is true of all of them.
+- A list bought or copied from a maps service: their terms forbid keeping it, and it would be every cafe in town.
+- A tab or a filter for places. The app is about events, and the row stands where someone has run out of them.
+- Places on the event map. They would hide the events among them.
+
+**What it means.** The rules for the words, the operator's steps and what comes later are in [`guide.md`](guide.md), Places. How it is built: [`../technical/decisions.md`](../technical/decisions.md), 2026-12-28. Nothing about a member is stored.
+
 ## P5. 2026-12-23: count for hosts, ask for location, use PostHog in full
 
 **Decision.** The owner chose four things.

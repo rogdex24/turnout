@@ -1,6 +1,12 @@
 import type { ApiEventDetail } from "@turnout/contract/events";
 import type { Point } from "@turnout/contract/geo";
-import { GETTING_HOME_TITLE, gettingHome, type GettingHome as Home, METRO_TIMINGS_LINK } from "@turnout/contract/gettingHome";
+import {
+  GETTING_HOME_TITLE,
+  gettingHome,
+  type GettingHome as Home,
+  METRO_TIMINGS_LINK,
+  type NearStation,
+} from "@turnout/contract/gettingHome";
 import { LAST_TRAIN } from "@turnout/contract/metro";
 import { sizes } from "@turnout/design-tokens";
 import { Clock, HouseLine, NavigationArrow, Taxi, Train } from "phosphor-react-native";
@@ -45,6 +51,43 @@ function LineStop({ end }: { end: boolean }) {
   );
 }
 
+/** The nearest metro station as a stop on its line. */
+export function StationRow({ station }: { station: NearStation }) {
+  return (
+    <View
+      className="min-h-15 flex-row items-center gap-3"
+      accessible
+      accessibilityLabel={`${station.title}. ${station.distance}`}
+      testID="metro-station"
+    >
+      <LineStop end={station.end} />
+      <View className="flex-1">
+        <Text variant="body" className="font-semibold">
+          {station.title}
+        </Text>
+        <Text variant="meta" className="text-muted">
+          {station.distance}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** The metro's own page with the first and last trains. */
+export function MetroTimings({ onOpenLink }: { onOpenLink: (url: string) => void }) {
+  return (
+    <TextButton
+      link
+      title={METRO_TIMINGS_LINK}
+      accessibilityLabel={copy.metroTimingsLabel}
+      className="self-start px-0"
+      style={{ minHeight: sizes.buttonSecondary }}
+      onPress={() => onOpenLink(LAST_TRAIN.url)}
+      testID="metro-timings"
+    />
+  );
+}
+
 function Lines({ home, onOpenLink }: { home: Home; onOpenLink: (url: string) => void }) {
   return (
     <>
@@ -54,24 +97,7 @@ function Lines({ home, onOpenLink }: { home: Home; onOpenLink: (url: string) => 
           {GETTING_HOME_TITLE}
         </Text>
       </View>
-      {home.station ? (
-        <View
-          className="min-h-15 flex-row items-center gap-3"
-          accessible
-          accessibilityLabel={`${home.station.title}. ${home.station.distance}`}
-          testID="metro-station"
-        >
-          <LineStop end={home.station.end} />
-          <View className="flex-1">
-            <Text variant="body" className="font-semibold">
-              {home.station.title}
-            </Text>
-            <Text variant="meta" className="text-muted">
-              {home.station.distance}
-            </Text>
-          </View>
-        </View>
-      ) : null}
+      {home.station ? <StationRow station={home.station} /> : null}
       {home.lines.map((line) => (
         <View key={line.about} className="flex-row items-center gap-3">
           <View className="w-10 items-center">
@@ -82,17 +108,7 @@ function Lines({ home, onOpenLink }: { home: Home; onOpenLink: (url: string) => 
           </Text>
         </View>
       ))}
-      {home.station || home.lines.some((line) => line.about === "train") ? (
-        <TextButton
-          link
-          title={METRO_TIMINGS_LINK}
-          accessibilityLabel={copy.metroTimingsLabel}
-          className="self-start px-0"
-          style={{ minHeight: sizes.buttonSecondary }}
-          onPress={() => onOpenLink(LAST_TRAIN.url)}
-          testID="metro-timings"
-        />
-      ) : null}
+      {home.station || home.lines.some((line) => line.about === "train") ? <MetroTimings onOpenLink={onOpenLink} /> : null}
     </>
   );
 }

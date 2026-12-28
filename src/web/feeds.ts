@@ -8,6 +8,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
+import { publishedPlaces } from "../catalog/cityPlace.js";
 import { normalizeVenueKey } from "../catalog/venue.js";
 import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { SITE_NAME } from "./config.js";
@@ -190,6 +191,7 @@ and discovery sources. Always attribute the original source URL on each event.
 - Search, best match first, every upcoming event: ${base}/api/events?q=comedy+this+weekend
 - Distance, nearest first (add sort=time for soonest first): ${base}/api/events?lat=17.44&lng=78.35&radius_km=5
 - Tags, one per facet (activity, audience, skill, language, setting, access): ${base}/api/events?skill=beginner&language=telugu
+- Places to go on any day, with the photo credit to keep: ${base}/api/places , ${base}/api/places/{slug}
 - Single event ICS: ${base}/e/{slug}.ics
 
 Example:
@@ -227,6 +229,10 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
   ];
 
   for (const { edition } of currentEditions(db, now)) urls.push(`${base}/picks/${edition.slug}`);
+
+  const places = publishedPlaces(db);
+  if (places.length > 0) urls.push(`${base}/places`);
+  for (const { slug } of places) urls.push(`${base}/places/${slug}`);
 
   const freeFilters = emptyFilters();
   freeFilters.free = true;

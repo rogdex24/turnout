@@ -8,6 +8,7 @@ export default function Home() {
     <HomeScreen
       onOpenEvent={(id) => router.push({ pathname: "/event/[id]", params: { id, from: "home" } })}
       onOpenPicks={(slug) => router.push({ pathname: "/picks/[slug]", params: { slug } })}
+      onOpenPlaces={() => router.push("/places")}
       onSearch={() => router.push("/search")}
     />
   );

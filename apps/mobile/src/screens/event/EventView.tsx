@@ -19,9 +19,9 @@ import {
   UsersThree,
   Wine,
 } from "phosphor-react-native";
-import { type ComponentRef, type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import Animated, { useAnimatedReaction, useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { common } from "@/copy/common";
@@ -45,7 +45,7 @@ import { Note } from "@/ui/primitives/Note";
 import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
-import { Hero, LIGHT_GONE, Marquee, PageLight, TopBar } from "./EventHero";
+import { Hero, Marquee, PageLight, TopBar, usePageScroll } from "./EventHero";
 import { EventPageContext, Section } from "./page";
 import { BookDock, DOCK, TicketStub } from "./TicketStub";
 import { ZoomInto } from "./ZoomLink";
@@ -253,20 +253,7 @@ function EventPage({
   const Top = first === "ready" || first === "listed" ? View : FadeIn;
   const host = event.organiser;
 
-  const scroll = useSharedValue(0);
-  const ended = useSharedValue(false);
-  const content = useRef<ComponentRef<typeof View>>(null);
-  const onScroll = useAnimatedScrollHandler((moved) => {
-    scroll.set(moved.contentOffset.y);
-    ended.set(moved.contentOffset.y + moved.layoutMeasurement.height >= moved.contentSize.height - 1);
-  });
-  const [atTop, setAtTop] = useState(true);
-  useAnimatedReaction(
-    () => scroll.get() < LIGHT_GONE,
-    (now, before) => {
-      if (before !== null && now !== before) scheduleOnRN(setAtTop, now);
-    },
-  );
+  const { scroll, ended, content, onScroll, atTop } = usePageScroll();
   const inFront = useIsFocused();
   const focused = inFront && active;
   const calledOff = detail.status === "ready" && detail.event.status === "called_off";
@@ -312,7 +299,7 @@ function EventPage({
           <View ref={content} collapsable={false} className="pb-6">
             <Top>
               <ZoomInto>
-                <Hero event={event} scroll={scroll} />
+                <Hero poster={{ title: event.title, category: event.category, imageUrl: event.image_url }} scroll={scroll} />
               </ZoomInto>
               <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} clock={clock} />
               {host ? <HostRow name={host.name} onPress={() => props.onOpenHost(host.id)} /> : null}

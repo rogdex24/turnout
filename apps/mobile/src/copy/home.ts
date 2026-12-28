@@ -70,6 +70,7 @@ export const home = {
       nightOut: { say: "A night out", means: "This weekend after 5 pm: music, comedy, plays, clubs" },
       make: { say: "Make something", means: "Workshops this weekend" },
     } satisfies Record<PromptName, { say: string; means: string }>,
+    places: { say: "Places to go on your own", means: "No event needed" },
   },
   card: {
     more: (count: number) => `${count} more here at the same time`,

@@ -28,6 +28,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Event page | Time, place, price, how to book, link out | Built; when a source lists its tickets the page shows each by name and price, and says "Prices differ" or "See tickets" instead of an amount that only some people pay (District today). Booking opens the organiser's page in the phone's browser tab over the app. An evening event says how to get home by metro, and Directions opens the map app. In the app, Share offers a written plan, a question for someone to come along, or just the link |
 | "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
 | Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
+| Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
@@ -62,6 +63,38 @@ To build for launch, in order:
 
    A missed week simply shows no card. An event that is muted, delisted, moved out of the dates or started drops out by itself, and the title counts what is left. For a festival's gatherings, each host must have agreed to be listed first.
 7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure. A host with no booking page gets the same evidence from "I'm coming": show them the count first, and send names and numbers only once they want them and only for the people who agreed.
+
+## Places
+
+Why we have them: [P6](decisions.md). A place is somewhere one person can go on any day. The app's row on Home shows once 6 are published.
+
+### Put places in, and keep them right
+
+1. Import the list. `bun run src/cli.ts places-import` reads `content/places/hyderabad.json` and makes drafts (`content/places/README.md` has the shape). Run it on the server with the server's own settings, because it stores the photos too. It never changes a place you have saved or published.
+2. Open Places in the admin and pick a draft. Read the line against its sources in the file, and against the place's own page.
+3. Look at the photo. It must show this place, and the author and the licence must be the ones on its Wikimedia page.
+4. Set the day you checked, save, and publish. A place without a line, the "on your own" text, a check date or a photo cannot be published.
+5. After 180 days the list says "Check again". Repeat steps 2 to 4 with today's date. If a place has closed, unpublish it.
+
+An unpublished place leaves the app and the site at once. A phone that saved it for offline use drops it the next time it reads the list.
+
+### What a place may say
+
+- What is there, from a source we can name. No visit, no opinion, no "hidden gem", "must visit" or "best".
+- Nothing about being safe. We do not know, and it reads as a promise.
+- No hours, no fee and no "open now". The page always says that hours and entry can change.
+- At a place of worship, say what the place itself says about dress, shoes, phones and who may enter, in its own plain terms: "The mosque asks for covered shoulders and knees." No view on whether that is right, and no advice on how to feel about it.
+- The photo's author, licence and source stay on the page, with "Cropped and resized". So does OpenStreetMap's credit when the point is theirs. The licences require it.
+
+Tests check the words: `test/places.test.ts` reads the site's words and every list in `content/places`, and `apps/mobile/src/copy/copy.test.ts` the app's.
+
+### Later, not built
+
+- Counting views of places, and "from a place" as a source of event views.
+- Saving a place.
+- Members' reviews of places.
+- Places on the map.
+- Sponsored places. A place that pays is labelled as paid wherever it shows, and is never mixed in unmarked. Its line follows the same rules.
 
 ## Monetisation, later
 

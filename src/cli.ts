@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { adminFilesFromEnv } from "./admin/files.js";
 import { startAdmin } from "./admin/start.js";
 import {
   APP_PREFIX,
@@ -19,6 +20,7 @@ import {
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
 import { nominatimGeocoder } from "./ingestion/geocode/nominatim.js";
 import { runGeocode } from "./ingestion/geocode/runGeocode.js";
+import { importPlaces } from "./ingestion/placesImport.js";
 import { runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
 import { openDb } from "./utils/openDb.js";
@@ -28,6 +30,7 @@ import { analyticsFromEnv } from "./web/analytics.js";
 import { appLinksFromEnv, rejectedAppLinkVars } from "./web/appLinks.js";
 import { siteResponse } from "./web/index.js";
 import { buildMapAssets } from "./web/map/assets.js";
+import { PLACE_PHOTO_PATH, placePhotoResponse } from "./web/placePhoto.js";
 
 const DEFAULT_DB_PATH = path.join(process.cwd(), "data", "hydsocial.sqlite");
 
@@ -121,13 +124,46 @@ async function runGeocodeCommand(dbPath: string, args: string[]): Promise<void> 
   }
 }
 
+const PLACES_FILE = "content/places/hyderabad.json";
+
+/** Makes and updates drafts of places. The photos go to the store the app and the admin use (OBJECT_STORE, FILES_DIR, S3_*). */
+async function runPlacesImport(dbPath: string, args: string[]): Promise<void> {
+  const file = positionalArgs(args)[0] ?? PLACES_FILE;
+  const files = adminFilesFromEnv(process.env);
+  if (files === null) {
+    console.error("There is no object store to put the photos in: check OBJECT_STORE and the S3_* settings.");
+    process.exitCode = 1;
+    return;
+  }
+  const db = openDb(dbPath);
+  try {
+    migrate(db);
+    const { created, updated, skipped, withoutPhoto } = await importPlaces({
+      db,
+      store: files.store,
+      content: JSON.parse(fs.readFileSync(file, "utf8")),
+      now: () => new Date(),
+      log: console.log,
+    });
+    console.log(`Drafts from ${file}: created=${created} updated=${updated} skipped=${skipped} without_photo=${withoutPhoto}`);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  } finally {
+    db.close();
+  }
+}
+
+const COMMANDS = ["sync", "serve", "mute", "geocode", "admin", "places-import"];
+
 async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
-  if (command !== "sync" && command !== "serve" && command !== "mute" && command !== "geocode" && command !== "admin") {
+  if (command === undefined || !COMMANDS.includes(command)) {
     console.error(
-      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy] [--run-id <uuid>] [--no-ticker]",
+      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy] [--run-id <uuid>] [--no-ticker]",
     );
     console.error(`       mute list | mute add <${MUTE_FIELDS.join("|")}> <value> [--note <text>] | mute remove <field> <value>`);
+    console.error(`       places-import [file, ${PLACES_FILE} when left out]`);
     process.exitCode = 1;
     return;
   }
@@ -139,6 +175,10 @@ async function main(): Promise<void> {
   }
   if (command === "geocode") {
     await runGeocodeCommand(dbPath, rest);
+    return;
+  }
+  if (command === "places-import") {
+    await runPlacesImport(dbPath, rest);
     return;
   }
   if (command === "admin") {
@@ -206,6 +246,8 @@ async function main(): Promise<void> {
         if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, peerIp);
         // Booking links record a click, so they take the writable handle the site does not have.
         if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request, peerIp);
+        // Pictures of places come from the object store, which the site has no handle on.
+        if (pathname.startsWith(PLACE_PHOTO_PATH)) return placePhotoResponse(app.store, request);
         if (pathname === SEARCH_LOG_PATH) return searchLogResponse(app, request, peerIp);
         return siteResponse(siteDb, request, app.now, {
           grievance: app.config.grievance,

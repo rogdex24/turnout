@@ -1,11 +1,12 @@
-import type { ApiEvent } from "@turnout/contract/events";
 import { colors, gutter, sizes } from "@turnout/design-tokens";
 import { GlassView } from "expo-glass-effect";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   type SharedValue,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useDerivedValue,
   useReducedMotion,
@@ -13,12 +14,13 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
 import { fade, LIGHT } from "@/ui/fx/light";
 import { Sheen } from "@/ui/fx/Sheen";
 import { Stage, useScene } from "@/ui/fx/Stage";
 import { PAGE_REST } from "@/ui/fx/useLoopClock";
 import { useGlass } from "@/ui/glass";
-import { POSTER_HEIGHT, Poster, usePhoto } from "@/ui/Poster";
+import { POSTER_HEIGHT, Poster, type PosterProps, usePhoto } from "@/ui/Poster";
 import { Text } from "@/ui/primitives/Text";
 import { displayFaceStyle } from "@/ui/textScale";
 
@@ -28,7 +30,7 @@ const HERO = POSTER_HEIGHT.hero;
 const LIGHT_TOP = HERO - 90;
 const LIGHT_HEIGHT = 620;
 /** The scroll at which nothing of the light, the bulbs or the poster is on screen. */
-export const LIGHT_GONE = LIGHT_TOP + LIGHT_HEIGHT;
+const LIGHT_GONE = LIGHT_TOP + LIGHT_HEIGHT;
 /** The scroll at which the poster's title is gone and the bar's takes over. */
 const TITLE_GONE = 165;
 /** The date band, its middle being where the light stands. */
@@ -36,6 +38,25 @@ const BAND = 56;
 const BAR = sizes.hitMin + 8;
 
 const LIGHT_AT = { x: 0.5, y: (HERO - LIGHT_TOP + BAND / 2) / LIGHT_HEIGHT };
+
+/** The scroll of a page under a `Hero`, and what its parts ask of it. */
+export function usePageScroll() {
+  const scroll = useSharedValue(0);
+  const ended = useSharedValue(false);
+  const content = useRef<ComponentRef<typeof View>>(null);
+  const onScroll = useAnimatedScrollHandler((moved) => {
+    scroll.set(moved.contentOffset.y);
+    ended.set(moved.contentOffset.y + moved.layoutMeasurement.height >= moved.contentSize.height - 1);
+  });
+  const [atTop, setAtTop] = useState(true);
+  useAnimatedReaction(
+    () => scroll.get() < LIGHT_GONE,
+    (now, before) => {
+      if (before !== null && now !== before) scheduleOnRN(setAtTop, now);
+    },
+  );
+  return { scroll, ended, content, onScroll, atTop };
+}
 
 /**
  * The poster's light on the page under it. It comes up as the page opens and moves with the scroll. It stands behind the scroll view and
@@ -71,13 +92,15 @@ function Place() {
   return null;
 }
 
-/** The poster at the top of the page. It grows as the page is pulled down, moves slower than the page under a scroll, and its title gives way to the bar's. */
-export function Hero({ event, scroll }: { event: ApiEvent; scroll: SharedValue<number> }) {
+export type HeroPoster = Pick<PosterProps, "title" | "category" | "subLine" | "cover"> & { imageUrl: string | null };
+
+/** The poster at the top of an event's page or a place's. It grows as the page is pulled down, moves slower than the page under a scroll, and its title gives way to the bar's. */
+export function Hero({ poster, scroll }: { poster: HeroPoster; scroll: SharedValue<number> }) {
   const { top } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const still = useReducedMotion();
   const settle = useSharedValue(0);
-  const { photo, onPhotoError } = usePhoto(event.image_url);
+  const { photo, onPhotoError } = usePhoto(poster.imageUrl);
   useEffect(() => {
     settle.set(withTiming(1, { duration: 1100, easing: Easing.bezier(0.16, 1, 0.3, 1) }));
   }, [settle]);
@@ -109,8 +132,7 @@ export function Hero({ event, scroll }: { event: ApiEvent; scroll: SharedValue<n
     <Animated.View className="overflow-hidden" style={pull}>
       <Poster
         variant="hero"
-        title={event.title}
-        category={event.category}
+        {...poster}
         imageUrl={photo}
         onPhotoError={onPhotoError}
         moving={{ art, words, below: top + BAR }}

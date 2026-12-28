@@ -8,7 +8,8 @@ export type HomeItem =
   | { kind: "empty"; key: "empty" }
   | { kind: "edition"; key: string; edition: EditionCardFacts }
   | { kind: "featured"; key: string; event: ApiEvent }
-  | { kind: "prompts"; key: "prompts"; prompts: Prompt[] }
+  /** `places`: the way to the places is its last row, or all there is of it. */
+  | { kind: "prompts"; key: "prompts"; prompts: Prompt[]; places: boolean }
   | { kind: "tiles"; key: string; events: [ApiEvent] | [ApiEvent, ApiEvent]; dated?: boolean }
   | { kind: "trade"; key: "trade"; count: number; open: boolean };
 
@@ -34,9 +35,14 @@ export function folded(events: readonly ApiEvent[], opened: ReadonlySet<string>)
   return { shown, hidden };
 }
 
+/** With this many cards or fewer the list is short, and the way to the places stands in it on its own. */
+const SHORT_LIST = 6;
+
 export interface HomeListOptions {
   now: number;
   prompts: Prompt[];
+  /** There are enough places for a way to them. */
+  places?: boolean;
   /** The picks (`homeEditions`). */
   editions?: readonly EditionCardFacts[];
   /** The cards whose events at the same time and place are shown. */
@@ -45,12 +51,14 @@ export interface HomeListOptions {
 }
 
 /** Home's rows: the weekly picks, the soonest event as the ticket, the prompts, the other picks, then tiles by day, and the trade fairs and the like behind one row at the end. */
-export function homeItems(listed: readonly Listed[], { now, prompts, editions = [], opened, tradeOpen }: HomeListOptions) {
+export function homeItems(listed: readonly Listed[], { now, prompts, places = false, editions = [], opened, tradeOpen }: HomeListOptions) {
   const events = listed.filter(({ trade }) => !trade).map(({ event }) => event);
   const trade = listed.filter((entry) => entry.trade).map(({ event }) => event);
   const { shown, hidden } = folded(events, opened);
   const counts = new Map(dayGroups(events, now).map((group) => [group.date, group.events.length]));
-  const promptRow: HomeItem[] = prompts.length > 0 ? [{ kind: "prompts", key: "prompts", prompts }] : [];
+  // Counted with the cards folded, so opening one never takes the row away.
+  const alone = places && folded(events, new Set()).shown.length <= SHORT_LIST;
+  const promptRow: HomeItem[] = prompts.length > 0 || alone ? [{ kind: "prompts", key: "prompts", prompts, places }] : [];
 
   const slip = (edition: EditionCardFacts): HomeItem => ({ kind: "edition", key: `edition-${edition.slug}`, edition });
   const others = editions.filter((edition) => !edition.weekly).map(slip);

@@ -21,7 +21,7 @@ describe("androidIntentFilters", () => {
     expect(androidIntentFilters(null)).toEqual([]);
   });
 
-  it("is one verified https filter for events and picks on the host", () => {
+  it("is one verified https filter for events, picks and places on the host", () => {
     expect(androidIntentFilters("go.example.com")).toEqual([
       {
         action: "VIEW",
@@ -29,6 +29,7 @@ describe("androidIntentFilters", () => {
         data: [
           { scheme: "https", host: "go.example.com", pathPrefix: "/e/" },
           { scheme: "https", host: "go.example.com", pathPrefix: "/picks/" },
+          { scheme: "https", host: "go.example.com", pathPrefix: "/places/" },
         ],
         category: ["BROWSABLE", "DEFAULT"],
       },

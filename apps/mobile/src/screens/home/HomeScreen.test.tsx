@@ -7,6 +7,7 @@ import { editionFixture } from "@/api/editionFixtures";
 import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { homeEventsQuery } from "@/api/events";
 import { queryKeys } from "@/api/keys";
+import { PLACES } from "@/api/placeFixtures";
 import { homeKept, PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { common } from "@/copy/common";
@@ -54,12 +55,18 @@ function Front({ children }: { children: ReactNode }) {
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}, saved?: typeof EVENTS) {
   const onOpenEvent = jest.fn();
   const onOpenPicks = jest.fn();
+  const onOpenPlaces = jest.fn();
   const onSearch = jest.fn();
   const me = meFixture({ handle: { state: "approved" } });
   const app = await createTestApp({
     me,
     welcomeSeen: true,
-    routes: { "GET /api/events": json(200, eventPage(EVENTS)), "GET /api/editions/current": json(200, { editions: [] }), ...routes },
+    routes: {
+      "GET /api/events": json(200, eventPage(EVENTS)),
+      "GET /api/editions/current": json(200, { editions: [] }),
+      "GET /api/places": json(200, { places: [] }),
+      ...routes,
+    },
   });
   for (const [key, value] of Object.entries(prefs)) app.prefs.set(key, value);
   app.queryClient.setQueryData(queryKeys.me(), me);
@@ -67,12 +74,12 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, pref
   await render(
     <AppProviders deps={app.deps}>
       <Front>
-        <HomeScreen onOpenEvent={onOpenEvent} onOpenPicks={onOpenPicks} onSearch={onSearch} />
+        <HomeScreen onOpenEvent={onOpenEvent} onOpenPicks={onOpenPicks} onOpenPlaces={onOpenPlaces} onSearch={onSearch} />
       </Front>
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenEvent, onOpenPicks, onSearch };
+  return { ...app, onOpenEvent, onOpenPicks, onOpenPlaces, onSearch };
 }
 
 /** A reply that waits until `release` is called. */
@@ -511,5 +518,40 @@ describe("the picks", () => {
     await screen.findByTestId(PICKS);
     await pick("price-low");
     expect(card()).toBeNull();
+  });
+});
+
+describe("the way to the places", () => {
+  const places = (list = PLACES) => json(200, { places: list });
+  const row = () => screen.queryByTestId("home-places");
+
+  it("stands after the prompts and opens them", async () => {
+    const app = await open({ "GET /api/places": places() });
+    expect(await screen.findByTestId("home-places")).toHaveProp("accessibilityLabel", "Places to go on your own. No event needed.");
+    await fireEvent.press(screen.getByTestId("home-places"));
+    expect(app.onOpenPlaces).toHaveBeenCalled();
+  });
+
+  it("is not there with fewer than six, nor when they cannot be read", async () => {
+    await open({ "GET /api/places": places(PLACES.slice(1)) });
+    await screen.findByTestId(CARD);
+    expect(row()).toBeNull();
+    await screen.unmount();
+    await open({ "GET /api/places": json(500, { error: "internal" }) });
+    expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
+    expect(row()).toBeNull();
+  });
+
+  it("waits until the list is out of sight when it comes late", async () => {
+    const late = heldReply(await places());
+    await open({ "GET /api/places": late.reply });
+    await screen.findByTestId(CARD);
+    await settle(1_500);
+    await settle(450);
+    await late.release();
+    await settle();
+    expect(row()).toBeNull();
+    await act(async () => setFront(false));
+    expect(row()).toBeOnTheScreen();
   });
 });
