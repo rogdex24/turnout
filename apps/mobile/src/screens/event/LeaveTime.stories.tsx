@@ -37,5 +37,7 @@ export const TimeSet: Story = { render: shows({ card: set }) };
 export const NoPermission: Story = {
   render: shows({ card: set, silent: { title: settings.notifications.openSettings, onPress: noop } }),
 };
+/** Android, which may hold a reminder back. */
+export const MayBeLate: Story = { render: shows({ card: set, late: true }) };
 export const StartChanged: Story = { render: shows({ card: { kind: "ask", was: at("2026-10-30T18:30") } }) };
 export const NoCalendar: Story = { render: shows({ card: set, calendarFailed: true }) };

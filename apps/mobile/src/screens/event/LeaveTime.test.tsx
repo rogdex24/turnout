@@ -35,17 +35,18 @@ afterEach(() => {
   mockTrack.mockClear();
 });
 
-type Plan = "none" | "saved" | "alone" | "booked" | "coming";
+type Plan = "none" | "unread" | "saved" | "alone" | "booked" | "coming";
 
 async function open(plan: Plan = "saved", { event = EVENT, stored = null as { start: number; at: number } | null } = {}) {
+  const read = (body: unknown) => (plan === "unread" ? new Error("no network") : json(200, body));
   const app = await createTestApp({
     me: meFixture(),
     welcomeSeen: true,
     routes: {
-      "GET /saves": json(200, { saves: plan === "saved" ? [savedFromEvent(event, "2026-10-28T10:00:00.000Z")] : [] }),
-      [`GET /events/${event.id}/going-alone`]: json(200, { goingAlone: plan === "alone" ? { mine: true, tellHost: false } : null }),
-      [`GET /events/${event.id}/booking`]: json(200, { state: plan === "booked" ? "booked" : "ask" }),
-      [`GET /events/${event.id}/rsvp`]: json(200, { rsvp: plan === "coming" ? { shared: false, instagram: null, passed: false } : null }),
+      "GET /saves": read({ saves: plan === "saved" ? [savedFromEvent(event, "2026-10-28T10:00:00.000Z")] : [] }),
+      [`GET /events/${event.id}/going-alone`]: read({ goingAlone: plan === "alone" ? { mine: true, tellHost: false } : null }),
+      [`GET /events/${event.id}/booking`]: read({ state: plan === "booked" ? "booked" : "ask" }),
+      [`GET /events/${event.id}/rsvp`]: read({ rsvp: plan === "coming" ? { shared: false, instagram: null, passed: false } : null }),
     },
   });
   if (stored) setLeaveTime(app.prefs, event.id, stored);
@@ -144,6 +145,28 @@ it("keeps the time after a no, says the phone won't remind them, and leads to th
   await fireEvent.press(screen.getByText(settings.notifications.openSettings));
   expect(settingsPage).toHaveBeenCalledTimes(1);
   settingsPage.mockRestore();
+});
+
+it("shows a time that is set while the plan cannot be read, asks nothing without one, and drops it once no plan is left", async () => {
+  const stored = { start: START, at: at("2026-10-30T19:15") };
+  await open("unread", { stored });
+  expect(await screen.findByText("You leave at 7:15 PM")).toBeOnTheScreen();
+  await screen.unmount();
+  await open("unread");
+  await settle();
+  expect(screen.queryByTestId("leave-time")).toBeNull();
+  await screen.unmount();
+  await open("none", { stored });
+  await settle();
+  expect(screen.queryByTestId("leave-time")).toBeNull();
+});
+
+it("says on Android that the reminder can be late, once the phone will give one", async () => {
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  permission.mockResolvedValue({ status: "granted", canAskAgain: true });
+  await open("saved", { stored: { start: START, at: at("2026-10-30T19:15") } });
+  expect(await screen.findByText(copy.late)).toBeOnTheScreen();
+  os.restore();
 });
 
 it("says that the start changed, and asks again from the new start", async () => {

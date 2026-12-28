@@ -134,7 +134,7 @@ function reminderFor(eventId: string, { title, venue }: Known, { start, at }: Le
   const { bodies } = copy.reminder;
   const body = bodies[(at / LEAVE_STEP) % bodies.length] ?? bodies[0];
   const time = (ms: number) => istTime(new Date(ms).toISOString());
-  return { eventId, at, title: copy.reminder.title(title), body: body({ title, leaves: time(at), starts: time(start), venue }) };
+  return { eventId, at, title: copy.reminder.title(title), body: body({ leaves: time(at), starts: time(start), venue }) };
 }
 
 const same = (a: Reminder, b: Reminder) => a.at === b.at && a.title === b.title && a.body === b.body;
@@ -154,11 +154,28 @@ export function checkLeaveEvents({ api, prefs, queryClient }: LeaveParts): void 
 }
 
 /**
+ * The server answers the id of an event it merged into another with that other, and moves the plans there, so the time goes along.
+ * shortcut: the plans follow on the server's next pass, about 30 seconds; a phone that reads Saved again in between drops the time.
+ */
+function followMerged({ prefs, queryClient }: LeaveParts): void {
+  for (const [id, leave] of Object.entries(leaveTimes(prefs))) {
+    const into = queryClient.getQueryData<ApiEventDetail>(queryKeys.eventDetail(id))?.id;
+    if (into === undefined || into === id) continue;
+    if (!leaveTimes(prefs)[into]) setLeaveTime(prefs, into, leave);
+    setLeaveTime(prefs, id, null);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.saves() });
+  }
+}
+
+/**
  * Makes the phone's reminders agree with what is stored and with the newest this phone has heard. A time goes when the event has begun,
  * is called off or gone, or the plan for it is taken back. One set for another start stays stored without a reminder, so the event page
  * can say that the start changed. A reminder nothing explains is cancelled, whoever left it.
  */
 export async function syncLeaveReminders({ api, prefs, queryClient }: LeaveParts, native: ReminderNative, now: number): Promise<void> {
+  followMerged({ api, prefs, queryClient });
+  // Marked old, Saved can still say yes but not no.
+  const savesOld = queryClient.getQueryState(queryKeys.saves())?.isInvalidated === true;
   /** Null keeps what the phone has: nothing is known here to write it from. */
   const wanted = new Map<string, Reminder | null>();
   for (const [id, leave] of Object.entries(leaveTimes(prefs))) {
@@ -174,7 +191,7 @@ export async function syncLeaveReminders({ api, prefs, queryClient }: LeaveParts
       rsvp: queryClient.getQueryData(queryKeys.rsvp(id)),
     };
     const planned = hasPlan(id, reads);
-    if (planned === false) {
+    if (planned === false && !savesOld) {
       // An unsave the server refuses is undone, and then the time is still wanted.
       if (queryClient.isMutating() === 0) setLeaveTime(prefs, id, null);
       continue;

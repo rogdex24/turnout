@@ -59,11 +59,11 @@ test("food, drinks and taking part are plain facts, with no judgement in them", 
 });
 
 test("a reminder to leave says the facts and never that somebody goes alone, with or without a venue", () => {
-  const facts = { title: "Tea and Verse", leaves: "7:15 PM", starts: "8:00 PM" };
-  expect(leave.reminder.title(facts.title)).toBe("Time to leave for Tea and Verse");
+  const facts = { leaves: "7:15 PM", starts: "8:00 PM" };
+  expect(leave.reminder.title("Tea and Verse")).toBe("Time to leave for Tea and Verse");
   for (const body of leave.reminder.bodies) {
-    expect(body({ ...facts, venue: "Lamp Hall" })).toMatch(/^You said 7:15 PM\. It starts at 8:00 PM at Lamp Hall\. /);
-    expect(body({ ...facts, venue: null })).toMatch(/^You said 7:15 PM\. It starts at 8:00 PM\. /);
+    expect(body({ ...facts, venue: "Lamp Hall" })).toMatch(/^You said 7:15 PM, for the 8:00 PM start at Lamp Hall\. /);
+    expect(body({ ...facts, venue: null })).toMatch(/^You said 7:15 PM, for the 8:00 PM start\. /);
     expect(body({ ...facts, venue: null })).not.toMatch(/alone|promise|late|miss|should|research|more likely/i);
   }
 });

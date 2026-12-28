@@ -110,7 +110,7 @@ One card on the event page in the app, under the ticket, for someone who plans t
 
 - It offers 45 minutes before the start. Two buttons move it by 15 minutes, between 4 hours and 15 minutes before the start.
 - "Remind me then" keeps the time and asks for notifications if the phone has not asked yet. After a no the time stays on the page, which says that this phone won't remind them.
-- The phone gives the reminder itself, so it works with no signal. On Android it can come up to about an hour after the time, and later still with battery saver on, because the exact minute needs a permission we do not ask for.
+- The phone gives the reminder itself, so it works with no signal. On Android it can come up to about an hour after the time, and later still with battery saver on, because the exact minute needs a permission we do not ask for. The card says so there, and the reminder is worded to be true after the start too.
 - The reminder says the event, the time they chose, the start and the venue. It never says that somebody goes alone, because it shows on a locked phone.
 - Taking back the last plan for the event cancels it. So does an event that is called off or gone. When the start moves, the reminder is cancelled and the card says so and asks again.
 - The phone can only act on what it has heard. If the app has not been opened since the change, the old reminder still comes. The server's own notice of a change is what covers that.

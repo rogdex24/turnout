@@ -199,6 +199,18 @@ describe("an event that dedupe merges into another", () => {
     expect(queueEventChanges(db, later(7))).toBe(1);
   });
 
+  test("answers with the other one when the app asks by the old id, called off or not", async () => {
+    const { db, survivor, id } = await merged();
+    const detail = async () => {
+      const response = await get(db, `/api/events/${id}?called_off=1`);
+      return response.status === 200 ? eventDetailSchema.parse(await response.json()) : null;
+    };
+    expect((await detail())?.id).toBe(survivor);
+    db.query("UPDATE event SET state = 'cancelled' WHERE id = ?").run(survivor);
+    expect(await detail()).toMatchObject({ id: survivor, status: "called_off" });
+    expect((await get(db, `/api/events/${id}`)).status).toBe(404);
+  });
+
   test("a member with a plan for both keeps one, and one merged into a called-off event is told that", async () => {
     const both = await merged((db, survivor, member) => {
       expect(setEventSaved(db, member, survivor, true, later(0.6))).toBe(true);

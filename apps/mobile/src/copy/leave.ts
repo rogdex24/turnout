@@ -5,13 +5,13 @@ const at = ({ time, day }: LeaveWords) => (day ? `on ${day} at ${time}` : `at ${
 
 /** What a reminder is made of. It shows on a locked phone, so it never says that somebody goes alone. */
 export interface LeaveFacts {
-  title: string;
   leaves: string;
   starts: string;
   venue: string | null;
 }
 
-const said = ({ leaves, starts, venue }: LeaveFacts) => `You said ${leaves}. It starts at ${starts}${venue ? ` at ${venue}` : ""}.`;
+/** True whenever it is read: Android can give the reminder after the start. */
+const said = ({ leaves, starts, venue }: LeaveFacts) => `You said ${leaves}, for the ${starts} start${venue ? ` at ${venue}` : ""}.`;
 
 export const leave = {
   question: "When will you leave?",
@@ -28,6 +28,7 @@ export const leave = {
   removeLabel: "Remove the time you leave",
   moved: (was: string, now: string) => `The start changed from ${was} to ${now}, so the time you set is gone.`,
   silent: "Notifications are off, so this phone won't remind you.",
+  late: "This phone can give the reminder late, sometimes by an hour.",
   calendar: "Add to calendar",
   calendarFailed: "We couldn't open your calendar.",
   reminder: {

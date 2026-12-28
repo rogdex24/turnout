@@ -139,7 +139,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
         telemetry(prefs).track("event_saved", { event_id: event.id, saved: next });
         save.mutate({ event: savedFromEvent(event, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
       }}
-      leaveTime={event && open ? <LeaveTime event={event} /> : null}
+      leaveTime={event && open && !gone ? <LeaveTime event={event} /> : null}
       gettingHome={
         event ? (
           <GettingHome

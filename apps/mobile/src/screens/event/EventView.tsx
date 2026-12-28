@@ -19,7 +19,7 @@ import {
   UsersThree,
   Wine,
 } from "phosphor-react-native";
-import { type ReactNode, useRef, useState } from "react";
+import { type ComponentRef, type ReactNode, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedReaction, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -256,6 +256,11 @@ function EventPage({
   const host = event.organiser;
 
   const { scroll, ended, content, onScroll, atTop } = usePageScroll();
+  // The page is two parts, so the phone can hold the one the finger is on while the other changes its height: a plan made further down
+  // brings "When will you leave?" in above it.
+  const rest = useRef<ComponentRef<typeof View>>(null);
+  const origin = useSharedValue<number | null>(null);
+  const [held, setHeld] = useState(0);
   const inFront = useIsFocused();
   const focused = inFront && active;
   const calledOff = detail.status === "ready" && detail.event.status === "called_off";
@@ -297,8 +302,13 @@ function EventPage({
           left={<IconButton icon={CaretLeft} label={common.back} onPress={props.onBack} onPhoto testID="back" />}
           right={props.shareAction}
         />
-        <Animated.ScrollView onScroll={onScroll} scrollEventThrottle={16} testID="event-scroll">
-          <View ref={content} collapsable={false} className="pb-6">
+        <Animated.ScrollView
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          maintainVisibleContentPosition={{ minIndexForVisible: held }}
+          testID="event-scroll"
+        >
+          <View ref={content} collapsable={false} onTouchStartCapture={() => setHeld(0)} testID="event-top">
             <Top>
               <ZoomInto>
                 <Hero poster={{ title: event.title, category: event.category, imageUrl: event.image_url }} scroll={scroll} />
@@ -312,7 +322,7 @@ function EventPage({
               </View>
             ) : detail.status === "ready" ? (
               <View className="gap-4 px-4 pt-4">
-                <Details
+                <ToTicket
                   {...props}
                   event={detail.event}
                   ticket={
@@ -342,6 +352,22 @@ function EventPage({
                 </Waiting>
               </View>
             )}
+          </View>
+          <View
+            ref={rest}
+            collapsable={false}
+            className="pb-6"
+            onLayout={({ nativeEvent }) => origin.set(nativeEvent.layout.y)}
+            onTouchStartCapture={() => setHeld(1)}
+            testID="event-rest"
+          >
+            {detail.status === "ready" && !calledOff ? (
+              <EventPageContext value={{ scroll, ended, content: rest, origin, wash }}>
+                <View className="gap-4 px-4 pt-4">
+                  <AfterTicket {...props} event={detail.event} />
+                </View>
+              </EventPageContext>
+            ) : null}
             {/* The end of the page clears the home indicator itself, and the docked Book where there is one. */}
             <View style={{ height: insets.bottom + (bookUrl ? DOCK : 0) }} />
           </View>
@@ -371,7 +397,6 @@ type DetailsProps = Pick<
   | "onOpenLink"
 > & {
   event: ApiEventDetail;
-  ticket: ReactNode;
 };
 
 const whenOf = ({ startsAt, isAllDay }: { startsAt: string; isAllDay: boolean }) => (isAllDay ? istDay(startsAt) : istWhen(startsAt));
@@ -414,7 +439,8 @@ function CalledOff({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (
   );
 }
 
-function Details({ event, ticket, ...props }: DetailsProps) {
+/** Down to the ticket stub and when to leave. */
+function ToTicket({ event, ticket, ...props }: DetailsProps & { ticket: ReactNode }) {
   const findUs = event.newcomer.find_us ?? null;
   return (
     <>
@@ -441,6 +467,14 @@ function Details({ event, ticket, ...props }: DetailsProps) {
       {props.today && findUs ? <FindThem line={findUs} /> : null}
       {ticket}
       {props.leaveTime}
+    </>
+  );
+}
+
+function AfterTicket({ event, ...props }: DetailsProps) {
+  const findUs = event.newcomer.find_us ?? null;
+  return (
+    <>
       {props.gettingHome}
       {/* Once the event is over there is nobody to find. */}
       <GoingAlone newcomer={event.newcomer} findUs={props.today || props.started ? null : findUs} />

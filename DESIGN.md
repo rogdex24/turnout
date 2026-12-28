@@ -1470,6 +1470,8 @@ booked. It agrees a time to leave, and the phone says when it has come (`src/scr
 
 - It stands right under the ticket stub, above Getting home, so it never pushes "How to find them" down. It is part of the page: no sheet,
   nothing to dismiss, and nothing is asked before there is a plan.
+- It often comes in while the person is further down, on "I'm going alone". The page then holds still what the finger is on, and the card
+  goes in above it. The same when it leaves.
 - It asks only while a time can still be chosen, for a start with a known clock time. An event called off, one that has started, one with
   only its day known and one that goes on past noon of the next day have no card. A start at midnight sharp is a listing with no time.
 - **Asking.** A neutral card: a door on a raised disc and "When will you leave?" in `title`. Under it one time in `display-numeral` at 36, between two ringed
@@ -1481,9 +1483,11 @@ booked. It agrees a time to leave, and the phone says when it has come (`src/scr
   swipes up or down on it.
 - When people may leave the day before, as for a start at 12:15 AM, the day stands under the time: "Fri 30 Oct".
 - **Set.** The card shrinks to one line, "You leave at 7:15 PM" in `title`, and its low light comes on, because it is now true of the
-  person. Under it "Change", "Remove" and "Add to calendar" are quiet text buttons, 48 dp tall. The change is a `swap`.
+  person. Under it "Change", "Remove" and "Add to calendar" are quiet text buttons, 48 dp tall. The change is a `swap`. It stays
+  up with no signal, when the plan itself cannot be read.
 - **No permission.** The time is kept and shown. A line in `meta`, muted, says "Notifications are off, so this phone won't remind you.", with the
   way to turn them on. The phone's question comes only after "Remind me then".
+- **Android.** Where that line would stand, "This phone can give the reminder late, sometimes by an hour." in `meta`, muted. An iPhone keeps the minute and says nothing.
 - **The start changed.** The card asks again, with one plain line over the time that names the old start and the new one. No red, no warning sign.
 - Once the time has come the card is gone. It never asks why, or whether they left.
 - Saved says nothing of it. A ticket there has no room for the line without another row.

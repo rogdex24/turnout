@@ -177,6 +177,8 @@ export interface LeaveTimeViewProps {
   now: number;
   /** The phone will not remind them: the way to change that. Null when it will, or while we do not know. */
   silent?: { title: string; onPress: () => void } | null;
+  /** The phone will remind them, but not to the minute. */
+  late?: boolean;
   calendarFailed?: boolean;
   onSet: (at: number) => void;
   onRemove: () => void;
@@ -189,6 +191,7 @@ export function LeaveTimeView({
   start,
   now,
   silent = null,
+  late = false,
   calendarFailed = false,
   onSet,
   onRemove,
@@ -219,6 +222,10 @@ export function LeaveTimeView({
                       </Text>
                       <Quiet title={silent.title} className="self-start px-0" onPress={silent.onPress} testID="leave-allow" />
                     </View>
+                  ) : late ? (
+                    <Text variant="meta" className="mt-2 text-muted">
+                      {copy.late}
+                    </Text>
                   ) : null}
                   <View className="flex-row flex-wrap gap-x-5">
                     <Quiet
@@ -264,8 +271,9 @@ export function LeaveTime({ event }: { event: ApiEventDetail }) {
   const alone = useQuery({ ...goingAloneQuery(api, event.id), enabled }).data;
   // An event has a booking page or a host to message, never both.
   const hosted = hostApp(event.ticket_url) !== null;
-  const booking = useQuery({ ...bookingQuery(api, event.id), enabled: enabled && !hosted }).data;
-  const rsvp = useQuery({ ...rsvpQuery(api, event.id), enabled: enabled && hosted }).data;
+  const booking =
+    useQuery({ ...bookingQuery(api, event.id), enabled: enabled && !hosted }).data ?? (hosted ? { state: "none" as const } : undefined);
+  const rsvp = useQuery({ ...rsvpQuery(api, event.id), enabled: enabled && hosted }).data ?? (hosted ? undefined : { rsvp: null });
   const stored = readLeaveTimes(useSyncExternalStore(onLeaveTimes, () => leaveTimesText(prefs)))[event.id];
   const { permission, ask } = usePushPermission();
   const [asking, setAsking] = useState(false);
@@ -274,7 +282,8 @@ export function LeaveTime({ event }: { event: ApiEventDetail }) {
   const now = useNow(5_000);
 
   const start = leaveStart(event);
-  const planned = enabled && hasPlan(event.id, { saves, alone, booking, rsvp }) === true;
+  // A time that is set stays up while a read is missing, as offline: the phone still holds its reminder.
+  const planned = enabled && (hasPlan(event.id, { saves, alone, booking, rsvp }) ?? stored !== undefined);
   const card = planned && event.status !== "called_off" ? leaveCard(start, stored, now) : null;
   const track = (set: boolean) => telemetry(prefs).track("leave_time_set", { set });
   const allow = async () => {
@@ -295,6 +304,7 @@ export function LeaveTime({ event }: { event: ApiEventDetail }) {
             ? { title: settings.notifications.ask, onPress: () => void allow() }
             : { title: settings.notifications.openSettings, onPress: () => void Linking.openSettings() }
       }
+      late={Platform.OS === "android" && permission?.status === "granted"}
       calendarFailed={calendarFailed}
       onSet={(at) => {
         if (start === null || at <= Date.now()) return;

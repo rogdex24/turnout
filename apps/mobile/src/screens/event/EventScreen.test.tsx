@@ -12,6 +12,7 @@ import { booking as bookingCopy } from "@/copy/booking";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
+import { leave as leaveCopy } from "@/copy/leave";
 import { review as reviewCopy } from "@/copy/review";
 import { rsvp as rsvpCopy } from "@/copy/rsvp";
 import { formatEventWhen } from "@/model/eventTime";
@@ -593,6 +594,15 @@ describe("an event that changed or was called off", () => {
     await open({ [DETAIL]: json(200, eventDetailFixture({ checked_at: "2026-10-28T18:00:00.000Z" })) });
     expect(await screen.findByTestId("event-checked")).toHaveTextContent("Checked yesterday");
   });
+});
+
+it("asks nobody when they will leave for an event that is gone, though the phone still holds its page and the plan", async () => {
+  const app = await open({ "GET /events/monsoon-theory/going-alone": json(200, { goingAlone: { mine: true, tellHost: false } }) });
+  expect(await screen.findByText(leaveCopy.question)).toBeOnTheScreen();
+  app.transport.set(DETAIL, json(404, { error: "not_found" }));
+  await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetails() }));
+  await waitFor(() => expect(screen.queryByText(leaveCopy.question)).toBeNull());
+  expect(screen.getByTestId("event-ticket")).toBeOnTheScreen();
 });
 
 describe("Try again while the read waits for the network", () => {

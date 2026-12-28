@@ -4,7 +4,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { leaveTimesText, type Reminder, type ReminderNative, setLeaveTime } from "@/api/leaveTimes";
+import { leaveTimesText, type Reminder, type ReminderNative, readLeaveTimes, setLeaveTime } from "@/api/leaveTimes";
 import { permissionChanged } from "@/api/notifications";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { AppProviders } from "./AppProviders";
@@ -77,7 +77,7 @@ it("schedules a reminder in plain words that a locked phone may show, once", asy
   const app = await start(native);
   await waitFor(() => expect(held()).toHaveLength(1));
   expect(held()[0]).toMatchObject({ eventId: ID, at: AT, title: TITLE });
-  expect(held()[0]?.body).toMatch(/^You said 7:15 PM\. It starts at 8:00 PM at Phoenix Arena\. /);
+  expect(held()[0]?.body).toMatch(/^You said 7:15 PM, for the 8:00 PM start at Phoenix Arena\. /);
   expect(JSON.stringify(held())).not.toMatch(/alone/i);
   await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.saves() }));
   await settle();
@@ -113,6 +113,32 @@ it.each([
   await waitFor(() => expect(held()).toEqual([]));
 });
 
+it.each([
+  ["Saved answers with the other event", 200],
+  ["Saved cannot be read again", 500],
+])("carries the time over to the event this one was merged into: %s", async (_why, status) => {
+  const into = event({ id: "merged-into" });
+  const { native, held } = phone([{ eventId: ID, at: AT, title: TITLE, body: "" }]);
+  const app = await start(native, {
+    routes: {
+      [DETAIL]: json(200, into),
+      "GET /api/events/merged-into": json(200, into),
+      // What the phone read last still has the old id.
+      "GET /saves": [
+        json(200, { saves: [saved()] }),
+        json(status, status === 200 ? { saves: [saved(into)] } : { error: { code: "internal", message: "x" } }),
+      ],
+      "GET /events/merged-into/going-alone": json(200, { goingAlone: null }),
+      "GET /events/merged-into/booking": json(200, { state: "none" }),
+      "GET /events/merged-into/rsvp": json(200, { rsvp: null }),
+    },
+  });
+  await waitFor(() => expect(held()).toMatchObject([{ eventId: "merged-into", at: AT, title: TITLE }]));
+  await settle();
+  expect(held()).toHaveLength(1);
+  expect(readLeaveTimes(leaveTimesText(app.prefs))).toEqual({ "merged-into": { start: START, at: AT } });
+});
+
 it("cancels when the start moved, and keeps the old time so the page can say so", async () => {
   const { native, held } = phone();
   const app = await start(native);
@@ -126,7 +152,7 @@ it("cancels when the start moved, and keeps the old time so the page can say so"
   expect(leaveTimesText(app.prefs)).toBeDefined();
   // A new time for the new start is a new reminder.
   await act(async () => setLeaveTime(app.prefs, ID, { start: START + HOUR, at: AT + HOUR }));
-  await waitFor(() => expect(held()[0]?.body).toContain("You said 8:15 PM. It starts at 9:00 PM"));
+  await waitFor(() => expect(held()[0]?.body).toContain("You said 8:15 PM, for the 9:00 PM start"));
 });
 
 it("hears a move from Home's list and writes a new venue into the reminder", async () => {

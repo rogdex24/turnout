@@ -138,11 +138,11 @@ describe("useNotificationRouting", () => {
     expect(mockTrack.mock.calls).toEqual([["notification_opened", { kind: "event_reminder" }]]);
   });
 
-  it("opens the event from a reminder to leave, and counts nothing", async () => {
+  it("opens the event from a reminder to leave, not as reached from a notice, and counts no tap", async () => {
     const { native, tap } = fakeNative();
     await open(native);
     await act(async () => tap({ kind: "event_reminder", noticeId: LEAVE_NOTICE, planId: null, eventId: "e1", at: 1 }));
-    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=saved");
     expect(mockTrack).not.toHaveBeenCalled();
   });
 

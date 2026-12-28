@@ -572,6 +572,8 @@ to be quoted, including by AI assistants. `next_cursor` is null on the last page
 `group_eligible` is always false while go-together is parked. The field stays for app builds that
 still read it.
 
+The id of an event that was merged into another answers with that other event, under its own id.
+
 `GET /api/events/{id}` returns one event with `alternate_ticket_urls`, the
 full description, and what a newcomer reads before going alone:
 

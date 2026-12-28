@@ -65,7 +65,7 @@ export function useNotificationRouting(native: PushNative): void {
       const payload = parsePushData(data);
       // A push that came while the app was closed told nobody here.
       refresh(payload);
-      // A reminder this phone gave is not counted: it would say when the person leaves.
+      // A reminder this phone gave is not counted, here or as a view from a notice: it would say when the person leaves.
       if (payload !== null && payload.noticeId !== LEAVE_NOTICE) telemetry(prefs).track("notification_opened", { kind: payload.kind });
       if (starting && resolveTapRoute(data) !== "/") startLanding();
       closeInApp();
