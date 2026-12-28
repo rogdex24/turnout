@@ -1,14 +1,26 @@
+import type { Category } from "../../catalog/category.js";
 import type { Occurrence } from "../../catalog/types.js";
 import { inHyderabad } from "../../catalog/venue.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
-import { asRecord, cleanTitle, isAdvertisement, isIstMidnight, isSourceUrl, MAX_DAYS_FROM_NOW, readHostName } from "./shared.js";
+import { DAY_MS, IST_OFFSET_MS } from "../../utils/time.js";
+import {
+  asRecord,
+  cleanTitle,
+  isAdvertisement,
+  isIstMidnight,
+  isSourceUrl,
+  MAX_DAYS_FROM_NOW,
+  readHostName,
+  readNumber,
+} from "./shared.js";
 
 // AllEvents.in Hyderabad city listing: HTML page with embedded JSON-LD (title,
 // url, venue, geo) and a parallel event-card list (date text, price text) that
 // JSON-LD doesn't carry. We correlate the two by the numeric event id, which
 // appears both in the JSON-LD url and as the card's `data-eid` attribute. The
-// host comes from a third list, `_this.events_data` in the page's own script,
-// because JSON-LD names an organizer on only a few events.
+// host, the end time and the labels come from a third list, `_this.events_data`
+// in the page's own script: JSON-LD names an organizer on only a few events and
+// gives an end's day without its time.
 
 export const SOURCE_NAME = "allevents";
 const BASE_URL = "https://allevents.in/hyderabad/all";
@@ -37,6 +49,26 @@ const SPAM_TITLE_PATTERNS: RegExp[] = [
   // Read without the phone number, or a title that is only a number would pass.
   /^[^\p{L}\p{N}]*[a-z0-9]{0,2}[^\p{L}\p{N}]*$/iu,
 ];
+
+/**
+ * What a label says about an event's kind. Measured on the test page: for the 17 labelled events there whose title says nothing, the first
+ * of these is right. The rest say nothing: "art", "workshops", "performances" and "fitness" stand on stand-up and jewellery fairs alike.
+ */
+const LABEL_KINDS = new Map<string, Category>([
+  ["comedy", "comedy"],
+  ["concerts", "music"],
+  ["music", "music"],
+  ["live-music", "music"],
+  ["edm", "music"],
+  ["parties", "nightlife"],
+  ["running", "sports"],
+  ["sports", "sports"],
+  ["magic-show", "theatre"],
+  ["exhibitions", "community"],
+  ["conferences", "community"],
+  ["festivals", "community"],
+  ["meetups", "community"],
+]);
 
 /** Hyderabad in Pakistan. AllEvents puts its posts on our page, with an address and a point it made up in our city. */
 const PAKISTAN = /,\s*(sindh|pakistan)\s*$/i;
@@ -97,6 +129,11 @@ export interface AllEventsRawEvent {
   priceText: string | null;
   /** Who runs it; null when the page does not say or the account only lists other people's events. */
   organiserName: string | null;
+  /** The clock in India written as if it were UTC, in seconds: 6 PM here reads as 6 PM UTC. Null when the page does not say. */
+  localStart: number | null;
+  localEnd: number | null;
+  /** AllEvents' own labels, the closest first. Noisy: they never make a tag. */
+  labels: string[];
 }
 
 interface JsonLdEvent {
@@ -124,21 +161,31 @@ function extractJsonLdEvents(html: string): JsonLdEvent[] {
   return [];
 }
 
-/** Host names by event id. Empty when the page has no such list or it cannot be read: a missing host never costs the event. */
-function extractHosts(html: string): Map<string, string | null> {
-  const hosts = new Map<string, string | null>();
+type ListFacts = Pick<AllEventsRawEvent, "organiserName" | "localStart" | "localEnd" | "labels">;
+
+const NO_FACTS: ListFacts = { organiserName: null, localStart: null, localEnd: null, labels: [] };
+
+/** What the page's own list says, by event id. Empty when there is no such list or it cannot be read: a missing fact never costs the event. */
+function extractFacts(html: string): Map<string, ListFacts> {
+  const facts = new Map<string, ListFacts>();
   const list = html.match(/_this\.events_data = (\[\{.*\}\]);/)?.[1];
-  if (!list) return hosts;
+  if (!list) return facts;
   try {
     for (const item of JSON.parse(list) as unknown[]) {
       const event = asRecord(item);
       const organizer = asRecord(event?.organizer);
-      hosts.set(String(event?.event_id), LISTING_ACCOUNTS.has(String(organizer?.org_id)) ? null : readHostName(organizer?.name));
+      const labels = asRecord(event?.custom_params)?.merged_lookup;
+      facts.set(String(event?.event_id), {
+        organiserName: LISTING_ACCOUNTS.has(String(organizer?.org_id)) ? null : readHostName(organizer?.name),
+        localStart: readNumber(event?.start_time),
+        localEnd: readNumber(event?.end_time),
+        labels: Array.isArray(labels) ? labels.filter((label) => typeof label === "string") : [],
+      });
     }
   } catch {
     // not JSON any more
   }
-  return hosts;
+  return facts;
 }
 
 function idFromUrl(url: string | undefined): string | null {
@@ -170,7 +217,7 @@ function extractPriceText(cardBlock: string): string | null {
 /** Parses one listing page's HTML into raw event records. Pure function, no I/O. */
 export function parseListingPage(html: string): AllEventsRawEvent[] {
   const events: AllEventsRawEvent[] = [];
-  const hosts = extractHosts(html);
+  const facts = extractFacts(html);
 
   for (const raw of extractJsonLdEvents(html)) {
     const id = idFromUrl(raw.url);
@@ -189,7 +236,7 @@ export function parseListingPage(html: string): AllEventsRawEvent[] {
       longitude: Number.isFinite(longitude) ? longitude : null,
       startsAtText: cardBlock ? extractDateText(cardBlock) : null,
       priceText: cardBlock ? extractPriceText(cardBlock) : null,
-      organiserName: hosts.get(id) ?? null,
+      ...(facts.get(id) ?? NO_FACTS),
     });
   }
 
@@ -240,6 +287,44 @@ export function parsePrice(priceText: string | null): { priceMin: number | null;
   return { priceMin: Number.isFinite(value) ? value : null, isFree: false };
 }
 
+const HOUR_MS = 3_600_000;
+/** An event that starts at 5 PM or later is an evening, and an evening does not last for days. */
+const EVENING_FROM = 17 * HOUR_MS;
+const MAX_FAIR = 7 * DAY_MS;
+
+/**
+ * When the event ends, or null when the page does not say it in a way we can stand behind. A wrong end is worse than none: it tells
+ * people whether they can still catch the last metro.
+ */
+function readEndsAt(raw: AllEventsRawEvent, startsAt: string): string | null {
+  if (raw.localStart === null || raw.localEnd === null) return null;
+  const start = raw.localStart * 1000;
+  const end = raw.localEnd * 1000;
+  // The list and the card must mean the same start, or the end is another occasion's.
+  if (start - IST_OFFSET_MS !== Date.parse(startsAt)) return null;
+  // Several dates: the end is the last date's start ("+ 2 more").
+  if (/\+\s*\d+ more/i.test(raw.startsAtText ?? "")) return null;
+  // One hour is what stands there when nobody gave an end: a marathon from 5 to 6 AM, a conference from 7 to 8 AM.
+  if (end - start <= HOUR_MS) return null;
+  const clock = (at: number) => at % DAY_MS;
+  // 11:59 PM says which day and not what time: a food fest of three days ends its first one so.
+  if (clock(end) >= DAY_MS - 60_000) return null;
+
+  const nextNoon = start - clock(start) + 1.5 * DAY_MS;
+  // Days later it is the closing time of a fair, which opens by day and closes later than it opens. Else it is the last of several evenings.
+  const isFair = clock(start) < EVENING_FROM && clock(end) > clock(start) && end - start < MAX_FAIR;
+  return end < nextNoon || isFair ? new Date(end - IST_OFFSET_MS).toISOString() : null;
+}
+
+/** The first label that names a kind. */
+function kindOfLabels(labels: string[]): Category | null {
+  for (const label of labels) {
+    const kind = LABEL_KINDS.get(label);
+    if (kind) return kind;
+  }
+  return null;
+}
+
 function isSpamTitle(title: string): boolean {
   return isAdvertisement(title) || SPAM_TITLE_PATTERNS.some((pattern) => pattern.test(cleanTitle(title)));
 }
@@ -280,15 +365,15 @@ export function toOccurrence(raw: AllEventsRawEvent, now: Date = new Date()): Oc
     title: cleanTitle(raw.title),
     description: null,
     // A real midnight party loses its time too. They are rare, and "12:00 AM" was wrong for all the others.
-    timeKind: isIstMidnight(startsAt) ? "date-only" : "timed",
+    ...(isIstMidnight(startsAt) ? { timeKind: "date-only", endsAt: null } : { timeKind: "timed", endsAt: readEndsAt(raw, startsAt) }),
     startsAt,
-    endsAt: null,
     venueName: raw.venueName,
     address: raw.address,
     latitude: raw.latitude,
     longitude: raw.longitude,
     categories: [],
     tags: [],
+    fallbackKind: kindOfLabels(raw.labels),
     priceMin,
     isFree,
     sourceUrl: raw.sourceUrl,

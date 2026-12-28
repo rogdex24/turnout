@@ -356,6 +356,7 @@ function storeListings(
       });
       // The venue may know the area when the listing's own text did not.
       const area = inferredArea !== "other" ? inferredArea : (venueArea(db, venueId) ?? "other");
+      const kind = classify(occurrence.categories, occurrence.title, occurrence.tags, occurrence.venueName);
       upsertListing.run(
         existing?.id ?? ulid(now()),
         sourceRowId,
@@ -381,7 +382,7 @@ function storeListings(
         occurrence.imageUrl ?? null,
         occurrence.organiser ?? null,
         venueId,
-        classify(occurrence.categories, occurrence.title, occurrence.tags, occurrence.venueName),
+        kind === "other" ? (occurrence.fallbackKind ?? kind) : kind,
         area,
         contentHash,
         nowIso,

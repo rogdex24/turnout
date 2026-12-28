@@ -11,7 +11,10 @@ import {
   toOccurrence,
 } from "../src/ingestion/sources/allEvents.js";
 import { runSync } from "../src/ingestion/sync.js";
+import { setEventSaved } from "../src/social/activity.js";
+import { queueEventChanges } from "../src/social/eventChanges.js";
 import { indianMobile } from "./appHelpers.js";
+import { seedMember } from "./helpers/socialFixture.js";
 import { memoryDb } from "./helpers.js";
 
 const fixture = fs.readFileSync(path.join(import.meta.dir, "fixtures", "allevents-hyderabad-page1.html"), "utf8");
@@ -41,14 +44,14 @@ test("reads the host of each event from the page's event list, and leaves out ac
   expect(toOccurrence(papExpo, new Date("2026-09-08T12:00:00Z"))?.organiser).toBe("PapExpo");
 });
 
-test("a page whose event list is missing or broken still gives its events, without hosts", () => {
+test("a page whose event list is missing or broken still gives its events, without hosts, ends or labels", () => {
   for (const html of [
     fixture.replace("_this.events_data = [{", "_this.other = [{"),
     fixture.replace("_this.events_data = [{", "_this.events_data = [{,"),
   ]) {
     const events = parseListingPage(html);
     expect(events.length).toBe(45);
-    expect(events.every((event) => event.organiserName === null)).toBe(true);
+    for (const event of events) expect(event).toMatchObject({ organiserName: null, localStart: null, localEnd: null, labels: [] });
   }
 });
 
@@ -92,6 +95,9 @@ function rawEvent(overrides: Partial<AllEventsRawEvent> = {}): AllEventsRawEvent
     startsAtText: "Sat, 19 Sep • 06:00 PM",
     priceText: "Free",
     organiserName: null,
+    localStart: null,
+    localEnd: null,
+    labels: [],
     ...overrides,
   };
 }
@@ -249,4 +255,184 @@ test("a midnight start on another source and AllEvents' copy of it stay one even
   expect(before).toMatchObject([{ listings: 2 }]);
   await sync(copy);
   expect(read()).toEqual(before);
+});
+
+/** The page's own list, as the parser reads it. */
+const listed = JSON.parse(fixture.match(/_this\.events_data = (\[\{.*\}\]);/)![1]!) as Record<string, unknown>[];
+const withList = (change: (item: Record<string, unknown>) => unknown) =>
+  fixture.replace(/_this\.events_data = \[\{.*\}\];/, () => `_this.events_data = ${JSON.stringify(listed.map(change))};`);
+/** "Sat Sep 19 2026 at 06:00 pm", as the list shows an epoch that is the clock in India written as UTC. */
+const shown = (seconds: number) => {
+  const at = new Date(seconds * 1000).toISOString();
+  const hour = Number(at.slice(11, 13));
+  const day = new Date(seconds * 1000).toUTCString().replace(/^(\w+), (\d+) (\w+) (\d+).*/, "$1 $3 $2 $4");
+  return `${day} at ${String(hour % 12 || 12).padStart(2, "0")}:${at.slice(14, 16)} ${hour < 12 ? "am" : "pm"}`;
+};
+
+test("every epoch of the page's list is the clock in India written as UTC, by the list's own words", () => {
+  expect(listed).toHaveLength(45);
+  for (const item of listed) {
+    // One record shows the day without its time.
+    expect(shown(Number(item.start_time))).toStartWith(item.start_time_display as string);
+    expect(shown(Number(item.end_time))).toStartWith(item.end_time_display as string);
+  }
+});
+
+test("the end and the kind of every event of the page", async () => {
+  const db = memoryDb();
+  const items = parseListingPage(fixture).map((raw) => ({ id: raw.id, raw, occurrences: [toOccurrence(raw, NOW)!] }));
+  await runSync({ db, now: () => NOW, fetchedBySource: { allevents: items } });
+  const rows = db
+    .query(`SELECT src_title AS title, strftime('%m-%d %H:%M', src_ends_at, '+330 minutes') AS ends, category FROM listing ORDER BY rowid`)
+    .all() as { title: string; ends: string | null; category: string }[];
+  expect(rows.map((row) => [row.title.slice(0, 40), row.ends, row.category])).toEqual([
+    ["Federal Bank Bharat Surotsav", null, "music"],
+    ["SPB Lives on SP Charan Live", null, "music"],
+    ["Jewellery World Exhibition Hyderabad (Fr", "09-20 20:00", "community"],
+    ["Allow Me!: A Standup Comedy Show by Rahu", "10-03 21:00", "comedy"],
+    ["Taylor Swift: The Night Of A Showgirl (F", null, "nightlife"],
+    ["Design Democracy 2026", null, "community"],
+    ["UK & Germany Education Fair – Plan with ", null, "community"],
+    ["Brew Beats: Hyderabad's Ultimate Brews a", "09-12 21:00", "music"],
+    ["Federal Bank Gunners Soldierathon Hydera", null, "sports"],
+    ["Jewellery World Exhibition Hyderabad", null, "community"],
+    ["Daniel Fernandes - Do You Know Who I Am?", null, "comedy"],
+    ["Dhanunjay seepana", null, "music"],
+    ["Developer Event and Conference Hyderabad", null, "community"],
+    ["RUHBARU - Orchestral Qawwali Project", "09-20 21:30", "music"],
+    ["Godawan Durbar Evenings - Orchestral Qaw", "09-20 21:30", "music"],
+    ["Cardiac Rehab Run", null, "sports"],
+    ["JEWELLERY WORLD EXHIBITIONS HYDERABAD SE", "09-20 20:00", "community"],
+    ["The Other Side - . Cera Khin", "09-13 00:30", "music"],
+    ["Co-Founder Circle – 2nd Edition", "09-12 13:00", "community"],
+    ["Grand Food Fest 2026 – South India's Gre", null, "food"],
+    ["Corporate Majdoor By Anmol Garg", null, "comedy"],
+    ["Abijit Ganguly Live", null, "comedy"],
+    ["Cry Daddy by Anirban Dasgupta", null, "comedy"],
+    ["SALT AIR & SWIFTS FLAIR", null, "music"],
+    ["Bhajan Mahotsav", "10-02 21:30", "music"],
+    ["Seedhe Maut", "10-04 00:30", "music"],
+    ["Fake Wedding", null, "nightlife"],
+    ["Insecure by Gokul Kumar", null, "comedy"],
+    ["Grace Cancer Run Hyderabad 2026", null, "sports"],
+    ["A Night for Arijit singh . Root Three Fi", null, "music"],
+    ["Office chugli stand-up comedy crowd work", null, "comedy"],
+    ["OG TOUR INDIA WITH THAMAN - LIVE IN HYDE", null, "music"],
+    ["Standing Up by Kunal Kamra", "10-11 16:30", "other"],
+    ["Over Confidence - Ravi Khurana LIVE", null, "comedy"],
+    ["Halki Halki Fati? By Vikas Kush Sharma", null, "comedy"],
+    ["START UP STRUGGLES", null, "community"],
+    ["The Book Lovers’ Meet-Up — Read, Reflect", null, "community"],
+    ["Sapan Verma Live - 2026 New Tour", null, "comedy"],
+    ["Techcanvass Connect Summit Hyderabad", "09-19 14:15", "community"],
+    ["PAPEXPO 2026", "10-03 18:00", "community"],
+    ["THE ROOM OF MEMORIES", "10-10 12:15", "theatre"],
+    ["Dandiya Nights 2026 - Hyderabad", "10-11 23:00", "community"],
+    ["Abijit Ganguly Live!", null, "comedy"],
+    ["Lets Talk About It", "10-04 21:30", "community"],
+    ["Seed Business School Festival 2026 - Hyd", "10-15 21:30", "community"],
+  ]);
+  // What we list apart as a trade fair goes by the title alone, so no label adds or hides one.
+  const trade = db.query("SELECT e.title FROM event_tag t JOIN event e ON e.id = t.event_id WHERE t.tag_id = 'audience:trade'");
+  // Three listings of the jewellery fair are one event, under the title of any of them.
+  const firstWords = trade.values().map(([title]) => String(title).toLowerCase().split(" ")[0]);
+  expect(firstWords.sort()).toEqual(["jewellery", "papexpo", "uk"]);
+});
+
+test("an end counts only when it can be the end of this occasion", () => {
+  const local = (text: string) => Date.parse(`${text}:00Z`) / 1000;
+  const end = (localEnd: string | null, overrides: Partial<AllEventsRawEvent> = {}, start = "2026-09-19T18:00") =>
+    toOccurrence(rawEvent({ localStart: local(start), localEnd: localEnd === null ? null : local(localEnd), ...overrides }), NOW)!.endsAt;
+  const fair = { startsAtText: "Sat, 19 Sep \u2022 10:00 AM" };
+  const opens = "2026-09-19T10:00";
+
+  expect(end("2026-09-19T21:00")).toBe("2026-09-19T15:30:00.000Z");
+  expect(end("2026-09-20T05:00")).toBe("2026-09-19T23:30:00.000Z"); // a party until the morning
+  expect(end("2026-09-21T20:00", fair, opens)).toBe("2026-09-21T14:30:00.000Z"); // a fair of three days
+  for (const [localEnd, overrides, start] of [
+    [null],
+    ["2026-09-19T18:00"], // no end given
+    ["2026-09-19T17:00"], // before the start
+    ["2026-09-19T19:00"], // the hour nobody chose
+    ["2026-09-19T23:59"], // a day, not a time
+    ["2026-09-20T21:00"], // two evenings
+    ["2026-09-26T18:00"], // the last show of a run
+    ["2026-09-26T21:00"],
+    ["2026-09-19T21:00", { startsAtText: "Sat, 19 Sep \u2022 06:00 PM + 2 more" }],
+    ["2026-09-19T21:00", {}, "2026-09-19T17:00"], // the list means another start than the card
+    ["2026-09-19T21:00", {}, "2026-09-19T12:30"], // as if the epochs were real ones
+    ["2026-09-26T10:00", fair, opens],
+    ["2026-09-26T20:00", fair, opens], // more than a week
+  ] as [string | null, Partial<AllEventsRawEvent>?, string?][]) {
+    expect({ localEnd, overrides, start, end: end(localEnd, overrides, start) }).toEqual({ localEnd, overrides, start, end: null });
+  }
+});
+
+test("a field of the list that is missing or malformed costs only itself", () => {
+  const times = [undefined, null, "", "soon", {}, [], true, "1e400", 1e300, -1];
+  for (const bad of times) {
+    const events = parseListingPage(withList((item) => ({ ...item, end_time: bad })));
+    expect(events.map((event) => toOccurrence(event, NOW)?.endsAt)).toEqual(Array(45).fill(null));
+    expect(events.filter((event) => event.organiserName !== null)).toHaveLength(12);
+  }
+  for (const custom_params of [undefined, null, [], "x", {}, { merged_lookup: "comedy" }, { merged_lookup: [null, 3, {}] }]) {
+    const events = parseListingPage(withList((item) => ({ ...item, custom_params, organizer: 7 })));
+    expect(events.map((event) => toOccurrence(event, NOW)?.fallbackKind)).toEqual(Array(45).fill(null));
+    expect(events.filter((event) => toOccurrence(event, NOW)?.endsAt)).toHaveLength(17);
+  }
+  // An entry that is not an event leaves the others as they are.
+  const lost = String(listed[20]!.event_id);
+  const others = (html: string) => parseListingPage(html).filter((event) => event.id !== lost);
+  const broken = withList((item) => (item === listed[20] ? null : item));
+  expect(others(broken)).toEqual(others(fixture));
+  expect(parseListingPage(broken).find((event) => event.id === lost)).toMatchObject({ localEnd: null, labels: [] });
+});
+
+test("the title wins over a label, and no label ever makes a tag", async () => {
+  const db = memoryDb();
+  const labels = ["constructor", "beginners", "solo-friendly", "women-only", "free", "telugu", "outdoor", "expo", "comedy", "music"];
+  const store = (id: string, title: string) => {
+    const raw = rawEvent({ id, title, labels, venueName: `Hall ${id}`, priceText: null });
+    return { id, raw, occurrences: [toOccurrence(raw, NOW)!] };
+  };
+  const items = [store("1", "Going Nowhere"), store("2", "Pottery for Two")];
+  await runSync({ db, now: () => NOW, fetchedBySource: { allevents: items } });
+  expect(db.query("SELECT title, category, is_free FROM event ORDER BY title").all()).toEqual([
+    { title: "Going Nowhere", category: "comedy", is_free: 0 },
+    { title: "Pottery for Two", category: "workshop", is_free: 0 },
+  ]);
+  expect(db.query("SELECT tag_id FROM event_tag").all()).toEqual([{ tag_id: "activity:pottery" }]);
+});
+
+test("a stored event gains its end and kind at the next sync, loses an end that is no longer sent, and nobody is told", async () => {
+  const db = memoryDb();
+  let now = NOW;
+  const sync = async (overrides: Partial<AllEventsRawEvent>) => {
+    now = new Date(now.getTime() + 3_600_000);
+    const raw = rawEvent({ title: "Going Nowhere", ...overrides });
+    await runSync({ db, now: () => now, fetchedBySource: { allevents: [{ id: raw.id, raw, occurrences: [toOccurrence(raw, now)!] }] } });
+    // Once when the change is seen and once after it has settled.
+    let told = queueEventChanges(db, now);
+    now = new Date(now.getTime() + 3_600_000);
+    told += queueEventChanges(db, now);
+    return { told, event: db.query("SELECT id, ends_at AS endsAt, category FROM event").get() as { id: string } };
+  };
+  const { event } = await sync({});
+  expect(event).toMatchObject({ endsAt: null, category: "other" });
+  setEventSaved(db, seedMember(db, now), event.id, true, now);
+
+  const facts = {
+    localStart: Date.parse("2026-09-19T18:00Z") / 1000,
+    localEnd: Date.parse("2026-09-19T21:00Z") / 1000,
+    labels: ["comedy"],
+  };
+  const gained = { id: event.id, endsAt: "2026-09-19T15:30:00.000Z", category: "comedy" };
+  expect(await sync(facts)).toEqual({ told: 0, event: gained } as never);
+  expect(await sync({ ...facts, localEnd: facts.localEnd + 3600 })).toMatchObject({
+    told: 0,
+    event: { endsAt: "2026-09-19T16:30:00.000Z" },
+  });
+  expect(await sync({ ...facts, localEnd: facts.localStart })).toMatchObject({ told: 0, event: { id: event.id, endsAt: null } });
+  // The same member does hear of a start that moves.
+  expect(await sync({ startsAtText: "Sat, 19 Sep \u2022 08:00 PM" })).toMatchObject({ told: 1, event: { id: event.id } });
 });

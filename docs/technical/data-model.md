@@ -167,8 +167,9 @@ One per event, decided by `classify` in `packages/contract/category.ts` when
 sync stores a listing. The source's labels decide first, then words in the title,
 then the venue's name. The venue counts only where it has one kind of evening: a
 comedy club or theatre, and Hard Rock Cafe. An exhibition centre does not, since
-HITEX has concerts too. When nothing says, the kind is `other`: a wrong kind is
-worse than none. Changed rules reach an upcoming event at the next sync that
+HITEX has concerts too. AllEvents' labels are asked last (`fallbackKind`, see 6.2),
+because they are too noisy to go before a title. When nothing says, the kind is
+`other`: a wrong kind is worse than none. Changed rules reach an upcoming event at the next sync that
 sees it. Past events keep what they had.
 
 ### 4.3 Tags
@@ -382,6 +383,26 @@ stored is delisted after two runs without it, like any other.
 `12:00 AM` on AllEvents means whoever posted it gave no time, so the event is
 date-only. A District start at midnight with no end is read the same way (a day
 pass). MeraEvents' midnight starts have an end days later and stay as they are.
+
+### 6.2 What AllEvents' own list adds
+
+The city page holds a list in its script, `_this.events_data`. We read the host,
+the end and the labels from it, by event id. A field that is missing or broken
+costs only itself.
+
+`start_time` and `end_time` are the clock in India written as if it were UTC. The
+end is stored only when all of these hold. Otherwise it is null.
+
+- `start_time` is the start we read from the card.
+- The card names one date. With "+ 2 more" the end is the last date's start.
+- The end is more than an hour after the start. One hour is the site's own filler.
+- The end is not 11:59 PM, which says a day and not a time.
+- The end is before noon of the next day. Or it is a fair: it starts before 5 PM,
+  closes later in the day than it opened, and lasts less than 7 days.
+
+`custom_params.merged_lookup` is a list of labels, the closest first. The first one
+in `LABEL_KINDS` is the kind of an event whose title and venue say nothing. Labels
+are not stored in `src_categories` or `src_tags`, so no tag comes from one.
 
 ## 7. Pipeline
 

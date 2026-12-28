@@ -1,4 +1,5 @@
 import type { TicketPrice } from "@turnout/contract/price";
+import type { Category } from "./category.js";
 
 interface OccurrenceFields {
   sourceEventId: string;
@@ -13,6 +14,8 @@ interface OccurrenceFields {
   longitude: number | null;
   categories: string[];
   tags: string[];
+  /** The kind a source's noisy labels point at, for an event whose title and venue say nothing. Never read for tags. */
+  fallbackKind?: Category | null;
   priceMin: number | null;
   isFree: boolean;
   /** Each ticket the source lists, in its order. Null when this run could not read them, so what is stored stays. */
