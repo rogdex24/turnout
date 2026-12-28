@@ -202,7 +202,7 @@ function isOver(row: EventCard, now: Date): boolean {
 
 export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView): Response {
   const row = loadEligibleEvent(db, publicId, now);
-  if (!row) return calledOffPage(db, publicId, origin);
+  if (!row) return calledOffPage(db, publicId, origin, now);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
   const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
     organiserId: string | null;
@@ -220,16 +220,16 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
     endsAt: row.endsAt,
     now: now().getTime(),
   });
-  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()), home);
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id, now()), origin, rollups, isOver(row, now()), home);
   onView?.("event", row.id);
   return htmlResponse(html);
 }
 
 /** The page of an event the operator called off. People come to it from a link they were sent, and it is not counted as a view. */
-function calledOffPage(db: Database, publicId: string, origin: string): Response {
+function calledOffPage(db: Database, publicId: string, origin: string, now: NowFn): Response {
   const row = loadCalledOffEvent(db, publicId);
   if (!row) return htmlResponse(notFoundPage(), 404);
-  const host = loadNewcomerDetails(db, row.id);
+  const host = loadNewcomerDetails(db, row.id, now());
   return htmlResponse(
     renderDocument({
       title: row.title,

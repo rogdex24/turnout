@@ -204,6 +204,12 @@ describe("the staging seed", () => {
     const detail = eventDetailSchema.parse(await site(`/api/events/${SEED_GUIDE_IDS.gamesSoon}`));
     expect(detail.series?.repeats).toBe("Every Saturday, 6 pm");
     expect(detail.newcomer.skill_level).toBe("beginner");
+    const said = async (id: string) => eventDetailSchema.parse(await site(`/api/events/${id}`)).newcomer;
+    expect(detail.newcomer).toMatchObject({ food: "veg_available", alcohol: "none", taking_part: "watch_ok" });
+    expect(detail.newcomer.find_us).toStartWith("The long table");
+    expect((await said(SEED_GUIDE_IDS.gamesLater)).find_us).toStartWith("This week we are upstairs");
+    expect(await said(SEED_GUIDE_IDS.runSoon)).toMatchObject({ food: "none", alcohol: null, find_us: null });
+    expect(await said(SEED_GUIDE_IDS.quiz)).toMatchObject({ note: null, food: null, alcohol: null, taking_part: null, find_us: null });
     const host = organiserDetailSchema.parse(await site(`/api/organisers/${detail.organiser?.id}`));
     expect(host.rating.count).toBe(1);
     expect(organiserDetailSchema.parse(await site(`/api/organisers/${games?.organiser?.id}`)).series).toHaveLength(1);

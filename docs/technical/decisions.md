@@ -1330,3 +1330,25 @@ Of the 151 events we listed on 2026-12-24, 83 were `other`, so the kind filter c
   day that loses its time is a quiet change. A real party at 12:00 AM loses its time too. We accept that.
 - **Health.** The filter takes 14 of 325 AllEvents listings and 2 of 27 from MeraEvents. A source looks unhealthy below half its usual
   number, so neither comes near it.
+
+## 2026-12-28: what the evening is like, and how to find the host
+
+A person who thinks of going alone asks whether they can eat there, whether it is a bar, whether they will be put on the spot, and which
+table to walk to. The host answers once, and the operator types it in.
+
+- **Four columns on `organiser`, and one on `event`.** `food`, `alcohol` and `taking_part` are the host's. `find_us` also has an override per
+  event, like `newcomer_note`, because the place changes from week to week. The words are in the contract, since the app and the site say the same.
+- **Null is "nobody has said", and it shows nothing.** No page says that an answer is missing, and nothing is read from a title or a description.
+- **A host's line lasts 60 days from `find_us_checked_at`.** The query that serves it leaves an older one out, so no job has to run. The
+  admin's form sends every field, so saving the same line again does not count as a check: only a new line or "Still right" does.
+- **An event's own line needs no date.** It goes with the event: the pages drop it once the event is over, and sync clears it when the event
+  moves to another venue. Another source becoming the primary one with another venue name clears it too. We accept that, because no line is
+  better than a wrong one.
+- **The line is refused, not scrubbed, when it holds a phone number or an email address.** The operator can then ask for a better one.
+- **The day of the event** is the Indian day of the start until the end, or 3 hours from the start when no end is known and it runs past midnight.
+- **The app now keeps the event pages a person opened on disk,** at most 50, of events to come, in the encrypted cache that sign-out clears.
+  Without that the line was gone after a cold start with no signal, which is how people stand at a door. A page the server has said is gone is not kept.
+- **"Send the plan" leaves the line out.** The message is for a friend who wants to know where the person is, and a copy in a chat would not
+  change when the line does.
+- **"An event's host, note and how to find them" in the admin opens the event first.** The form used to start empty and save all it had, so
+  adding one line would have removed the event's host and note.

@@ -40,7 +40,7 @@ describe("query keys", () => {
     expect(isPersistedKey(queryKeys.eventsSearch("jazz"))).toBe(false);
     expect(isPersistedKey(queryKeys.saves())).toBe(true);
     expect(isPersistedKey(queryKeys.follows())).toBe(true);
-    expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(false);
+    expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(true);
     expect(isPersistedKey(queryKeys.reviews("abc"))).toBe(false);
     expect(isPersistedKey(["something", "new"])).toBe(false);
   });

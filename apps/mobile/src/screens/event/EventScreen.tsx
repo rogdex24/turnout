@@ -14,7 +14,7 @@ import { rsvp } from "@/copy/rsvp";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted, formatEventWhen } from "@/model/eventTime";
 import { withFirstMessage } from "@/model/hostMessage";
-import { daysSince } from "@/model/planTime";
+import { daysSince, isEventDay } from "@/model/planTime";
 import { useDeps } from "@/providers/AppProviders";
 import { useApi, useSessionState } from "@/providers/hooks";
 import { useHeldError } from "@/providers/useHeldError";
@@ -114,6 +114,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
       onBook={(url) => void leaveFor(url).then((opened) => (opened && id !== null ? askBooked(api, queryClient, id) : undefined))}
       saved={saved}
       started={started}
+      today={event ? isEventDay(event, now) : false}
       change={event ? changeOf(saves.data, event.id) : null}
       checked={event?.checked_at && !started ? copy.checked(daysSince(event.checked_at, now)) : null}
       bookingAnswer={memberId === null ? null : <BookingAnswer eventId={memberId} />}

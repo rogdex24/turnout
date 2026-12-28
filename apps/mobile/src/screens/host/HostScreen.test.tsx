@@ -53,6 +53,19 @@ it("shows the host, their dates filtered to them, and opens a date", async () =>
   expect(new URL(app.transport.callsTo("GET /api/events")[0]!.url).searchParams.get("organiser")).toBe("org-1");
 });
 
+it("says what the evening is like in words, and never how to find the host, which is about one date", async () => {
+  const newcomer = {
+    ...hostFixture().newcomer,
+    food: "none",
+    alcohol: "none",
+    taking_part: "everyone_joins",
+    find_us: "The blue door",
+  } as const;
+  await open({ "GET /api/organisers/org-1": json(200, hostFixture({ newcomer })) });
+  for (const line of ["No food", "No alcohol", "Everyone joins in"]) expect(await screen.findByText(line)).toBeOnTheScreen();
+  expect(screen.queryByText("The blue door")).toBeNull();
+});
+
 it("follows the host", async () => {
   const followed = { kind: "organiser", id: "org-1", name: "Boardroom Club", followedAt: "2026-12-10T10:00:00.000Z" };
   const app = await open({

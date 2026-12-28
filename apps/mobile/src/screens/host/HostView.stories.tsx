@@ -32,6 +32,14 @@ const story = (state: HostState, dates: HostDates, following = false): Story => 
 
 export const Loaded = story({ status: "ready", host: hostFixture() }, { status: "ready", events: EVENTS.slice(0, 3) });
 export const Following = story({ status: "ready", host: hostFixture() }, { status: "ready", events: EVENTS.slice(0, 1) }, true);
+/** The host has said what the evening is like. */
+export const WhatItsLike = story(
+  {
+    status: "ready",
+    host: hostFixture({ newcomer: { ...hostFixture().newcomer, food: "veg_available", alcohol: "served", taking_part: "everyone_joins" } }),
+  },
+  { status: "ready", events: EVENTS.slice(0, 1) },
+);
 export const NoDates = story(
   {
     status: "ready",

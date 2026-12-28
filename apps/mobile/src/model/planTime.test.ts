@@ -1,4 +1,4 @@
-import { hasPassed, isRevealed, istClock, istDay, istShort, istTime, istWhen, revealFor, toIstLocal } from "./planTime";
+import { hasPassed, isEventDay, isRevealed, istClock, istDay, istShort, istTime, istWhen, revealFor, toIstLocal } from "./planTime";
 
 describe("Indian time", () => {
   test("shifts a UTC instant by 5 hours 30 minutes", () => {
@@ -27,6 +27,33 @@ describe("Indian time", () => {
   test("gives nothing for a value that is not a time", () => {
     expect(toIstLocal("soon")).toBeNull();
     expect(istWhen("soon")).toBe("");
+  });
+});
+
+describe("the day of the event", () => {
+  const evening = { starts_at_local: "2026-10-30T20:00:00+05:30", ends_at: null };
+  const at = (iso: string) => Date.parse(iso);
+
+  test("is the Indian day of the start, whatever zone the phone is in", () => {
+    expect(isEventDay(evening, at("2026-10-29T18:29:00Z"))).toBe(false);
+    expect(isEventDay(evening, at("2026-10-29T18:30:00Z"))).toBe(true);
+    expect(isEventDay(evening, at("2026-10-30T18:29:00Z"))).toBe(true);
+    expect(isEventDay(evening, at("2026-10-30T18:30:00Z"))).toBe(false);
+    expect(isEventDay({ starts_at_local: "2026-10-30", ends_at: null }, at("2026-10-30T09:00:00+05:30"))).toBe(true);
+    expect(isEventDay({ starts_at_local: "2026-10-30", ends_at: null }, at("2026-10-31T09:00:00+05:30"))).toBe(false);
+  });
+
+  test("stops when the event ends, goes on past midnight with it, and ignores an end before the start", () => {
+    const until = (ends_at: string) => ({ ...evening, ends_at });
+    expect(isEventDay(until("2026-10-30T16:30:00.000Z"), at("2026-10-30T22:00:00+05:30"))).toBe(false);
+    expect(isEventDay(until("2026-10-30T20:30:00.000Z"), at("2026-10-31T01:00:00+05:30"))).toBe(true);
+    expect(isEventDay(until("2026-10-30T10:00:00.000Z"), at("2026-10-30T21:00:00+05:30"))).toBe(true);
+  });
+
+  test("does not leave someone who comes to a late party after midnight, when no end is known", () => {
+    const party = { starts_at_local: "2026-10-30T23:30:00+05:30", ends_at: null };
+    expect(isEventDay(party, at("2026-10-31T00:30:00+05:30"))).toBe(true);
+    expect(isEventDay(party, at("2026-10-31T02:30:00+05:30"))).toBe(false);
   });
 });
 

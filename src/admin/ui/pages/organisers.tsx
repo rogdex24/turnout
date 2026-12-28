@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { WhatsAppMessage } from "@/components/whatsapp-message";
 import { request, useApi } from "../api";
+import { hostQuestions } from "../lib/host-questions";
 import { Link } from "../router";
-import type { Organiser, OrganisersResponse, Series } from "../types";
+import type { EventDetail, Organiser, OrganisersResponse, Series } from "../types";
 
 /** Radix Select has no empty value, so "no choice" is this. */
 const NONE = "none";
@@ -65,6 +67,10 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
   const [whatToBring, setWhatToBring] = useState(organiser.whatToBring ?? "");
   const [typicalSize, setTypicalSize] = useState<string>(organiser.typicalSize ?? NONE);
   const [languages, setLanguages] = useState(organiser.languages.join(", "));
+  const [food, setFood] = useState<string>(organiser.food ?? NONE);
+  const [alcohol, setAlcohol] = useState<string>(organiser.alcohol ?? NONE);
+  const [takingPart, setTakingPart] = useState<string>(organiser.takingPart ?? NONE);
+  const [findUs, setFindUs] = useState(organiser.findUs ?? "");
   return (
     <EditDialog
       trigger="Edit"
@@ -86,6 +92,10 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
           .split(",")
           .map((language) => language.trim())
           .filter(Boolean),
+        food: food === NONE ? null : food,
+        alcohol: alcohol === NONE ? null : alcohol,
+        takingPart: takingPart === NONE ? null : takingPart,
+        findUs,
       })}
     >
       <Field label="Name">
@@ -116,6 +126,22 @@ function EditOrganiser({ organiser, vocab, saved }: { organiser: Organiser; voca
       <Field label="Languages, comma separated">
         <Input value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder="English, Telugu" />
       </Field>
+      <Field label="Food">
+        <Choice value={food} onChange={setFood} options={vocab.foods} none="Not asked yet" />
+      </Field>
+      <Field label="Alcohol">
+        <Choice value={alcohol} onChange={setAlcohol} options={vocab.alcohols} none="Not asked yet" />
+      </Field>
+      <Field label="Taking part">
+        <Choice value={takingPart} onChange={setTakingPart} options={vocab.takingParts} none="Not asked yet" />
+      </Field>
+      <Field label="How to find them at the door, in one line. Everyone can see it, so no phone number or email">
+        <Input value={findUs} maxLength={120} onChange={(e) => setFindUs(e.target.value)} placeholder="The long table by the yellow lamp" />
+      </Field>
+      <section>
+        <h3 className="mb-1 text-xs">Questions to send the host</h3>
+        <WhatsAppMessage text={hostQuestions(organiser.name)} label="Copy questions for the host" />
+      </section>
     </EditDialog>
   );
 }
@@ -133,6 +159,10 @@ export function OrganisersPage() {
   const [eventHost, setEventHost] = useState(NONE);
   const [eventSeries, setEventSeries] = useState(NONE);
   const [eventNote, setEventNote] = useState("");
+  const [eventFindUs, setEventFindUs] = useState("");
+  /** The event the fields below its id were read from. They are saved together, so nothing is saved over an event that was not read. */
+  const [readFrom, setReadFrom] = useState<{ id: string; title: string }>();
+  const openEvent = readFrom?.id === eventId.trim() ? readFrom : undefined;
 
   const act = async (work: () => Promise<unknown>, message?: string) => {
     setFailure(undefined);
@@ -144,6 +174,17 @@ export function OrganisersPage() {
     } catch (caught) {
       setFailure(caught instanceof Error ? caught.message : String(caught));
     }
+  };
+
+  const readEvent = async () => {
+    const detail = await request<EventDetail>(`/api/events/${encodeURIComponent(eventId.trim())}`);
+    const event = detail.event as Record<string, unknown>;
+    const text = (key: string) => String(event[key] ?? "");
+    setEventHost(text("organiser_id") || NONE);
+    setEventSeries(text("series_id") || NONE);
+    setEventNote(text("newcomer_note"));
+    setEventFindUs(text("find_us"));
+    setReadFrom({ id: text("id"), title: text("title") });
   };
 
   const hosts = (data?.organisers ?? []).map((organiser) => ({ value: organiser.id, label: organiser.name }));
@@ -162,6 +203,32 @@ export function OrganisersPage() {
     },
     { header: "Slug", cell: (organiser) => <code className="text-xs">/o/{organiser.slug}</code>, className: "max-w-48 truncate" },
     { header: "Newcomer note", cell: (organiser) => organiser.newcomerNote ?? "-", className: "max-w-64 truncate" },
+    {
+      header: "How to find them",
+      cell: (organiser) => (
+        <div className="space-y-1">
+          <div>{organiser.findUs ?? "-"}</div>
+          {organiser.findUsStale && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline">Ask again</Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  act(
+                    () => request(`/api/organisers/${organiser.id}/find-us-checked`, { method: "POST" }),
+                    `Members see ${organiser.name}'s line again.`,
+                  )
+                }
+              >
+                Still right
+              </Button>
+            </div>
+          )}
+        </div>
+      ),
+      className: "max-w-64 whitespace-normal",
+    },
     { header: "Upcoming events", cell: (organiser) => organiser.upcomingEvents, className: "text-right" },
     {
       header: "",
@@ -270,19 +337,21 @@ export function OrganisersPage() {
         empty="No series yet. A series is one recurring event; its dates are events attached below."
       />
 
-      <h2 className="mt-8 mb-2 font-medium">Set an event's host</h2>
+      <h2 className="mt-8 mb-2 font-medium">An event's host, note and how to find them</h2>
       <form
         className="mb-4 flex flex-wrap items-end gap-2"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!openEvent) return void act(readEvent);
           void act(
             () =>
-              request(`/api/events/${encodeURIComponent(eventId.trim())}/host`, {
+              request(`/api/events/${encodeURIComponent(openEvent.id)}/host`, {
                 method: "PUT",
                 body: {
                   organiserId: eventHost === NONE ? null : eventHost,
                   seriesId: eventSeries === NONE ? null : eventSeries,
                   newcomerNote: eventNote,
+                  findUs: eventFindUs,
                 },
               }),
             "Event updated.",
@@ -290,27 +359,42 @@ export function OrganisersPage() {
         }}
       >
         <Field label="Event id">
-          <Input className="w-64" value={eventId} onChange={(e) => setEventId(e.target.value)} required />
-        </Field>
-        <Field label="Host">
-          <Choice
-            value={eventHost}
-            onChange={(value) => {
-              setEventHost(value);
-              setEventSeries(NONE);
+          <Input
+            className="w-64"
+            value={eventId}
+            onChange={(e) => {
+              setEventId(e.target.value);
             }}
-            options={hosts}
-            none="No host"
+            required
           />
         </Field>
-        <Field label="Series">
-          <Choice value={eventSeries} onChange={setEventSeries} options={seriesForHost} none="Not in a series" />
-        </Field>
-        <Field label="Newcomer note for this date (overrides the host's)">
-          <Input className="w-80" value={eventNote} onChange={(e) => setEventNote(e.target.value)} />
-        </Field>
+        {openEvent && (
+          <>
+            <p className="w-full text-sm font-medium">{openEvent.title}</p>
+            <Field label="Host">
+              <Choice
+                value={eventHost}
+                onChange={(value) => {
+                  setEventHost(value);
+                  setEventSeries(NONE);
+                }}
+                options={hosts}
+                none="No host"
+              />
+            </Field>
+            <Field label="Series">
+              <Choice value={eventSeries} onChange={setEventSeries} options={seriesForHost} none="Not in a series" />
+            </Field>
+            <Field label="Newcomer note for this date (overrides the host's)">
+              <Input className="w-80" value={eventNote} onChange={(e) => setEventNote(e.target.value)} />
+            </Field>
+            <Field label="How to find them on this date (overrides the host's)">
+              <Input className="w-80" value={eventFindUs} maxLength={120} onChange={(e) => setEventFindUs(e.target.value)} />
+            </Field>
+          </>
+        )}
         <Button type="submit" disabled={!eventId.trim()}>
-          Save
+          {openEvent ? "Save" : "Open"}
         </Button>
       </form>
     </>

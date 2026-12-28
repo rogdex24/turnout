@@ -110,6 +110,20 @@ export const STEPS: readonly ((db: Database) => void)[] = [
       CREATE INDEX idx_push_delivery_created ON push_delivery(created_at);
     `);
   },
+  // 4. What the evening is like and how to find the host, on the organiser, and the event's own line (2026-12-28). A fresh file has them
+  // from the base. `find_us` comes before `find_us_checked_at`, whose CHECK reads it.
+  (db) => {
+    for (const [table, column, check] of [
+      ["organiser", "food", "food IS NULL OR food IN ('veg_only', 'veg_available', 'none')"],
+      ["organiser", "alcohol", "alcohol IS NULL OR alcohol IN ('none', 'served')"],
+      ["organiser", "taking_part", "taking_part IS NULL OR taking_part IN ('watch_ok', 'everyone_joins')"],
+      ["organiser", "find_us", "find_us IS NULL OR length(find_us) BETWEEN 1 AND 120"],
+      ["organiser", "find_us_checked_at", "(find_us_checked_at IS NULL) = (find_us IS NULL)"],
+      ["event", "find_us", "find_us IS NULL OR length(find_us) BETWEEN 1 AND 120"],
+    ] as const) {
+      if (!hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT CHECK (${check})`);
+    }
+  },
 ];
 
 /**

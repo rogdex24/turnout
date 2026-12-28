@@ -1,5 +1,18 @@
 import type { Database } from "bun:sqlite";
-import { SKILL_LEVELS, type SkillLevel, TYPICAL_SIZES, type TypicalSize } from "@turnout/contract/events";
+import {
+  ALCOHOLS,
+  type Alcohol,
+  FIND_US_MAX,
+  FOODS,
+  type Food,
+  SKILL_LEVELS,
+  type SkillLevel,
+  TAKING_PARTS,
+  type TakingPart,
+  TYPICAL_SIZES,
+  type TypicalSize,
+} from "@turnout/contract/events";
+import { DAY_MS } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { normalizeVenueKey } from "./venue.js";
 
@@ -17,6 +30,11 @@ export const TYPICAL_SIZE_LABELS: Record<TypicalSize, string> = {
   medium: "Medium, 15 to 40 people",
   large: "Large, over 40 people",
 };
+
+/** A landmark moves, so a host's "how to find us" line is shown for this long after the operator last checked it. */
+const FIND_US_FRESH_DAYS = 60;
+/** A line checked before this instant is not shown to members. */
+export const findUsFreshSince = (now: Date): string => new Date(now.getTime() - FIND_US_FRESH_DAYS * DAY_MS).toISOString();
 
 export const SERIES_STATES = ["active", "paused", "ended"] as const;
 
@@ -37,6 +55,12 @@ CREATE TABLE IF NOT EXISTS organiser (
   what_to_bring TEXT,
   typical_size TEXT CHECK (typical_size IS NULL OR typical_size IN (${quoted(TYPICAL_SIZES)})),
   languages TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(languages) AND json_type(languages) = 'array'),
+  food TEXT CHECK (food IS NULL OR food IN (${quoted(FOODS)})),
+  alcohol TEXT CHECK (alcohol IS NULL OR alcohol IN (${quoted(ALCOHOLS)})),
+  taking_part TEXT CHECK (taking_part IS NULL OR taking_part IN (${quoted(TAKING_PARTS)})),
+  -- One public line on how to find the host at the door, and when the operator last knew it to be right.
+  find_us TEXT CHECK (find_us IS NULL OR length(find_us) BETWEEN 1 AND ${FIND_US_MAX}),
+  find_us_checked_at TEXT CHECK ((find_us_checked_at IS NULL) = (find_us IS NULL)),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 ) STRICT;
@@ -111,6 +135,10 @@ export interface OrganiserFields {
   whatToBring?: string | null;
   typicalSize?: TypicalSize | null;
   languages?: string[];
+  food?: Food | null;
+  alcohol?: Alcohol | null;
+  takingPart?: TakingPart | null;
+  findUs?: string | null;
 }
 
 const COLUMNS: Record<keyof OrganiserFields, string> = {
@@ -123,6 +151,10 @@ const COLUMNS: Record<keyof OrganiserFields, string> = {
   whatToBring: "what_to_bring",
   typicalSize: "typical_size",
   languages: "languages",
+  food: "food",
+  alcohol: "alcohol",
+  takingPart: "taking_part",
+  findUs: "find_us",
 };
 
 const toColumn = (key: keyof OrganiserFields, value: unknown): string | number | null =>
@@ -139,15 +171,33 @@ export function createOrganiser(db: Database, slug: string, fields: OrganiserFie
   return id;
 }
 
-/** False when there is no such organiser. */
+/**
+ * False when there is no such organiser. A new `findUs` line counts as checked now. The same line sent again does not: the form sends
+ * every field, so saving another one must not vouch for it.
+ */
 export function updateOrganiser(db: Database, id: string, fields: OrganiserFields, nowIso: string): boolean {
   const keys = (Object.keys(fields) as (keyof OrganiserFields)[]).filter((key) => fields[key] !== undefined);
   const sets = keys.map((key) => `${COLUMNS[key]} = ?`);
+  const values = keys.map((key) => toColumn(key, fields[key]));
+  if (fields.findUs !== undefined) {
+    // Every right side reads the row as it was before the update.
+    sets.push("find_us_checked_at = CASE WHEN find_us IS ? THEN find_us_checked_at ELSE ? END");
+    values.push(fields.findUs, fields.findUs === null ? null : nowIso);
+  }
+  return db.query(`UPDATE organiser SET ${[...sets, "updated_at = ?"].join(", ")} WHERE id = ?`).run(...values, nowIso, id).changes > 0;
+}
+
+/** The host says that the `findUs` line is still right. False when there is no such organiser or no line. */
+export function confirmFindUs(db: Database, id: string, nowIso: string): boolean {
   return (
-    db
-      .query(`UPDATE organiser SET ${[...sets, "updated_at = ?"].join(", ")} WHERE id = ?`)
-      .run(...keys.map((key) => toColumn(key, fields[key])), nowIso, id).changes > 0
+    db.query("UPDATE organiser SET find_us_checked_at = ?1, updated_at = ?1 WHERE id = ?2 AND find_us IS NOT NULL").run(nowIso, id)
+      .changes > 0
   );
+}
+
+/** The event's own line, which wins over its host's. Null clears it. */
+export function setEventFindUs(db: Database, eventId: string, findUs: string | null, nowIso: string): void {
+  db.query("UPDATE event SET find_us = ?, updated_at = ? WHERE id = ?").run(findUs, nowIso, eventId);
 }
 
 /** Null when the organiser or the default venue does not exist. */
@@ -173,14 +223,14 @@ export function setSeriesState(db: Database, id: string, state: (typeof SERIES_S
 export type AttachResult = { ok: true } | { ok: false; error: "no_event" | "no_organiser" | "no_series" };
 
 /**
- * The operator attaches an event to a host, and optionally to one of that host's series, and sets its own newcomer note. A series
- * decides the organiser. Sync never moves an event's organiser once set, so this choice stands.
+ * The operator attaches an event to a host, and optionally to one of that host's series, and sets its own newcomer note and
+ * `findUs` line (left as it is when undefined). A series decides the organiser. Sync never moves an event's organiser once set, so this choice stands.
  * shortcut: clearing the organiser (null) lets the next sync map it from the source again; add a "no host" mark if that bites.
  */
 export function attachEvent(
   db: Database,
   eventId: string,
-  input: { organiserId: string | null; seriesId: string | null; newcomerNote: string | null },
+  input: { organiserId: string | null; seriesId: string | null; newcomerNote: string | null; findUs?: string | null },
   nowIso: string,
 ): AttachResult {
   if (db.query("SELECT 1 FROM event WHERE id = ?").get(eventId) === null) return { ok: false, error: "no_event" };
@@ -199,5 +249,6 @@ export function attachEvent(
     nowIso,
     eventId,
   );
+  if (input.findUs !== undefined) setEventFindUs(db, eventId, input.findUs, nowIso);
   return { ok: true };
 }

@@ -970,6 +970,10 @@ date and the place. "View source", the price, the calendar, the map, getting hom
 **Getting home** (event page `/e/<id>`): a row of the facts list, between Where and Price, with the app's own words as text (Mobile app,
 Getting home) and a `link` "Metro timings" to the metro's page. No picture. It shows for an evening event to come, and not otherwise.
 
+**What the evening is like** (event page `/e/<id>` and host page `/o/<slug>`): rows of the facts list after Skill level, "Food", "Drinks" and
+"Taking part", in the app's own words (Mobile app, What the evening is like). The event page also has "How to find them", first of the
+newcomer rows, until the event is over. Only what the host has answered shows.
+
 **Picks page** (`/picks/<slug>`): a few events someone chose, each with their line. The header, the title in `heading`, the dates and
 "Picked by hand" in `lede`, the intro in body when there is one, then a numbered list. Each pick is the listing `card`: its number and
 the line in body text above the event's own title, time, place and price. The number is **muted-foreground** and the line **ink**. After
@@ -1400,7 +1404,7 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - A section waits half lit and arrives when it comes on screen, once, in order from the top, and at the end of the page all are there. Its icon grows
   into place on a raised disc. The first ones come up while the page itself is still opening.
 - The going-alone notes, "I'm going alone", "I went" and the reviews stand on neutral cards. A card gets a low light in the corner behind
-  its badge only once what it says is true of the person ("I'm going", "I went").
+  its badge only once what it says is true of the person ("I'm going", "I went"), or, for "How to find them", on the day of the event.
 - A name too long for the top bar runs out into the dark at its right end, with no three dots.
 - Book stands over a low light that flares under the finger. Once it is out of view a copy docks at the foot of the page, and the page ends that much lower so
   nothing stays under it.
@@ -1429,6 +1433,18 @@ start at midnight sharp is a listing with no time, and a start later in the nigh
   a way home is safe.
 - "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
   there is no card and the button stands alone, for any venue with an exact point.
+
+What the evening is like, and how to find them. Rows of the going-alone card, each with an icon well, a muted label and plain words.
+
+- Food says "Vegetarian only", "Vegetarian food available" or "No food". Drinks says "No alcohol" or "Alcohol is served". Taking part says
+  "You can just watch" or "Everyone joins in". They are facts: no praise, no color and no warning sign. A fact the host has not given has
+  no row, and nothing says that it is missing.
+- "How to find them" is the host's own line ("The long table by the yellow lamp"), first of the rows. It is gone once the event is over,
+  and when the operator has not asked the host for 60 days.
+- On the day of the event (India time), until it ends, that line leaves the going-alone card for a card of its own right above the ticket stub:
+  the pin on a raised disc, the label in `label`, muted, and the line in `title`. The low light is on behind the disc, because this is the one
+  thing to read at the door. It stands still and adds no button. It opens with no signal, from the copy the phone kept.
+- The host's page in the app has the facts as lines of its going-alone card, and no line about finding them, because that is about one date.
 
 Changed or called off. Someone going alone has nobody to warn them, so the page says it. Every line below is the neutral note
 (`app-surface-raised` with an icon), it stands still, and none is red, orange or urgent.
@@ -1631,6 +1647,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 what the evening is like: food, drinks and taking part on the event and host pages, and "How to find them", lit above the ticket stub on the day (Mobile app, What the evening is like).
 - 2026-12-28 changed or called off: neutral notes on the event page and in Saved for an event that moved, was called off or is no longer listed, and "Checked today" under the credit (Mobile app, Changed or called off).
 - 2026-12-28 tickets and prices: the ticket stub and the site list the tickets by name, and "Prices differ", "See tickets" or "Sold out" replaces an amount that does not hold for everyone (Mobile app, Tickets and prices).
 - 2026-12-28 sending an event: Share opens a short sheet with the plan, a question for someone to come along, and the link (Mobile app, Sending an event).

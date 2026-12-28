@@ -62,6 +62,33 @@ export const Bare: Story = {
     { reviewAction: null, reviews: <EventReviewsView reviews={NO_REVIEWS} /> },
   ),
 };
+const EVENING = {
+  ...eventDetailFixture().newcomer,
+  food: "veg_only",
+  alcohol: "none",
+  taking_part: "watch_ok",
+  find_us: "The long table by the yellow lamp. Ask for board games.",
+} as const;
+/** The host has answered everything. */
+export const WhatItsLike: Story = { render: ready(eventDetailFixture({ newcomer: EVENING })) };
+/** The day of the event: how to find the host is the one thing to read at the door. */
+export const DayOf: Story = { render: ready(eventDetailFixture({ newcomer: EVENING }), { today: true, saved: true }) };
+/** The day of the event, and the host has said nothing else. */
+export const DayOfLineOnly: Story = {
+  render: ready(
+    eventDetailFixture({
+      newcomer: {
+        note: null,
+        skill_level: null,
+        what_to_bring: null,
+        typical_size: null,
+        languages: [],
+        find_us: "Upstairs, past the bookshop. Look for the host with the blue notebook and the big board by the second window.",
+      },
+    }),
+    { today: true },
+  ),
+};
 export const LongTitle: Story = {
   render: ready(eventDetailFixture({ title: "An Evening of Ghazals and Stories from the Old City of Hyderabad", category: "theatre" })),
 };

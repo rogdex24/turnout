@@ -92,7 +92,7 @@ export type EventCursor =
   | { kind: "distance"; startsAt: string; id: string; distance: number };
 
 /**
- * What a newcomer reads before going: the host's details, with the event's own note winning over the host's. Built from public
+ * What a newcomer reads before going: the host's details, with the event's own note and findUs winning over the host's. Built from public
  * columns only; organiser_contact is never read for it.
  */
 export interface NewcomerDetails {
@@ -105,6 +105,11 @@ export interface NewcomerDetails {
   skillLevel: string | null;
   whatToBring: string | null;
   typicalSize: string | null;
+  food: string | null;
+  alcohol: string | null;
+  takingPart: string | null;
+  /** The event's own line, else the host's while it is fresh (`findUsFreshSince`). */
+  findUs: string | null;
   /** JSON array of language names. */
   languages: string;
   /** The series' rule ("every Saturday, 4 pm") while the series is active. */
@@ -114,7 +119,7 @@ export interface NewcomerDetails {
 }
 
 export interface OrganiserPageRow
-  extends Omit<NewcomerDetails, "repeats" | "seriesId" | "organiserId" | "organiserName" | "organiserSlug"> {
+  extends Omit<NewcomerDetails, "repeats" | "seriesId" | "findUs" | "organiserId" | "organiserName" | "organiserSlug"> {
   id: string;
   name: string;
   slug: string;

@@ -23,6 +23,7 @@ const EVENT = {
   link: "@terrace.sessions",
   description: "DM us to join.",
 };
+type Change = Partial<Record<keyof typeof EVENT | "findUs", unknown>>;
 
 const send = (db: Database, method: string, path: string, body: unknown, now = NOW) =>
   apiResponse(
@@ -30,7 +31,7 @@ const send = (db: Database, method: string, path: string, body: unknown, now = N
     new Request(`http://127.0.0.1:3001${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   );
 
-async function added(db: Database, change: Partial<Record<keyof typeof EVENT, unknown>> = {}): Promise<string> {
+async function added(db: Database, change: Change = {}): Promise<string> {
   const response = await send(db, "POST", "/api/events", { ...EVENT, ...change });
   expect(response.status).toBe(201);
   return ((await response.json()) as { eventId: string }).eventId;
@@ -114,6 +115,26 @@ describe("an event added by hand", () => {
     expect((await send(db, "PUT", `/api/events/${id}`, { ...EVENT, host: "Third Host" })).status).toBe(200);
     expect(place()).toMatchObject({ series: null, note: "Come early." });
     expect((await detail(db, id))?.organiser?.name).toBe("Third Host");
+  });
+
+  test("the line on how to find the host is saved with the event, stays when it is not sent, and refuses a number", async () => {
+    const db = memoryDb();
+    const id = await added(db, { findUs: "The terrace stairs, behind the cafe" });
+    const line = async () => (await detail(db, id))?.newcomer.find_us;
+    expect(await line()).toBe("The terrace stairs, behind the cafe");
+    expect(getEvent(db, id, NOW).event).toMatchObject({ find_us: "The terrace stairs, behind the cafe" });
+    expect((await send(db, "PUT", `/api/events/${id}`, EVENT)).status).toBe(200);
+    expect(await line()).toBe("The terrace stairs, behind the cafe");
+    expect((await send(db, "PUT", `/api/events/${id}`, { ...EVENT, findUs: indianMobile() })).status).toBe(400);
+    expect((await send(db, "PUT", `/api/events/${id}`, { ...EVENT, findUs: "" })).status).toBe(200);
+    expect(await line()).toBeNull();
+    // The host's line comes back into view with one tap once it is old.
+    const { id: host } = db.query("SELECT id FROM organiser").get() as { id: string };
+    updateOrganiser(db, host, { findUs: "The gate" }, "2026-01-01T00:00:00.000Z");
+    expect(await line()).toBeNull();
+    expect((await send(db, "POST", `/api/organisers/${host}/find-us-checked`, {})).status).toBe(200);
+    expect(await line()).toBe("The gate");
+    expect((await send(db, "POST", "/api/organisers/nobody/find-us-checked", {})).status).toBe(404);
   });
 
   test("a name that only looks like another host's is refused, and saving an untouched form never changes the host", async () => {

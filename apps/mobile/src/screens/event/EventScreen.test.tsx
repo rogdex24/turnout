@@ -5,7 +5,7 @@ import { Linking, Platform, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture, eventFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
-import { CACHE_STORE_KEY, cacheBuster } from "@/api/persister";
+import { CACHE_STORE_KEY, cacheBuster, createCachePersister, dehydrateOptions } from "@/api/persister";
 import { memoryKv } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply, testQueryClient } from "@/api/testing";
 import { booking as bookingCopy } from "@/copy/booking";
@@ -679,6 +679,22 @@ describe("an event the phone has in a list", () => {
     await act(async () => void app.queryClient.setQueryData(queryKeys.eventsList({}), { pages: [eventPage([])], pageParams: [null] }));
     expect(screen.getByTestId("event-marquee")).toBeOnTheScreen();
     await act(async () => read.release());
+  });
+
+  it("says how to find the host with no signal after a cold start, on the day", async () => {
+    const door = Date.parse("2026-10-30T19:30:00+05:30");
+    now.mockReturnValue(door);
+    const last = testQueryClient();
+    const newcomer = { ...eventDetailFixture().newcomer, find_us: "The long table by the yellow lamp" };
+    last.setQueryData(queryKeys.eventDetail("monsoon-theory"), eventDetailFixture({ newcomer }), { updatedAt: BEFORE_START });
+    const cacheStore = memoryKv();
+    const persister = createCachePersister(cacheStore, { throttleMs: 0 });
+    const clientState = dehydrate(last, dehydrateOptions);
+    void persister.persistClient({ timestamp: door, buster: cacheBuster("0.0.0-test", TEST_USER), clientState });
+    await settle();
+    const app = await open({ [DETAIL]: new Error("no network") }, { cacheStore });
+    expect(await screen.findByTestId("event-find-them")).toHaveTextContent(/The long table by the yellow lamp/);
+    await act(async () => app.deps.connectivity.report(true));
   });
 
   it("is found in the lists on disk after a cold start from a link", async () => {

@@ -488,11 +488,13 @@ function resolveEvents(db: Database, now: () => Date): void {
      SELECT ?, src_title, src_starts_at, src_time_kind, category, area, src_is_free, 'source', 'active', ?, ? FROM listing WHERE id = ?`,
   );
   // The event shows its primary listing, with the tickets chosen below (?6) and the price eventPrice makes of them (?4, ?5). updated_at moves only when something the event holds changed.
+  // At another venue the operator's line on how to find the host is wrong, so it goes.
   const refreshEvent = db.prepare(
     `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, tickets, price_min, is_free,
                        booking_url, image_url, state, merged_into, updated_at) =
        (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, ?6, ?4,
-               ?5, src_url, src_image_url, 'active', NULL, ?1 FROM listing WHERE id = ?2)
+               ?5, src_url, src_image_url, 'active', NULL, ?1 FROM listing WHERE id = ?2),
+       find_us = CASE WHEN venue_id IS (SELECT venue_id FROM listing WHERE id = ?2) THEN find_us END
      WHERE id = ?3 AND EXISTS (
        SELECT 1 FROM listing l WHERE l.id = ?2 AND (
          event.title IS NOT l.src_title OR event.description IS NOT l.src_description OR event.starts_at IS NOT l.src_starts_at

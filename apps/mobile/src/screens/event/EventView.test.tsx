@@ -184,6 +184,38 @@ describe("EventView, the guide parts", () => {
     expect(screen.getByLabelText(`${copy.goingAlone.languages}: English, Telugu`)).toBeOnTheScreen();
   });
 
+  it("shows only what the host has said about the evening, as plain facts", async () => {
+    const { newcomer } = eventDetailFixture();
+    const said = { ...newcomer, food: "veg_available", alcohol: "served", taking_part: null } as const;
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ newcomer: said }) } });
+    const block = within(screen.getByTestId("event-going-alone"));
+    expect(block.getByLabelText("Food: Vegetarian food available")).toBeOnTheScreen();
+    expect(block.getByLabelText("Drinks: Alcohol is served")).toBeOnTheScreen();
+    expect(block.queryByText(copy.goingAlone.takingPart)).toBeNull();
+    expect(block.queryByText(copy.goingAlone.findThem)).toBeNull();
+  });
+
+  it("moves how to find them above the ticket on the day, says it once, and drops it once the event is over", async () => {
+    const event = eventDetailFixture({ newcomer: { ...eventDetailFixture().newcomer, find_us: "The long table by the yellow lamp" } });
+    const props = await draw({ detail: { status: "ready", event } });
+    const label = "How to find them: The long table by the yellow lamp";
+    expect(within(screen.getByTestId("event-going-alone")).getByLabelText(label)).toBeOnTheScreen();
+    expect(screen.queryByTestId("event-find-them")).toBeNull();
+
+    await screen.rerender(<EventView {...props} today />);
+    expect(within(screen.getByTestId("event-find-them")).getByText("The long table by the yellow lamp")).toBeOnTheScreen();
+    expect(screen.getByRole("header", { name: copy.goingAlone.findThem })).toBeOnTheScreen();
+    expect(screen.queryByLabelText(label)).toBeNull();
+    const tree = JSON.stringify(screen.toJSON());
+    expect(tree.indexOf('"event-find-them"')).toBeLessThan(tree.indexOf('"event-ticket"'));
+
+    // Begun, and still the day: someone can be late.
+    await screen.rerender(<EventView {...props} today started />);
+    expect(screen.getByTestId("event-find-them")).toBeOnTheScreen();
+    await screen.rerender(<EventView {...props} started />);
+    expect(screen.queryByText("The long table by the yellow lamp")).toBeNull();
+  });
+
   it("leaves out the host row, the repeats line, the tags and the notes when there are none", async () => {
     await draw({
       detail: {

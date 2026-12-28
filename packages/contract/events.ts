@@ -11,6 +11,26 @@ export type SkillLevel = (typeof SKILL_LEVELS)[number];
 export const TYPICAL_SIZES = ["small", "medium", "large"] as const;
 export type TypicalSize = (typeof TYPICAL_SIZES)[number];
 
+/** What a host says about the evening. Null means that nobody has said, and then nothing is shown. The words are the app's and the site's. */
+export const FOODS = ["veg_only", "veg_available", "none"] as const;
+export type Food = (typeof FOODS)[number];
+export const FOOD_LABELS: Record<Food, string> = {
+  veg_only: "Vegetarian only",
+  veg_available: "Vegetarian food available",
+  none: "No food",
+};
+
+export const ALCOHOLS = ["none", "served"] as const;
+export type Alcohol = (typeof ALCOHOLS)[number];
+export const ALCOHOL_LABELS: Record<Alcohol, string> = { none: "No alcohol", served: "Alcohol is served" };
+
+export const TAKING_PARTS = ["watch_ok", "everyone_joins"] as const;
+export type TakingPart = (typeof TAKING_PARTS)[number];
+export const TAKING_PART_LABELS: Record<TakingPart, string> = { watch_ok: "You can just watch", everyone_joins: "Everyone joins in" };
+
+/** The longest "how to find us" line. */
+export const FIND_US_MAX = 120;
+
 /**
  * The public event JSON from GET /api/events and GET /api/events/:publicId (snake_case, as the
  * server writes it today). The app reads it through these schemas. Responses are not `.strict()`:
@@ -52,13 +72,19 @@ export const eventSchema = z.object({
   organiser: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 
-/** What a member reads before going alone. The event's own note wins over its host's; the rest is the host's. */
+/** What a member reads before going alone. The event's own note and `find_us` win over its host's; the rest is the host's. */
 export const newcomerSchema = z.object({
   note: z.string().nullable(),
   skill_level: z.enum(SKILL_LEVELS).nullable(),
   what_to_bring: z.string().nullable(),
   typical_size: z.enum(TYPICAL_SIZES).nullable(),
   languages: z.array(z.string()),
+  // Optional, so an older server and a copy an older app saved still parse.
+  food: z.enum(FOODS).nullable().optional(),
+  alcohol: z.enum(ALCOHOLS).nullable().optional(),
+  taking_part: z.enum(TAKING_PARTS).nullable().optional(),
+  /** How to find the host at the door, in one line. On an event only, never on a host's page. The event's own line wins. */
+  find_us: z.string().nullable().optional(),
 });
 
 /** A recurring event. `repeats` is the operator's rule text ("every Saturday, 4 pm"), null when none is written. */
