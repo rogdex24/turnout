@@ -25,6 +25,12 @@ export function parseLocal(value: string): LocalTime | null {
   return valid ? { year, month, day, hour, minute, dateOnly } : null;
 }
 
+/** Only the day is known. Midnight sharp is what a listing prints when it has no time, as in `gettingHome`. */
+export function dayOnly(event: { is_all_day: boolean; starts_at_local: string }): boolean {
+  const local = parseLocal(event.starts_at_local);
+  return event.is_all_day || (local !== null && local.hour === 0 && local.minute === 0);
+}
+
 /**
  * Whether the event has begun at `now`: from `starts_at`, else `starts_at_local` (a bare date counts from midnight in India). A time
  * it cannot read is not started, so the page keeps Book and Save rather than hiding them by mistake.

@@ -1,4 +1,7 @@
+import type { ApiEvent } from "@turnout/contract/events";
 import type { Point } from "@turnout/contract/geo";
+import { areaLabel } from "./eventList";
+import { toIstLocal } from "./planTime";
 
 /**
  * An address from the server (a ticket page, a listing) that is safe to hand to the browser: http or https only. Anything else,
@@ -29,4 +32,27 @@ export function mapAppUrl({ lat, lng }: Point, label: string, os: string): strin
   // The label stands in brackets in a geo link, so it can hold none of its own.
   if (os === "android") return `geo:${at}?q=${at}(${encodeURIComponent(label.replace(/[()]/g, " ").replace(/\s+/g, " ").trim())})`;
   return `https://maps.apple.com/?ll=${at}&q=${encodeURIComponent(label)}`;
+}
+
+/**
+ * The link that offers an event with a clock time to the phone's calendar. Android gets Google Calendar's own form, filled in, which
+ * keeps nothing until the person saves it. iPhone gets the site's calendar file, which Safari shows with an Add button.
+ */
+export function calendarUrl(event: Pick<ApiEvent, "title" | "url" | "starts_at_local" | "ends_at" | "venue">, os: string): string {
+  if (os !== "android") return `${event.url}.ics`;
+  const start = Date.parse(event.starts_at_local);
+  const end = Date.parse(event.ends_at ?? "");
+  // The form takes no start without an end. An hour stands in for one we do not have, and no screen of ours says it.
+  const until = end > start ? end : start + 3_600_000;
+  const local = (at: number) => `${(toIstLocal(new Date(at).toISOString()) ?? "").replace(/[-:]/g, "")}00`;
+  const area = areaLabel(event.venue.area);
+  const fields = {
+    text: event.title,
+    dates: `${local(start)}/${local(until)}`,
+    ctz: "Asia/Kolkata",
+    location: [event.venue.name, area, "Hyderabad"].filter(Boolean).join(", "),
+    details: event.url,
+  };
+  const query = Object.entries(fields).map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&${query.join("&")}`;
 }

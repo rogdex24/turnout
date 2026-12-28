@@ -82,6 +82,8 @@ export interface EventViewProps {
   bookingAnswer?: ReactNode;
   /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
   rsvpAction?: ReactNode;
+  /** "When will you leave?", right under the ticket stub, for someone with a plan to go. Owned by the screen, which has the clock. */
+  leaveTime?: ReactNode;
   /** Getting home and Directions, under the ticket stub. Owned by the screen, which has the clock. */
   gettingHome?: ReactNode;
   /** "I'm going alone" and the public count. Owned by the screen, like the review action. */
@@ -361,6 +363,7 @@ type DetailsProps = Pick<
   | "today"
   | "seriesFollow"
   | "rsvpAction"
+  | "leaveTime"
   | "gettingHome"
   | "goingAloneAction"
   | "reviewAction"
@@ -437,6 +440,7 @@ function Details({ event, ticket, ...props }: DetailsProps) {
       ) : null}
       {props.today && findUs ? <FindThem line={findUs} /> : null}
       {ticket}
+      {props.leaveTime}
       {props.gettingHome}
       {/* Once the event is over there is nobody to find. */}
       <GoingAlone newcomer={event.newcomer} findUs={props.today || props.started ? null : findUs} />
@@ -457,7 +461,7 @@ function Details({ event, ticket, ...props }: DetailsProps) {
   );
 }
 
-/** The event page: poster, date band, host, tags, how to find the host on the day, ticket stub with Book (or "I'm coming") and Save, getting home, the going-alone notes, reviews and the credit. */
+/** The event page: poster, date band, host, tags, how to find the host on the day, ticket stub with Book (or "I'm coming") and Save, when to leave, getting home, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   const [first] = useState(detail.status);

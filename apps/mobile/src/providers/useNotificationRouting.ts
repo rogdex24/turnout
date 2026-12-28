@@ -8,7 +8,7 @@ import { closeInApp } from "@/api/browser";
 import { configQuery } from "@/api/config";
 import { type QueryKey, queryKeys } from "@/api/keys";
 import { FOREGROUND, onPermissionChanged, type PushNative, pushRegistration, registerDevice, resolveTapRoute } from "@/api/notifications";
-import { parsePushData } from "@/model/notificationRoute";
+import { LEAVE_NOTICE, parsePushData } from "@/model/notificationRoute";
 import { useDeps } from "./AppProviders";
 import { useSessionState } from "./hooks";
 import { startLanding } from "./landing";
@@ -65,7 +65,8 @@ export function useNotificationRouting(native: PushNative): void {
       const payload = parsePushData(data);
       // A push that came while the app was closed told nobody here.
       refresh(payload);
-      if (payload !== null) telemetry(prefs).track("notification_opened", { kind: payload.kind });
+      // A reminder this phone gave is not counted: it would say when the person leaves.
+      if (payload !== null && payload.noticeId !== LEAVE_NOTICE) telemetry(prefs).track("notification_opened", { kind: payload.kind });
       if (starting && resolveTapRoute(data) !== "/") startLanding();
       closeInApp();
       router.navigate(resolveTapRoute(data) as Parameters<typeof router.navigate>[0]);

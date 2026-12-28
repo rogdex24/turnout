@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { event } from "./event";
+import { leave } from "./leave";
 
 /**
  * The copy lint (plan section 6): no word that promises an identity check, and no guilt copy. Reads every .ts and .tsx file under
@@ -55,6 +56,16 @@ test("food, drinks and taking part are plain facts, with no judgement in them", 
     "You can just watch",
     "Everyone joins in",
   ]);
+});
+
+test("a reminder to leave says the facts and never that somebody goes alone, with or without a venue", () => {
+  const facts = { title: "Tea and Verse", leaves: "7:15 PM", starts: "8:00 PM" };
+  expect(leave.reminder.title(facts.title)).toBe("Time to leave for Tea and Verse");
+  for (const body of leave.reminder.bodies) {
+    expect(body({ ...facts, venue: "Lamp Hall" })).toMatch(/^You said 7:15 PM\. It starts at 8:00 PM at Lamp Hall\. /);
+    expect(body({ ...facts, venue: null })).toMatch(/^You said 7:15 PM\. It starts at 8:00 PM\. /);
+    expect(body({ ...facts, venue: null })).not.toMatch(/alone|promise|late|miss|should|research|more likely/i);
+  }
 });
 
 test("the copy lint can fail", () => {

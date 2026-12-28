@@ -1,7 +1,7 @@
 import type { ApiEvent } from "@turnout/contract/events";
 import { gettingHome } from "@turnout/contract/gettingHome";
 import { areaLabel } from "./eventList";
-import { eventStarted, formatEventDay, formatEventTime, formatEventWhen, parseLocal } from "./eventTime";
+import { dayOnly, eventStarted, formatEventDay, formatEventTime, formatEventWhen } from "./eventTime";
 import { mapsUrl } from "./externalLink";
 import { istDay, istWhen, toIstLocal } from "./planTime";
 
@@ -24,12 +24,6 @@ export interface ShareFacts {
   /** The metro station near an evening event. */
   station: string | null;
   url: string;
-}
-
-/** Only the day is known. Midnight sharp is what a listing prints when it has no time, as in `gettingHome`. */
-function dayOnly(event: ApiEvent): boolean {
-  const local = parseLocal(event.starts_at_local);
-  return event.is_all_day || (local !== null && local.hour === 0 && local.minute === 0);
 }
 
 /** On the start's own day only the time is left to say, and with no time to go by there is nothing. */

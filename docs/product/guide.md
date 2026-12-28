@@ -27,6 +27,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
 | Event page | Time, place, price, how to book, link out | Built; when a source lists its tickets the page shows each by name and price, and says "Prices differ" or "See tickets" instead of an amount that only some people pay (District today). Booking opens the organiser's page in the phone's browser tab over the app. An evening event says how to get home by metro, and Directions opens the map app. In the app, Share offers a written plan, a question for someone to come along, or just the link |
 | "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
+| When will you leave? | After saving, booking, "I'm coming" or "I'm going alone": agree a time to leave, and the phone says when it has come. Also "Add to calendar" | Built (app only; When will you leave, below) |
 | Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
@@ -102,6 +103,20 @@ Tests check the words: `test/places.test.ts` reads the site's words and every li
 - Members' reviews of places.
 - Places on the map.
 - Sponsored places. A place that pays is labelled as paid wherever it shows, and is never mixed in unmarked. Its line follows the same rules.
+
+## When will you leave
+
+One card on the event page in the app, under the ticket, for someone who plans to go. It never comes before the plan and never blocks anything.
+
+- It offers 45 minutes before the start. Two buttons move it by 15 minutes, between 4 hours and 15 minutes before the start.
+- "Remind me then" keeps the time and asks for notifications if the phone has not asked yet. After a no the time stays on the page, which says that this phone won't remind them.
+- The phone gives the reminder itself, so it works with no signal. On Android it can come up to about an hour after the time, and later still with battery saver on, because the exact minute needs a permission we do not ask for.
+- The reminder says the event, the time they chose, the start and the venue. It never says that somebody goes alone, because it shows on a locked phone.
+- Taking back the last plan for the event cancels it. So does an event that is called off or gone. When the start moves, the reminder is cancelled and the card says so and asks again.
+- The phone can only act on what it has heard. If the app has not been opened since the change, the old reminder still comes. The server's own notice of a change is what covers that.
+- Nobody but the person sees the time. It stays on the phone and goes at sign-out. We count that a time was set or removed, after a yes to usage data, and never which time or event.
+- "Add to calendar" opens Google Calendar's form on Android and the event's calendar file on an iPhone. The phone asks for no calendar permission. With no end time, Google's form gets one hour, because it needs an end. The iPhone's file keeps the site's own rule of two hours.
+- It has no travel time, no map and no second reminder. We make no claim that it helps people go ([`feature-options.md`](feature-options.md)).
 
 ## Monetisation, later
 

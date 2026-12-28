@@ -28,6 +28,8 @@ export const PREF_KEYS = {
   locationSent: "locationSent",
   /** The areas and the price Home was last filtered by, as JSON. Never Near me. Gone at sign-out with the rest. */
   homeKept: "homeKept",
+  /** When the person said they will leave, by event, as JSON (`leaveTimes.ts`). It never leaves this phone. */
+  leaveTimes: "leaveTimes",
   goExplained: "goExplained",
   ticketAsked: "ticketAsked",
   /** The push token this phone gave the server and the device id it got back, for the member who was signed in. */

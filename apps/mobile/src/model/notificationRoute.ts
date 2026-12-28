@@ -7,6 +7,12 @@ import { z } from "zod";
  */
 const HOME = "/";
 
+/**
+ * The `noticeId` of a reminder to leave, which this phone gives by itself. Its tap opens the event as a server reminder does, but is
+ * never counted: that would tell when someone leaves.
+ */
+export const LEAVE_NOTICE = "leave-time";
+
 /** The contract's payload shape without its `strict`: the push service adds fields of its own, which are dropped and never read. */
 const readablePayload = z.object(pushPayloadSchema.shape);
 

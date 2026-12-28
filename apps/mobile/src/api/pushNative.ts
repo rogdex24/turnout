@@ -3,6 +3,8 @@ import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { notifications } from "@/copy/notifications";
+import { LEAVE_NOTICE } from "@/model/notificationRoute";
+import type { ReminderNative } from "./leaveTimes";
 import type { PushNative, PushPermission } from "./notifications";
 
 function toPermission(response: Notifications.NotificationPermissionsStatus): PushPermission {
@@ -12,8 +14,11 @@ function toPermission(response: Notifications.NotificationPermissionsStatus): Pu
   };
 }
 
-/** The phone's notification service: permission, the Expo token and the Android channels. Jest swaps this module for a fake. */
-export const nativePush: PushNative = {
+/** One reminder per event, so a new time takes the old one's place. */
+const reminderId = (eventId: string) => `leave:${eventId}`;
+
+/** The phone's notification service: permission, the Expo token, the Android channels and the reminders to leave. Jest swaps this module for a fake. */
+export const nativePush: PushNative & ReminderNative = {
   platform: Platform.OS === "android" ? "android" : Platform.OS === "ios" ? "ios" : "other",
   async permission() {
     return toPermission(await Notifications.getPermissionsAsync());
@@ -25,6 +30,26 @@ export const nativePush: PushNative = {
     const projectId = Constants.expoConfig?.extra?.eas?.projectId;
     const { data } = await Notifications.getExpoPushTokenAsync(typeof projectId === "string" ? { projectId } : undefined);
     return data;
+  },
+  async scheduled() {
+    return (await Notifications.getAllScheduledNotificationsAsync()).map(({ identifier, content }) => ({
+      eventId: identifier.replace(/^leave:/, ""),
+      at: Number(content.data?.at),
+      title: content.title ?? "",
+      body: content.body ?? "",
+    }));
+  },
+  async schedule({ eventId, at, title, body }) {
+    await Notifications.scheduleNotificationAsync({
+      identifier: reminderId(eventId),
+      // Shaped like the server's own reminder, so a tap takes the same way to the event.
+      content: { title, body, sound: true, data: { kind: "event_reminder", noticeId: LEAVE_NOTICE, planId: null, eventId, at } },
+      // Android gives it within the hour after `at`: the exact minute needs a permission the app does not ask for.
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: "plans" satisfies PushChannel },
+    });
+  },
+  async cancel(eventId) {
+    await Notifications.cancelScheduledNotificationAsync(reminderId(eventId));
   },
   onTap(handler) {
     // The tap that started the app was handled before the listener existed, so it is read once and cleared.
@@ -61,7 +86,11 @@ export const nativePush: PushNative = {
   },
 };
 
-/** Takes every delivered notification off the lock screen and the badge off the icon. They name the group and the show, so sign-out does not leave them. */
-export async function clearDeliveredNotifications(): Promise<void> {
-  await Promise.allSettled([Notifications.dismissAllNotificationsAsync(), Notifications.setBadgeCountAsync(0)]);
+/** Takes every notification off the lock screen, the ones still to come too, and the badge off the icon. They name events, so sign-out does not leave them. */
+export async function clearNotifications(): Promise<void> {
+  await Promise.allSettled([
+    Notifications.cancelAllScheduledNotificationsAsync(),
+    Notifications.dismissAllNotificationsAsync(),
+    Notifications.setBadgeCountAsync(0),
+  ]);
 }

@@ -1441,11 +1441,12 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - Save and Follow rise to `app-surface-raised` with a lit edge while they are on.
 - A yes to "Did you book?" sends a ripple over the page, led by white, from the button that was pressed, and stamps the ticket with a tick. The stamp repeats what the person said
   and the line beside it says so; it is never our word that a booking exists.
-- Getting home stands under the ticket stub (Getting home, below). Its metro line draws itself as the card arrives.
+- "When will you leave?" stands right under the ticket stub for someone with a plan (When will you leave, below).
+- Getting home stands under it (Getting home, below). Its metro line draws itself as the card arrives.
 - On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
 
 Getting home. A person who thinks of going alone wonders how they get back at night. One calm, neutral card under the ticket stub answers
-it, for everyone. It shows for an event to come that starts at 5 pm or later, or ends between 9 pm and 6 am, when the first trains run. A
+it, for everyone. The card about when to leave stands between them when there is one. It shows for an event to come that starts at 5 pm or later, or ends between 9 pm and 6 am, when the first trains run. A
 start at midnight sharp is a listing with no time, and a start later in the night counts only when the event ends that night.
 
 - A heading with the house on a raised disc, then up to three rows on one 40 dp column of marks: the station, the last trains, and when
@@ -1463,6 +1464,29 @@ start at midnight sharp is a listing with no time, and a start later in the nigh
   a way home is safe.
 - "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
   there is no card and the button stands alone, for any venue with an exact point.
+
+When will you leave. One card for someone who has a plan: they saved the event, said "I'm coming" or "I'm going alone", or told us they have
+booked. It agrees a time to leave, and the phone says when it has come (`src/screens/event/LeaveTime.tsx`).
+
+- It stands right under the ticket stub, above Getting home, so it never pushes "How to find them" down. It is part of the page: no sheet,
+  nothing to dismiss, and nothing is asked before there is a plan.
+- It asks only while a time can still be chosen, for a start with a known clock time. An event called off, one that has started, one with
+  only its day known and one that goes on past noon of the next day have no card. A start at midnight sharp is a listing with no time.
+- **Asking.** A neutral card: a door on a raised disc and "When will you leave?" in `title`. Under it one time in `display-numeral` at 36, between two ringed
+  icon buttons of 48 dp, 15 minutes earlier and later. Then "Remind me then", a secondary button, because Book is the one primary button of
+  the page. No row of times to choose from.
+- It opens on 45 minutes before the start, on the quarter hour. The time stays between 4 hours and 15 minutes before the start and is
+  never past. A button that has no further to go is at 40 percent and off.
+- Each step turns the digits (`roll`) with the selection tick. A screen reader hears one adjustable control, "Leave at, 7:15 PM", and
+  swipes up or down on it.
+- When people may leave the day before, as for a start at 12:15 AM, the day stands under the time: "Fri 30 Oct".
+- **Set.** The card shrinks to one line, "You leave at 7:15 PM" in `title`, and its low light comes on, because it is now true of the
+  person. Under it "Change", "Remove" and "Add to calendar" are quiet text buttons, 48 dp tall. The change is a `swap`.
+- **No permission.** The time is kept and shown. A line in `meta`, muted, says "Notifications are off, so this phone won't remind you.", with the
+  way to turn them on. The phone's question comes only after "Remind me then".
+- **The start changed.** The card asks again, with one plain line over the time that names the old start and the new one. No red, no warning sign.
+- Once the time has come the card is gone. It never asks why, or whether they left.
+- Saved says nothing of it. A ticket there has no room for the line without another row.
 
 What the evening is like, and how to find them. Rows of the going-alone card, each with an icon well, a muted label and plain words.
 
@@ -1540,6 +1564,7 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 | `code` | The boxes of the sign-in code | Each digit springs in and lights its box. While the code is checked the digits are dots in a wave | The digit and its light are there; still dots |
 | `focus` | A stage headline | Each line comes out of a blur and a light runs through the letters once | A fade |
 | `tilt` | The invite, the featured ticket | The invite leans with the phone or the finger, and its foil slides. The ticket on Home leans a fifth of that | Only the finger moves it |
+| `roll` | The time to leave, as it is moved by 15 minutes | Each part of the time is a wheel behind a slot one line high. It turns to its next value on the `press` spring: up for later, down for earlier. A part that stays the same is still | The new value is there |
 
 - What is opened every day is calm: a card sinks to 0.97 and leans at most 3 degrees to the finger, a row or a section rises about 30 dp
   and stops, with no swing, no overshoot and no light crossing it. The rich motion is kept for the moments that happen once.
@@ -1563,7 +1588,8 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 - On Home, Reels, Saved and the event, host and review pages, a press on Try again keeps the error on screen with the button busy;
   the page does not go back to its placeholder.
 - The offline bar waits 1.5 s and then stays at least 3 s, so one failed request does not move the page.
-- These stay still: the system's own slides of the other pages and its tabs, times and prices. No confetti, no sound.
+- These stay still: the system's own slides of the other pages and its tabs, times and prices. The time to leave is the exception (`roll`), because
+  the finger moves it. No confetti, no sound.
 - Haptics follow moments, not taps: `saved` (light), `booked` (medium), `reviewPosted` (success), the selection tick and the
   error warning, all in `src/ui/moments.ts`.
 - An event opens out of its card: on iOS 18 and later the pressed poster grows into the page's poster and goes back into the card on the
@@ -1584,7 +1610,7 @@ Type. The app takes its scale from the Typography table, with these additions an
 | `display-hero` | Big Shoulders | 116 / 90 / 900 | no, fixed (the meet time) |
 | `display-band` | Big Shoulders | 28 / 28 / 800, caps | no, fixed (the marquee) |
 | `display-poster` | Big Shoulders | 30 to 70, 800, caps | no, fixed boxes |
-| `display-numeral` | Big Shoulders | 24 to 36, 800 | no (price, count, code digits) |
+| `display-numeral` | Big Shoulders | 24 to 36, 800 | no (price, count, code digits, the time to leave) |
 
 `design.md` types take one size, so the two ranges (`display-poster`, `display-numeral`) and the scaling caps live in
 `packages/design-tokens/native.ts`. The display face is for the wordmark, poster titles, the marquee, the meet time and single
@@ -1677,6 +1703,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 when will you leave: one time to move under the ticket stub, for someone with a plan, and `roll` joins the motion table (Mobile app, When will you leave).
 - 2026-12-28 places: a row on Home, the places screen and a place's page in the app, and `/places` on the site (Mobile app, Places).
 - 2026-12-28 what the evening is like: food, drinks and taking part on the event and host pages, and "How to find them", lit above the ticket stub on the day (Mobile app, What the evening is like).
 - 2026-12-28 changed or called off: neutral notes on the event page and in Saved for an event that moved, was called off or is no longer listed, and "Checked today" under the credit (Mobile app, Changed or called off).

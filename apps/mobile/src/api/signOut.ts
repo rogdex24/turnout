@@ -15,7 +15,7 @@ export interface LocalWipeParts {
   clearImages: () => Promise<void>;
   /** Deletes the pictures and files the person picked: the pickers and the photo resizer copy them into folders under the cache. */
   clearPickedFiles: () => Promise<void>;
-  /** Takes the delivered notifications off the lock screen and the badge off the icon. They name the group and the show. Errors are ignored. */
+  /** Takes the delivered notifications and the reminders still to come off the phone, and the badge off the icon. They name events. Errors are ignored. */
   clearNotifications: () => Promise<void>;
   /** Stops Sentry and PostHog. The next person on the phone has not agreed to anything. */
   stopTelemetry: () => void;
@@ -34,7 +34,7 @@ export interface LocalWipe {
 /**
  * Everything local, in one place: the query cache (memory and the encrypted file), the small facts in MMKV, the image cache, the
  * files the person picked (the cache folders of the image picker, the document picker and the photo resizer), the delivered
- * notifications, the views and searches not sent yet, the place the phone was last at and the answers to the usage and location questions, so the next person on the
+ * notifications and the reminders to leave, the views and searches not sent yet, the place the phone was last at and the answers to the usage and location questions, so the next person on the
  * phone is asked too. The refresh token and the member id go with the session itself. An ordinary sign-out
  * keeps the welcome cards seen, since they teach the app and say nothing about the person. Deleting an account does not.
  */

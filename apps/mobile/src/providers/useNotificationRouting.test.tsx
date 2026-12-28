@@ -5,6 +5,7 @@ import { queryKeys } from "@/api/keys";
 import { FOREGROUND, type PushNative, permissionChanged, pushRegistration } from "@/api/notifications";
 import { PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json } from "@/api/testing";
+import { LEAVE_NOTICE } from "@/model/notificationRoute";
 import { SAMPLE_CONFIG } from "@/screens/notice/fixtures";
 import { AppProviders } from "./AppProviders";
 import { createTestApp, meFixture } from "./testing";
@@ -135,6 +136,14 @@ describe("useNotificationRouting", () => {
     expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
     await act(async () => tap({ hello: "world" }));
     expect(mockTrack.mock.calls).toEqual([["notification_opened", { kind: "event_reminder" }]]);
+  });
+
+  it("opens the event from a reminder to leave, and counts nothing", async () => {
+    const { native, tap } = fakeNative();
+    await open(native);
+    await act(async () => tap({ kind: "event_reminder", noticeId: LEAVE_NOTICE, planId: null, eventId: "e1", at: 1 }));
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
+    expect(mockTrack).not.toHaveBeenCalled();
   });
 
   it("never asks the system itself, and registers once the settings page's question was answered yes", async () => {

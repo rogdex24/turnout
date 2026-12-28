@@ -22,6 +22,8 @@ export interface EventProps {
   going_alone_set: { event_id: string; going: boolean; tell_host: boolean };
   /** "I'm coming" to an event with no booking page, or taken back (`coming` false), with whether the host may have the details. */
   coming_set: { event_id: string; coming: boolean; shared: boolean };
+  /** A time to leave was set on this phone, or taken back (`set` false). Never which time, nor for which event. */
+  leave_time_set: { set: boolean };
   /** The share sheet was completed (Android always reports completed). `draft` is which message it began as, never its words. */
   event_shared: { event_id: string; draft: ShareDraft };
   host_shared: { host_id: string };
@@ -66,6 +68,7 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   review_posted: ["event_id", "rating"],
   going_alone_set: ["event_id", "going", "tell_host"],
   coming_set: ["event_id", "coming", "shared"],
+  leave_time_set: ["set"],
   event_shared: ["event_id", "draft"],
   host_shared: ["host_id"],
   edition_opened: ["slug", "kind"],

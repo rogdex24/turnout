@@ -12,6 +12,9 @@ jest.mock("@/api/pushNative", () => ({
     platform: "other",
     permission: async () => ({ status: "undetermined", canAskAgain: true }),
     requestPermission: async () => ({ status: "denied", canAskAgain: false }),
+    scheduled: async () => [],
+    schedule: async () => undefined,
+    cancel: async () => undefined,
     expoToken: async () => {
       throw new Error("no push service in Jest");
     },

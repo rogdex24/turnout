@@ -202,12 +202,16 @@ describe("EventView, the guide parts", () => {
     expect(within(screen.getByTestId("event-going-alone")).getByLabelText(label)).toBeOnTheScreen();
     expect(screen.queryByTestId("event-find-them")).toBeNull();
 
-    await screen.rerender(<EventView {...props} today />);
+    const slot = (id: string) => <Text testID={id}>{id}</Text>;
+    await screen.rerender(<EventView {...props} today leaveTime={slot("leave-slot")} gettingHome={slot("home-slot")} />);
     expect(within(screen.getByTestId("event-find-them")).getByText("The long table by the yellow lamp")).toBeOnTheScreen();
     expect(screen.getByRole("header", { name: copy.goingAlone.findThem })).toBeOnTheScreen();
     expect(screen.queryByLabelText(label)).toBeNull();
     const tree = JSON.stringify(screen.toJSON());
-    expect(tree.indexOf('"event-find-them"')).toBeLessThan(tree.indexOf('"event-ticket"'));
+    // When to leave never pushes it down.
+    const places = ["event-find-them", "event-ticket", "leave-slot", "home-slot"].map((id) => tree.indexOf(`"${id}"`));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places).not.toContain(-1);
 
     // Begun, and still the day: someone can be late.
     await screen.rerender(<EventView {...props} today started />);
