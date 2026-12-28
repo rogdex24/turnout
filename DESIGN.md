@@ -1457,7 +1457,8 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - A name too long for the top bar runs out into the dark at its right end, with no three dots.
 - Book stands over a low light that flares under the finger. While it is out of view, further down or gone off the top, a copy is docked at the foot of the
   page, so there is always one Book in reach and never two. The docked one comes only once the page is measured. Coming from below, Book passes behind it
-  and takes over where it stood. A page whose Book is on the first screen opens with nothing docked. The page ends that much lower so nothing stays under it.
+  and takes over where it stood. A page whose Book is on the first screen opens with nothing docked. For someone who told us they booked, or while that is
+  still being read, nothing is docked from below: the first screen asks for nothing they have done. The page ends that much lower so nothing stays under it.
 - Save and Follow rise to `app-surface-raised` with a lit edge while they are on.
 - A yes to "Did you book?" sends a ripple over the page, led by white, from the button that was pressed, and stamps the ticket with a tick. The stamp repeats what the person said
   and the line beside it says so; it is never our word that a booking exists.
@@ -1507,6 +1508,7 @@ booked. It agrees a time to leave, and the phone says when it has come (`src/scr
 - **Set.** The card shrinks to one line, "You leave at 7:15 PM" in `title`, and its low light comes on, because it is now true of the
   person. Under it "Change", "Remove" and "Add to calendar" are quiet text buttons, 48 dp tall. The change is a `swap`. It stays
   up with no signal, when the plan itself cannot be read.
+  "Change" is left out when no other time is left to choose, as after a small move to an earlier start. "Remove" always stays.
 - **No permission.** The time is kept and shown. A line in `meta`, muted, says "Notifications are off, so this phone won't remind you.", with the
   way to turn them on. The phone's question comes only after "Remind me then".
 - **Android.** Where that line would stand, "This phone can give the reminder late, sometimes by an hour." in `meta`, muted. An iPhone keeps the minute and says nothing.

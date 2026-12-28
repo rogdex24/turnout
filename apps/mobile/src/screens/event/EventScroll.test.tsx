@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, View } from "react-native";
 import { eventDetailFixture } from "@/api/eventFixtures";
+import { clearTestClients, json } from "@/api/testing";
+import { booking } from "@/copy/booking";
+import { AppProviders } from "@/providers/AppProviders";
+import { createTestApp, meFixture } from "@/providers/testing";
+import { EventScreen } from "./EventScreen";
 import { EventView, type EventViewProps } from "./EventView";
 import { useWash } from "./page";
 
@@ -133,6 +138,48 @@ describe("a page whose Book starts under the first screen", () => {
     await layOut({ "event-book-place": [FOOT, 60], "event-top": [0, 2000] }, ["event-top"]);
     await scrollTo(1, 3 * WINDOW);
     expect(docked()).toBe(true);
+  });
+
+  it("does not dock a Book further down for someone who has booked, until it is gone at the top", async () => {
+    await render(<EventView {...props({ booked: true })} />);
+    await layOut({ ...window, "event-book-place": [WINDOW + 400, 60] });
+    await scrollTo(0, 3 * WINDOW);
+    expect(docked()).toBe(false);
+    await scrollTo(WINDOW + 460, 3 * WINDOW);
+    expect(docked()).toBe(true);
+  });
+
+  it.each([
+    ["ask", true],
+    ["booked", false],
+  ])("goes by the member's own answer: %s", async (state, expected) => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(Date.parse("2026-10-29T10:00:00+05:30"));
+    const event = eventDetailFixture();
+    let answer: (reply: ReturnType<typeof json>) => void = () => undefined;
+    const app = await createTestApp({
+      me: meFixture(),
+      welcomeSeen: true,
+      routes: {
+        [`GET /api/events/${event.id}`]: json(200, event),
+        "GET /saves": json(200, { saves: [] }),
+        [`GET /events/${event.id}/booking`]: () => new Promise((resolve) => (answer = resolve)),
+      },
+    });
+    await render(
+      <AppProviders deps={app.deps}>
+        <EventScreen eventId={event.id} from="home" onBack={jest.fn()} onSeeEvents={jest.fn()} onOpenHost={jest.fn()} />
+      </AppProviders>,
+    );
+    await screen.findByTestId("event-book-place");
+    await layOut({ ...window, "event-book-place": [WINDOW + 400, 60] });
+    await scrollTo(0, 3 * WINDOW);
+    expect(docked()).toBe(false); // not known yet
+    await act(async () => answer(json(200, { state })));
+    await screen.findByText(state === "ask" ? booking.question : booking.booked);
+    await scrollTo(1, 3 * WINDOW);
+    expect(docked()).toBe(expected);
+    clearTestClients();
+    now.mockRestore();
   });
 
   it("docks nothing for an event with I'm coming in Book's place, or one that has begun", async () => {

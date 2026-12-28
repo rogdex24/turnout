@@ -41,7 +41,15 @@ const STUBS: Record<string, string> = {
     grep -qx "$1" "$release/broken" || touch "$ROOT/up-$1"`,
 };
 
-function host({ knows, broken = [], production = true }: { knows: number; broken?: string[]; production?: boolean }) {
+interface Host {
+  knows: number;
+  broken?: string[];
+  production?: boolean;
+  /** An earlier release migrated staging to this version and failed, so staging is stopped. */
+  stoppedAt?: number;
+}
+
+function host({ knows, broken = [], production = true, stoppedAt }: Host) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "release-")));
   roots.push(root);
   for (const dir of ["bin", "etc/turnout", "data/staging", "data/production"]) mkdirSync(join(root, dir), { recursive: true });
@@ -64,8 +72,10 @@ function host({ knows, broken = [], production = true }: { knows: number; broken
   for (const env of production ? ["staging", "production"] : ["staging"]) {
     const db = new Database(join(root, `data/${env}/${env}.db`));
     db.exec("PRAGMA journal_mode = WAL; CREATE TABLE t (x); PRAGMA user_version = 5");
+    const stopped = env === "staging" && stoppedAt !== undefined;
+    if (stopped) db.exec(`PRAGMA user_version = ${stoppedAt}`);
     db.close();
-    writeFileSync(join(root, `up-${env}`), "");
+    if (!stopped) writeFileSync(join(root, `up-${env}`), "");
   }
   const script = readFileSync(new URL("../deploy/release.sh", import.meta.url), "utf8")
     .replaceAll("/usr/local/bin/bun", "bun")
@@ -111,6 +121,18 @@ describe.skipIf(process.platform !== "linux")("release.sh", () => {
       restarts: ["restart turnout@staging", "stop turnout@staging"],
     });
     expect(moved.said).toContain("Roll forward");
+  });
+
+  test("a second one that fails leaves staging stopped, where the first had migrated it", () => {
+    const failed = host({ knows: 6, broken: ["staging"], stoppedAt: 6 });
+    expect(failed).toMatchObject({
+      code: 1,
+      live: "old",
+      up: ["production"],
+      restarts: ["restart turnout@staging", "stop turnout@staging"],
+    });
+    expect(failed.said).toContain("Roll forward");
+    expect(host({ knows: 6, stoppedAt: 6 })).toMatchObject({ code: 0, live: "new", up: ["staging", "production"] });
   });
 
   test("one that fails on production goes back when no database moved", () => {

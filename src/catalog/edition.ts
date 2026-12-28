@@ -90,14 +90,8 @@ export const editionsNotOver = (db: Database, today: string): EditionRow[] =>
     )
     .all(today) as EditionRow[];
 
-/**
- * What was picked, in order, whether or not it is still listed. An event that dedupe merged into another is that other one here, with its
- * own line and place, and drops out when the other was picked as well.
- */
-export function editionPicks(db: Database, id: string): EditionPick[] {
-  const picks = db
-    .query("SELECT event_id AS eventId, line FROM edition_item WHERE edition_id = ? ORDER BY position")
-    .all(id) as EditionPick[];
+/** An event that dedupe merged into another is that other one here, with its own line and place, and drops out when the other was picked too. */
+export function followMerges(db: Database, picks: EditionPick[]): EditionPick[] {
   const picked = new Set(picks.map((pick) => pick.eventId));
   return picks.flatMap((pick) => {
     const into = mergedInto(db, pick.eventId);
@@ -107,6 +101,13 @@ export function editionPicks(db: Database, id: string): EditionPick[] {
     return [{ ...pick, eventId: into }];
   });
 }
+
+/** What was picked, in order, whether or not it is still listed, with merges followed. */
+export const editionPicks = (db: Database, id: string): EditionPick[] =>
+  followMerges(
+    db,
+    db.query("SELECT event_id AS eventId, line FROM edition_item WHERE edition_id = ? ORDER BY position").all(id) as EditionPick[],
+  );
 
 export interface NewEdition {
   /** Set by the seeds, which look their edition up again. Otherwise it comes from the first day or the title. */

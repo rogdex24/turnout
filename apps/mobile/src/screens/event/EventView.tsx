@@ -82,6 +82,8 @@ export interface EventViewProps {
   checked?: string | null;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
   bookingAnswer?: ReactNode;
+  /** They told us they booked, or that is still being read: a Book further down the page is not docked. */
+  booked?: boolean;
   /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
   rsvpAction?: ReactNode;
   /** "When will you leave?", right under the ticket stub, for someone with a plan to go. Owned by the screen, which has the clock. */
@@ -279,6 +281,7 @@ function EventPage({
   const measureBook = usePlace(book, (_top, foot) => bookFoot.set(foot), content);
   const [docked, setDocked] = useState(false);
   const covered = insets.top + 60;
+  const { booked = false } = props;
   const free = dockFoot(insets.bottom);
   useAnimatedReaction(
     () => {
@@ -287,7 +290,7 @@ function EventPage({
       if (foot === null) return false;
       // Coming up from below, Book passes behind the docked one, and that one goes when Book stands where it stood. A page pulled down
       // past its top does not count as one that Book has left.
-      return scroll.get() + covered > foot || (height !== null && foot > Math.max(0, scroll.get()) + height - free);
+      return scroll.get() + covered > foot || (!booked && height !== null && foot > Math.max(0, scroll.get()) + height - free);
     },
     (now, before) => {
       // The first look can come after Book is measured.

@@ -175,6 +175,15 @@ describe("the public editions", () => {
     // The other one was picked too: it keeps its own line and place.
     merge("fri", "sun");
     expect((await shown()).seen).toEqual([...rest.slice(1), ["sun", "Why sun suits one"]]);
+    // A page that was open since before sends both, and the save follows the same rule. An id sent twice is still refused.
+    const put = async (ids: string[]) => (await send(db, "PUT", `/api/editions/${id}`, content(ids))).status;
+    expect(await put(["fri", "fri", "sat1", "sat2"])).toBe(400);
+    expect(await put(["fri", "sat1", "sat2", "sun"])).toBe(200);
+    expect((await shown()).seen).toEqual([
+      ["sat3", "Why sat1 suits one"],
+      ["sat2", "Why sat2 suits one"],
+      ["sun", "Why sun suits one"],
+    ]);
     // The other one is outside the edition's days.
     merge("sat2", "next");
     expect(await shown()).toEqual({

@@ -39,6 +39,10 @@ moved() {
   [ "$now" != "$2" ]
 }
 
+# Staging that is down already was most likely stopped by an earlier failed release, because the previous one cannot open its database.
+staging_was_up=0
+if curl -sf --max-time 5 http://127.0.0.1:3002/api/app/v1/health >/dev/null; then staging_was_up=1; fi
+
 previous="$(readlink -f /srv/turnout/current 2>/dev/null || true)"
 ln -sfn "$dir" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
 
@@ -68,8 +72,12 @@ fail() {
   fi
   echo "Rolling back to $previous" >&2
   ln -sfn "$previous" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
-  if moved staging "$staging_schema"; then
-    echo "Staging is stopped: its database is migrated and $previous refuses to open it. Roll forward with a newer release." >&2
+  if [ "$staging_was_up" -eq 0 ] || moved staging "$staging_schema"; then
+    if [ "$staging_was_up" -eq 0 ]; then
+      echo "Staging is stopped: it did not answer before this release either, so $previous may not open its database. Roll forward with a newer release." >&2
+    else
+      echo "Staging is stopped: its database is migrated and $previous refuses to open it. Roll forward with a newer release." >&2
+    fi
     systemctl stop turnout@staging
     again=("${again[@]:1}")
   fi
