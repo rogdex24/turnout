@@ -84,6 +84,12 @@ async function open(
   return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
 }
 
+/** What Share has always sent. */
+const LINK_MESSAGE = copy.shareMessage(
+  "The Monsoon Theory",
+  formatEventWhen("2026-10-30T20:00:00+05:30"),
+  "https://go.example.com/e/monsoon-theory",
+);
 const DETAIL = "GET /api/events/monsoon-theory";
 
 /** A reply that waits until the test lets it go. */
@@ -406,27 +412,54 @@ describe("EventScreen", () => {
     expect(screen.queryByTestId("newcomer-badge")).toBeNull();
   });
 
-  it("shares the title, the IST date and the event link, and counts a completed share", async () => {
+  it("opens the sheet on the plan, sends what the person left in it, and counts which message it was without its words", async () => {
     const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
     await open();
     await fireEvent.press(await screen.findByLabelText(copy.share));
-    expect(share).toHaveBeenCalledWith({
-      message: copy.shareMessage(
-        "The Monsoon Theory",
-        formatEventWhen("2026-10-30T20:00:00+05:30"),
-        "https://go.example.com/e/monsoon-theory",
-      ),
-    });
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory" });
+    expect(share).not.toHaveBeenCalled();
+    const field = screen.getByTestId("share-message");
+    expect(field.props.value).toContain("I'm going to The Monsoon Theory\nFri 30 Oct, 8:00 PM\nPhoenix Arena, Hitec City");
+    expect(field.props.value).toContain("https://go.example.com/e/monsoon-theory");
+    await fireEvent.changeText(field, "See you at eight");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    expect(share).toHaveBeenCalledWith({ message: "See you at eight" });
+    expect(mockTrack.mock.calls.filter(([name]) => name === "event_shared")).toEqual([
+      ["event_shared", { event_id: "monsoon-theory", draft: "plan" }],
+    ]);
+    expect(screen.queryByTestId("share-sheet")).toBeNull();
     share.mockRestore();
   });
 
-  it("does not count a share the person dismissed", async () => {
+  it("sends the title, the IST date and the event link from Just the link", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.press(screen.getByTestId("share-link"));
+    expect(share).toHaveBeenCalledWith({ message: LINK_MESSAGE });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "link" });
+    share.mockRestore();
+  });
+
+  it("does not count a share the person dismissed, and keeps the sheet with what they wrote", async () => {
     const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.dismissedAction, activityType: undefined });
     await open();
     await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.changeText(screen.getByTestId("share-message"), "See you at eight");
+    await fireEvent.press(screen.getByTestId("share-send"));
     expect(share).toHaveBeenCalled();
     expect(mockTrack).not.toHaveBeenCalledWith("event_shared", expect.anything());
+    expect(screen.getByTestId("share-message").props.value).toBe("See you at eight");
+    expect(screen.getByTestId("share-send")).toBeEnabled();
+    share.mockRestore();
+  });
+
+  it("sends the link at once when the event has begun", async () => {
+    now.mockReturnValue(Date.parse("2026-10-30T14:31:00.000Z"));
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    expect(share).toHaveBeenCalledWith({ message: LINK_MESSAGE });
+    expect(screen.queryByTestId("share-sheet")).toBeNull();
     share.mockRestore();
   });
 
@@ -501,18 +534,14 @@ describe("an event the phone has in a list", () => {
     expect(views()).toEqual([["event_viewed", { event_id: "monsoon-theory", from: "home", host_id: "org-monsoon" }]]);
   });
 
-  it("shares before the page is read, with the same message", async () => {
+  it("shares before the page is read, with the same messages", async () => {
     const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
     const read = held(json(200, eventDetailFixture()));
     await open({ [DETAIL]: read.reply }, { before: listed });
     await fireEvent.press(screen.getByLabelText(copy.share));
-    expect(share).toHaveBeenCalledWith({
-      message: copy.shareMessage(
-        "The Monsoon Theory",
-        formatEventWhen("2026-10-30T20:00:00+05:30"),
-        "https://go.example.com/e/monsoon-theory",
-      ),
-    });
+    expect(screen.getByTestId("share-message").props.value).toContain("I'm going to The Monsoon Theory");
+    await fireEvent.press(screen.getByTestId("share-link"));
+    expect(share).toHaveBeenCalledWith({ message: LINK_MESSAGE });
     share.mockRestore();
     await act(async () => read.release());
   });

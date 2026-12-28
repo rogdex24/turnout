@@ -1373,6 +1373,28 @@ start at midnight sharp is a listing with no time, and a start later in the nigh
 - "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
   there is no card and the button stands alone, for any venue with an exact point.
 
+Sending an event. People talk an evening over on WhatsApp before they go. Share on the event page opens one short sheet
+(`src/screens/event/ShareSheet.tsx` on `LiftSheet`) with the message already written.
+
+- Two chips, "Send the plan" and "Ask someone along", then the message in an editable field, then the foot: "Just the link" as a text
+  button and Send as the primary button. The plan is on when the sheet opens.
+- That order costs the fewest taps while the words are still read before they go: Share and Send for the plan, one more tap for the
+  question. The link has nothing to edit, so its button opens the phone's share menu at once with the message Share always sent. A menu of
+  three choices first would add a tap to each of them.
+- The plan is facts in the first person, one to a line: the event, the day and time, the venue and its area, a map link when the point is
+  exact, the host, the end, the station from Getting home, the event's link. What is not known is left out and never called unknown. It
+  never says booked. The question is easy to turn down ("No stress if not.").
+- A start at midnight sharp is a listing with no time, as in Getting home, so only the day is written.
+- Both messages are for an event still to come: until it starts, or until its day ends when only the day is known. After that "I'm going"
+  may not be true, so Share sends the link at once, with no sheet.
+- The words on the sheet name nobody: they do not guess who gets the message, ask for permission or speak of safety.
+- An edit to one message is kept while the other is on, until the sheet closes. An empty message cannot be sent, and a line under the
+  field says what to do. The sheet stays when the person comes back from the phone's share menu without sending, where the phone tells
+  us so (iPhone only), and goes when the message went.
+- The new message fades in where the old one was (`swap`). The field keeps the height of the longest message, so the sheet does not jump.
+- The sheet is as tall as what it holds and stands on the keyboard. While the person types the field is at most a quarter of the window
+  high and scrolls inside, so the field and Send are both in view. At large text sizes what is above the foot scrolls.
+
 Motion. The app moves in the named ways below. `src/ui/motion.tsx`, `src/ui/primitives/press.tsx` and `src/ui/fx/` hold them; a screen
 uses those rather than drawing its own. The numbers are `motion`, `pressed` and `springs` in `packages/design-tokens/native.ts`.
 
@@ -1531,6 +1553,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 sending an event: Share opens a short sheet with the plan, a question for someone to come along, and the link (Mobile app, Sending an event).
 - 2026-12-28 getting home: the nearest metro, the last trains and Directions under the ticket stub, and the same words on the site (Mobile app, Getting home).
 - 2026-12-24 finding an event: one control and one sheet replace the three rows of pills and chips on Home, prompts, photos shown whole, and the `slide` motion (Mobile app, Finding an event).
 - 2026-12-24 app motion: `press` animates, and `swap`, `pop` and `follow` join the vocabulary, with rules for placeholders, retry, the offline bar and double taps (Mobile app, Motion).
