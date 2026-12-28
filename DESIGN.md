@@ -1354,19 +1354,22 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
 
 Getting home. A person who thinks of going alone wonders how they get back at night. One calm, neutral card under the ticket stub answers
-it, for everyone. It shows for an event to come that starts at 5 pm or later, or ends at 9 pm or later.
+it, for everyone. It shows for an event to come that starts at 5 pm or later, or ends between 9 pm and 6 am, when the first trains run. A
+start at midnight sharp is a listing with no time, and a start later in the night counts only when the event ends that night.
 
 - A heading with the house on a raised disc, then up to three rows on one 40 dp column of marks: the station, the last trains, and when
   the event ends.
-- The station row is a drawn metro line: a 4 dp rail in `app-outline` runs through the row, with the station as an 18 dp stop ringed in the
-  light. At a station where a line ends, the rail ends at the stop. The name stands in semibold body, the distance under it in `meta`. The rail draws itself from the top as the
-  card arrives; with Reduce Motion it is there. It is decoration, and a screen reader hears the name and the distance as one line.
+- The station row is a drawn metro line: a 4 dp rail in `app-outline` runs through the row, with the station as an 18 dp stop ringed in
+  the light. The rail ends at the stop only where no line runs on: Miyapur, LB Nagar, Nagole and Raidurg. The name stands in semibold
+  body, the distance under it in `meta`. The rail draws itself from the top as the card arrives; with Reduce Motion it is there. It is
+  decoration, and a screen reader hears the name and the distance as one line.
 - The other rows have an icon well: a train, a clock, or a taxi when a ride home is needed. No row is red and none has a warning sign.
 - Within 2 km the distance says "about" and "in a straight line". Beyond it the card says there is no metro near and to plan a ride.
-  With no exact point there is no distance and no station.
-- The last train's time is the one at the end stations, and the words say that it reaches a station on the way after that. It is never a
-  promise ("Times can change"), and "Metro timings", a quiet link 48 dp tall, opens the metro's own page. 90 days after we last read that page the time goes
-  and the station stays. The card never says that a way home is safe.
+  With no exact point there is no distance and no station: the card says that we don't have the place, and to check how far a station is.
+- The last train's time is the one at the end stations, and the words say that it reaches a station on the way after that. Every time on
+  the card is printed like the event's own, "10:30 PM". It is never a promise ("Times can change"), and "Metro timings", a quiet link 48
+  dp tall, opens the metro's own page. 90 days after we last read that page the time goes and the station stays. The card never says that
+  a way home is safe.
 - "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
   there is no card and the button stands alone, for any venue with an exact point.
 

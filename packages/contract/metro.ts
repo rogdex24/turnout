@@ -80,7 +80,9 @@ export interface MetroStation {
   lat: number;
   lng: number;
   lines: MetroLine[];
-  /** A line starts and ends here. */
+  /** The lines that start and end here. */
+  endOf: MetroLine[];
+  /** Every line here ends here, so no train runs on. */
   end: boolean;
 }
 
@@ -92,9 +94,10 @@ export const stationsOf = (line: MetroLine): string[] => LINES[line].map(([name]
 const byName = new Map<string, MetroStation>();
 for (const line of METRO_LINES) {
   LINES[line].forEach(([name, lat, lng], at, all) => {
-    const station = byName.get(name) ?? { name, lat, lng, lines: [], end: false };
+    const station = byName.get(name) ?? { name, lat, lng, lines: [], endOf: [], end: false };
     station.lines.push(line);
-    station.end ||= at === 0 || at === all.length - 1;
+    if (at === 0 || at === all.length - 1) station.endOf.push(line);
+    station.end = station.endOf.length === station.lines.length;
     byName.set(name, station);
   });
 }

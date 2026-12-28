@@ -25,14 +25,7 @@ describe("the station list", () => {
       ["MG Bus Station", ["Red", "Green"]],
       ["Parade Ground", ["Blue", "Green"]],
     ]);
-    expect(METRO_STATIONS.filter((s) => s.end).map((s) => s.name)).toEqual([
-      "Miyapur",
-      "MG Bus Station",
-      "LB Nagar",
-      "Nagole",
-      "Parade Ground",
-      "Raidurg",
-    ]);
+    expect(METRO_STATIONS.filter((s) => s.end).map((s) => s.name)).toEqual(["Miyapur", "LB Nagar", "Nagole", "Raidurg"]);
   });
 
   test.each(METRO_LINES)("the stops of the %s Line follow each other 400 m to 2 km apart, so a wrong point shows", (line) => {
@@ -62,9 +55,22 @@ describe("when it speaks", () => {
     expect(say(ist("14:00"), ist("20:59"))).toBeNull();
     expect(say(ist("14:00"), ist("21:00"))).not.toBeNull();
     expect(say(ist("14:00"), ist("00:30", "2027-01-03"))).not.toBeNull();
-    // Half past midnight is still that night. Five in the morning is a run.
-    expect(say(ist("00:30"))).not.toBeNull();
+    expect(say(ist("16:00"), ist("05:00", "2027-01-03"))).not.toBeNull();
+    expect(say(ist("15:00"), ist("04:00", "2027-01-03"))).not.toBeNull();
+  });
+
+  test("a start in the small hours counts only when it ends that night", () => {
+    expect(say(ist("00:30"), ist("03:00"))).not.toBeNull();
+    expect(say(ist("00:30"))).toBeNull();
+    expect(say(ist("03:00"), ist("11:00"))).toBeNull();
+    expect(say(ist("03:00"), ist("21:30"))).toBeNull();
     expect(say(ist("05:00"), ist("07:00"))).toBeNull();
+  });
+
+  test("a start at midnight sharp is a listing with no time", () => {
+    expect(say(ist("00:00"))).toBeNull();
+    expect(say(ist("00:00"), ist("21:00", "2027-01-04"))).toBeNull();
+    expect(say(ist("00:00"), ist("03:00"))).toBeNull();
   });
 
   test("not once it has begun, and not with only a day or a time that is no time", () => {
@@ -83,8 +89,8 @@ describe("near a station", () => {
     const home = say(ist("19:00"), ist("22:30"));
     expect(home?.station).toEqual({ title: "Madhapur metro, Blue Line", distance: "About 1.1 km away in a straight line", end: false });
     expect(texts(home)).toEqual([
-      "The last trains leave the end stations at 11 pm, and they reach Madhapur after that. Times can change.",
-      "The listing says this ends at 10:30 pm.",
+      "The last trains leave the end stations at 11:00 PM, and they reach Madhapur after that. Times can change.",
+      "The listing says this ends at 10:30 PM.",
     ]);
   });
 
@@ -92,10 +98,18 @@ describe("near a station", () => {
     const home = say(ist("19:00"), null, { point: RAIDURG });
     expect(home?.station).toEqual({ title: "Raidurg metro, Blue Line", distance: "About 100 m away in a straight line", end: true });
     expect(texts(home)).toEqual([
-      "The last trains leave the end stations at 11 pm, and Raidurg is one of them. Times can change.",
+      "The last trains leave the end stations at 11:00 PM, and Raidurg is one of them. Times can change.",
       "End time not listed.",
     ]);
     expect(say(ist("19:00"), null, { point: station("Ameerpet") })?.station?.title).toBe("Ameerpet metro, Red and Blue Lines");
+  });
+
+  test("where one line ends and another runs through, the last trains are there at or after that time", () => {
+    for (const name of ["MG Bus Station", "Parade Ground"]) {
+      const home = say(ist("19:00"), null, { point: station(name) });
+      expect(home?.station?.end).toBe(false);
+      expect(texts(home)?.at(0)).toContain(`they reach ${name} at or after that.`);
+    }
   });
 
   test("an end after the last trains, before or after midnight, needs a ride", () => {
@@ -103,11 +117,19 @@ describe("near a station", () => {
     expect(say(ist("19:00"), ist("22:59"))?.lines.at(-1)?.about).toBe("end");
     expect(say(ist("19:00"), ist("23:00"))?.lines.at(-1)).toEqual({
       about: "ride",
-      text: `The listing says this ends at 11 pm. ${stopped}`,
+      text: `The listing says this ends at 11:00 PM. ${stopped}`,
     });
-    expect(texts(say(ist("19:00"), ist("00:30", "2027-01-03")))?.at(-1)).toBe(`The listing says this ends at 12:30 am. ${stopped}`);
-    expect(texts(say(ist("23:30")))?.at(-1)).toBe(`This starts at 11:30 pm. ${stopped}`);
-    expect(texts(say(ist("00:30"), ist("03:00")))?.at(-1)).toBe(`This starts at 12:30 am. ${stopped}`);
+    expect(texts(say(ist("19:00"), ist("00:30", "2027-01-03")))?.at(-1)).toBe(`The listing says this ends at 12:30 AM. ${stopped}`);
+    expect(texts(say(ist("23:30")))?.at(-1)).toBe(`This starts at 11:30 PM. ${stopped}`);
+    expect(texts(say(ist("00:30"), ist("03:00")))?.at(-1)).toBe(`This starts at 12:30 AM. ${stopped}`);
+    for (const [starts, ends, said] of [
+      ["21:00", "04:00", "4:00 AM"],
+      ["21:00", "05:00", "5:00 AM"],
+      ["15:00", "04:00", "4:00 AM"],
+      ["16:00", "05:59", "5:59 AM"],
+    ] as const) {
+      expect(texts(say(ist(starts), ist(ends, "2027-01-03")))?.at(-1)).toBe(`The listing says this ends at ${said}. ${stopped}`);
+    }
   });
 
   test("an end on another day, or before the start, is not read as tonight's", () => {
@@ -123,7 +145,7 @@ describe("no station to name", () => {
     expect(home?.station).toBeNull();
     expect(texts(home)).toEqual([
       "There is no metro station near the venue, so plan a ride home.",
-      "The listing says this ends at 11:30 pm.",
+      "The listing says this ends at 11:30 PM.",
     ]);
   });
 
@@ -137,7 +159,7 @@ describe("no station to name", () => {
     const home = say(ist("19:00"), null, { point: null });
     expect(home?.station).toBeNull();
     expect(texts(home)?.join(" ")).not.toMatch(/away|\d km|\d m\b/);
-    expect(texts(home)?.at(0)).toContain("no exact place on the map");
+    expect(texts(home)?.at(0)).toContain("We don't have this venue's exact place on the map, so check how far it is");
   });
 });
 
@@ -175,7 +197,7 @@ describe("the event page on the site", () => {
   test("an approximate point never leaves the server, so there is no distance", async () => {
     const { html, api } = await page({}, "lat = 17.4472, lng = 78.4005, geocode_state = 'approximate'");
     expect(api.venue).toMatchObject({ lat: null, lng: null });
-    expect(html).toContain("no exact place on the map");
+    expect(html).toContain("check how far it is from a metro station");
     expect(html).not.toContain("in a straight line");
   });
 

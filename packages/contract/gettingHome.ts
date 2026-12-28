@@ -8,26 +8,27 @@ const NEAR_METRES = 2_000;
 /** An evening starts at 5 pm. An event that starts earlier counts when it ends at 9 pm or later. */
 const EVENING_FROM = 17;
 const LATE_END_FROM = 21;
-/** The night belongs to the day it began on until 4 am. */
-const NIGHT_OVER = 4;
+/** The night belongs to the day it began on until the first trains, 6 am on the metro's timings page. */
+const NIGHT_OVER = 6;
+const MIDNIGHT = 24;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 const IST_OFFSET_MS = 5.5 * HOUR_MS;
 
-/** Which evening a moment belongs to, and its hour on that evening: 4 to 28, so half past midnight is 24.5. */
+/** Which evening a moment belongs to, and its hour on that evening: 6 to 30, so half past midnight is 24.5. */
 function evening(at: number): { day: number; hour: number } {
   const local = at + IST_OFFSET_MS - NIGHT_OVER * HOUR_MS;
   const day = Math.floor(local / DAY_MS);
   return { day, hour: (local - day * DAY_MS) / HOUR_MS + NIGHT_OVER };
 }
 
-/** "11 pm", "10:30 pm". */
+/** "10:30 PM", as both pages print the event's start. */
 function clock(hour: number): string {
   const minutes = Math.round(hour * 60) % (24 * 60);
   const h = Math.floor(minutes / 60);
   const past = minutes % 60;
-  return `${h % 12 || 12}${past ? `:${String(past).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;
+  return `${h % 12 || 12}:${String(past).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 /** "600 m", "1.4 km". To the nearest 100 m, and never none. */
@@ -55,7 +56,7 @@ export interface GettingHomeInput {
 }
 
 export interface GettingHome {
-  /** The station near the venue. `end`: a line ends here. */
+  /** The station near the venue. `end`: no line runs on past it. */
   station: { title: string; distance: string; end: boolean } | null;
   /** The rest, a sentence or two each: about the trains, about when the event ends, or that a ride is needed. */
   lines: { about: "train" | "end" | "ride"; text: string }[];
@@ -73,6 +74,10 @@ export function gettingHome({ point, startsAt, endsAt, now }: GettingHomeInput):
   const given = Date.parse(endsAt ?? "");
   // An end at or before the start is a mistake in the listing.
   const end = given > starts ? evening(given) : null;
+  const sameNight = end?.day === start.day;
+  // Midnight itself is what a listing prints when it has no time. Later in the night it is a party when it ends that night, and
+  // otherwise a marathon at 3 am or an exhibition, which are days out.
+  if (start.hour === MIDNIGHT || (start.hour > MIDNIGHT && !sameNight)) return null;
   if (start.hour < EVENING_FROM && (end === null || end.hour < LATE_END_FROM)) return null;
 
   const near = point && nearest(point);
@@ -90,18 +95,19 @@ export function gettingHome({ point, startsAt, endsAt, now }: GettingHomeInput):
   const lines: GettingHome["lines"] = [];
   const last = clock(LAST_TRAIN.hour);
   if (near) {
-    const here = near.station.end ? `${near.station.name} is one of them` : `they reach ${near.station.name} after that`;
+    const { name, end: terminal, endOf } = near.station;
+    // Where one line ends and another runs through, some last trains leave at that time and some pass later.
+    const here = terminal ? `${name} is one of them` : `they reach ${name} ${endOf.length > 0 ? "at or after that" : "after that"}`;
     lines.push({ about: "train", text: `The last trains leave the end stations at ${last}, and ${here}. Times can change.` });
   } else if (point) {
     lines.push({ about: "ride", text: "There is no metro station near the venue, so plan a ride home." });
   } else {
     lines.push({
       about: "train",
-      text: `The listing has no exact place on the map, so we can't name the nearest metro. The last trains leave the end stations at ${last}. Times can change.`,
+      text: `We don't have this venue's exact place on the map, so check how far it is from a metro station. The last trains leave the end stations at ${last}. Times can change.`,
     });
   }
 
-  const sameNight = end?.day === start.day;
   const ending =
     end === null
       ? "End time not listed."
