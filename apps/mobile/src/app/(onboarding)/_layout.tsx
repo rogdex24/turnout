@@ -32,8 +32,11 @@ export default function OnboardingLayout() {
   const moveOn = useEffectEvent(() => leave(() => setStep(next)));
   // `path` too: a step that changed while the last one was still on its way in or out has its turn after it.
   useEffect(() => {
+    if (step === next) return;
+    // Only the profile has a field. On Android the code's number pad would stay up over the next screen and cover its button.
+    if (next !== "profile") Keyboard.dismiss();
     // Coming in is not a step: `WelcomeIn` takes the card from the last one, which must still be lit.
-    if (step !== next && next !== "done") moveOn();
+    if (next !== "done") moveOn();
   }, [step, next, path]);
   // The splash holds the first frame until the phone has put up the first screen, which starts with the same one (`transitionEnd`
   // below). React is done with that screen up to half a second before it is there. This is for a phone that never says so.

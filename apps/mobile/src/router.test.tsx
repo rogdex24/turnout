@@ -1,6 +1,7 @@
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { Keyboard } from "react-native";
 import type { RawResponse } from "@/api/client";
 import { COMING_EVENTS, eventDetailFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
@@ -174,10 +175,15 @@ describe("signed in", () => {
     const forget = { "DELETE /me/location": { status: 204, text: "", retryAfter: null } };
     await launch({ me: meFixture({ profile: { firstName: null } }), unanswered: true, routes: forget });
     await on("usage");
+    const closed = jest.spyOn(Keyboard, "dismiss");
     await fireEvent.press(screen.getByTestId("usage-no"));
     await on("profile");
+    expect(closed).not.toHaveBeenCalled();
     await act(() => mockApp.queryClient.setQueryData(queryKeys.me(), meFixture()));
     await on("location");
+    // A number pad left open would cover Continue.
+    expect(closed).toHaveBeenCalled();
+    closed.mockRestore();
     await fireEvent.press(screen.getByTestId("location-yes"));
     await on("home");
     // The question on the way does not cost a new member their arrival.
