@@ -4,6 +4,18 @@ import { eventDetailFixture, TICKETS_BY_WHO } from "@/api/eventFixtures";
 import { event as copy } from "@/copy/event";
 import { EventView, type EventViewProps } from "./EventView";
 
+const mockClock = jest.fn();
+jest.mock("@/ui/fx/useLoopClock", () => {
+  const actual = jest.requireActual("@/ui/fx/useLoopClock");
+  return {
+    ...actual,
+    useLoopClock: (on?: boolean, rest?: number) => {
+      mockClock(on);
+      return actual.useLoopClock(on, rest);
+    },
+  };
+});
+
 const base = (over: Partial<EventViewProps> = {}): EventViewProps => ({
   detail: { status: "ready", event: eventDetailFixture() },
   onBack: jest.fn(),
@@ -231,6 +243,8 @@ describe("EventView, changed or called off", () => {
         "Was Thu 29 Oct, 7:00 PM, now Fri 30 Oct, 8:00 PM\nWas at Lamakaan, now at Phoenix Arena",
       ),
     ).toBeOnTheScreen();
+    // It can come while the page is open, so a screen reader says it.
+    expect(screen.getByRole("summary")).toHaveProp("accessibilityLiveRegion", "polite");
     expect(screen.getByTestId("event-book")).toBeOnTheScreen();
     await screen.rerender(<EventView {...props} started />);
     expect(screen.queryByTestId("event-changed")).toBeNull();
@@ -246,6 +260,15 @@ describe("EventView, changed or called off", () => {
       },
     });
     expect(screen.getByText("This event is on again.\nWas Thu 29 Oct, now Fri 30 Oct, 8:00 PM")).toBeOnTheScreen();
+  });
+
+  it("runs the bulbs and the light for an event that is on, and never for one that is called off", async () => {
+    await draw();
+    expect(mockClock).toHaveBeenCalledWith(true);
+    mockClock.mockClear();
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ status: "called_off" }) } });
+    expect(mockClock).toHaveBeenCalled();
+    expect(mockClock).not.toHaveBeenCalledWith(true);
   });
 
   it("says a called-off event is off and offers nothing that leads to going", async () => {

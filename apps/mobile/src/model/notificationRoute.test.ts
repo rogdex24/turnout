@@ -31,8 +31,8 @@ describe("routeForNotice", () => {
     ["event_reminder", "/event/e1?from=notice"],
     ["new_date_from_followed", "/event/e1?from=notice"],
     ["host_reply", "/event/e1?from=notice"],
-    ["event_changed", "/event/e1?from=notice"],
-    ["event_called_off", "/event/e1?from=notice"],
+    ["event_changed", "/event/e1?from=notice&changed=1"],
+    ["event_called_off", "/event/e1?from=notice&changed=1"],
     ["review_request", "/event/e1/review"],
   ] as const)("opens %s at %s", (kind, route) => {
     expect(routeForNotice({ kind, eventId: "e1" })).toBe(route);

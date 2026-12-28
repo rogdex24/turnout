@@ -125,7 +125,7 @@ describe("useNotificationRouting", () => {
     fill();
     await act(async () => tap({ kind: "event_changed", noticeId: "n2", planId: null, eventId: "e1" }));
     expect(stale()).toEqual([true, true, true, false]);
-    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice");
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice&changed=1");
   });
 
   it("opens the event as reached from a notice and says which kind was tapped, but nothing for data that is not ours", async () => {

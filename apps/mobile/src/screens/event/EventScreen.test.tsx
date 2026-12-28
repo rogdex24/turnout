@@ -56,7 +56,8 @@ async function open(
     cacheStore,
     before,
     from = "home",
-  }: Pick<TestAppOptions, "cacheStore"> & { before?: (app: TestApp) => void; from?: "home" | "notice" } = {},
+    changed,
+  }: Pick<TestAppOptions, "cacheStore"> & { before?: (app: TestApp) => void; from?: "home" | "notice"; changed?: boolean } = {},
 ) {
   const eventId = "monsoon-theory";
   const onBack = jest.fn();
@@ -82,7 +83,7 @@ async function open(
   before?.(app);
   await render(
     <AppProviders deps={app.deps}>
-      <EventScreen eventId={eventId} from={from} onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
+      <EventScreen eventId={eventId} from={from} changed={changed} onBack={onBack} onSeeEvents={onSeeEvents} onOpenHost={onOpenHost} />
     </AppProviders>,
   );
   return { ...app, onBack, onSeeEvents, onOpenHost, eventId };
@@ -537,7 +538,7 @@ describe("an event that changed or was called off", () => {
 
   it("waits for what moved when a notice opened it, so the note never moves Book", async () => {
     const saves = held(json(200, { saves: [], changes: [change] }));
-    await open({ "GET /saves": saves.reply }, { from: "notice" });
+    await open({ "GET /saves": saves.reply }, { from: "notice", changed: true });
     await settle();
     expect(screen.queryByTestId("event-book")).toBeNull();
     await act(async () => saves.release());
@@ -546,7 +547,7 @@ describe("an event that changed or was called off", () => {
   });
 
   it("does not wait for ever when the saves cannot be read", async () => {
-    await open({ "GET /saves": json(404, { error: { code: "not_found", message: "x" } }) }, { from: "notice" });
+    await open({ "GET /saves": json(404, { error: { code: "not_found", message: "x" } }) }, { from: "notice", changed: true });
     expect(await screen.findByTestId("event-book")).toBeOnTheScreen();
   });
 
@@ -556,6 +557,7 @@ describe("an event that changed or was called off", () => {
       { [DETAIL]: detail.reply },
       {
         from: "notice",
+        changed: true,
         before: (app) => {
           app.queryClient.setQueryData(queryKeys.eventDetail("monsoon-theory"), eventDetailFixture());
           void app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetails() });
@@ -568,6 +570,22 @@ describe("an event that changed or was called off", () => {
     expect(await screen.findByTestId("event-called-off")).toBeOnTheScreen();
     expect(screen.queryByTestId("share-event")).toBeNull();
     expect(views()).toHaveLength(0);
+  });
+
+  it("shows the page it holds at once when a reminder opened it, however slow the reads are", async () => {
+    const [detail, saves] = [held(json(200, eventDetailFixture())), held(json(200, { saves: [] }))];
+    await open(
+      { [DETAIL]: detail.reply, "GET /saves": saves.reply },
+      {
+        from: "notice",
+        before: (app) => app.queryClient.setQueryData(queryKeys.eventDetail("monsoon-theory"), eventDetailFixture(), { updatedAt: 1 }),
+      },
+    );
+    expect(screen.getByTestId("event-book")).toBeOnTheScreen();
+    await act(async () => {
+      detail.release();
+      saves.release();
+    });
   });
 
   it("says when a site last listed it, by the Indian day", async () => {

@@ -274,6 +274,36 @@ describe("the ticker's pass", () => {
     ]);
   });
 
+  test("a move between two branches of one name says which is which, and a move back under another spelling says nothing", () => {
+    const w = world();
+    const places = () => memberEventChanges(w.db, w.me, w.clock()).map((change) => change.place);
+    const at = (id: string, name: string) => {
+      w.db.query("UPDATE listing SET src_venue_name = ?").run(name);
+      w.set({ venue_id: id });
+    };
+    venue(w.db, "one", "Roast Cafe", null, "gachibowli");
+    venue(w.db, "one-again", "Roast Cafe Hyderabad", null, "gachibowli");
+    venue(w.db, "two", "Roast Cafe", null, "jubilee-hills");
+    at("one", "Roast Cafe");
+    w.save();
+    at("two", "Roast Cafe");
+    expect(w.tick(6)).toBe(1);
+    expect(places()).toEqual([{ was: "Roast Cafe, Gachibowli", now: "Roast Cafe, Jubilee Hills" }]);
+    at("one-again", "Roast Cafe Hyderabad");
+    expect(w.tick(40)).toBe(1);
+    expect(places()).toEqual([]);
+
+    const same = world();
+    venue(same.db, "near", "Roast Cafe", [17.44, 78.34], "gachibowli");
+    venue(same.db, "far", "Roast Cafe", [17.47, 78.38], "gachibowli");
+    same.db.exec("UPDATE listing SET src_venue_name = 'Roast Cafe'");
+    same.set({ venue_id: "near" });
+    same.save();
+    same.set({ venue_id: "far" });
+    expect(same.tick(6)).toBe(1);
+    expect(memberEventChanges(same.db, same.me, same.clock())[0]?.place).toEqual({ was: "Roast Cafe", now: "another Roast Cafe" });
+  });
+
   test("moved to earlier than now is told while the old start is ahead; a listing that moves on to its next date is not", () => {
     const w = world();
     w.save();
@@ -338,6 +368,16 @@ describe("called off", () => {
     w.jump(24 * HOUR);
     expect(queueReviewRequests(w.db, w.clock(), DEFAULT_TUNABLES)).toBe(0);
     expect(w.db.query("SELECT action, detail FROM operator_action").all()).toEqual([{ action: "event_call_off", detail: '{"members":1}' }]);
+  });
+
+  test("on the second day of an event that runs for days", () => {
+    const w = world();
+    w.set({ ends_at: "2026-12-14T14:30:00.000Z" });
+    w.save();
+    w.tick();
+    w.jump(Date.parse(SUN_7PM) - w.clock().getTime() - 6 * HOUR);
+    expect(callOffEvent(w.db, "ev", w.clock())).toEqual({ ok: true, members: 1 });
+    expect(w.tick(6)).toBe(1);
   });
 
   test("undone before it was told: nobody hears a thing. Undone after: they hear that it is on again", () => {

@@ -1434,11 +1434,13 @@ Changed or called off. Someone going alone has nobody to warn them, so the page 
 (`app-surface-raised` with an icon), it stands still, and none is red, orange or urgent.
 
 - **Called off.** The first thing under the date band and the host: "Called off. This event is not happening." Book,
-  "I'm coming", "I'm going alone", "I went", Save, Share, Directions, getting home and the reviews are gone. The poster, the date, the
+  "I'm coming", "I'm going alone", "I went", Save, Share, Directions, getting home and the reviews are gone. The stage light and
+  the bulbs of the date band stand still, because moving they say that a show is on. The poster, the date, the
   venue and the credit stay, so the person knows which event it was. In Saved the ticket stays until its day ends, with "Called off" in
   semibold on its own line over the date. An event called off is in no list, search, map, feed or picks.
 - **Changed.** For someone we told, the same place on the page says what moved, one line for the time and one for the place: "Was Sat 12
-  Dec, 8 PM, now Sun 13 Dec, 7 PM", "Was at X, now at Y". It stays until the event starts. An event that was called off and is on again says
+  Dec, 8 PM, now Sun 13 Dec, 7 PM", "Was at X, now at Y". Two branches of one name get their areas: "Was at X, Gachibowli, now at X, Jubilee Hills". A screen reader says
+  the note when it appears. It stays until the event starts. An event that was called off and is on again says
   "This event is on again."
 - **No longer listed.** A site that stops listing an event has not said why, so the app never calls that called off. The ticket in Saved
   says "No longer listed. Check with the organiser before you go." in the same place. It has no page to open, so the ticket lies still.

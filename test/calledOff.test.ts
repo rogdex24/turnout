@@ -6,6 +6,9 @@ import { hiddenReasons } from "../src/admin/reasons.js";
 import { apiResponse } from "../src/admin/server.js";
 import { addMuteRule } from "../src/curation/mute.js";
 import { runSync } from "../src/ingestion/sync.js";
+import { listGoneSaves, listSavedEvents, setEventSaved } from "../src/social/activity.js";
+import { memberEventChanges, queueEventChanges } from "../src/social/eventChanges.js";
+import { setGoingAlone } from "../src/social/goingAlone.js";
 import { siteResponse } from "../src/web/index.js";
 import { item } from "./adminHelpers.js";
 import { seedMember } from "./helpers/socialFixture.js";
@@ -93,6 +96,183 @@ describe("sync leaves an event that was called off alone", () => {
   });
 });
 
+/** A source with no slot id of its own: the day of the start is the slot, as Luma, District and MeraEvents have it. */
+const dated = (id: string, startsAt: string, more: Parameters<typeof item>[1] = {}) =>
+  item(id, { ...SHOW, startsAt, slotId: startsAt.slice(0, 10), ...more });
+const SUNDAY = "2026-09-13T13:30:00.000Z";
+const MONDAY = "2026-09-14T13:30:00.000Z";
+const notices = (db: Database, memberId: string) =>
+  db.query("SELECT kind, event_id AS eventId FROM notice WHERE member_id = ? ORDER BY id").all(memberId);
+/** Saves the event for a new member half an hour in. */
+function saver(db: Database, id: string) {
+  const memberId = seedMember(db, NOW);
+  expect(setEventSaved(db, memberId, id, true, later(0.5))).toBe(true);
+  return memberId;
+}
+
+describe("a listing that moves to another day", () => {
+  test("keeps its event where the slot is only the day, so members hear of it", async () => {
+    const db = memoryDb();
+    await sync(db, { luma: [dated("a", SUNDAY)] }, 0);
+    const id = idOf(db, "a");
+    const memberId = saver(db, id);
+    for (const hour of [1, 2, 3]) await sync(db, { luma: [dated("a", MONDAY)] }, hour);
+    expect(db.query("SELECT id, state, starts_at FROM event").all()).toEqual([{ id, state: "active", starts_at: MONDAY }]);
+    expect(queueEventChanges(db, later(4))).toBe(1);
+    expect(notices(db, memberId)).toEqual([{ kind: "event_changed", eventId: id }]);
+    expect(memberEventChanges(db, memberId, later(4))[0]?.time?.was.startsAt).toBe(SUNDAY);
+  });
+
+  test("is a new event when there were several dates, the old one has begun, or the source has its own slot ids", async () => {
+    const both = dated("a", SUNDAY);
+    both.occurrences.push(...dated("a", MONDAY).occurrences);
+    const third = dated("a", "2026-09-15T13:30:00.000Z");
+    const several = memoryDb();
+    await sync(several, { luma: [both] }, 0);
+    await sync(several, { luma: [third] }, 1);
+    expect(states(several)).toHaveLength(3);
+
+    const begun = memoryDb();
+    await sync(begun, { luma: [dated("a", SUNDAY)] }, 0);
+    await sync(begun, { luma: [dated("a", MONDAY)] }, 122);
+    expect(states(begun)).toHaveLength(2);
+
+    const own = memoryDb();
+    await sync(own, { luma: [item("a", { ...SHOW, slotId: "one" })] }, 0);
+    await sync(own, { luma: [item("a", { ...SHOW, startsAt: MONDAY, slotId: "two" })] }, 1);
+    expect(states(own)).toHaveLength(2);
+  });
+
+  test("leaves a called-off event behind once that day is over, and not before", async () => {
+    const { db, id } = await calledOff();
+    const next = "2026-09-20T13:30:00.000Z";
+    const rolled = { luma: [item("a", { ...SHOW, startsAt: next })] };
+    // Sunday 9:30 PM in Hyderabad, then Monday 1:30 AM.
+    await sync(db, rolled, 124);
+    expect(idOf(db, "a")).toBe(id);
+    await sync(db, rolled, 128);
+    expect(idOf(db, "a")).not.toBe(id);
+    expect(db.query("SELECT state, starts_at FROM event WHERE id = ?").get(idOf(db, "a"))).toEqual({ state: "active", starts_at: next });
+    expect(db.query("SELECT state, starts_at FROM event WHERE id = ?").get(id)).toEqual({ state: "cancelled", starts_at: SUNDAY });
+    // Its page still says so, with no listing left.
+    expect(eventDetailSchema.parse(await get(db, `/api/events/${id}?called_off=1`).json())).toMatchObject({
+      status: "called_off",
+      venue: { name: "Phoenix Arena" },
+    });
+    expect(await get(db, `/e/${id}`).text()).toContain("Called off. This event is not happening.");
+  });
+});
+
+describe("an event that dedupe merges into another", () => {
+  const LATE = "2026-09-13T17:30:00.000Z";
+  async function merged(before: (db: Database, survivor: string, id: string) => void = () => {}) {
+    const db = memoryDb();
+    await sync(db, { luma: [item("a", SHOW)], district: [item("b", { ...SHOW, startsAt: LATE })] }, 0);
+    const [survivor, id] = [idOf(db, "a"), idOf(db, "b")];
+    expect(id).not.toBe(survivor);
+    const memberId = saver(db, id);
+    before(db, survivor, memberId);
+    await sync(db, { luma: [item("a", SHOW)], district: [item("b", SHOW)] }, 1);
+    return { db, survivor, id, memberId };
+  }
+
+  test("is not shown as gone: the member hears what moved, and their plan is for the other one", async () => {
+    const { db, survivor, id, memberId } = await merged((db, _, member) => {
+      expect(setGoingAlone(db, member, idOf(db, "b"), true, later(0.5)).ok).toBe(true);
+      db.exec(`INSERT INTO organiser (id, slug, name, created_at, updated_at) VALUES ('org', 'org', 'Another host', '2026-01-01', '2026-01-01');
+               UPDATE event SET organiser_id = 'org' WHERE id = '${idOf(db, "b")}'`);
+    });
+    expect(db.query("SELECT state, merged_into FROM event WHERE id = ?").get(id)).toEqual({ state: "delisted", merged_into: survivor });
+    expect(listGoneSaves(db, memberId, later(1))).toEqual([]);
+    expect(queueEventChanges(db, later(1.01))).toBe(1);
+    expect(queueEventChanges(db, later(5))).toBe(0);
+    expect(notices(db, memberId)).toEqual([{ kind: "event_changed", eventId: survivor }]);
+    expect(memberEventChanges(db, memberId, later(5))[0]).toMatchObject({
+      eventId: survivor,
+      time: { was: { startsAt: LATE }, now: { startsAt: SUNDAY } },
+    });
+    expect(listSavedEvents(db, memberId, later(5)).map((save) => save.eventId)).toEqual([survivor]);
+    expect(db.query("SELECT event_id, tell_host FROM going_alone").all()).toEqual([{ event_id: survivor, tell_host: 0 }]);
+    expect(db.query("SELECT event_id FROM event_told").all()).toEqual([{ event_id: survivor }]);
+    // A later move of that event reaches them too.
+    await sync(db, { luma: [item("a", { ...SHOW, startsAt: MONDAY })], district: [item("b", { ...SHOW, startsAt: MONDAY })] }, 6);
+    expect(queueEventChanges(db, later(7))).toBe(1);
+  });
+
+  test("a member with a plan for both keeps one, and one merged into a called-off event is told that", async () => {
+    const both = await merged((db, survivor, member) => {
+      expect(setEventSaved(db, member, survivor, true, later(0.6))).toBe(true);
+    });
+    expect(queueEventChanges(both.db, later(2))).toBe(1);
+    expect(both.db.query("SELECT event_id FROM event_save").all()).toEqual([{ event_id: both.survivor }]);
+
+    const off = await merged((db, survivor) => {
+      db.query("UPDATE event SET state = 'cancelled' WHERE id = ?").run(survivor);
+    });
+    expect(queueEventChanges(off.db, later(2))).toBe(1);
+    expect(queueEventChanges(off.db, later(3))).toBe(0);
+    expect(notices(off.db, off.memberId)).toEqual([{ kind: "event_called_off", eventId: off.survivor }]);
+    expect(listGoneSaves(off.db, off.memberId, later(3)).map((save) => [save.eventId, save.status])).toEqual([
+      [off.survivor, "called_off"],
+    ]);
+  });
+
+  test("points at the last one of a chain, and at nothing once it is back", async () => {
+    const { db, survivor, id } = await merged();
+    // The survivor merges into a third one in turn.
+    await sync(db, { communitie: [item("c", { ...SHOW, startsAt: MONDAY })] }, 2);
+    const third = idOf(db, "c");
+    await sync(
+      db,
+      {
+        communitie: [item("c", { ...SHOW, startsAt: MONDAY })],
+        luma: [item("a", { ...SHOW, startsAt: MONDAY })],
+        district: [item("b", { ...SHOW, startsAt: MONDAY })],
+      },
+      3,
+    );
+    const pointers = db.query("SELECT id, state, merged_into FROM event WHERE merged_into IS NOT NULL ORDER BY id").all();
+    const kept = [survivor, third].find((one) => idOf(db, "a") === one)!; // one of the two holds the group
+    const lost = [survivor, third].find((one) => one !== kept)!;
+    expect(pointers).toEqual([id, lost].sort().map((one) => ({ id: one, state: "delisted", merged_into: kept })));
+    // Its own old listing comes back on its own.
+    db.query("UPDATE listing SET event_id = ? WHERE src_event_id = 'b'").run(id);
+    await sync(db, { district: [item("b", { ...SHOW, startsAt: LATE })] }, 4);
+    expect(db.query("SELECT state, merged_into FROM event WHERE id = ?").get(id)).toEqual({ state: "active", merged_into: null });
+  });
+});
+
+describe("a mute", () => {
+  test("hides a delisted event from Saved, by the source or the venue it had", async () => {
+    for (const [field, value] of [
+      ["venue", "phoenix"],
+      ["source", "luma"],
+    ] as const) {
+      const db = memoryDb();
+      const other = item("other", { title: "Pottery for two", venueName: "Clay Studio" });
+      await sync(db, { luma: [item("a", SHOW), other] }, 0);
+      const memberId = saver(db, idOf(db, "a"));
+      for (const hour of [1, 2]) await sync(db, { luma: [other] }, hour);
+      expect(listGoneSaves(db, memberId, later(3))).toMatchObject([{ status: "delisted", venueName: "Phoenix Arena" }]);
+      addMuteRule(db, field, value);
+      expect(listGoneSaves(db, memberId, later(3))).toEqual([]);
+    }
+  });
+
+  test("and a source that is off do not stop the news that an event is called off", async () => {
+    const db = memoryDb();
+    await sync(db, { luma: [item("a", SHOW)] }, 0);
+    const id = idOf(db, "a");
+    const memberId = saver(db, id);
+    addMuteRule(db, "title", "standup");
+    db.exec("UPDATE source SET is_enabled = 0 WHERE key = 'luma'");
+    expect(getEvent(db, id, later(1)).toTell).toBe(1);
+    expect(await (await admin(db, `/api/events/${id}/call-off`, undefined, later(1))).json()).toEqual({ members: 1 });
+    expect(queueEventChanges(db, later(2))).toBe(1);
+    expect(listGoneSaves(db, memberId, later(2))).toMatchObject([{ eventId: id, status: "called_off" }]);
+  });
+});
+
 describe("what the public sees", () => {
   test("its own page says so, and it is in no list, feed, search, map or sitemap", async () => {
     const { db, id } = await calledOff();
@@ -125,10 +305,11 @@ describe("what the public sees", () => {
     expect(eventDetailSchema.parse(await get(db, `/api/events/a?called_off=1`).json()).id).toBe(id);
     const on = eventDetailSchema.parse(await get(db, `/api/events/${idOf(db, "other")}?called_off=1`).json());
     expect(on.status).toBeUndefined();
-    // Hidden on purpose stays hidden.
+    // Someone may be on their way, so a mute does not hide that it is off. It keeps it out of the lists as before.
     addMuteRule(db, "title", "standup");
-    expect(get(db, `/api/events/${id}?called_off=1`).status).toBe(404);
-    expect(get(db, `/e/${id}`).status).toBe(404);
+    expect(get(db, `/api/events/${id}?called_off=1`).status).toBe(200);
+    expect(get(db, `/e/${id}`).status).toBe(200);
+    expect(get(db, `/api/events/${id}`).status).toBe(404);
   });
 
   test("when a site last printed it, and nothing for one added by hand", async () => {

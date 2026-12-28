@@ -157,8 +157,7 @@ const savedEvent = (row: SavedRow): SavedEvent => ({
 export function listGoneSaves(db: Database, memberId: string, now: Date): GoneSave[] {
   const rows = db
     .query(
-      `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at, e.area, e.category, e.state,
-              COALESCE(e.venue_name, (SELECT v.name FROM venue v WHERE v.id = e.venue_id)) AS venue_name
+      `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at, e.area, e.category, e.state, e.venue_name
        FROM event_save s JOIN gone_event e ON e.id = s.event_id
        WHERE s.member_id = ?1 AND e.starts_at >= ?2
        ORDER BY e.starts_at, e.id LIMIT ?3`,

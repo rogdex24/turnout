@@ -110,6 +110,7 @@ fields are copied from it. `listing` and `source` live in
 | `organiser_id` | text | yes | FK `organiser.id`. Sync maps the primary listing's `src_organiser` once, while this is null, and never changes it after; the operator may set it |
 | `series_id` | text | yes | Set by the operator. A composite FK `(series_id, organiser_id)` to `series(id, organiser_id)` and a `CHECK` keep it on the event's organiser |
 | `newcomer_note` | text | yes | The operator's note for this date. Overrides the organiser's `newcomer_note` on the event page |
+| `merged_into` | text | yes | FK `event.id`. Set on a `delisted` event whose last listing dedupe took into another event. The ticker moves the plans members had to that event |
 | `created_at`, `updated_at` | text | no | `updated_at` moves only when a copied field changed |
 
 **State semantics.** A listing is `active` while its source lists it. After two

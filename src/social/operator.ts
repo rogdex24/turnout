@@ -230,7 +230,7 @@ export function callOffEvent(db: Database, eventId: string, now: Date, t: Pick<T
       ).run(eventId);
       rememberTold(db, eventId);
       const members = countPlanners(db, eventId, now);
-      db.query("UPDATE event SET state = 'cancelled', updated_at = ? WHERE id = ?").run(now.toISOString(), eventId);
+      db.query("UPDATE event SET state = 'cancelled', merged_into = NULL, updated_at = ? WHERE id = ?").run(now.toISOString(), eventId);
       recordAction(db, { action: "event_call_off", subjectKind: "event", subjectId: eventId, detail: { members }, now });
       return { ok: true, members };
     })

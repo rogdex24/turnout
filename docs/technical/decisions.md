@@ -1297,10 +1297,18 @@ A member who saved an event, said "I'm coming" or "I'm going alone", or answered
 - **Only the operator calls an event off.** The state is `cancelled`. Sync leaves it, its listing and its facts alone until the operator
   undoes it, and another site's listing of it joins it instead of making a new event. An undo before anyone was told is silent. After
   that, members are told once that it changed, and the page says it is on again.
+- **A call-off is told whatever else hides the event.** A mute or a source that is off keeps an event out of the lists. It does not keep
+  someone from travelling to it, so the push, Saved and the event's own page still say it is called off.
+- **A move to another day keeps the event.** Luma, District and MeraEvents have no slot id, so we use the day of the start. A record with
+  one date, whose only other date was still to come, takes its listing along. Sources with their own slot ids are left alone: to
+  them a new id is another occasion, not a move.
+- **An event that dedupe merges into another points at it** (`event.merged_into`). The ticker tells its members what moved, and moves their
+  plans to the event that stays. "Tell the host" does not go along to another host.
 - **A site that drops a listing has not called the event off.** Saved says it is no longer listed. There is no push and no page.
 - **`GET /api/events/:id` stays a 404 for a called-off event unless the caller sends `?called_off=1`.** An app from before this change
   would draw it as a normal event with Book. The new app asks, and the answer has `status: "called_off"`. No list, feed, map or search has it.
 - **"I'm coming" and "I'm going alone" are left as they are.** Their lists, counts and hand-overs read `listable_event`, so they close by
   themselves, and an undo brings them back.
 - **Known limits.** A member whose reminder went out before the event moved gets the change but no second reminder. The line about a move
-  goes with its notice after 30 days. A called-off event that a site moves to a new date stays off until the operator undoes it.
+  goes with its notice after 30 days. A called-off event that a site moves to a new date stays off until its day is over or the operator undoes it. A listing
+  with one date that shows the next one before the first has begun reads as a move.

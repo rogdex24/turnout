@@ -210,3 +210,19 @@ test("step 3 lets a notice say that an event moved, and keeps the notices and th
   migrate(db);
   db.close();
 });
+
+test("a database from before merged events gets the column, on the way through every step", () => {
+  const db = openDb(":memory:");
+  migrate(db);
+  putEvent(db, { id: "old", title: "Old", startsAt: "2026-12-31T13:30:00.000Z", venueId: null, at: "2026-12-01T00:00:00.000Z" });
+  db.exec("DROP VIEW gone_event; DROP VIEW listable_event; DROP VIEW event_summary");
+  // The old notice table too, so step 3 renames tables with the new view in place.
+  const { sql } = db.query("SELECT sql FROM sqlite_master WHERE name = 'notice'").get() as { sql: string };
+  db.exec("ALTER TABLE event DROP COLUMN merged_into; DROP TABLE push_delivery; DROP TABLE notice");
+  db.exec(sql.replace(", 'event_changed', 'event_called_off'", ""));
+  db.exec("PRAGMA user_version = 0");
+  migrate(db);
+  expect(db.query("SELECT id, merged_into FROM event_summary").all()).toEqual([{ id: "old", merged_into: null }]);
+  expect(db.query("SELECT COUNT(*) AS n FROM gone_event").get()).toEqual({ n: 0 });
+  db.close();
+});

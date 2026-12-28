@@ -35,6 +35,8 @@ export interface EventScreenProps {
   eventId: string;
   /** Where the person came from, for the counts. */
   from: AppViewSource;
+  /** A notice said that the event moved or is called off, so what this phone holds of it is old. */
+  changed?: boolean;
   /** False while the page only waits beside a reel: the person has not opened it, so it counts nothing yet. */
   open?: boolean;
   onBack: () => void;
@@ -43,16 +45,16 @@ export interface EventScreenProps {
 }
 
 /** One event on live data: the detail (the top of the page from the list's copy until it is in), the member's saves for the Save button, and the reviews. */
-export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
+export function EventScreen({ eventId, from, changed = false, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
   const session = useSessionState();
   const { prefs, queryClient, stats } = useDeps();
-  // A notice says there is news, so its page waits for both reads: a note that came late would move Book under the finger, and a copy from
+  // The notice says there is news, so the page waits for both reads: a note that came late would move Book under the finger, and a copy from
   // before an event was called off would still offer Book.
-  const [waiting, setWaiting] = useState(from === "notice");
+  const [waiting, setWaiting] = useState(changed);
   // After a cold start nothing is read until the cache on disk and the session are in.
   const starting = useIsRestoring() || session.status === "loading";
   if (waiting && !starting && !saves.isFetching && !query.isFetching) setWaiting(false);

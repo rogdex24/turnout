@@ -42,6 +42,14 @@ export const AREAS = [
 
 export type Area = (typeof AREAS)[number];
 
+/** "jubilee-hills" as people read it. */
+export function areaLabel(slug: string): string {
+  return slug
+    .split("-")
+    .map((w) => (w.length ? w[0]!.toUpperCase() + w.slice(1) : w))
+    .join(" ");
+}
+
 export interface LatLng {
   lat: number;
   lng: number;

@@ -242,10 +242,12 @@ function EventPage({
   );
   const inFront = useIsFocused();
   const focused = inFront && active;
-  const lit = focused && atTop;
+  const calledOff = detail.status === "ready" && detail.event.status === "called_off";
+  // Moving light and running bulbs say that a show is on.
+  const lit = focused && atTop && !calledOff;
 
   const bookUrl =
-    detail.status === "ready" && !detail.event.status && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
+    detail.status === "ready" && !calledOff && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
   const bookFoot = useSharedValue<number | null>(null);
   const [docked, setDocked] = useState(false);
   const covered = insets.top + 60;
@@ -288,7 +290,7 @@ function EventPage({
               <Marquee when={formatEventWhen(event.starts_at_local).toUpperCase()} clock={clock} />
               {host ? <HostRow name={host.name} onPress={() => props.onOpenHost(host.id)} /> : null}
             </Top>
-            {detail.status === "ready" && detail.event.status === "called_off" ? (
+            {detail.status === "ready" && calledOff ? (
               <View className="gap-4 px-4 pt-4">
                 <CalledOff event={detail.event} onOpenLink={props.onOpenLink} />
               </View>
@@ -366,7 +368,9 @@ function Changed({ change }: { change: EventChange }) {
   ];
   return (
     <Section testID="event-changed">
-      <Note icon={ArrowsClockwise}>{lines.filter(Boolean).join("\n")}</Note>
+      <Note icon={ArrowsClockwise} live>
+        {lines.filter(Boolean).join("\n")}
+      </Note>
     </Section>
   );
 }

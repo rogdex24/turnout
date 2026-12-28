@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
-import { AREAS } from "../catalog/area.js";
+import { AREAS, areaLabel } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
@@ -122,13 +122,6 @@ export function listAreasTool(db: Database, now: NowFn): Response {
     count: areas.length,
     areas,
   });
-}
-
-function areaLabel(slug: string): string {
-  return slug
-    .split("-")
-    .map((w) => (w.length ? w[0]!.toUpperCase() + w.slice(1) : w))
-    .join(" ");
 }
 
 /** An answer to an address that holds what someone typed or where they are: a phone must not keep it in its cache. */
