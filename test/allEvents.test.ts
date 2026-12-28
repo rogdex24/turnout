@@ -94,6 +94,7 @@ function rawEvent(overrides: Partial<AllEventsRawEvent> = {}): AllEventsRawEvent
     longitude: 78.4,
     startsAtText: "Sat, 19 Sep • 06:00 PM",
     priceText: "Free",
+    imageUrl: null,
     organiserName: null,
     localStart: null,
     localEnd: null,
@@ -452,4 +453,27 @@ test("a stored event gains its end and kind at the next sync, loses an end that 
   expect(await sync({ ...facts, localEnd: facts.localStart })).toMatchObject({ told: 0, event: { id: event.id, endsAt: null } });
   // The same member does hear of a start that moves.
   expect(await sync({ startsAtText: "Sat, 19 Sep \u2022 08:00 PM" })).toMatchObject({ told: 1, event: { id: event.id } });
+});
+
+test("every event of the page has its poster, as a JPEG a link preview can show", () => {
+  const posters = parseListingPage(fixture).map((event) => event.imageUrl);
+  expect(posters[0]).toBe(
+    "https://cdn-az.allevents.in/events4/banners/de81e440-aaf5-11f1-8ed1-0da50d238dff-rimg-w1200-h600-dcf8f8f8-gmir.jpg?v=1788810840",
+  );
+  expect(new Set(posters).size).toBe(45);
+  for (const poster of posters) expect(poster).toMatch(/^https:\/\/cdn(-az|2)\.allevents\.in\/(events\d+\/banners|thumbs)\/(?!.*\.avif)/);
+  expect(toOccurrence(parseListingPage(fixture)[0]!, NOW)?.imageUrl).toBe(posters[0]);
+});
+
+test("a poster address we cannot read never costs the event or leads elsewhere", () => {
+  // As the page's JSON writes it, with its slashes escaped.
+  const first = fixture.match(/"image":("https:[^"]+\.avif")/)![1]!;
+  const withImage = (image: string) => parseListingPage(fixture.replace(first, () => JSON.stringify(image)))[0]!.imageUrl;
+  const copy = (address: string) => `https://cdn-ip.allevents.in/s/rs:fill:500:250/${Buffer.from(address).toString("base64url")}.avif`;
+  for (const address of ["https://elsewhere.example/a.jpg", "javascript:alert(1)", "https://cdn2.allevents.in/a b.jpg", "\u0000\u0001"]) {
+    expect(withImage(copy(address))).toBe(copy(address));
+  }
+  expect(withImage("https://cdn2.allevents.in/plain.jpg")).toBe("https://cdn2.allevents.in/plain.jpg");
+  expect(withImage("http://cdn2.allevents.in/plain.jpg")).toBeNull();
+  expect(withImage("")).toBeNull();
 });
