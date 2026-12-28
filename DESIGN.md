@@ -1318,6 +1318,8 @@ Finding an event. Home opens on a list, never on a question. The reasons are in 
   When a choice leaves out events because we do not know their price, area or kind, a line in `app-stage-muted` says how many.
 - The sheet works on a copy. "Show 24 events" at its foot puts it on the list; closing it any other way changes nothing. "Clear all"
   goes back to Home's own choice with nothing kept.
+- When holds one more cell, before Pick a day, from 21 days before a long holiday break until its last day ends: "Sankranti" over "14 to 17 Jan",
+  with its count. Once the break has begun its days start today. The control then says "Sankranti break".
 - A list that ends up empty names the one choice to let go of and how many events that brings.
 - Prompts stand under the first event: up to three things a person would say ("I'm free tonight"), each over filters the sheet has, with
   its count. One with fewer than 3 events is left out. A prompt promises no company, no welcome and no safety.
@@ -1386,6 +1388,21 @@ festival, and both look the same.
 - It ends. After the last pick come the mark and "That's all of them.", with nothing to load under it.
 - Picks that have started or are no longer listed are left out, and one line in `app-muted` says how many. With none left the page says the picks are
   over, that they have started or are no longer listed, and offers what is on now. It names no other reason, because it knows none.
+
+A holiday break. For three or more days off in a row the app says what is on in the city on those days. The breaks are in
+`packages/contract/holidays.ts`, and after the last one nothing shows.
+
+- Home has one card for it from 14 days before the first day until the break ends, only with 3 or more events in it (`HolidayCard`). It is the
+  same printed slip as the picks' card (`Slip`), with "In Hyderabad for Sankranti?" as its title and "6 things are on, Thu 14 to Sun 17
+  Jan." in `meta`. Nobody chose these events by hand, so the mark does not sign it: a city on a raised disc stands there. It has no light of its own.
+- It stands where a collection's card stands, after the first event and the prompts. On an empty list it stands under them too. It shows
+  and hides by the rule of the picks' card, and waits like it, so the list never moves under a thumb. While a collection's card with a day in the break shows,
+  this one does not.
+- A tap puts the break on the filter, for the whole city and with nothing else chosen, so the list holds as many events as the card says.
+- The card never says how many people stay or leave, and has no word about how staying feels.
+- An event page on one of those days has one line in `body` and `app-muted` right under the date band and the host, from 21 days before: "This is during the
+  Sankranti break. Check with the host that it is on." Without a WhatsApp or Instagram way to the host it ends "Check the listing before you
+  go." Many regular events pause for a holiday and we do not know which. An event that has started or was called off has no such line.
 
 Places. Somewhere to go alone on any day: a walk, a lake, a museum. A place is no event, so it has no date band, no ticket and no Book.
 Nobody on the team claims to have been there, so nothing on it reads as a visit, a review or a tip.
@@ -1709,6 +1726,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 a holiday break: one more choice under When, a card on Home and a line on the event page (Mobile app, A holiday break).
 - 2026-12-28 when will you leave: one time to move under the ticket stub, for someone with a plan, and `roll` joins the motion table (Mobile app, When will you leave).
 - 2026-12-28 places: a row on Home, the places screen and a place's page in the app, and `/places` on the site (Mobile app, Places).
 - 2026-12-28 what the evening is like: food, drinks and taking part on the event and host pages, and "How to find them", lit above the ticket stub on the day (Mobile app, What the evening is like).

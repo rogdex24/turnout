@@ -1,7 +1,7 @@
 import type { Edition } from "@turnout/contract/editions";
-import { homeEditions, itemsToCome } from "./editions";
+import { duringBreak, holidayCard, homeBreak, homeEditions, itemsToCome } from "./editions";
 import { eventFixture } from "./eventFixture";
-import { ANYTHING, type Kept, THIS_WEEKEND } from "./homeFilters";
+import { ANYTHING, countOf, type HomeFilters, type Kept, THIS_WEEKEND, TRADE_TAG, upcoming } from "./homeFilters";
 
 const at = (local: string) => Date.parse(`${local}:00+05:30`);
 const NOW = at("2026-10-30T09:00");
@@ -98,5 +98,68 @@ describe("homeEditions", () => {
     expect(titles(NOW, { ...opened, areas: ["madhapur"] }, remembered)).toEqual([]);
     expect(titles(NOW, { ...opened, price: "free" }, remembered)).toEqual([]);
     expect(titles(NOW, { ...opened, kinds: ["music"] }, remembered)).toEqual([]);
+  });
+});
+
+describe("homeBreak", () => {
+  const event = (id: string, local: string, tags: string[] = []) => eventFixture({ id, tags, starts_at_local: `${local}:00+05:30` });
+  const EVENTS = [
+    event("before", "2027-01-13T19:00"),
+    event("kites", "2027-01-14T11:00"),
+    event("comedy", "2027-01-15T19:30"),
+    event("songs", "2027-01-16T19:00"),
+    event("talk", "2027-01-17T18:00"),
+    event("fair", "2027-01-16T10:00", [TRADE_TAG]),
+    event("after", "2027-01-18T19:00"),
+  ];
+  const SANKRANTI = "sankranti-2027";
+  const card = (
+    local: string,
+    { events = EVENTS, filters = ANYTHING, remembered = ANYTHING as Kept, cards = [] as ReturnType<typeof homeEditions> } = {},
+  ) => homeBreak(upcoming(events, at(local)), cards, filters, remembered, at(local));
+
+  it("shows from 14 days before until fewer than three are left", () => {
+    expect(card("2026-12-30T23:59")).toBeNull();
+    expect(card("2026-12-31T00:00")).toBe(SANKRANTI);
+    expect(card("2027-01-14T11:00")).toBe(SANKRANTI);
+    expect(card("2027-01-15T19:30")).toBeNull();
+    expect(card("2027-01-18T00:00")).toBeNull();
+  });
+
+  it("counts neither trade fairs nor the days around it", () => {
+    const few = EVENTS.filter(({ id }) => id !== "kites" && id !== "talk");
+    expect(card("2027-01-02T09:00", { events: few })).toBeNull();
+  });
+
+  it("shows only while Home is as it opens", () => {
+    const now = "2027-01-02T09:00";
+    for (const when of ["weekend", "week", "any"]) expect(card(now, { filters: { ...ANYTHING, when } })).toBe(SANKRANTI);
+    const own: Partial<HomeFilters>[] = [
+      { when: "today" },
+      { when: SANKRANTI },
+      { part: "evening" },
+      { areas: ["madhapur"] },
+      { kinds: ["music"] },
+    ];
+    for (const change of own) expect(card(now, { filters: { ...ANYTHING, ...change } })).toBeNull();
+    const remembered: Kept = { areas: ["kondapur"], price: "low" };
+    expect(card(now, { filters: { ...THIS_WEEKEND, ...remembered }, remembered })).toBe(SANKRANTI);
+  });
+
+  it("leaves its place to a collection with a day in the break, and to no other card", () => {
+    const now = "2027-01-02T09:00";
+    const facts = { slug: "kite-days", title: "Kite days", weekly: false, first_day: "2027-01-13", last_day: "2027-01-15" };
+    expect(card(now, { cards: [facts] })).toBeNull();
+    expect(card(now, { cards: [{ ...facts, weekly: true }] })).toBe(SANKRANTI);
+    expect(card(now, { cards: [{ ...facts, last_day: "2027-01-13" }] })).toBe(SANKRANTI);
+  });
+
+  it("says what a tap lists, and starts today once the break has begun", () => {
+    const facts = (local: string) => holidayCard(SANKRANTI, upcoming(EVENTS, at(local)), at(local));
+    expect(facts("2027-01-02T09:00")).toEqual({ slug: SANKRANTI, name: "Sankranti", count: 4, from: "2027-01-14", to: "2027-01-17" });
+    expect(facts("2027-01-16T09:00")).toMatchObject({ count: 2, from: "2027-01-16" });
+    expect(countOf(upcoming(EVENTS, at("2027-01-16T09:00")), duringBreak(SANKRANTI), at("2027-01-16T09:00"))).toBe(2);
+    expect(facts("2027-01-18T00:00")).toBeNull();
+    expect(holidayCard(null, [], NOW)).toBeNull();
   });
 });

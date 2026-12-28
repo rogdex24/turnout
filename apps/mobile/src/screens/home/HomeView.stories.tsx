@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { collectionFixture, editionFixture } from "@/api/editionFixtures";
-import { EVENTS, eventFixture, FIXTURE_NOW } from "@/api/eventFixtures";
+import { BREAK_EVENTS, BREAK_NOW, EVENTS, eventFixture, FIXTURE_NOW } from "@/api/eventFixtures";
 import { ANYTHING, type HomeFilters, openingFilters, THIS_WEEKEND, TRADE_TAG, upcoming, WEST } from "@/model/homeFilters";
 import { Matrix } from "@/ui/storybook/Matrix";
 import { FilterSheet, type FilterSheetProps } from "./FilterSheet";
@@ -53,6 +53,12 @@ export const Picks: Story = {
   render: framed({ filters: THIS_WEEKEND, opening: { filters: THIS_WEEKEND, few: null }, editions: [editionFixture()] }),
 };
 export const PicksAndCollection: Story = { render: framed({ editions: [editionFixture(), collectionFixture()] }) };
+const onBreak = upcoming(BREAK_EVENTS, BREAK_NOW);
+/** The card of a holiday break, 12 days before it, and the list a tap on it brings. */
+export const HolidayBreak: Story = { render: framed({ list: { status: "ready", events: onBreak }, now: BREAK_NOW }) };
+export const HolidayBreakChosen: Story = {
+  render: framed({ list: { status: "ready", events: onBreak }, now: BREAK_NOW, filters: { ...ANYTHING, when: "sankranti-2027" } }),
+};
 /** The way to the places at the end of the prompts, and on its own where there are none. */
 export const Places: Story = { render: framed({ places: true }) };
 export const PlacesOnly: Story = { render: framed({ list: ready([]), places: true }) };
@@ -89,6 +95,7 @@ const sheet = (props: Partial<FilterSheetProps>): Story => ({
   ),
 });
 export const Sheet = sheet({});
+export const SheetHoliday = sheet({ events: onBreak, now: BREAK_NOW, filters: { ...ANYTHING, when: "sankranti-2027" } });
 export const SheetChosen = sheet({
   filters: { ...ANYTHING, when: "weekend", part: "evening", areas: ["banjara-hills"], kinds: ["comedy"], price: "low" },
 });

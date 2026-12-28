@@ -1,7 +1,9 @@
+import { findBreak } from "@turnout/contract/holidays";
 import { findTag } from "@turnout/contract/tags";
 import { areaLabel } from "@/model/eventList";
-import { formatEventDay } from "@/model/eventTime";
-import { type Field, type HomeFilters, isWest, LOW_PRICE, NEAR_RADIUS_KM, type Part, type Price, WHENS } from "@/model/homeFilters";
+import { formatEventDay, parseLocal } from "@/model/eventTime";
+import { type Field, type HomeFilters, isWest, LOW_PRICE, NEAR_RADIUS_KM, type Part, type Price } from "@/model/homeFilters";
+import { holiday as holidayCopy } from "./holiday";
 
 const count = (events: number) => (events === 1 ? "1 event" : `${events} events`);
 
@@ -48,11 +50,12 @@ export const filterCopy = {
   show: (events: number) => (events === 0 ? "No events" : `Show ${count(events)}`),
 } as const;
 
-export const isDay = (when: string) => !(WHENS as readonly string[]).includes(when);
+export const isDay = (when: string) => parseLocal(when) !== null;
 
-/** "This weekend", "Tonight", "Sat 12 Dec", "Next 7 days, evenings". */
+/** "This weekend", "Tonight", "Sat 12 Dec", "Next 7 days, evenings", "Sankranti break". */
 export function whenWords({ when, part }: Pick<HomeFilters, "when" | "part">): string {
-  const base = isDay(when) ? formatEventDay(when) : (filterCopy.whens[when] ?? when);
+  const holiday = findBreak(when);
+  const base = isDay(when) ? formatEventDay(when) : holiday ? holidayCopy.name(holiday.name) : (filterCopy.whens[when] ?? when);
   if (part === null) return base;
   if (when === "today") return part === "evening" ? "Tonight" : `This ${part}`;
   return when === "tomorrow" || isDay(when) ? `${base} ${part}` : `${base}, ${part}s`;

@@ -11,7 +11,7 @@ import { fieldWords } from "@/copy/filters";
 import { home } from "@/copy/home";
 import { search } from "@/copy/search";
 import { kmTo } from "@/model/distance";
-import { homeEditions } from "@/model/editions";
+import { duringBreak, holidayCard, homeBreak, homeEditions } from "@/model/editions";
 import { formatEventDay } from "@/model/eventTime";
 import {
   ANYTHING,
@@ -46,6 +46,7 @@ import { EditionCard } from "./EditionCard";
 import { EventTileRow, FeaturedCard, MoreHere } from "./EventCard";
 import { FilterControl, Prompts } from "./FilterControl";
 import { FilterSheet, type NearState } from "./FilterSheet";
+import { HolidayCard } from "./HolidayCard";
 import { homeLightX } from "./homeLight";
 import { LIGHT_GONE, TabFade, TopEdge, TopLight } from "./TopLight";
 import { useWave, WaveRow } from "./wave";
@@ -186,9 +187,19 @@ export function HomeView(props: HomeViewProps) {
   const free = list.status !== "ready" || !up || away || !focused || props.refreshing;
   const places = useHeld(props.places, free, shown);
   const editions = homeEditions(useHeld(props.editions, free, shown) ?? NO_EDITIONS, filters, props.remembered, now);
+  // Held by its slug, so events that start or end while the rows are in view do not take the card in or out. Its count is always today's.
+  const holiday = useHeld(homeBreak(events, editions, filters, props.remembered, now), free, shown);
   const { items, hidden } =
     list.status === "ready"
-      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), places, editions, opened, tradeOpen })
+      ? homeItems(matching(events, filters, now), {
+          now,
+          prompts: promptsFor(events, filters, now),
+          places,
+          editions,
+          holiday: holidayCard(holiday, events, now),
+          opened,
+          tradeOpen,
+        })
       : { items: [], hidden: new Map<string, number>() };
   const head = useWave({ on: "header", settled, delay: openingMs() });
   const rows = useWave({ on: shown, settled, ready: list.status !== "loading", delay: openingMs() + ROWS_AFTER_MS });
@@ -272,6 +283,19 @@ export function HomeView(props: HomeViewProps) {
       return (
         <View className="pb-1 pt-3">
           <EditionCard edition={item.edition} onPress={props.onOpenPicks} />
+        </View>
+      );
+    }
+    if (item.kind === "holiday") {
+      return (
+        <View className="pb-1 pt-3">
+          <HolidayCard
+            holiday={item.holiday}
+            onPress={(slug) => {
+              moments.selection();
+              change(duringBreak(slug), {});
+            }}
+          />
         </View>
       );
     }

@@ -1,5 +1,6 @@
 import {
   eventStarted,
+  formatDayRange,
   formatEventDay,
   formatEventShort,
   formatEventTime,
@@ -131,5 +132,15 @@ describe("eventStarted", () => {
   });
   it("treats a time it cannot read as not started, so Book and Save stay", () => {
     expect(eventStarted({ starts_at: null, starts_at_local: "soon" }, at("2030-01-01T00:00:00Z"))).toBe(false);
+  });
+});
+
+describe("formatDayRange", () => {
+  it("names the month once, both when they differ, and one day alone", () => {
+    expect(formatDayRange("2027-01-14", "2027-01-17")).toBe("Thu 14 to Sun 17 Jan");
+    expect(formatDayRange("2027-01-14", "2027-01-17", false)).toBe("14 to 17 Jan");
+    expect(formatDayRange("2027-07-31", "2027-08-02")).toBe("Sat 31 Jul to Mon 2 Aug");
+    expect(formatDayRange("2027-01-17", "2027-01-17")).toBe("Sun 17 Jan");
+    expect(formatDayRange("2027-01-17", "2027-01-17", false)).toBe("17 Jan");
   });
 });

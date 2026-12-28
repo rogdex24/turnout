@@ -13,6 +13,8 @@ it.each<[string, Partial<HomeFilters>]>([
   ["Tomorrow evening, in Kondapur", { when: "tomorrow", part: "evening", areas: ["kondapur"] }],
   ["Next 7 days, evenings, in Kondapur and LB Nagar", { when: "week", part: "evening", areas: ["kondapur", "lb-nagar"] }],
   ["Sat 7 Nov afternoon, in 3 areas", { when: "2026-11-07", part: "afternoon", areas: ["uppal", "alwal", "kondapur"] }],
+  ["Sankranti break, anywhere", { when: "sankranti-2027" }],
+  ["Sankranti break, evenings, in Kondapur", { when: "sankranti-2027", part: "evening", areas: ["kondapur"] }],
   ["Any date, around Kondapur and Gachibowli", { when: "any", areas: [...WEST].reverse() }],
 ])("%s", (words, filters) => {
   expect(line(filters)).toBe(words);

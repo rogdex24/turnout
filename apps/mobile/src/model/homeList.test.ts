@@ -48,6 +48,14 @@ describe("homeItems", () => {
     expect(homeItems([], { ...options, editions }).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
   });
 
+  it("puts the holiday break after the prompts and the other picks, and under an empty list too", () => {
+    const holiday = { slug: "sankranti-2027", name: "Sankranti", count: 6, from: "2027-01-14", to: "2027-01-17" };
+    const lamps = { slug: "lamps", title: "", weekly: false, first_day: "2026-10-30", last_day: "2026-11-01" };
+    const { items } = homeItems(upcoming(EVENTS, NOW), { ...options, editions: [lamps], holiday });
+    expect(items.slice(2, 5).map((item) => item.key)).toEqual(["prompts", "edition-lamps", "holiday-sankranti-2027"]);
+    expect(homeItems([], { ...options, holiday }).items.map((item) => item.kind)).toEqual(["empty", "prompts", "holiday"]);
+  });
+
   it("says so when nothing matches, and still offers the prompts", () => {
     expect(homeItems([], options).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
   });

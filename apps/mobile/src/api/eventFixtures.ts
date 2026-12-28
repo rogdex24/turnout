@@ -70,6 +70,12 @@ export const EVENTS: ApiEvent[] = [
   }),
 ];
 
+/** A morning 12 days before the Sankranti break of 2027, and the same five spread over the break. */
+export const BREAK_NOW = Date.parse("2027-01-02T09:00:00+05:30");
+export const BREAK_EVENTS = EVENTS.map(({ starts_at, ...event }, index) =>
+  eventFixture({ ...event, starts_at_local: `2027-01-${14 + Math.min(index, 3)}${event.starts_at_local.slice(10)}` }),
+);
+
 /** The same five a lifetime later, for a test on the real clock: Home shows only what is still to come. */
 export const COMING_EVENTS = EVENTS.map(({ starts_at, ...event }) =>
   eventFixture({ ...event, starts_at_local: event.starts_at_local.replace("2026", "2094") }),

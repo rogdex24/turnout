@@ -76,6 +76,8 @@ export interface EventViewProps {
   today?: boolean;
   /** What moved since the person heard of the event, or null. */
   change?: EventChange | null;
+  /** The event falls in a holiday break: that it may be off, and where to check. */
+  holiday?: string | null;
   /** "Checked today": when the source last printed the event, or null. */
   checked?: string | null;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
@@ -384,6 +386,7 @@ function EventPage({
 type DetailsProps = Pick<
   EventViewProps,
   | "change"
+  | "holiday"
   | "checked"
   | "started"
   | "today"
@@ -445,6 +448,13 @@ function ToTicket({ event, ticket, ...props }: DetailsProps & { ticket: ReactNod
   return (
     <>
       {props.change && !props.started ? <Changed change={props.change} /> : null}
+      {props.holiday && !props.started ? (
+        <Section testID="event-holiday">
+          <Text variant="body" className="text-muted">
+            {props.holiday}
+          </Text>
+        </Section>
+      ) : null}
       {event.series ? (
         <Section className="gap-2">
           <View className="flex-row items-center gap-3" testID="event-repeats">
@@ -495,7 +505,7 @@ function AfterTicket({ event, ...props }: DetailsProps) {
   );
 }
 
-/** The event page: poster, date band, host, tags, how to find the host on the day, ticket stub with Book (or "I'm coming") and Save, when to leave, getting home, the going-alone notes, reviews and the credit. */
+/** The event page: poster, date band, host, that a holiday break is on, tags, how to find the host on the day, ticket stub with Book (or "I'm coming") and Save, when to leave, getting home, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   const [first] = useState(detail.status);

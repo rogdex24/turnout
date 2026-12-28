@@ -22,6 +22,7 @@ export * from "./editions.js";
 export * from "./events.js";
 export * from "./geo.js";
 export * from "./gettingHome.js";
+export * from "./holidays.js";
 export * from "./hostLink.js";
 export * from "./metro.js";
 export * from "./places.js";

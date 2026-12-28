@@ -29,6 +29,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
 | When will you leave? | After saving, booking, "I'm coming" or "I'm going alone": agree a time to leave, and the phone says when it has come. Also "Add to calendar" | Built (app only; When will you leave, below) |
 | Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
+| Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
@@ -64,6 +65,17 @@ To build for launch, in order:
 
    A missed week simply shows no card. An event that is muted, delisted, moved out of the dates or started drops out by itself, and the title counts what is left. For a festival's gatherings, each host must have agreed to be listed first.
 7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure. A host with no booking page gets the same evidence from "I'm coming": show them the count first, and send names and numbers only once they want them and only for the people who agreed.
+
+## Staying for a holiday break
+
+On a long festival break many flatmates and colleagues go home. Somebody who moved here and stays can see what is on in the city on those days.
+
+- The breaks of 2027 are Sankranti (14 to 17 January), Good Friday (26 to 28 March), Jagjivan Ram Jayanti (3 to 5 April), Bonalu (31 July to 2 August), Dasara (7 to 10 October) and Deepavali (29 to 31 October). They come from the state's holiday list. 8 October is only an optional holiday, so some people work that day. Bakrid is left out, because its day is known only about ten days before.
+- The filter offers the break from 21 days before. Home shows its card from 14 days before, once 3 events are listed for those days. Trade fairs and job drives do not count.
+- We do not know which regular events pause for a holiday. So the event page says to check, and nothing says that an event is confirmed.
+- For a festival with gatherings of its own, make a collection on the admin's Picks page. Its card takes the place of this one.
+- Before a break, look at what is listed for those days in the admin and mute what is no event. Greetings and advertisements come in from the sources too, and the card counts them.
+- In December, add the breaks of the next year to `packages/contract/holidays.ts` and ship an update of the app. Without that the feature is silent after 31 October 2027.
 
 ## Places
 

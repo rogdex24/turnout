@@ -1,5 +1,6 @@
 import { CATEGORIES } from "@turnout/contract/category";
 import type { ApiEvent } from "@turnout/contract/events";
+import { findBreak } from "@turnout/contract/holidays";
 import { TAGS } from "@turnout/contract/tags";
 import { haversineMetres, type Point } from "./distance";
 import { istDate } from "./eventList";
@@ -11,7 +12,7 @@ export interface NearPlace extends Point {
 }
 
 export const WHENS = ["today", "tomorrow", "weekend", "week", "any"] as const;
-/** One of `WHENS`, or one IST day as `YYYY-MM-DD`. */
+/** One of `WHENS`, the slug of a holiday break, or one IST day as `YYYY-MM-DD`. */
 export type When = string;
 
 export const PARTS = ["morning", "afternoon", "evening"] as const;
@@ -104,6 +105,8 @@ function inWhen(when: When, now: number): (listed: Listed) => boolean {
     const { from, to } = weekRange(now);
     return ({ date }) => date >= from && date <= to;
   }
+  const holiday = findBreak(when);
+  if (holiday) return ({ date }) => date >= holiday.first_day && date <= holiday.last_day;
   const day = when === "today" ? istDate(now) : when === "tomorrow" ? istDate(now + DAY_MS) : when;
   return ({ date }) => date === day;
 }
