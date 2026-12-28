@@ -397,8 +397,9 @@ end is stored only when all of these hold. Otherwise it is null.
 - The card names one date. With "+ 2 more" the end is the last date's start.
 - The end is more than an hour after the start. One hour is the site's own filler.
 - The end is not 11:59 PM, which says a day and not a time.
-- The end is before noon of the next day. Or it is a fair: it starts before 5 PM,
-  closes later in the day than it opened, and lasts less than 7 days.
+- The end is less than 18 hours after the start and before noon of the next day. Or
+  it is a fair: it opens by noon, closes later in the day than it opened, and lasts
+  less than 7 days.
 
 `custom_params.merged_lookup` is a list of labels, the closest first. The first one
 in `LABEL_KINDS` is the kind of an event whose title and venue say nothing. Labels

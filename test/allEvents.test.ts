@@ -348,6 +348,7 @@ test("an end counts only when it can be the end of this occasion", () => {
 
   expect(end("2026-09-19T21:00")).toBe("2026-09-19T15:30:00.000Z");
   expect(end("2026-09-20T05:00")).toBe("2026-09-19T23:30:00.000Z"); // a party until the morning
+  expect(end("2026-09-20T01:00", fair, opens)).toBe("2026-09-19T19:30:00.000Z"); // a festival from morning to night
   expect(end("2026-09-21T20:00", fair, opens)).toBe("2026-09-21T14:30:00.000Z"); // a fair of three days
   for (const [localEnd, overrides, start] of [
     [null],
@@ -361,6 +362,10 @@ test("an end counts only when it can be the end of this occasion", () => {
     ["2026-09-19T21:00", { startsAtText: "Sat, 19 Sep \u2022 06:00 PM + 2 more" }],
     ["2026-09-19T21:00", {}, "2026-09-19T17:00"], // the list means another start than the card
     ["2026-09-19T21:00", {}, "2026-09-19T12:30"], // as if the epochs were real ones
+    ["2026-09-20T10:00", fair, opens], // the second morning of a workshop
+    ["2026-09-20T09:00", fair, opens],
+    ["2026-09-20T17:00", { startsAtText: "Sat, 19 Sep \u2022 03:00 PM" }, "2026-09-19T15:00"], // a matinee on two days
+    ["2026-09-21T18:00", { startsAtText: "Sat, 19 Sep \u2022 04:00 PM" }, "2026-09-19T16:00"],
     ["2026-09-26T10:00", fair, opens],
     ["2026-09-26T20:00", fair, opens], // more than a week
   ] as [string | null, Partial<AllEventsRawEvent>?, string?][]) {

@@ -281,7 +281,7 @@ export function LeaveTime({ event }: { event: ApiEventDetail }) {
   // Often enough that a time which has just gone by is not offered.
   const now = useNow(5_000);
 
-  const start = leaveStart(event);
+  const start = leaveStart(event, stored);
   // A time that is set stays up while a read is missing, as offline: the phone still holds its reminder.
   const planned = enabled && (hasPlan(event.id, { saves, alone, booking, rsvp }) ?? stored !== undefined);
   const card = planned && event.status !== "called_off" ? leaveCard(start, stored, now) : null;

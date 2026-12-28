@@ -25,6 +25,12 @@ describe("the start someone can leave for", () => {
     ["it goes on for days", event("2026-10-30T16:00:00+05:30", { ends_at: "2026-10-31T13:00:00+05:30" })],
     ["the time cannot be read", event("soon")],
   ])("is none when %s", (_why, given) => expect(leaveStart(given)).toBeNull());
+
+  it("holds for a time already set when the listing later says the event goes on for days, and not for another start", () => {
+    const fair = event("2026-10-30T20:00:00+05:30", { ends_at: "2026-11-01T20:00:00+05:30" });
+    expect(leaveStart(fair, { start: EIGHT, at: EIGHT - 1 })).toBe(EIGHT);
+    expect(leaveStart(fair, { start: EIGHT + 1, at: EIGHT - 1 })).toBeNull();
+  });
 });
 
 describe("the times offered", () => {

@@ -1395,8 +1395,10 @@ AllEvents gave 120 of the 151 listings of 2026-12-24, and we threw away the end 
 - **The six we drop would each have said something false or unproven.** A marathon from 5 to 6 AM, a conference from 7 to 8 AM and a talk of one hour: one
   hour is what stands there when nobody gave an end. A food fest of three days that ends its first day at 11:59 PM. A tour whose end is its second
   show, a week later. An education fair whose card we read wrongly (below). A real event of one hour loses its end too. We accept that.
-- **An end days later is kept for a fair only.** It opens by day and closes later than it opened. An evening with an end days later is a run of
-  shows, and the end would say that one evening lasts all week.
+- **An end days later is kept for a fair only.** It opens by noon and closes later than it opened. The fairs and fests of the test page open between
+  10 AM and noon, its stand-up from 3 PM on. A show with an end days later is a run of shows, and the end would say that one show lasts all week. A second
+  morning is a run too, so an end on another day counts as one occasion only within 18 hours. We cannot tell a workshop or a play on two days,
+  11 AM and then 4 PM, from a fair, and that end is kept.
 - **The labels speak last, through a short list.** Kinds were written down by hand first, then compared:
 
   | Rule | `other` | Wrong |
@@ -1417,7 +1419,8 @@ AllEvents gave 120 of the 151 listings of 2026-12-24, and we threw away the end 
   the start and the place only, so members hear nothing (`test/allEvents.test.ts`).
 - **What an end changes.** Reviews open, "I'm going alone" closes and booking clicks stop counting at the listed end instead of 3 hours after the start. The
   getting home lines can say that the metro will have stopped. The calendar and the shared plan carry the end. A fair of several days has no "When will
-  you leave?", keeps its page and its "how to find them" until its last day, and is asked about after that day.
+  you leave?", but a time somebody has set for its start stays with its reminder. It has no getting home card either: `gettingHome` now asks that an event
+  which starts by day ends the same night, so a fair that closes at 9 PM on Sunday says nothing on Friday morning. It keeps its page and its "how to find them" until its last day, and is asked about after that day.
 - **Known fault, not touched here.** A featured event is on the page twice, and `findCardBlock` finds the copy with no date first, so the event gets the start of
   the first card in the list, and its price when it has one. On the test page the education fair of 12 September reads as 19 September, 6 PM. Its end is dropped because the starts disagree.
 

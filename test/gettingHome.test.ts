@@ -79,8 +79,10 @@ describe("when it speaks", () => {
     expect(say("soon")).toBeNull();
   });
 
-  test("a summit of two days that ends by day says nothing", () => {
+  test("a fair or summit of several days that opens by day says nothing, however late its last day closes", () => {
     expect(say(ist("09:00"), ist("18:00", "2027-01-03"))).toBeNull();
+    expect(say(ist("11:00"), ist("21:00", "2027-01-04"))).toBeNull();
+    expect(say(ist("10:00"), ist("23:30", "2027-01-03"))).toBeNull();
   });
 });
 
@@ -134,7 +136,6 @@ describe("near a station", () => {
 
   test("an end on another day, or before the start, is not read as tonight's", () => {
     expect(texts(say(ist("20:00"), ist("06:00", "2027-01-03")))?.at(-1)).toBe("This goes on into another day.");
-    expect(texts(say(ist("10:00"), ist("23:30", "2027-01-03")))?.at(-1)).toBe("This goes on into another day.");
     expect(texts(say(ist("20:00"), ist("20:00")))?.at(-1)).toBe("End time not listed.");
   });
 });

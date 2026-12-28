@@ -22,11 +22,15 @@ export interface Leave {
 
 /**
  * The start someone can leave for, or null: only the day is known, or the event goes on past noon of the next day. A party that ends at
- * five in the morning is still one evening.
+ * five in the morning is still one evening. A time already set for this start holds when the listing gains such an end later.
  */
-export function leaveStart(event: Pick<ApiEvent, "is_all_day" | "starts_at" | "starts_at_local" | "ends_at">): number | null {
+export function leaveStart(
+  event: Pick<ApiEvent, "is_all_day" | "starts_at" | "starts_at_local" | "ends_at">,
+  stored?: Leave,
+): number | null {
   const start = Date.parse(event.starts_at ?? event.starts_at_local);
   if (Number.isNaN(start) || dayOnly(event)) return null;
+  if (stored?.start === start) return start;
   const nextNoon = Date.parse(`${event.starts_at_local.slice(0, 10)}T00:00:00+05:30`) + 36 * HOUR;
   return Date.parse(event.ends_at ?? "") >= nextNoon ? null : start;
 }

@@ -288,8 +288,10 @@ export function parsePrice(priceText: string | null): { priceMin: number | null;
 }
 
 const HOUR_MS = 3_600_000;
-/** An event that starts at 5 PM or later is an evening, and an evening does not last for days. */
-const EVENING_FROM = 17 * HOUR_MS;
+/** A party until the morning is shorter than this. A second morning of the same workshop starts later than this. */
+const MAX_OCCASION = 18 * HOUR_MS;
+/** The fairs and fests of several days on the test page open between 10 AM and noon, its stand-up from 3 PM on. */
+const FAIR_OPENS_BY = 12 * HOUR_MS;
 const MAX_FAIR = 7 * DAY_MS;
 
 /**
@@ -311,9 +313,10 @@ function readEndsAt(raw: AllEventsRawEvent, startsAt: string): string | null {
   if (clock(end) >= DAY_MS - 60_000) return null;
 
   const nextNoon = start - clock(start) + 1.5 * DAY_MS;
-  // Days later it is the closing time of a fair, which opens by day and closes later than it opens. Else it is the last of several evenings.
-  const isFair = clock(start) < EVENING_FROM && clock(end) > clock(start) && end - start < MAX_FAIR;
-  return end < nextNoon || isFair ? new Date(end - IST_OFFSET_MS).toISOString() : null;
+  const isOneOccasion = end < nextNoon && end - start < MAX_OCCASION;
+  // Later than that it is the closing time of a fair, which opens by noon and closes later than it opens. Else it is the last of several shows.
+  const isFair = clock(start) <= FAIR_OPENS_BY && clock(end) > clock(start) && end - start < MAX_FAIR;
+  return isOneOccasion || isFair ? new Date(end - IST_OFFSET_MS).toISOString() : null;
 }
 
 /** The first label that names a kind. */

@@ -177,6 +177,17 @@ it("says that the start changed, and asks again from the new start", async () =>
   expect(value()).toBe("8:15 PM");
 });
 
+it("keeps a time that is set when the event turns out to go on for days, until it is removed", async () => {
+  const app = await open("saved", { stored: { start: START, at: at("2026-10-30T19:15") } });
+  await screen.findByText("You leave at 7:15 PM");
+  await app.update(eventDetailFixture({ ends_at: "2026-11-01T14:30:00.000Z" }));
+  await settle();
+  expect(screen.getByText("You leave at 7:15 PM")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText(copy.removeLabel));
+  await waitFor(() => expect(screen.queryByTestId("leave-time")).toBeNull());
+  expect(app.leave()).toBeUndefined();
+});
+
 it("names the day for an event just after midnight", async () => {
   await open("saved", { event: eventDetailFixture(starts("2026-10-31T00:15:00+05:30")) });
   await screen.findByText(copy.question);
