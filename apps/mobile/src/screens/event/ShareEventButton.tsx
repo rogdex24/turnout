@@ -2,14 +2,14 @@ import type { ApiEvent } from "@turnout/contract/events";
 import { springs } from "@turnout/design-tokens";
 import { ShareNetwork } from "phosphor-react-native";
 import { useState } from "react";
-import { Share } from "react-native";
+import { Platform, Share } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
 import { telemetry } from "@/analytics";
 import { appLinkHost } from "@/api/nativeIntent";
 import { event as copy } from "@/copy/event";
 import { formatEventWhen } from "@/model/eventTime";
 import { eventShareUrl } from "@/model/linking";
-import { type ShareDraft, shareDrafts } from "@/model/shareDrafts";
+import { type ShareDraft, shareDrafts, type WrittenDraft } from "@/model/shareDrafts";
 import { useDeps } from "@/providers/AppProviders";
 import { IconButton } from "@/ui/primitives/IconButton";
 import { ShareSheet } from "./ShareSheet";
@@ -20,27 +20,26 @@ import { ShareSheet } from "./ShareSheet";
  */
 export function ShareEventButton({ event }: { event: ApiEvent }) {
   const { prefs } = useDeps();
-  /** When Share was pressed, while the sheet is open. The messages are read at that moment, so they do not change under the person. */
-  const [openedAt, setOpenedAt] = useState<number | null>(null);
+  /** The messages as they were when Share was pressed, while the sheet is open: fresher facts do not change them under the person. */
+  const [open, setOpen] = useState<{ drafts: Record<WrittenDraft, string>; link: string } | null>(null);
   const still = useReducedMotion();
   const held = useSharedValue(0);
   const lift = useAnimatedStyle(() => ({
     transform: still ? [] : [{ translateY: -7 * held.get() }, { rotate: `${8 * held.get()}deg` }, { scale: 1 + 0.12 * held.get() }],
   }));
-  const url = eventShareUrl(event.id, appLinkHost(), event.url);
-  const link = copy.shareMessage(event.title, formatEventWhen(event.starts_at_local), url);
-  const draftsAt = (now: number) => shareDrafts(event, url, now, copy.send);
-  const drafts = openedAt === null ? null : draftsAt(openedAt);
 
   const send = async (draft: ShareDraft, message: string) => {
     const result = await Share.share({ message }).catch(() => null);
     const went = result?.action === Share.sharedAction;
     if (went) telemetry(prefs).track("event_shared", { event_id: event.id, draft });
-    return went;
+    // Android says "shared" as its menu opens, before anything is picked, so there the sheet keeps the person's words.
+    return went && Platform.OS !== "android";
   };
   const press = () => {
-    const now = Date.now();
-    if (draftsAt(now)) setOpenedAt(now);
+    const url = eventShareUrl(event.id, appLinkHost(), event.url);
+    const link = copy.shareMessage(event.title, formatEventWhen(event.starts_at_local), url);
+    const drafts = shareDrafts(event, url, Date.now(), copy.send);
+    if (drafts) setOpen({ drafts, link });
     else void send("link", link);
   };
   return (
@@ -56,7 +55,7 @@ export function ShareEventButton({ event }: { event: ApiEvent }) {
           testID="share-event"
         />
       </Animated.View>
-      {drafts ? <ShareSheet drafts={drafts} link={link} onSend={send} onClose={() => setOpenedAt(null)} /> : null}
+      {open ? <ShareSheet drafts={open.drafts} link={open.link} onSend={send} onClose={() => setOpen(null)} /> : null}
     </>
   );
 }

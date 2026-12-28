@@ -21,18 +21,16 @@ export interface ShareSheetProps {
   drafts: Record<WrittenDraft, string>;
   /** The message as today's Share sends it. */
   link: string;
-  /** The message that is on when the sheet opens. */
-  first?: WrittenDraft;
-  /** Hands the message to the phone's share menu. True when it went, and then the sheet goes too. */
+  /** Hands the message to the phone's share menu. True when we know it went, and then the sheet goes too. */
   onSend: (draft: ShareDraft, message: string) => Promise<boolean>;
   onClose: () => void;
 }
 
 /** What goes out about an event, read and changed before it goes: the plan, a question for someone to come along, or just the link. */
-export function ShareSheet({ drafts, link, first = "plan", onSend, onClose }: ShareSheetProps) {
+export function ShareSheet({ drafts, link, onSend, onClose }: ShareSheetProps) {
   const { height } = useWindowDimensions();
   const foot = useLiftFoot();
-  const [draft, setDraft] = useState<WrittenDraft>(first);
+  const [draft, setDraft] = useState<WrittenDraft>("plan");
   const [edits, setEdits] = useState<Partial<Record<WrittenDraft, string>>>({});
   const [typing, setTyping] = useState(false);
   const [sending, setSending] = useState(false);

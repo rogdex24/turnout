@@ -1,7 +1,7 @@
 import { motion, springs } from "@turnout/design-tokens";
 import { CaretLeft } from "phosphor-react-native";
 import { type ReactNode, useEffect } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, useWindowDimensions, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Modal, Pressable, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -38,7 +38,10 @@ export interface LiftSheetProps {
   title: string;
   /** Under the title. A drag on it moves the sheet too. */
   header?: ReactNode;
-  /** As tall as what it holds, and standing on the keyboard. Its foot pads itself by `useLiftFoot`. */
+  /**
+   * As tall as what it holds, and standing on the keyboard. Its foot pads itself by `useLiftFoot`. While the keyboard is up a press
+   * behind the sheet only puts that away, so it does not take what was typed with it.
+   */
   short?: boolean;
   /** The sheet is on an inner page: a back button stands before the title, and the system's back does the same. */
   onBack?: () => void;
@@ -105,7 +108,7 @@ export function LiftSheet({ title, header, short = false, onBack, onClose, testI
             accessibilityRole="button"
             accessibilityLabel={common.close}
             className="flex-1"
-            onPress={close}
+            onPress={() => (short && Keyboard.isVisible() ? Keyboard.dismiss() : close())}
             testID={`${testID}-scrim`}
           />
         </Animated.View>

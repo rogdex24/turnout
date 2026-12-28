@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { Keyboard, StyleSheet } from "react-native";
 import { event } from "@/copy/event";
 import { ShareSheet } from "./ShareSheet";
 
@@ -55,6 +55,22 @@ describe("ShareSheet", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByTestId("share-send")).toBeEnabled();
+  });
+
+  it("puts the keyboard away on a press behind it, and closes on the next one", async () => {
+    const visible = jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+    const dismiss = jest.spyOn(Keyboard, "dismiss").mockImplementation(() => undefined);
+    const { onClose } = await draw();
+    await fireEvent.changeText(field(), "My plan");
+    await fireEvent.press(screen.getByTestId("share-scrim"));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field()).toHaveDisplayValue("My plan");
+    visible.mockReturnValue(false);
+    await fireEvent.press(screen.getByTestId("share-scrim"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    visible.mockRestore();
+    dismiss.mockRestore();
   });
 
   it("holds the field to a quarter of the window while the person types, and to its tallest message", async () => {

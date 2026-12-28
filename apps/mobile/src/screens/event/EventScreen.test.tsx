@@ -1,7 +1,7 @@
 import { dehydrate } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { openBrowserAsync } from "expo-web-browser";
-import { Linking, Share } from "react-native";
+import { Linking, Platform, Share } from "react-native";
 import { savedFromEvent } from "@/api/activity";
 import { eventDetailFixture, eventFixture, eventPage } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
@@ -451,6 +451,34 @@ describe("EventScreen", () => {
     expect(screen.getByTestId("share-message").props.value).toBe("See you at eight");
     expect(screen.getByTestId("share-send")).toBeEnabled();
     share.mockRestore();
+  });
+
+  it("keeps the sheet and the person's words on Android, which says shared before anything is picked", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.changeText(screen.getByTestId("share-message"), "See you at eight");
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    os.restore();
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "plan" });
+    expect(screen.getByTestId("share-message").props.value).toBe("See you at eight");
+    expect(screen.getByTestId("share-send")).toBeEnabled();
+    share.mockRestore();
+  });
+
+  it("does not change or drop an open message when fresher facts arrive", async () => {
+    const app = await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    const before = screen.getByTestId("share-message").props.value;
+    await act(async () => {
+      app.queryClient.setQueryData(
+        queryKeys.eventDetail("monsoon-theory"),
+        eventDetailFixture({ title: "Moved Night", starts_at: "2026-10-28T14:30:00.000Z", starts_at_local: "2026-10-28T20:00:00+05:30" }),
+      );
+    });
+    expect(await screen.findByLabelText(/Moved Night/)).toBeOnTheScreen();
+    expect(screen.getByTestId("share-message").props.value).toBe(before);
   });
 
   it("sends the link at once when the event has begun", async () => {

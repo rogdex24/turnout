@@ -1389,8 +1389,10 @@ Sending an event. People talk an evening over on WhatsApp before they go. Share 
   may not be true, so Share sends the link at once, with no sheet.
 - The words on the sheet name nobody: they do not guess who gets the message, ask for permission or speak of safety.
 - An edit to one message is kept while the other is on, until the sheet closes. An empty message cannot be sent, and a line under the
-  field says what to do. The sheet stays when the person comes back from the phone's share menu without sending, where the phone tells
-  us so (iPhone only), and goes when the message went.
+  field says what to do. On iPhone the sheet goes when the message went, and stays when the person comes back from the share menu
+  without sending. Android does not say which it was, so there the sheet stays with the person's words until they close it.
+- While the keyboard is up, a tap behind the sheet only puts the keyboard away. The next one closes the sheet.
+- The messages are written when Share is pressed. Fresher facts that load while the sheet is open do not change them.
 - The new message fades in where the old one was (`swap`). The field keeps the height of the longest message, so the sheet does not jump.
 - The sheet is as tall as what it holds and stands on the keyboard. While the person types the field is at most a quarter of the window
   high and scrolls inside, so the field and Send are both in view. At large text sizes what is above the foot scrolls.
