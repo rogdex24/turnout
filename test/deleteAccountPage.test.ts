@@ -3,12 +3,12 @@ import { DELETION_ERASED, DELETION_KEPT } from "@turnout/contract/app/deletion";
 import { deleteAccount } from "../apps/mobile/src/copy/deleteAccount.js";
 import { nav } from "../apps/mobile/src/copy/nav.js";
 import { you } from "../apps/mobile/src/copy/you.js";
-import { openDb } from "../src/utils/openDb.js";
 import { siteResponse } from "../src/web/index.js";
+import { memoryDb } from "./helpers.js";
 
 const GRIEVANCE = { name: "A. Officer", address: "1 Example Road", email: "grievance@example.com", phone: "+1 202 555 0100" };
 const get = (path: string, options?: Parameters<typeof siteResponse>[3]) =>
-  siteResponse(openDb(":memory:"), new Request(`http://localhost${path}`), () => new Date(), options);
+  siteResponse(memoryDb(), new Request(`http://localhost${path}`), () => new Date(), options);
 // The page escapes quotes, so compare against the text as a browser would show it.
 const plain = (html: string) => html.replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 

@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { TERMS_SECTIONS, TERMS_VERSION } from "@turnout/contract/app/terms";
-import { openDb } from "../src/utils/openDb.js";
 import { siteResponse } from "../src/web/index.js";
+import { memoryDb } from "./helpers.js";
 
 const GRIEVANCE = { name: "A. Officer", address: "1 Example Road", email: "grievance@example.com", phone: "+1 202 555 0100" };
 const get = (path: string, options?: Parameters<typeof siteResponse>[3]) =>
-  siteResponse(openDb(":memory:"), new Request(`http://localhost${path}`), () => new Date(), options);
+  siteResponse(memoryDb(), new Request(`http://localhost${path}`), () => new Date(), options);
 // The page escapes quotes and angle brackets, so compare against the text as a browser would show it.
 const plain = (html: string) => html.replaceAll("&#x27;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
 const paragraphs = TERMS_SECTIONS.flatMap((section) => section.paragraphs);
