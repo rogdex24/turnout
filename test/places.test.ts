@@ -221,6 +221,21 @@ describe("the import", () => {
     expect(place(LAKE).photo).not.toBeNull();
   });
 
+  test("Wikimedia is told who asks, gets one more try after a 429, and is left alone after a second", async () => {
+    let answers = 0;
+    const slow = commons(() =>
+      answers++ === 0 ? new Response(null, { status: 429, headers: { "retry-after": "1" } }) : new Response(png(1500, 1000)),
+    );
+    expect(await run(FILE.slice(0, 1), slow.fetchImpl)).toMatchObject({ created: 1, withoutPhoto: 0 });
+    expect(new Headers(slow.calls[0]?.init.headers).get("user-agent")).toContain("contact:");
+
+    const refusing = commons(() => new Response(null, { status: 429 }));
+    const result = await run(FILE.slice(1, 4), refusing.fetchImpl);
+    expect(result).toMatchObject({ created: 2, withoutPhoto: 2 });
+    expect(refusing.calls).toHaveLength(2);
+    expect(result.lines[1]).toEndWith("Wikimedia asked us to slow down, run the import again later");
+  });
+
   test("a file with a fault writes nothing", async () => {
     const [lake] = FILE;
     for (const wrong of [

@@ -14,7 +14,7 @@ import {
   setPlacePhoto,
 } from "../catalog/cityPlace.js";
 import { isUsablePoint } from "../catalog/venue.js";
-import { type FetchLike, sleep } from "../utils/http.js";
+import { type FetchLike, sleep, USER_AGENT } from "../utils/http.js";
 import { reencodeJpeg } from "../utils/image.js";
 import type { ObjectStore } from "../utils/objectStore.js";
 
@@ -25,7 +25,8 @@ const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 const PHOTO_MAX_PIXELS = 40_000_000;
 const PHOTO_TIMEOUT_MS = 30_000;
 const PHOTO_EVERY_MS = 1000;
-const PHOTO_USER_AGENT = "city-places-import/1.0";
+/** Wikimedia's robot policy: wait as long as a 429 says. A longer wait than this is for the next run. */
+const PHOTO_MAX_WAIT_S = 60;
 
 const text = z.string().trim().min(1).max(PLACE_TEXT_MAX);
 const orNone = <T extends z.ZodType<string>>(schema: T) =>
@@ -148,18 +149,31 @@ export async function importPlaces(options: PlacesImportOptions): Promise<Places
   const fetchImpl: FetchLike = options.fetchImpl ?? ((input, init) => fetch(input, init));
   const result: PlacesImportResult = { created: 0, updated: 0, skipped: 0, withoutPhoto: 0 };
   let asked = false;
+  let refused = false;
 
   const download = async (file: string): Promise<Uint8Array> => {
     let status = 0;
     for (const url of commonsPhotoUrls(file)) {
+      if (refused) throw new Error("Wikimedia asked us to slow down, run the import again later");
       if (asked) await sleep(options.waitMs ?? PHOTO_EVERY_MS);
       asked = true;
-      const response = await fetchImpl(url, {
-        headers: { "user-agent": PHOTO_USER_AGENT, accept: "image/*" },
-        // Never to another host.
-        redirect: "error",
-        signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
-      });
+      // Its robot policy refuses a client that does not say who it is and how to reach them, as USER_AGENT does.
+      const ask = () =>
+        fetchImpl(url, {
+          headers: { "user-agent": USER_AGENT, accept: "image/*" },
+          // Never to another host.
+          redirect: "error",
+          signal: AbortSignal.timeout(PHOTO_TIMEOUT_MS),
+        });
+      let response = await ask();
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get("retry-after")) || 10;
+        if (seconds <= PHOTO_MAX_WAIT_S) {
+          await sleep(options.waitMs ?? seconds * 1000);
+          response = await ask();
+        }
+        refused = response.status === 429;
+      }
       if (response.ok) return readLimited(response);
       status = response.status;
       // Only a width that is not there sends us to the original. Told to slow down, a second request would be worse.

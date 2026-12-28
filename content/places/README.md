@@ -33,6 +33,6 @@ The file is a JSON array. Every field is required, an unknown one is refused, an
 Running it again is safe. A draft nobody has touched takes what the file says now. The words of a place the operator has saved or published are left as
 they are, and the import says so. The admin has no field for the photo and its credit, so a draft always takes the file's, and a published place takes
 them once it is unpublished. A photo that is already stored is not fetched again. One that failed, or whose file is gone from the store, is fetched at
-the next run, for an edited or a published place too. A draft that was deleted comes back while it is in the file.
+the next run, for an edited or a published place too. When Wikimedia asks us to slow down twice, the run stops asking for photos: run it again later. A draft that was deleted comes back while it is in the file.
 
 `test/places.test.ts` checks every JSON file here against the shape and the words we do not use.

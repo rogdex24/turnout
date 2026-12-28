@@ -1,0 +1,647 @@
+[
+  {
+    "qid": "Q1771696",
+    "name": "Charminar",
+    "kind": "heritage",
+    "line": "The four-minaret monument of 1591 at the centre of the Old City, with 54 steps up to its first floor.",
+    "line_sources": [
+      "https://hyderabad.telangana.gov.in/tourist-place/charminar/",
+      "https://telanganatoday.com/charminars-149-steps-a-journey-through-hyderabads-iconic-monument"
+    ],
+    "alone": "Climb the narrow stair, look down over the streets from the first floor, then walk on into Laad Bazaar.",
+    "heads_up": "The side facing Laad Bazaar is under scaffolding for repairs, expected to take about six months from December 2026.",
+    "official_url": "https://hyderabad.telangana.gov.in/tourist-place/charminar/",
+    "lat": 17.36161,
+    "lng": 78.47466,
+    "point_source": "wikidata",
+    "area": "charminar",
+    "photo": {
+      "commons_file": "A view of Charminar during sunrise.jpg",
+      "author": "iMahesh",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:A_view_of_Charminar_during_sunrise.jpg"
+    }
+  },
+  {
+    "qid": "Q4141623",
+    "name": "Golconda Fort",
+    "kind": "heritage",
+    "line": "A hill fort that was the Qutb Shahi capital, with ruined palaces and mosques below a hilltop pavilion.",
+    "line_sources": [
+      "https://hyderabad.telangana.gov.in/tourist-place/golconda-fort/"
+    ],
+    "alone": "Walk up through the ruins to the pavilion, and listen for the hand claps that carry up from the gate.",
+    "heads_up": "Naya Qila, the outer part with the old baobab, adjoins a golf course, and visitors there are often turned back or kept to one path.",
+    "official_url": "https://hyderabad.telangana.gov.in/tourist-place/golconda-fort/",
+    "lat": 17.38429,
+    "lng": 78.40262,
+    "point_source": "osm",
+    "area": "tolichowki",
+    "photo": {
+      "commons_file": "Golkonda Fort 12.jpg",
+      "author": "Khadeeja Henna",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Golkonda_Fort_12.jpg"
+    }
+  },
+  {
+    "qid": "Q1864572",
+    "name": "Salar Jung Museum",
+    "kind": "museum",
+    "line": "About 40 galleries of art and manuscripts from India, Asia and Europe, on the south bank of the Musi.",
+    "line_sources": [
+      "https://salarjungmuseum.in/"
+    ],
+    "alone": "Take the galleries in any order across three blocks, and stop at the cafe when you need a break.",
+    "heads_up": "Closed on Fridays. Taking photos, even on a phone, needs a separate photo ticket.",
+    "official_url": "https://salarjungmuseum.in/",
+    "lat": 17.37143,
+    "lng": 78.48035,
+    "point_source": "wikidata",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "Salar Jung Museum, the building and complex in Hyderabad 21.jpg",
+      "author": "Pinakpani",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Salar_Jung_Museum,_the_building_and_complex_in_Hyderabad_21.jpg"
+    }
+  },
+  {
+    "qid": "Q3275994",
+    "name": "Tank Bund, Hussain Sagar",
+    "kind": "water",
+    "line": "The road along the dam of a lake built in 1562, with a footpath and some 30 bronze statues of notable people.",
+    "line_sources": [
+      "https://hyderabad.telangana.gov.in/tourist-place/hussain-sagar-lake/",
+      "https://en.wikipedia.org/wiki/Hussain_Sagar"
+    ],
+    "alone": "Walk the length of the dam, read the names on the statues and look across to the granite Buddha in the lake.",
+    "heads_up": "",
+    "official_url": "https://hyderabad.telangana.gov.in/tourist-place/hussain-sagar-lake/",
+    "lat": 17.41516,
+    "lng": 78.48001,
+    "point_source": "osm",
+    "area": "khairatabad",
+    "photo": {
+      "commons_file": "Landmarks Lined Up Tank Bund, Hyderabad.jpg",
+      "author": "Mohammad Anees Qamar",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Landmarks_Lined_Up_Tank_Bund,_Hyderabad.jpg"
+    }
+  },
+  {
+    "qid": "Q3380670",
+    "name": "Chowmahalla Palace",
+    "kind": "heritage",
+    "line": "The palace of the Nizams, now a museum, with two courtyards and the pillared Khilwat durbar hall.",
+    "line_sources": [
+      "https://www.chowmahalla.in/",
+      "https://en.wikipedia.org/wiki/Chowmahalla_Palace"
+    ],
+    "alone": "Cross the courtyards, stand under the chandeliers of the durbar hall and see the armoury. Allow about two hours.",
+    "heads_up": "Closed on Fridays. Photo shoots are not permitted, and phone photos need a separate ticket.",
+    "official_url": "https://www.chowmahalla.in/visit/",
+    "lat": 17.35772,
+    "lng": 78.47171,
+    "point_source": "wikidata",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "Hyderabad, Chowmahalla Palace, edificio centrale 02.jpg",
+      "author": "Sailko",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Hyderabad,_Chowmahalla_Palace,_edificio_centrale_02.jpg"
+    }
+  },
+  {
+    "qid": "Q7107102",
+    "name": "Gandipet (Osman Sagar)",
+    "kind": "water",
+    "line": "A reservoir made by damming the Musi in 1920, with an 18-acre landscaped park beside it since 2022.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Osman_Sagar",
+      "https://telanganatoday.com/osman-sagar-lake-at-full-capacity-draws-hyderabad-visitors"
+    ],
+    "alone": "Walk the park paths past the flower terrace and art pavilions, and look out over the open water.",
+    "heads_up": "Entry is by ticket. When the reservoir was full in 2025, visitors were kept to the bund and the viewpoint.",
+    "official_url": "",
+    "lat": 17.38193,
+    "lng": 78.3158,
+    "point_source": "osm",
+    "area": "kokapet",
+    "photo": {
+      "commons_file": "Retaining wall and road on Osman Sagar.jpg",
+      "author": "iMahesh",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Retaining_wall_and_road_on_Osman_Sagar.jpg"
+    }
+  },
+  {
+    "qid": "Q4653501",
+    "name": "State Museum, Public Gardens",
+    "kind": "museum",
+    "line": "An archaeology museum at Nampally with sculpture, bronzes, copies of the Ajanta murals and an Egyptian mummy.",
+    "line_sources": [
+      "https://tgarch.telangana.gov.in/Museumsinfo",
+      "https://www.thehindu.com/news/national/telangana/plans-afoot-for-renovation-of-telangana-state-archaeology-museum-egyptian-mummy-conservation-to-cost-82-lakh/article71363884.ece"
+    ],
+    "alone": "See the bronzes and the mummy, then the carved stones set outside, and walk back through Public Gardens.",
+    "heads_up": "Closed on Fridays and public holidays. A renovation was announced in August 2026, so some rooms may be shut.",
+    "official_url": "https://www.incredibleindia.gov.in/en/telangana/hyderabad/telangana-state-archaeology-museum",
+    "lat": 17.39922,
+    "lng": 78.47029,
+    "point_source": "osm",
+    "area": "khairatabad",
+    "photo": {
+      "commons_file": "001 Hyderabad State Museum.jpg",
+      "author": "Anandajoti",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:001_Hyderabad_State_Museum.jpg"
+    }
+  },
+  {
+    "qid": "Q4916532",
+    "name": "Birla Mandir",
+    "kind": "quiet",
+    "line": "A white marble temple to Lord Venkateswara, opened in 1976 on a hill south of Hussain Sagar.",
+    "line_sources": [
+      "https://hyderabad.telangana.gov.in/tourist-place/birla-mandir/",
+      "https://en.wikipedia.org/wiki/Birla_Mandir,_Hyderabad"
+    ],
+    "alone": "Go up on foot or by the lift, visit the shrines and spend some quiet time. The temple has no bells.",
+    "heads_up": "The temple closes for a few hours in the middle of the day.",
+    "official_url": "https://hyderabad.telangana.gov.in/tourist-place/birla-mandir/",
+    "lat": 17.40606,
+    "lng": 78.4692,
+    "point_source": "osm",
+    "area": "khairatabad",
+    "photo": {
+      "commons_file": "Birla Mandir in Hyderabad, 2015.JPG",
+      "author": "Nikhilb239",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Birla_Mandir_in_Hyderabad,_2015.JPG"
+    }
+  },
+  {
+    "qid": "Q969593",
+    "name": "KBR Park",
+    "kind": "walk",
+    "line": "A national park between Banjara Hills and Jubilee Hills, with about 5 km of earthen walking paths.",
+    "line_sources": [
+      "https://kbrnp.in/pages/Facilities.aspx",
+      "https://tourism.telangana.gov.in/customized-kbr-park-detailed-view"
+    ],
+    "alone": "Walk or jog the paths, watch for peacocks and other birds, and rest on the benches along the way.",
+    "heads_up": "Closed through the middle of the day. Flyover works and one-way roads surround it, so plan how you reach the gate.",
+    "official_url": "https://kbrnp.in/visit",
+    "lat": 17.42264,
+    "lng": 78.42626,
+    "point_source": "osm",
+    "area": "jubilee-hills",
+    "photo": {
+      "commons_file": "Natural park Hyderabad.jpg",
+      "author": "Mohammed shoaibuddin",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Natural_park_Hyderabad.jpg"
+    }
+  },
+  {
+    "qid": "Q4704598",
+    "name": "St Joseph's Cathedral, Gunfoundry",
+    "kind": "quiet",
+    "line": "A Roman Catholic cathedral opened on Christmas Eve 1875, with twin towers and bells shipped from Milan.",
+    "line_sources": [
+      "https://www.archdioceseofhyderabad.org/gunfoundry-st-josephs-cathedral.html"
+    ],
+    "alone": "Sit quietly inside, or attend a Mass. Sunday Masses are in English and Telugu.",
+    "heads_up": "This is a working church with several Masses on Sundays, so come between them if you only want to look.",
+    "official_url": "https://www.archdioceseofhyderabad.org/gunfoundry-st-josephs-cathedral.html",
+    "lat": 17.39574,
+    "lng": 78.4774,
+    "point_source": "osm",
+    "area": "other",
+    "photo": {
+      "commons_file": "St Jospeh Cathedral Hyderabad.jpg",
+      "author": "Sriharsha",
+      "licence": "CC BY-SA 2.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:St_Jospeh_Cathedral_Hyderabad.jpg"
+    }
+  },
+  {
+    "qid": "Q7273006",
+    "name": "Qutb Shahi Tombs",
+    "kind": "heritage",
+    "line": "The burial ground of the Qutb Shahi rulers near Golconda, with 40 mausoleums and six stepwells in 106 acres.",
+    "line_sources": [
+      "https://www.qutbshahiheritagepark.org/plan-your-visit",
+      "https://the.akdn/en/resources-media/whats-new/news-release/qutb-shahi-heritage-park-restored-to-former-glory"
+    ],
+    "alone": "Follow the paths between the domed tombs, gardens and restored stepwells at your own pace.",
+    "heads_up": "Tickets are sold at the gate, and using a phone or camera for photos has its own charge.",
+    "official_url": "https://www.qutbshahiheritagepark.org/plan-your-visit",
+    "lat": 17.39736,
+    "lng": 78.4004,
+    "point_source": "osm",
+    "area": "tolichowki",
+    "photo": {
+      "commons_file": "Mausoleum of Bagum Hayat Bakshi 02.jpg",
+      "author": "AjayDas",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Mausoleum_of_Bagum_Hayat_Bakshi_02.jpg"
+    }
+  },
+  {
+    "qid": "Q4302765",
+    "name": "St Mary's Basilica, Secunderabad",
+    "kind": "quiet",
+    "line": "A Roman Catholic church completed in 1850, once the cathedral of Hyderabad and now a minor basilica.",
+    "line_sources": [
+      "https://www.archdioceseofhyderabad.org/secunderabad-st-marys-minor-basilica.html",
+      "https://tourism.telangana.gov.in/attractions/st-marys-church"
+    ],
+    "alone": "Sit in the church, see the white Pieta in the forecourt, or attend a Mass.",
+    "heads_up": "This is a working church with Masses through Sunday, so come between them if you only want to look.",
+    "official_url": "https://www.archdioceseofhyderabad.org/secunderabad-st-marys-minor-basilica.html",
+    "lat": 17.4421,
+    "lng": 78.5022,
+    "point_source": "wikidata",
+    "area": "secunderabad",
+    "photo": {
+      "commons_file": "Basilica of Our Lady of the Assumption, Secunderabad.JPG",
+      "author": "Jayarathina",
+      "licence": "CC BY-SA 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Basilica_of_Our_Lady_of_the_Assumption,_Secunderabad.JPG"
+    }
+  },
+  {
+    "qid": "Q3764957",
+    "name": "Birla Science Museum",
+    "kind": "museum",
+    "line": "A science museum opened in 1990 beside the planetarium, with space galleries and a fossil section.",
+    "line_sources": [
+      "https://gpbaasri.org/bm-birla-science-museum/",
+      "https://gpbaasri.org/"
+    ],
+    "alone": "Try the hands-on science exhibits, look round the space gallery, or sit through a planetarium show.",
+    "heads_up": "Planetarium shows in English, Hindi and Telugu run at different times, so check before you go.",
+    "official_url": "https://gpbaasri.org/",
+    "lat": 17.40335,
+    "lng": 78.47065,
+    "point_source": "wikidata",
+    "area": "khairatabad",
+    "photo": {
+      "commons_file": "Birla Science Museum Hyd.jpg",
+      "author": "Munna Aawara",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Birla_Science_Museum_Hyd.jpg"
+    }
+  },
+  {
+    "qid": "Q3493970",
+    "name": "Nehru Zoological Park",
+    "kind": "walk",
+    "line": "A 380-acre zoo beside Mir Alam Tank, run by the state forest department and open since 1963.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Nehru_Zoological_Park",
+      "https://nzptsfd.telangana.gov.in/home.do"
+    ],
+    "alone": "Walk between the enclosures, or take the lion and tiger safari ride.",
+    "heads_up": "Closed every Monday. The zoo says the wait for the safari ride is at least an hour.",
+    "official_url": "https://nzptsfd.telangana.gov.in/home.do",
+    "lat": 17.35036,
+    "lng": 78.45157,
+    "point_source": "osm",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "Nehuru zoological park Hyderabad India Entrance.jpg",
+      "author": "Bala1645",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Nehuru_zoological_park_Hyderabad_India_Entrance.jpg"
+    }
+  },
+  {
+    "qid": "Q7685364",
+    "name": "Taramati Baradari",
+    "kind": "heritage",
+    "line": "A Qutb Shahi pavilion with twelve open doorways, on a hillock along the road from Golconda to Gandipet.",
+    "line_sources": [
+      "https://tourism.telangana.gov.in/customized-taramati-baradari-detailed-view",
+      "https://en.wikipedia.org/wiki/Taramati_Baradari"
+    ],
+    "alone": "Climb to the pavilion and look back over the fort and the city through its arches.",
+    "heads_up": "Closed on Fridays, according to Telangana Tourism. The grounds also hold a resort and event halls.",
+    "official_url": "",
+    "lat": 17.37608,
+    "lng": 78.37812,
+    "point_source": "wikidata",
+    "area": "other",
+    "photo": {
+      "commons_file": "Taramati-Baradari.jpg",
+      "author": "Arvind.vindhu",
+      "licence": "CC BY-SA 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Taramati-Baradari.jpg"
+    }
+  },
+  {
+    "qid": "Q26700417",
+    "name": "Sudha Cars Museum",
+    "kind": "museum",
+    "line": "Handmade cars in the shape of everyday things, built by K. Sudhakar, who opened the museum in 2010.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Sudha_Cars_Museum",
+      "https://www.siasat.com/youve-seen-charminar-in-hyderabad-but-have-you-seen-burger-car-3246376/"
+    ],
+    "alone": "Look for the burger, the camera and the cricket bat, each one built from scrap.",
+    "heads_up": "Entry is by ticket, and in 2025 a camera cost extra. It is close to Nehru Zoological Park.",
+    "official_url": "",
+    "lat": 17.35699,
+    "lng": 78.45441,
+    "point_source": "wikidata",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "Snap from Sudha Cars Museum Hyderabad 3812.JPG",
+      "author": "Rameshng",
+      "licence": "CC BY-SA 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Snap_from_Sudha_Cars_Museum_Hyderabad_3812.JPG"
+    }
+  },
+  {
+    "qid": "Q7496780",
+    "name": "Shilparamam",
+    "kind": "market",
+    "line": "A crafts village at Madhapur set up in 1992, with artisans' stalls and a rural museum of life-sized huts.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Shilparamam",
+      "https://www.outlooktraveller.com/destinations/india/shilparamam-telangana-where-miss-world-2025-visited"
+    ],
+    "alone": "Browse the stalls, walk through the clay and thatch huts, and stay for a performance if one is on.",
+    "heads_up": "Entry is by ticket. There is a separate, smaller Shilparamam at Uppal, so check your map.",
+    "official_url": "",
+    "lat": 17.451,
+    "lng": 78.377,
+    "point_source": "wikidata",
+    "area": "hitec-city",
+    "photo": {
+      "commons_file": "Costume jewellery shop at Shilparamam 2023 03.jpg",
+      "author": "Vis M",
+      "licence": "CC0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Costume_jewellery_shop_at_Shilparamam_2023_03.jpg"
+    }
+  },
+  {
+    "qid": "Q7260842",
+    "name": "Nizam's Museum, Purani Haveli",
+    "kind": "museum",
+    "line": "Gifts from the last Nizam's silver jubilee, shown in an old palace with the sixth Nizam's walk-in wardrobe.",
+    "line_sources": [
+      "https://thenizamsmuseum.com/",
+      "https://telanganatoday.com/hyderabad-nizams-museum-displays-200-pairs-of-royal-shoes-in-revamped-wardrobe"
+    ],
+    "alone": "See the jubilee gifts, then the two-level teak wardrobe with its clothes and about 200 pairs of shoes.",
+    "heads_up": "Closed on Fridays, and the museum says tickets are sold for cash only.",
+    "official_url": "https://thenizamsmuseum.com/",
+    "lat": 17.36551,
+    "lng": 78.48268,
+    "point_source": "wikidata",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "Purani Haveli - Nizam Palace - Canon (1).jpg",
+      "author": "Rajashree Talukdar",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Purani_Haveli_-_Nizam_Palace_-_Canon_(1).jpg"
+    }
+  },
+  {
+    "qid": "Q6886534",
+    "name": "Moazzam Jahi Market",
+    "kind": "market",
+    "line": "A granite market with a clock tower, finished in 1935, where shops sell ice cream, fruit and groceries.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Moazzam_Jahi_Market",
+      "https://www.livehistoryindia.com/story/religious-places/mj-market"
+    ],
+    "alone": "Have hand-churned fruit ice cream at Famous Ice Cream, here since 1951, and walk round the courtyard.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.38415,
+    "lng": 78.47513,
+    "point_source": "wikidata",
+    "area": "other",
+    "photo": {
+      "commons_file": "MJ Market ,Abids.jpg",
+      "author": "Adbh266",
+      "licence": "CC BY-SA 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:MJ_Market_,Abids.jpg"
+    }
+  },
+  {
+    "qid": "Q7124701",
+    "name": "Paigah Tombs",
+    "kind": "heritage",
+    "line": "The tombs of the Paigah nobles who served the Nizams, with carved stucco and pierced stone screens.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Paigah_Tombs",
+      "https://hyderabad.telangana.gov.in/tourist-place/paigah-tombs/"
+    ],
+    "alone": "Walk the arcades and compare the patterns in the screens and the stucco.",
+    "heads_up": "Closed on Fridays, according to the district.",
+    "official_url": "https://hyderabad.telangana.gov.in/tourist-place/paigah-tombs/",
+    "lat": 17.34398,
+    "lng": 78.50413,
+    "point_source": "wikidata",
+    "area": "old-city",
+    "photo": {
+      "commons_file": "A part of Paigah Tomb, Santosh Nagar, Hyderabad 08.jpg",
+      "author": "Pinakpani",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:A_part_of_Paigah_Tomb,_Santosh_Nagar,_Hyderabad_08.jpg"
+    }
+  },
+  {
+    "qid": "Q5316410",
+    "name": "Durgam Cheruvu",
+    "kind": "water",
+    "line": "A lake between Jubilee Hills and Madhapur, with a walking trail on its shore and a road bridge opened in 2020.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Durgam_Cheruvu",
+      "https://www.thehansindia.com/news/cities/hyderabad/citizens-demand-extension-of-timings-of-hyderabads-durgam-cheruvu-park-827519"
+    ],
+    "alone": "Walk or jog by the water, or take one of the state tourism boats.",
+    "heads_up": "Listings say the park closes from mid-morning to late afternoon, so go early or in the evening.",
+    "official_url": "",
+    "lat": 17.43652,
+    "lng": 78.38872,
+    "point_source": "osm",
+    "area": "madhapur",
+    "photo": {
+      "commons_file": "Boats at Durgam Cheruvu Hyderabad Telangana.jpg",
+      "author": "Kavali Chandrakanth KCK",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Boats_at_Durgam_Cheruvu_Hyderabad_Telangana.jpg"
+    }
+  },
+  {
+    "qid": "Q6466530",
+    "name": "Laad Bazaar",
+    "kind": "market",
+    "line": "The street of shops running west from Charminar, known for lacquer bangles, saris and wedding goods.",
+    "line_sources": [
+      "https://en.wikipedia.org/wiki/Laad_Bazaar",
+      "https://telanganatoday.com/laad-bazaar-s-enduring-charm"
+    ],
+    "alone": "Walk down from Charminar and look through the bangle and textile shops.",
+    "heads_up": "",
+    "official_url": "",
+    "lat": 17.36192,
+    "lng": 78.47284,
+    "point_source": "wikidata",
+    "area": "charminar",
+    "photo": {
+      "commons_file": "Bangles from Laad Baazar, Hyderabad.jpg",
+      "author": "PJeganathan",
+      "licence": "CC BY-SA 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Bangles_from_Laad_Baazar,_Hyderabad.jpg"
+    }
+  },
+  {
+    "qid": "Q7418524",
+    "name": "Sanjeevaiah Park",
+    "kind": "walk",
+    "line": "About 90 acres on the edge of Hussain Sagar, with rose, cactus and butterfly gardens and 202 recorded bird species.",
+    "line_sources": [
+      "https://telanganatoday.com/hyderabad-sanjeevaiah-park-where-birds-and-blooms-create-morning-melodies"
+    ],
+    "alone": "Walk between the gardens and look for birds along the lake.",
+    "heads_up": "Adults without children have been let in again since January 2026. Older guides may still say otherwise.",
+    "official_url": "",
+    "lat": 17.43497,
+    "lng": 78.47808,
+    "point_source": "osm",
+    "area": "begumpet",
+    "photo": {
+      "commons_file": "Rose Garden, sanjeevaiah park, Hyderabad.jpg",
+      "author": "Adbh266",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Rose_Garden,_sanjeevaiah_park,_Hyderabad.jpg"
+    }
+  },
+  {
+    "qid": "Q117289492",
+    "name": "Bansilalpet Stepwell",
+    "kind": "heritage",
+    "line": "A 17th-century stepwell in Secunderabad, cleared of rubbish and restored, with a gallery that tells its history.",
+    "line_sources": [
+      "https://thenodmag.com/content/baoli-art-sangam-hyderabad-stepwell-biennale-2026",
+      "https://www.thehansindia.com/news/cities/hyderabad/from-forgotten-well-to-cultural-hub-1148398"
+    ],
+    "alone": "Look down into the well from the viewing gallery and see what was found when it was cleared.",
+    "heads_up": "Closed on Mondays.",
+    "official_url": "",
+    "lat": 17.43061,
+    "lng": 78.49315,
+    "point_source": "wikidata",
+    "area": "secunderabad",
+    "photo": {
+      "commons_file": "Bansilalpet Stepwell 11.jpg",
+      "author": "Rangan Datta Wiki",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Bansilalpet_Stepwell_11.jpg"
+    }
+  },
+  {
+    "qid": "Q7296726",
+    "name": "Ravindra Bharathi",
+    "kind": "arts",
+    "line": "A state-run auditorium opposite the Legislative Assembly, opened in 1961 and named after Rabindranath Tagore.",
+    "line_sources": [
+      "https://www.telangana360.com/2026/05/ravindra-bharathi.html",
+      "https://telanganatoday.com/krishna-mahima-captivates-hyderabad-audience"
+    ],
+    "alone": "Take a seat for an evening of dance, music or theatre.",
+    "heads_up": "It is a performance venue, so check that a programme is on before going.",
+    "official_url": "",
+    "lat": 17.4034,
+    "lng": 78.46692,
+    "point_source": "wikidata",
+    "area": "khairatabad",
+    "photo": {
+      "commons_file": "Ravindrabharathi in December 2025.jpg",
+      "author": "Shekhar Boinpally",
+      "licence": "CC0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Ravindrabharathi_in_December_2025.jpg"
+    }
+  },
+  {
+    "qid": "Q6434103",
+    "name": "Botanical Garden, Kondapur",
+    "kind": "walk",
+    "line": "A forest department garden at Kothaguda with walking tracks, bamboo groves, medicinal plants and water.",
+    "line_sources": [
+      "https://fdc.telangana.gov.in/about",
+      "https://telanganatoday.com/hyderabad-botanical-garden-place-for-fun-and-adventure",
+      "https://www.thehansindia.com/news/cities/hyderabad/hyderabad-botanical-garden-more-than-600-variety-of-plants-you-can-witness-1118671"
+    ],
+    "alone": "Walk the tracks, read the name boards in the bamboo section and look for birds near the water.",
+    "heads_up": "Entry is by ticket.",
+    "official_url": "https://fdc.telangana.gov.in/about",
+    "lat": 17.4571,
+    "lng": 78.36129,
+    "point_source": "osm",
+    "area": "kondapur",
+    "photo": {
+      "commons_file": "Botanical Garden (42006).jpg",
+      "author": "Syced",
+      "licence": "CC0",
+      "licence_url": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Botanical_Garden_(42006).jpg"
+    }
+  },
+  {
+    "qid": "Q6480785",
+    "name": "Lamakaan",
+    "kind": "arts",
+    "line": "An open cultural space in Banjara Hills, with talks, plays, music, films and an open-air cafe.",
+    "line_sources": [
+      "https://www.lamakaan.com/index.php/cafe/",
+      "https://www.siasat.com/hyderabads-lamakaan-turns-16-naseeruddin-shah-to-open-celebrations-3336277/"
+    ],
+    "alone": "Have chai under the trees, or join the audience for a talk, play or film.",
+    "heads_up": "Outside food, alcohol and smoking are not allowed on the premises.",
+    "official_url": "https://www.lamakaan.com/",
+    "lat": 17.42107,
+    "lng": 78.44727,
+    "point_source": "osm",
+    "area": "banjara-hills",
+    "photo": {
+      "commons_file": "Lamakaan, Banjara Hills Hyderabad, Telangana JEG5441.jpg",
+      "author": "PJeganathan",
+      "licence": "CC BY-SA 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+      "file_page": "https://commons.wikimedia.org/wiki/File:Lamakaan,_Banjara_Hills_Hyderabad,_Telangana_JEG5441.jpg"
+    }
+  }
+]
