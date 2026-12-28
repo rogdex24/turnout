@@ -130,3 +130,7 @@ jest.mock("expo-router/build/react-navigation/core/useIsFocused", () => {
   const actual = jest.requireActual("expo-router/build/react-navigation/core/useIsFocused");
   return { ...actual, useIsFocused: () => require("react").use(actual.IsFocusedContext) ?? true };
 });
+
+// `waitFor` and `findBy` give up after a second by default, and a screen can take longer than that on a CI machine that runs every
+// check at once. A test that passes is no slower for it.
+require("@testing-library/react-native").configure({ asyncUtilTimeout: 5_000 });
