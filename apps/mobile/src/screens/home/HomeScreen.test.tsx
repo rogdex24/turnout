@@ -2,8 +2,10 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
 import { type ReactNode, useEffect, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import { editionFixture } from "@/api/editionFixtures";
 import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
+import { homeEventsQuery } from "@/api/events";
 import { queryKeys } from "@/api/keys";
 import { homeKept, PREF_KEYS } from "@/api/prefs";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
@@ -48,7 +50,8 @@ function Front({ children }: { children: ReactNode }) {
   return <IsFocusedContext value={front}>{children}</IsFocusedContext>;
 }
 
-async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}) {
+/** `saved` is the event list a former start left on the phone. */
+async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}, saved?: typeof EVENTS) {
   const onOpenEvent = jest.fn();
   const onOpenPicks = jest.fn();
   const onSearch = jest.fn();
@@ -60,6 +63,7 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, pref
   });
   for (const [key, value] of Object.entries(prefs)) app.prefs.set(key, value);
   app.queryClient.setQueryData(queryKeys.me(), me);
+  if (saved) app.queryClient.setQueryData(homeEventsQuery(app.deps.api).queryKey, saved);
   await render(
     <AppProviders deps={app.deps}>
       <Front>
@@ -433,10 +437,19 @@ describe("the picks", () => {
     expect(screen.queryByText(common.offlineBar)).toBeNull();
   });
 
-  it("that come after the list wait until the list is out of sight", async () => {
+  /** Home with its rows in view and an answer that has not come. */
+  const openLate = async () => {
     const late = heldReply(await editions());
-    await open({ "GET /api/editions/current": late.reply });
+    const app = await open({ "GET /api/editions/current": late.reply });
     await screen.findByTestId(CARD);
+    // The slowest entrance there is, then the wait of the rows. Two steps, because act draws only at its end.
+    await settle(1_500);
+    await settle(450);
+    return { app, late };
+  };
+
+  it("that come after the list wait until the list is out of sight", async () => {
+    const { late } = await openLate();
     await late.release();
     await settle();
     expect(card()).toBeNull();
@@ -444,6 +457,53 @@ describe("the picks", () => {
     expect(card()).toBeOnTheScreen();
     await act(async () => setFront(true));
     expect(card()).toBeOnTheScreen();
+  });
+
+  it("are there on the first look over a list saved on the phone, when they come before its rows show", async () => {
+    const late = heldReply(await editions());
+    await open({ "GET /api/editions/current": late.reply }, {}, EVENTS);
+    expect(screen.getByTestId(CARD)).toBeOnTheScreen();
+    expect(card()).toBeNull();
+    await late.release();
+    expect(await screen.findByTestId(PICKS)).toBeOnTheScreen();
+  });
+
+  it("take their place while the app is behind another one", async () => {
+    const heard: ((state: AppStateStatus) => void)[] = [];
+    const listen = jest.mocked(AppState.addEventListener).getMockImplementation();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_type, listener) => {
+      heard.push(listener as (state: AppStateStatus) => void);
+      return { remove: () => undefined };
+    });
+    try {
+      const { late } = await openLate();
+      await late.release();
+      await settle();
+      expect(card()).toBeNull();
+      await act(async () => heard.forEach((listener) => void listener("background")));
+      expect(card()).toBeOnTheScreen();
+    } finally {
+      jest.mocked(AppState.addEventListener).mockImplementation(listen);
+    }
+  });
+
+  it("come with a pull, also when they are the last to answer", async () => {
+    const { app, late } = await openLate();
+    await late.release();
+    const again = heldReply(await editions());
+    app.transport.set("GET /api/editions/current", again.reply);
+    await act(async () => pull().onRefresh());
+    await waitFor(() => expect(eventCalls(app)).toHaveLength(2));
+    await settle();
+    expect(pull().refreshing).toBe(true);
+    await again.release();
+    await waitFor(() => expect(pull().refreshing).toBe(false));
+    expect(card()).toBeOnTheScreen();
+  });
+
+  it("show for someone whose area and price Home remembers", async () => {
+    await open({ "GET /api/editions/current": editions() }, { [PREF_KEYS.homeKept]: '{"areas":["banjara-hills"],"price":"any"}' });
+    expect(await screen.findByTestId(PICKS)).toBeOnTheScreen();
   });
 
   it("go while a filter of the person's own is on", async () => {

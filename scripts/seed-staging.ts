@@ -20,7 +20,7 @@ import type { Database } from "bun:sqlite";
 import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
-import { createEdition, deleteEdition, publishedEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
+import { allEditions, createEdition, deleteEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { attachEvent, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
@@ -414,7 +414,8 @@ export const SEED_EDITION_SLUG = "seed-picks";
 /** A weekly edition over the seeded events, made again on each run because its days move with them. Every line is made up. */
 function seedEdition(db: Database, now: Date): void {
   const at = now.toISOString();
-  const old = publishedEdition(db, SEED_EDITION_SLUG);
+  // In any state: someone may have unpublished it to try that.
+  const old = allEditions(db).find((edition) => edition.slug === SEED_EDITION_SLUG);
   if (old) deleteEdition(db, old.id);
   const days = { firstDay: istCalendarDate(now), lastDay: istCalendarDate(new Date(now.getTime() + 76 * HOUR)) };
   // Invariant: a given slug is always enough for an id.

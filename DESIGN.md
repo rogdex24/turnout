@@ -1352,15 +1352,15 @@ festival, and both look the same.
 
 - Home has one card for it while the weekly edition is on, above the first day (`src/screens/home/EditionCard.tsx`). It is a printed slip
   and no ticket: `app-surface-raised` with no bites and no poster, a hairline frame set 6 dp inside its edge, the title in the display
-  face at 30, the dates and "Picked by hand" in `meta`, and the mark at the right, leaning, where a signature goes. One low light stands
-  in the corner behind the mark. It is one press target about 90 dp high, so the first event still starts on the first screen of a 390 by 844 phone.
+  face at 30, the dates and "Picked by hand" in `meta`, and the mark at the right, leaning, where a signature goes. It has no light
+  of its own: the page's one light is above it. It is one press target about 90 dp high, so the first event still starts on the first screen of a 390 by 844 phone.
 - The title counts what is still to come: "Five for the weekend", then "Four for the weekend" once one has started. It is never a fixed name.
   A collection has its own title. At large text sizes the title keeps its size and wraps, and the line under it grows.
 - With no edition, while it loads and when it fails there is nothing at all: no gap, no placeholder, no note. An answer that comes while the
-  list is on screen waits, so the list never moves under a thumb. It takes its place with the next list: when the choice changes, on a pull,
-  or after Home has been away.
-- The card belongs to Home as it opens. It shows while the only choice is a time that holds the weekend (this weekend, the next 7
-  days, any date). A kind, an area, a price, a time of day or Near me is a question of the person's own, and then the card is gone.
+  list is on screen waits, so the list never moves under a thumb. It takes its place before the first rows show, when the choice changes, on
+  a pull, or while Home is behind another page or another app.
+- The card belongs to Home as it opens. It shows while the only choice is this weekend, the next 7 days or any date, and the
+  edition has a day in that time. An area or a price remembered from another day hides nothing, because Home opens on it. A kind, an area, a price, a time of day or Near me picked today is a question of the person's own, and then the card is gone.
 - A collection's card stands after the first event and the prompts, and alone it never takes the first place.
 - The edition screen (`src/screens/picks`) is a page under the top light: the title large in the display face, the dates, the intro.
   Then each pick: its number in `display-numeral` beside the line in `app-title-large`, and under them the event's own ticket with its date. The line is the
@@ -1368,8 +1368,8 @@ festival, and both look the same.
 - Each pick arrives once, as it comes on screen, and its number lands on the page: from large and leaning to its place. With Reduce
   Motion it fades in.
 - It ends. After the last pick come the mark and "That's all of them.", with nothing to load under it.
-- Picks that have started or are no longer listed are left out, and one line in `app-muted` says how many. An edition that is over says so and
-  offers what is on now.
+- Picks that have started or are no longer listed are left out, and one line in `app-muted` says how many. With none left the page says the picks are
+  over, that they have started or are no longer listed, and offers what is on now. It names no other reason, because it knows none.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 

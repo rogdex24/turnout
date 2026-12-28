@@ -149,6 +149,25 @@ describe("the public editions", () => {
     }
   });
 
+  test("the soonest weekly edition is the current one, also when next week's is out already", async () => {
+    const db = filled();
+    const venueId = resolveVenueId(db, { name: "Test Hall", area: "madhapur", nowIso: ISO });
+    for (const [id, startsAt] of [
+      ["next2", "2026-10-17T14:30:00.000Z"],
+      ["next3", "2026-10-18T12:30:00.000Z"],
+    ] as const) {
+      putEvent(db, { id, title: `Event ${id}`, startsAt, venueId, venueName: "Test Hall", at: ISO });
+    }
+    await published(db, ["fri", "sat1", "sun"]);
+    const nextWeek = { firstDay: "2026-10-16", lastDay: "2026-10-18" };
+    const friday = new Date("2026-10-09T06:00:00.000Z");
+    await published(db, ["next", "next2", "next3"], { ...WEEKLY, ...nextWeek }, nextWeek, friday);
+    expect((await current(db, friday)).map((edition) => edition.slug)).toEqual(["weekend-2026-10-09", "weekend-2026-10-16"]);
+    expect(site(db, "/picks", friday).headers.get("location")).toBe("/picks/weekend-2026-10-09");
+    const monday = new Date("2026-10-12T06:00:00.000Z");
+    expect(site(db, "/picks", monday).headers.get("location")).toBe("/picks/weekend-2026-10-16");
+  });
+
   test("weekly comes first, then the newest, and three at most", async () => {
     const db = filled();
     const collection = (title: string) => ({ kind: "collection", title, firstDay: FRIDAY, lastDay: "2026-10-18" });
@@ -192,6 +211,16 @@ describe("the operator's side", () => {
     expect(db.query("SELECT COUNT(*) AS n FROM edition_item").get()).toEqual({ n: 0 });
   });
 
+  test("the search says which events have only a date, and one of today can still be added", async () => {
+    const db = filled();
+    db.exec("UPDATE event SET time_kind = 'date-only', starts_at = '2026-10-08T18:30:00.000Z' WHERE id = 'fri'");
+    const noon = new Date("2026-10-09T06:30:00.000Z");
+    const found = await (await send(db, "GET", `/api/events?visibility=listed&from=${FRIDAY}&to=${FRIDAY}`, undefined, noon)).json();
+    expect(found).toMatchObject({ events: [{ id: "fri", timeKind: "date-only" }] });
+    const id = await draft(db, []);
+    expect((await send(db, "PUT", `/api/editions/${id}`, content(["fri"]), noon)).status).toBe(200);
+  });
+
   test("a line on a published edition can be corrected after an event started, but it keeps three", async () => {
     const db = filled();
     const id = await published(db, ["fri", "sat1", "sat2"]);
@@ -201,6 +230,17 @@ describe("the operator's side", () => {
     expect((await send(db, "PUT", `/api/editions/${id}`, fixed, saturday)).status).toBe(200);
     expect((await current(db, saturday))[0]?.items.map((item) => item.line)).toEqual(["A clearer line"]);
     expect((await send(db, "PUT", `/api/editions/${id}`, content(["fri", "sat2"]), saturday)).status).toBe(409);
+  });
+
+  test("new days that leave a published edition none of its events are refused, and a draft may move freely", async () => {
+    const db = filled();
+    const id = await published(db, ["fri", "sat1", "sat2"]);
+    const move = async (firstDay: string, lastDay: string) =>
+      (await send(db, "PUT", `/api/editions/${id}`, content(["fri", "sat1", "sat2"], { firstDay, lastDay }))).status;
+    expect(await move("2026-10-16", "2026-10-18")).toBe(409);
+    expect(await move("2026-10-10", SUNDAY)).toBe(200);
+    await send(db, "POST", `/api/editions/${id}/unpublish`);
+    expect(await move("2026-10-16", "2026-10-18")).toBe(200);
   });
 
   test("a second edition for the same days gets an address of its own, and a title without Latin letters is refused", async () => {

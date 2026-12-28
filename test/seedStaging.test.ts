@@ -81,6 +81,13 @@ describe("the staging seed", () => {
     }
   });
 
+  test("running it again puts an edition someone unpublished back in its place", async () => {
+    const { t } = await seeded();
+    t.db.exec("UPDATE edition SET state = 'draft', published_at = NULL");
+    await seedStaging(t.db, t.app.store, t.clock());
+    expect(t.db.query("SELECT slug, state FROM edition").all()).toEqual([{ slug: SEED_EDITION_SLUG, state: "published" }]);
+  });
+
   test("running it again keeps every id, moves the events and puts members back in their state", async () => {
     const { t, result } = await seeded();
     const ids = (r: typeof result) => r.members.map((m) => [m.phone, m.id]);

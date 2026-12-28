@@ -29,7 +29,7 @@ function withItems(db: Database, edition: EditionRow, now: NowFn): PublicEdition
   return { edition, picked: picks.length, items, over: items.length === 0 || edition.lastDay < istCalendarDate(now()) };
 }
 
-/** What is on now: weekly first, then the newest, and only those with something left to go to. */
+/** What is on now: weekly first and the soonest of them, then the newest collection, and only those with something left to go to. */
 export function currentEditions(db: Database, now: NowFn): PublicEdition[] {
   return editionsNotOver(db, istCalendarDate(now()))
     .map((edition) => withItems(db, edition, now))

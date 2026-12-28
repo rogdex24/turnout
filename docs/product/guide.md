@@ -56,7 +56,7 @@ To build for launch, in order:
    2. Search the listed events in those dates and add three to five.
    3. Write one line for each on why it suits someone coming alone. A line describes the event and never claims a visit.
    4. Put them in order, read the preview, save and publish.
-   5. Open the page, copy its link and post it to the WhatsApp Channel and Instagram.
+   5. Open `/picks` on the public site. It goes to the current edition. Copy the address it lands on and post it to the WhatsApp Channel and Instagram.
 
    A missed week simply shows no card. An event that is muted, delisted, moved out of the dates or started drops out by itself, and the title counts what is left. For a festival's gatherings, each host must have agreed to be listed first.
 7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure. A host with no booking page gets the same evidence from "I'm coming": show them the count first, and send names and numbers only once they want them and only for the people who agreed.

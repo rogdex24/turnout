@@ -12,6 +12,6 @@ export const picks = {
       ? `1 of the ${picked} picks has started or is no longer listed.`
       : `${gone} of the ${picked} picks have started or are no longer listed.`,
   end: "That's all of them.",
-  over: { title: "These picks are over", body: "They were for days that have passed. See what's on now.", action: "See what's on" },
+  over: { title: "These picks are over", body: "They have started or are no longer listed. See what's on now.", action: "See what's on" },
   notFound: { title: "These picks aren't here", body: "The link may be old. See what's on now.", action: "See what's on" },
 } as const;

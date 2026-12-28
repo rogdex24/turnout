@@ -26,7 +26,7 @@ export type PicksState =
   | { status: "loading" }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
   | { status: "not_found" }
-  /** Every pick has started, is gone, or its days have passed. */
+  /** Every pick has started or is gone. */
   | { status: "over" }
   /** `items` are the ones still to come. */
   | { status: "ready"; edition: Edition; items: EditionItem[] };
@@ -55,17 +55,20 @@ function PickNumber({ n, of }: { n: number; of: number }) {
     return { opacity: Math.min(1, own * 3), transform: [{ scale: 2 - own }, { rotate: `${(1 - own) * -14}deg` }] };
   });
   return (
-    <Animated.View style={[{ minWidth: NUMBER * 0.7 }, land]} accessible accessibilityLabel={copy.number(n, of)}>
-      <Text
-        variant="body"
-        tabular
-        allowFontScaling={false}
-        className="font-display font-extrabold text-on-photo"
-        style={displayFaceStyle("display-numeral", NUMBER)}
-      >
-        {n}
-      </Text>
-    </Animated.View>
+    // The label stands on a view that is never clear: VoiceOver skips one that is, and a number below the fold has not landed yet.
+    <View style={{ minWidth: NUMBER * 0.7 }} accessible accessibilityLabel={copy.number(n, of)}>
+      <Animated.View style={land}>
+        <Text
+          variant="body"
+          tabular
+          allowFontScaling={false}
+          className="font-display font-extrabold text-on-photo"
+          style={displayFaceStyle("display-numeral", NUMBER)}
+        >
+          {n}
+        </Text>
+      </Animated.View>
+    </View>
   );
 }
 

@@ -20,6 +20,7 @@ const base: HomeViewProps = {
   now: FIXTURE_NOW,
   filters: ANYTHING,
   opening: openingFilters(upcoming(EVENTS, FIXTURE_NOW), ANYTHING, FIXTURE_NOW),
+  remembered: ANYTHING,
   fresh: ANYTHING,
   onChangeFilters: noop,
   onReset: noop,

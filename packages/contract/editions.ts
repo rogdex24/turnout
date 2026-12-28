@@ -44,7 +44,8 @@ export type Edition = z.infer<typeof editionSchema>;
 /** GET /api/editions/current. An empty list when there is none. */
 export const currentEditionsSchema = z.object({ editions: z.array(editionSchema) });
 
-const NUMBERS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+/** Up to the most a weekly edition holds. */
+const NUMBERS = ["", "One", "Two", "Three", "Four", "Five"];
 
 /** Friday to Sunday, or a part of it. */
 function isWeekend(first: string, last: string): boolean {

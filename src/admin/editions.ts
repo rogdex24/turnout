@@ -44,10 +44,15 @@ const pickedEvent = (db: Database, eventId: string): PickedEvent | null =>
     )
     .get(eventId) as PickedEvent | null;
 
+type Days = Pick<EditionRow, "firstDay" | "lastDay">;
+
+const inDates = (event: PickedEvent | null, { firstDay, lastDay }: Days) =>
+  event !== null && event.startsAt >= startOfDayIst(firstDay) && event.startsAt <= endOfDayIst(lastDay);
+
 /** Why the public does not see an event in an edition, or null when it does. The same rule as `web/editions.ts` (`test/editions.test.ts`). */
-function leftOut(db: Database, event: PickedEvent, { firstDay, lastDay }: Pick<EditionRow, "firstDay" | "lastDay">, now: Date) {
+function leftOut(db: Database, event: PickedEvent, days: Days, now: Date) {
   if (event.listed !== 1) return `not listed: ${hiddenReasons(db, event.id).join(", ")}`;
-  if (event.startsAt < startOfDayIst(firstDay) || event.startsAt > endOfDayIst(lastDay)) return "outside the dates";
+  if (!inDates(event, days)) return "outside the dates";
   const from = event.timeKind === "date-only" ? startOfDayIst(istCalendarDate(now)) : now.toISOString();
   return event.startsAt < from ? "started" : null;
 }
@@ -141,6 +146,10 @@ export function saveEditionAction(db: Database, id: string, body: unknown, now: 
         if (event === null) throw new HttpError(404, "no such event");
         const why = leftOut(db, event, content, now);
         if (why !== null) throw new HttpError(409, `${event.title}: ${why}`);
+      }
+      const moved = content.firstDay !== edition.firstDay || content.lastDay !== edition.lastDay;
+      if (edition.state === "published" && moved && !content.items.some(({ eventId }) => inDates(pickedEvent(db, eventId), content))) {
+        throw new HttpError(409, "none of its events is inside those dates; unpublish it first");
       }
       saveEdition(db, id, content, now.toISOString());
       trail(db, "edition_save", id, now, { items: content.items.length });

@@ -7,14 +7,14 @@ import {
   editionTitle,
 } from "@turnout/contract/editions";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { ErrorAlert, PageHeader } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { weekendRangeIst } from "../../../utils/time";
+import { istCalendarDate, startOfDayIst, weekendRangeIst } from "../../../utils/time";
 import { request, useApi } from "../api";
 import { dayName, istTime } from "../lib/format";
 import type { Edition, EditionsResponse, EventRow, EventsResponse } from "../types";
@@ -52,7 +52,12 @@ function FindEvents({ from, to, taken, onAdd }: { from: string; to: string; take
   const [q, setQ] = useState("");
   const query = new URLSearchParams({ visibility: "listed", from, to, pageSize: "200", ...(q && { q }) });
   const { data, error, loading } = useApi<EventsResponse>(from && to && from <= to ? `/api/events?${query}` : null);
-  const events = data?.events.filter((event) => Date.parse(event.startsAt) > Date.now()).reverse();
+  // The server's rule: one with only a date is still to come until its day is over.
+  const now = new Date();
+  const today = startOfDayIst(istCalendarDate(now));
+  const events = data?.events
+    .filter(({ startsAt, timeKind }) => (timeKind === "date-only" ? startsAt >= today : startsAt >= now.toISOString()))
+    .reverse();
   const columns: Column<EventRow>[] = [
     { header: "Starts (IST)", cell: (event) => istTime(event.startsAt), className: "whitespace-nowrap" },
     { header: "Event", cell: (event) => <span className="font-medium">{event.title}</span>, className: "max-w-72 truncate" },
@@ -141,8 +146,11 @@ function PickRow({
 function Editor({
   edition,
   act,
+  onChanged,
 }: {
   edition: Edition;
+  /** Whether it holds anything that is not saved. */
+  onChanged: (changed: boolean) => void;
   act: (work: () => Promise<unknown>, done?: string, gone?: boolean) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState(edition.title ?? "");
@@ -156,6 +164,10 @@ function Editor({
   const body = { title, intro, firstDay, lastDay, items: items.map(({ eventId, line }) => ({ eventId, line })) };
   const [saved, setSaved] = useState(() => JSON.stringify(body));
   const changed = JSON.stringify(body) !== saved;
+  useEffect(() => {
+    onChanged(changed);
+    return () => onChanged(false);
+  }, [changed, onChanged]);
   const path = `/api/editions/${edition.id}`;
   const most = EDITION_MAX_ITEMS[edition.kind];
   const leftOut = new Map(edition.items.map((item) => [item.eventId, item.leftOut]));
@@ -293,6 +305,8 @@ export function PicksPage() {
   const [firstDay, setFirstDay] = useState(weekend.from);
   const [lastDay, setLastDay] = useState(weekend.to);
   const [open, setOpen] = useState<string>();
+  /** Another edition would take the open one's place, and its lines with it. */
+  const [unsaved, setUnsaved] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [done, setDone] = useState<string>();
   const edition = data?.editions.find((entry) => entry.id === open);
@@ -329,7 +343,7 @@ export function PicksPage() {
       header: "",
       className: "text-right",
       cell: (entry) => (
-        <Button size="sm" variant="outline" disabled={entry.id === open} onClick={() => setOpen(entry.id)}>
+        <Button size="sm" variant="outline" disabled={unsaved || entry.id === open} onClick={() => setOpen(entry.id)}>
           Open
         </Button>
       ),
@@ -384,9 +398,14 @@ export function PicksPage() {
         <Field label="Last day">
           <Input type="date" value={lastDay} onChange={(e) => setLastDay(e.target.value)} required />
         </Field>
-        <Button type="submit" disabled={kind === "collection" && !title.trim()}>
+        <Button type="submit" disabled={unsaved || (kind === "collection" && !title.trim())}>
           New edition
         </Button>
+        {unsaved && (
+          <span className="text-sm text-muted-foreground">
+            Not saved yet. Save this edition before you open or make another, or reload the page to drop the changes.
+          </span>
+        )}
       </form>
       <DataTable
         columns={columns}
@@ -395,7 +414,7 @@ export function PicksPage() {
         rowKey={(entry) => entry.id}
         empty="No editions yet. Make one for this weekend with New edition."
       />
-      {edition && <Editor key={edition.id} edition={edition} act={act} />}
+      {edition && <Editor key={edition.id} edition={edition} act={act} onChanged={setUnsaved} />}
     </>
   );
 }

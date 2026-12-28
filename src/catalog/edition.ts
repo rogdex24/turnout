@@ -80,10 +80,13 @@ export const editionById = (db: Database, id: string): EditionRow | null => db.q
 export const publishedEdition = (db: Database, slug: string): EditionRow | null =>
   db.query(`${SELECT} WHERE slug = ? AND state = 'published'`).get(slug) as EditionRow | null;
 
-/** The published editions whose last day is not over: weekly first, then the newest. */
+/** The published editions whose last day is not over: weekly first and the soonest of them, because next week's may be out early, then the newest collection. */
 export const editionsNotOver = (db: Database, today: string): EditionRow[] =>
   db
-    .query(`${SELECT} WHERE state = 'published' AND last_day >= ? ORDER BY kind = 'weekly' DESC, published_at DESC, id DESC`)
+    .query(
+      `${SELECT} WHERE state = 'published' AND last_day >= ?
+       ORDER BY kind = 'weekly' DESC, CASE kind WHEN 'weekly' THEN first_day END, published_at DESC, id DESC`,
+    )
     .all(today) as EditionRow[];
 
 /** What was picked, in order, whether or not it is still listed. */

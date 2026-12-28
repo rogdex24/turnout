@@ -5,7 +5,7 @@ import { sizes, spacing } from "@turnout/design-tokens";
 import { useIsFocused } from "expo-router";
 import { CalendarBlank, CaretDown, CaretUp, MagnifyingGlass } from "phosphor-react-native";
 import { useEffect, useEffectEvent, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { useReducedMotion, useSharedValue } from "react-native-reanimated";
 import { fieldWords } from "@/copy/filters";
 import { home } from "@/copy/home";
@@ -64,6 +64,8 @@ export interface HomeViewProps {
   filters: HomeFilters;
   /** What Home opens on today, and what this weekend has left when that made it look further. */
   opening: { filters: HomeFilters; few: number | null };
+  /** The area and the price Home opened on today. */
+  remembered: Kept;
   /** What "Clear all" goes back to: the same with nothing remembered. */
   fresh: HomeFilters;
   /** `keep` is what to remember of it for other days: a prompt keeps nothing. */
@@ -123,13 +125,36 @@ const NO_EDITIONS: readonly Edition[] = [];
 const NO_CARDS: ReadonlySet<string> = new Set();
 
 /**
- * The picks the list has room for. A new answer waits until nobody can see the rows move: before there are rows, while Home is behind
- * another page, during a pull, or as another list comes up. So the card never pushes the list down under a thumb.
+ * The picks the list has room for. A new answer waits until nobody can see the rows move: while the list is `free`, or as another list
+ * comes up. So the card never pushes the list down under a thumb.
  */
 function useHeldEditions(editions: readonly Edition[] | undefined, free: boolean, list: unknown): readonly Edition[] {
-  const [held, setHeld] = useState({ editions, list });
-  if (held.list !== list || (free && held.editions !== editions)) setHeld({ editions, list });
-  return held.editions ?? NO_EDITIONS;
+  const [held, setHeld] = useState({ editions, list, free });
+  // `held.free`: the answer that ends a pull comes together with the end of it.
+  const next = free || held.free || held.list !== list ? editions : held.editions;
+  if (next !== held.editions || free !== held.free || list !== held.list) setHeld({ editions: next, list, free });
+  return next ?? NO_EDITIONS;
+}
+
+/** Whether the first rows have begun to show. They are drawn before that, with no light. */
+function useRowsUp(settled: boolean): boolean {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    if (!settled) return;
+    const timer = setTimeout(() => setUp(true), openingMs() + ROWS_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [settled]);
+  return up;
+}
+
+/** Whether the app is behind another one. */
+function useAway(): boolean {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => setAway(state === "background"));
+    return () => subscription.remove();
+  }, []);
+  return away;
 }
 
 /** The Events tab: the light, the mark and search, one control for every filter, and the list by day. */
@@ -153,8 +178,10 @@ export function HomeView(props: HomeViewProps) {
   const events = list.status === "ready" ? list.events : NONE;
   // Near me follows the person by itself, which is no other choice of theirs.
   const shown = list.status === "ready" ? JSON.stringify({ ...filters, near: filters.near !== null }) : list.status;
-  const held = useHeldEditions(props.editions, list.status !== "ready" || !focused || props.refreshing, shown);
-  const editions = homeEditions(held, filters, now);
+  const up = useRowsUp(settled);
+  const away = useAway();
+  const held = useHeldEditions(props.editions, list.status !== "ready" || !up || away || !focused || props.refreshing, shown);
+  const editions = homeEditions(held, filters, props.remembered, now);
   const { items, hidden } =
     list.status === "ready"
       ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), editions, opened, tradeOpen })

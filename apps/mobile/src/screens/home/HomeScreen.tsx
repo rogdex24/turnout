@@ -41,6 +41,9 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
   const events = query.data ? upcoming(query.data, now) : null;
 
   const [kept, setKept] = useState(() => homeKept(prefs));
+  // For the day, like a choice: an area picked today is a question of today, and tomorrow Home opens on it.
+  const [remembered, setRemembered] = useState({ day: today, kept });
+  if (remembered.day !== today) setRemembered({ day: today, kept });
   /** What the person picked, for the day they picked it on: "today" means another day tomorrow. */
   const [chosen, setChosen] = useState<{ day: string; filters: HomeFilters } | null>(null);
   const work = (): { on: string; opening: HomeViewProps["opening"]; fresh: HomeFilters } => ({
@@ -113,7 +116,9 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
 
   /** A pull that is still going on. It ends when the read stops for any reason, so one that resumes later does not spin. */
   const [pulled, setPulled] = useState(false);
-  const refreshing = pulled && query.fetchStatus === "fetching";
+  // The picks are part of a pull until they fail once: their retries must not keep it going.
+  const readingPicks = editions.fetchStatus === "fetching" && editions.failureCount === 0;
+  const refreshing = pulled && (query.fetchStatus === "fetching" || readingPicks);
   if (pulled && !refreshing) setPulled(false);
 
   const read = () => {
@@ -128,6 +133,7 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
       now={now}
       filters={filters}
       opening={own.opening}
+      remembered={remembered.kept}
       fresh={own.fresh}
       onChangeFilters={choose}
       onReset={() => setChosen(null)}

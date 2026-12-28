@@ -210,6 +210,7 @@ interface EventListRow {
   source_event_id: string;
   title: string;
   starts_at: string;
+  time_kind: string;
   venue_name: string | null;
   area: string;
   category: string;
@@ -257,7 +258,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const total = (db.prepare(`SELECT COUNT(*) c FROM event_summary AS event ${clause}`).get(...values) as { c: number }).c;
   const rows = db
     .prepare(
-      `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
+      `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.time_kind, event.venue_name, event.area,
               event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed,
               (SELECT COUNT(*) FROM outbound_click c WHERE c.event_id = event.id) AS book_taps,
               (SELECT COUNT(*) FROM booking_answer b WHERE b.event_id = event.id AND b.is_booked = 1) AS said_booked
@@ -275,6 +276,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
       sourceEventId: row.source_event_id,
       title: row.title,
       startsAt: row.starts_at,
+      timeKind: row.time_kind,
       venueName: row.venue_name,
       area: row.area,
       category: row.category,

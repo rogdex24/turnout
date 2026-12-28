@@ -1262,9 +1262,13 @@ and `picks/[slug]` in the app.
   `picked`, the number chosen, so the screen can say some are gone. A published edition that is over still answers, so an old link says
   it is over instead of failing. A draft and an unknown address are the same 404.
 - **Home never waits and never jumps.** The card has its own saved query. While it loads, fails or is empty there is no row. An answer that
-  arrives with the list already on screen is held until the list changes anyway: another choice, a pull, or a return from another page.
-- **The card belongs to the open view.** It shows with no time chosen, this week or the weekend, and nothing else chosen. With an area, a
-  price, a kind or Near me the member asked for a list, and picks that ignore the choice would be wrong in it. No filter was added.
+  arrives with the list already on screen is held until nobody can see the rows move: before the first rows show, another choice, a pull, or
+  while Home is behind another page or another app. So an answer read after a return from the background shows from the next time on.
+- **The card belongs to the open view.** It shows with no time chosen, this week or the weekend, when the edition has a day in it, and nothing
+  else chosen. With an area, a price, a kind or Near me picked today the member asked for a list, and picks that ignore the choice would be
+  wrong in it. An area or a price Home remembers from another day does not count, or those members would never see picks. No filter was added.
+- **The soonest weekly edition comes first,** in the API, on Home and at `/picks`, so next week's can be published early. Collections are
+  newest first.
 - **The admin's write handle** may now write `edition` and `edition_item`. Each write leaves an `operator_action` row. Publishing needs three
   listed events still to come. A published edition can still be saved after some have started, so a wrong line can be corrected.
 - **A new view source, `picks`.** None of the others fits, and hosts are shown where people came from. `view_log.source` has a CHECK, so
