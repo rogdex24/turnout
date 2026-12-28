@@ -1,4 +1,4 @@
-import { eventShareUrl, type LinkContext, normalizeLinkHost, resolveSystemPath } from "./linking";
+import { eventShareUrl, type LinkContext, normalizeLinkHost, picksShareUrl, resolveSystemPath } from "./linking";
 
 const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", devClient: false };
 const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSystemPath(input, { ...ctx, ...over });
@@ -222,5 +222,35 @@ describe("the e2e push link", () => {
     expect(resolve("turnout://push?kind=review_request&noticeId=n1&eventId=e1", hooked)).toBe(
       "/push?kind=review_request&noticeId=n1&eventId=e1",
     );
+  });
+});
+
+describe("picks", () => {
+  const slug = "weekend-2026-10-30";
+  it.each([
+    `https://go.example.com/picks/${slug}`,
+    `https://go.example.com/picks/${slug}/?from=chat`,
+    `turnout://picks/${slug}`,
+    `/picks/${slug}`,
+  ])("opens %s", (input) => {
+    expect(resolve(input)).toBe(`/picks/${slug}`);
+  });
+
+  it.each([
+    "https://go.example.com/picks",
+    "https://go.example.com/picks/",
+    "https://go.example.com/picks/../settings",
+    "https://go.example.com/picks/a/b",
+    "https://evil.example.com/picks/a",
+    "turnout://picks/%2e%2e",
+    "/picks/A_b",
+  ])("sends %s Home", (input) => {
+    expect(resolve(input)).toBe("/");
+  });
+
+  it("shares the link host's address where there is one", () => {
+    expect(picksShareUrl(slug, "go.example.com", "https://site.test/picks/x")).toBe(`https://go.example.com/picks/${slug}`);
+    expect(picksShareUrl(slug, null, "https://site.test/picks/x")).toBe("https://site.test/picks/x");
+    expect(picksShareUrl("../x", "go.example.com", "https://site.test/picks/x")).toBe("https://site.test/picks/x");
   });
 });

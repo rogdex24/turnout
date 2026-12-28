@@ -65,7 +65,7 @@ export class HttpError extends Error {
   }
 }
 
-const bad = (message: string) => new HttpError(400, message);
+export const bad = (message: string) => new HttpError(400, message);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -400,7 +400,7 @@ export function deleteMute(db: Database, id: string): void {
 }
 
 /** The body, read with a strict schema: a field the route does not know is a 400, and so is a reason outside the fixed list. */
-function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
+export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw bad(parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
   return parsed.data;

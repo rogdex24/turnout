@@ -40,12 +40,16 @@ async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, pref
   const onOpenEvent = jest.fn();
   const onSearch = jest.fn();
   const me = meFixture({ handle: { state: "approved" } });
-  const app = await createTestApp({ me, welcomeSeen: true, routes: { "GET /api/events": json(200, eventPage(EVENTS)), ...routes } });
+  const app = await createTestApp({
+    me,
+    welcomeSeen: true,
+    routes: { "GET /api/events": json(200, eventPage(EVENTS)), "GET /api/editions/current": json(200, { editions: [] }), ...routes },
+  });
   for (const [key, value] of Object.entries(prefs)) app.prefs.set(key, value);
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
-      <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
+      <HomeScreen onOpenEvent={onOpenEvent} onOpenPicks={jest.fn()} onSearch={onSearch} />
     </AppProviders>,
   );
   await settle();

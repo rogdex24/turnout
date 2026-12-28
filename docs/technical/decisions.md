@@ -1249,3 +1249,28 @@ ticket for anyone.
 - **Who can carry it next.** Growezy already sends ticket names and prices in the page we read. MeraEvents sends a lowest and a highest price,
   and Luma's answer has a `max_price`; neither names a ticket. Communitie and BookMyShow give one lowest price, and AllEvents one price text
   per card. None of them was changed.
+
+## 2026-12-28: weekly picks are an edition
+
+Decision. The weekly picks and a later festival collection are one thing, an edition: `src/catalog/edition.ts` (`edition`, `edition_item`),
+`packages/contract/editions.ts`, the admin's Picks page, `GET /api/editions/current` and `/api/editions/:slug`, `/picks/<slug>` on the site
+and `picks/[slug]` in the app.
+
+- **The weekly title is counted, never stored.** `editionTitle` in the contract writes "Five for the weekend" from what is still shown, so
+  the site, the admin and the app never say five when there are four. A collection has its own title.
+- **An item drops out by itself** when its event is muted, delisted, started or moved outside the edition's days. The answer carries
+  `picked`, the number chosen, so the screen can say some are gone. A published edition that is over still answers, so an old link says
+  it is over instead of failing. A draft and an unknown address are the same 404.
+- **Home never waits and never jumps.** The card has its own saved query. While it loads, fails or is empty there is no row. An answer that
+  arrives with the list already on screen is held until the list changes anyway: another choice, a pull, or a return from another page.
+- **The card belongs to the open view.** It shows with no time chosen, this week or the weekend, and nothing else chosen. With an area, a
+  price, a kind or Near me the member asked for a list, and picks that ignore the choice would be wrong in it. No filter was added.
+- **The admin's write handle** may now write `edition` and `edition_item`. Each write leaves an `operator_action` row. Publishing needs three
+  listed events still to come. A published edition can still be saved after some have started, so a wrong line can be corrected.
+- **A new view source, `picks`.** None of the others fits, and hosts are shown where people came from. `view_log.source` has a CHECK, so
+  step 2 rebuilds the table. Deploy the server before an app that sends it: an older server refuses the whole batch.
+- **The site's page** has a description and social tags with the first event's picture, for the preview in WhatsApp. It has no canonical or
+  noindex, as no other page has. `/picks` sends to the current edition, or says there is none.
+- **A link opened during onboarding** is held and opens after it, the same as an event link.
+- **Nothing about a member is stored.** `edition_opened` goes to PostHog after a yes to usage data. We do not count opens of an edition on our server.
+- **Not built:** a push notice.

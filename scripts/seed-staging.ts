@@ -10,7 +10,7 @@
  * `FAKE_UNDELIVERABLE_PHONES`. Real people never share a number with the seed because 555-01xx numbers are not assigned.
  *
  * The guide data gives every guide screen something to show: two hosts with newcomer details and a weekly series each, tagged
- * upcoming events across areas, one event without a host, and for Chitra (the `ready` member) a past event she went to and can
+ * upcoming events across areas, one event without a host, a published weekly edition of picks with made-up lines, and for Chitra (the `ready` member) a past event she went to and can
  * review, a saved event and a followed host.
  *
  * The go-together states (handles, plans, groups, the live meet group) are on the tag `archive/go-together`. The members below
@@ -20,6 +20,7 @@ import type { Database } from "bun:sqlite";
 import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
+import { createEdition, deleteEdition, publishedEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { attachEvent, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
@@ -29,6 +30,7 @@ import { getMemberByPhone, type MemberState, recordConsent } from "../src/social
 import { addReel } from "../src/social/reels.js";
 import { diskStore, type ObjectStore } from "../src/utils/objectStore.js";
 import { openDb } from "../src/utils/openDb.js";
+import { istCalendarDate } from "../src/utils/time.js";
 
 export type SeedState = "new" | "ready" | "suspended" | "stopped" | "banned" | "undeliverable";
 
@@ -407,6 +409,36 @@ function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
   setFollow(db, chitra, "organiser", hosts.games.id, true, now);
 }
 
+export const SEED_EDITION_SLUG = "seed-picks";
+
+/** A weekly edition over the seeded events, made again on each run because its days move with them. Every line is made up. */
+function seedEdition(db: Database, now: Date): void {
+  const at = now.toISOString();
+  const old = publishedEdition(db, SEED_EDITION_SLUG);
+  if (old) deleteEdition(db, old.id);
+  const days = { firstDay: istCalendarDate(now), lastDay: istCalendarDate(new Date(now.getTime() + 76 * HOUR)) };
+  // Invariant: a given slug is always enough for an id.
+  const id = createEdition(db, { slug: SEED_EDITION_SLUG, kind: "weekly", title: null, ...days }, at) as string;
+  saveEdition(
+    db,
+    id,
+    {
+      title: null,
+      intro: "A made-up edition over the seeded events, so the picks have something to show.",
+      ...days,
+      items: [
+        { eventId: SEED_GUIDE_IDS.gamesSoon, line: "Made-up line: the host puts newcomers at a table, so you need no group." },
+        { eventId: SEED_SHOW_IDS.in26Hours, line: "Made-up line: a standing room, so nobody sits alone at a table for four." },
+        { eventId: SEED_SHOW_IDS.in2Days, line: "Made-up line: rows of seats and one show, over before the last train." },
+        { eventId: SEED_GUIDE_IDS.runSoon, line: "Made-up line: free, and the pace is slow enough to talk." },
+        { eventId: SEED_GUIDE_IDS.pottery, line: "Made-up line: your hands are busy, so talking is optional." },
+      ],
+    },
+    at,
+  );
+  setEditionState(db, id, "published", at);
+}
+
 /** Puts one member back in their state: the member row, the profile and photo, consent, and no sessions. */
 async function upsertMember(db: Database, store: ObjectStore, entry: SeedMember, index: number, now: Date): Promise<SeededMember> {
   const at = now.toISOString();
@@ -447,6 +479,7 @@ export async function seedStaging(db: Database, store: ObjectStore, now: Date): 
   // Invariant: these members always have a row (only `undeliverable` has none).
   const idOf = (state: SeedState) => members.find((member) => member.state === state)?.id as string;
   seedGuide(db, now, idOf("ready"), idOf("stopped"));
+  seedEdition(db, now);
   return { members, shows };
 }
 

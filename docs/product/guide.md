@@ -27,6 +27,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
 | Event page | Time, place, price, how to book, link out | Built; when a source lists its tickets the page shows each by name and price, and says "Prices differ" or "See tickets" instead of an amount that only some people pay (District today). Booking opens the organiser's page in the phone's browser tab over the app. An evening event says how to get home by metro, and Directions opens the map app. In the app, Share offers a written plan, a question for someone to come along, or just the link |
 | "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
+| Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
@@ -49,7 +50,15 @@ To build for launch, in order:
    - One line for the next person going alone.
 
    Reviews attach to the event and roll up to the host and the series: "4.6 from 38 people who went alone". Hosts can reply once. Reviews come from members, never from the operator, which keeps [`go-to-market.md`](go-to-market.md) 7.3 ("curate, do not review") true.
-6. **Weekly picks.** Five weekend picks every Thursday, chosen by hand, published in the app, on Instagram and to the WhatsApp Channel. A shareable web page needs no install or sign-in.
+6. **Weekly picks.** Five weekend picks every Thursday, chosen by hand, published in the app, on Instagram and to the WhatsApp Channel. A shareable web page needs no install or sign-in. Built. Each Thursday, on the admin's Picks page:
+
+   1. Make a weekly edition. It starts with the coming weekend's dates; change them if you need to.
+   2. Search the listed events in those dates and add three to five.
+   3. Write one line for each on why it suits someone coming alone. A line describes the event and never claims a visit.
+   4. Put them in order, read the preview, save and publish.
+   5. Open the page, copy its link and post it to the WhatsApp Channel and Instagram.
+
+   A missed week simply shows no card. An event that is muted, delisted, moved out of the dates or started drops out by itself, and the title counts what is left. For a festival's gatherings, each host must have agreed to be listed first.
 7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure. A host with no booking page gets the same evidence from "I'm coming": show them the count first, and send names and numbers only once they want them and only for the people who agreed.
 
 ## Monetisation, later

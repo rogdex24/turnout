@@ -18,6 +18,7 @@ export * from "./app/rsvp.js";
 export * from "./app/stats.js";
 export * from "./app/thread.js";
 export * from "./category.js";
+export * from "./editions.js";
 export * from "./events.js";
 export * from "./geo.js";
 export * from "./gettingHome.js";

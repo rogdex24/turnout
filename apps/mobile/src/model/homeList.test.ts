@@ -31,6 +31,23 @@ describe("homeItems", () => {
     expect(items[0]).toMatchObject({ relative: "today", count: 1 });
   });
 
+  it("puts the weekly picks over the first day and a collection after the prompts, and none on an empty list", () => {
+    const card = { title: "", first_day: "2026-10-30", last_day: "2026-11-01" };
+    const editions = [
+      { ...card, slug: "weekend", weekly: true },
+      { ...card, slug: "lamps", weekly: false },
+    ];
+    const { items } = homeItems(upcoming(EVENTS, NOW), { ...options, editions });
+    expect(items.slice(0, 5).map((item) => item.key)).toEqual([
+      "edition-weekend",
+      "day-2026-10-30",
+      "featured-monsoon-theory",
+      "prompts",
+      "edition-lamps",
+    ]);
+    expect(homeItems([], { ...options, editions }).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
+  });
+
   it("says so when nothing matches, and still offers the prompts", () => {
     expect(homeItems([], options).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
   });

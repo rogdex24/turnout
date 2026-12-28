@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { analyticsJs, type WebAnalytics } from "./analytics.js";
 import {
+  currentEditionsApi,
+  editionApi,
   eventsApiDetail,
   eventsApiList,
   jsonResponse,
@@ -26,6 +28,8 @@ import {
   matchProgrammaticRoute,
   notFoundPage,
   organiserPage,
+  picksIndex,
+  picksPage,
   programmaticListingPage,
   venuePage,
 } from "./pages.js";
@@ -114,6 +118,8 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/api\/map$/, ({ db, url, now }) => mapApi(db, url, now)],
   [/^\/api\/events\/([^/]+)$/, ({ db, url, now, params }) => eventsApiDetail(db, params[0], url.origin, now)],
   [/^\/api\/organisers\/([^/]+)$/, ({ db, url, params }) => organiserApiDetail(db, params[0], url.origin)],
+  [/^\/api\/editions\/current$/, ({ db, url, now }) => currentEditionsApi(db, url.origin, now)],
+  [/^\/api\/editions\/([^/]+)$/, ({ db, url, now, params }) => editionApi(db, params[0], url.origin, now)],
 
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],
@@ -132,6 +138,8 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/e\/([^/]+)\.ics$/, ({ db, url, now, params }) => eventIcs(db, params[0], url.origin, now)],
   [/^\/v\/([^/]+)$/, ({ db, url, now, params }) => venuePage(db, url, now, params[0])],
   [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],
+  [/^\/picks$/, ({ db, now }) => picksIndex(db, now)],
+  [/^\/picks\/([^/]+)$/, ({ db, url, now, params }) => picksPage(db, params[0], url.origin, now)],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this

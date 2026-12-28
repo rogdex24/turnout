@@ -1,6 +1,6 @@
 /**
  * Which links may open which screen. Every link the phone hands the app goes through `resolveSystemPath`, which returns an app route
- * or "/" (Home). Nothing the link says is passed on except an event id that has been checked and, for Storybook, a plain story id.
+ * or "/" (Home). Nothing the link says is passed on except an event id or an edition's slug that has been checked and, for Storybook, a plain story id.
  */
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
 
@@ -27,6 +27,11 @@ const PUSH_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const STORY_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const LINK_HOST = /^go(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?){2,}$/;
 
+const SLUG = "[a-z0-9][a-z0-9-]{0,99}";
+const SLUG_ONLY = new RegExp(`^${SLUG}$`);
+const WEB_PICKS = new RegExp(`^/picks/(${SLUG})/?$`);
+const SCHEME_PICKS = new RegExp(`^picks/(${SLUG})/?$`);
+
 /** The host written as `go.<domain>`, lower-cased, or null when it is not one. */
 export function normalizeLinkHost(value: string | undefined): string | null {
   const host = value?.trim().toLowerCase();
@@ -38,13 +43,20 @@ function eventRoute(id: string): string {
   return `/event/${id}`;
 }
 
+/** An event page or an edition of picks. */
+function webRoute(path: string): string | null {
+  const picks = WEB_PICKS.exec(path);
+  if (picks !== null) return `/picks/${picks[1]}`;
+  const match = WEB_PATH.exec(path);
+  return match === null ? null : eventRoute(match[1] as string);
+}
+
 function fromWeb(input: string, ctx: LinkContext): string | null {
   if (ctx.linkHost === null) return null;
   // The authority is everything up to the first `/`, `?` or `#`, so a user, a port or a look-alike suffix makes it differ from the host.
   const parts = /^https:\/\/([^/?#]*)([^?#]*)(?:\?[^#]*)?(?:#.*)?$/i.exec(input);
   if (parts === null || parts[1]?.toLowerCase() !== ctx.linkHost) return null;
-  const match = WEB_PATH.exec(parts[2] ?? "");
-  return match === null ? null : eventRoute(match[1] as string);
+  return webRoute(parts[2] ?? "");
 }
 
 /** The e2e push link, as a route with only the fields a push carries. Anything that is not one of ours is Home. */
@@ -75,6 +87,8 @@ function fromScheme(input: string, rest: string, ctx: LinkContext): string | nul
     return params.get("device") === "1" ? `/storybook?story=${story}&device=1` : `/storybook?story=${story}`;
   }
   if (path === "push" && ctx.pushHook) return pushHookRoute(query);
+  const picks = SCHEME_PICKS.exec(path);
+  if (picks !== null) return `/picks/${picks[1]}`;
   const match = SCHEME_PATH.exec(path);
   return match === null ? null : eventRoute(match[1] as string);
 }
@@ -84,6 +98,8 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
   const path = input.split("#")[0]?.split("?")[0] ?? "";
   if (path === "/") return "/";
   if (path === "/push" && ctx.pushHook) return pushHookRoute(input.split("#")[0]?.split("?")[1] ?? "");
+  const picks = WEB_PICKS.exec(path);
+  if (picks !== null) return `/picks/${picks[1]}`;
   const match = APP_PATH.exec(path);
   return match === null ? null : eventRoute(match[1] as string);
 }
@@ -94,6 +110,11 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
  */
 export function eventShareUrl(eventId: string, linkHost: string | null, serverUrl: string): string {
   return linkHost === null || !EVENT_ID_ONLY.test(eventId) ? serverUrl : `https://${linkHost}/e/${eventId}`;
+}
+
+/** The link a member shares for an edition, by the same rule. */
+export function picksShareUrl(slug: string, linkHost: string | null, serverUrl: string): string {
+  return linkHost === null || !SLUG_ONLY.test(slug) ? serverUrl : `https://${linkHost}/picks/${slug}`;
 }
 
 /** The app route for a link the system opened, or "/" for anything not on the list. */

@@ -154,12 +154,14 @@ export function Tear() {
 const DASHES = Array.from({ length: 30 }, (_, i) => i);
 
 export interface FeaturedCardProps extends EventCardProps {
+  /** Writes the date in the time line, for a list with no day headings. */
+  dated?: boolean;
   /** On screen and in front: the ticket leans a little with the phone. */
   live?: boolean;
 }
 
 /** The soonest event as a ticket: the poster, a tear line with a bite at each end, then a stub with the time, the place, the host and the price. */
-export function FeaturedCard({ event, distance = null, from = "home", onOpened, onPress, live = false }: FeaturedCardProps) {
+export function FeaturedCard({ event, distance = null, dated = false, from = "home", onOpened, onPress, live = false }: FeaturedCardProps) {
   const { photo, onPhotoError } = usePhoto(event.image_url);
   const price = priceFrom(event);
   const tilt = useTilt(live, PAGE_REST);
@@ -198,7 +200,7 @@ export function FeaturedCard({ event, distance = null, from = "home", onOpened, 
                 <View className="min-w-0 flex-1">
                   {photo ? <PhotoTitle title={event.title} /> : null}
                   <Text variant="control" tabular className={photo ? undefined : "font-semibold"}>
-                    {formatEventShort(event.starts_at_local)}
+                    {dated ? formatEventWhen(event.starts_at_local) : formatEventShort(event.starts_at_local)}
                   </Text>
                   <Text variant="meta" className="text-muted" numberOfLines={2}>
                     {placeText(event)}

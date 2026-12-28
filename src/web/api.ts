@@ -4,6 +4,7 @@ import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
+import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
 import { readCursor, readLimit, readSearch } from "./input.js";
 import { readTickets } from "./price.js";
 import {
@@ -227,6 +228,32 @@ function toNewcomer(facts: NewcomerFacts): EventNewcomer {
   };
 }
 
+/** The photo a page or an app may load, or null. */
+export const photoUrl = (row: EventCard): string | null => (row.imageUrl?.startsWith("https://") ? publicSourceUrl(row.imageUrl) : null);
+
+const toApiEdition = ({ edition, picked, items }: PublicEdition, origin: string) => ({
+  slug: edition.slug,
+  url: `${origin}/picks/${edition.slug}`,
+  kind: edition.kind,
+  title: edition.title,
+  intro: edition.intro,
+  first_day: edition.firstDay,
+  last_day: edition.lastDay,
+  picked,
+  items: items.map(({ line, event }) => ({ line, event: toApiEvent(event, origin, false) })),
+});
+
+/** GET /api/editions/current: what is on now, or an empty list. */
+export function currentEditionsApi(db: Database, origin: string, now: NowFn): Response {
+  return jsonResponse({ editions: currentEditions(db, now).map((edition) => toApiEdition(edition, origin)) });
+}
+
+/** GET /api/editions/:slug: a published edition, over or not. Over, it has no items. */
+export function editionApi(db: Database, slug: string, origin: string, now: NowFn): Response {
+  const edition = loadEdition(db, slug, now);
+  return edition ? jsonResponse(toApiEdition(edition, origin)) : jsonResponse({ error: "not_found" }, 404);
+}
+
 /** data-model.md §10.1 public event shape (list item; detail adds description, alternate_ticket_urls and the host's details). */
 function toApiEvent(row: EventCard, origin: string, includeDescription: boolean) {
   const path = `/e/${row.publicId}`;
@@ -252,7 +279,7 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean)
     tickets: readTickets(row.tickets),
     source: { name: row.source, url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
-    image_url: row.imageUrl?.startsWith("https://") ? publicSourceUrl(row.imageUrl) : null,
+    image_url: photoUrl(row),
     // Go-together is parked: no event can have a group. Kept for app builds that still read it.
     group_eligible: false,
     tags: eventTagIds(row),

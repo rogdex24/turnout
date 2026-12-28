@@ -296,6 +296,7 @@ nothing the link says except a checked show id:
 - `https://go.<domain>/e/<show id>` and `/e/<show id>/go`, only on the exact link host the build was given, with no user,
   no port and no look-alike suffix; with no link host configured, no https link is accepted;
 - the build's own scheme (`turnout://show/<id>`, `turnout://e/<id>`, with `/go`); another scheme is refused;
+- `/picks/<slug>` on the link host, and the same path in the build's own scheme, for the weekly picks;
 - show ids match `[A-Za-z0-9][A-Za-z0-9_-]{0,127}` (no dots, no `..`); links over 2048 characters are refused;
 - everything else opens Home. The Storybook link works only in builds that include Storybook, and the dev client
   launcher link only in a development build. The `push` link that stands in for a tapped notification exists only in the

@@ -2,6 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
 import { type ReactNode, useEffect, useState } from "react";
+import { editionFixture } from "@/api/editionFixtures";
 import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { queryKeys } from "@/api/keys";
 import { homeKept, PREF_KEYS } from "@/api/prefs";
@@ -49,20 +50,25 @@ function Front({ children }: { children: ReactNode }) {
 
 async function open(routes: Record<string, RouteReply | RouteReply[]> = {}, prefs: Record<string, string> = {}) {
   const onOpenEvent = jest.fn();
+  const onOpenPicks = jest.fn();
   const onSearch = jest.fn();
   const me = meFixture({ handle: { state: "approved" } });
-  const app = await createTestApp({ me, welcomeSeen: true, routes: { "GET /api/events": json(200, eventPage(EVENTS)), ...routes } });
+  const app = await createTestApp({
+    me,
+    welcomeSeen: true,
+    routes: { "GET /api/events": json(200, eventPage(EVENTS)), "GET /api/editions/current": json(200, { editions: [] }), ...routes },
+  });
   for (const [key, value] of Object.entries(prefs)) app.prefs.set(key, value);
   app.queryClient.setQueryData(queryKeys.me(), me);
   await render(
     <AppProviders deps={app.deps}>
       <Front>
-        <HomeScreen onOpenEvent={onOpenEvent} onSearch={onSearch} />
+        <HomeScreen onOpenEvent={onOpenEvent} onOpenPicks={onOpenPicks} onSearch={onSearch} />
       </Front>
     </AppProviders>,
   );
   await settle();
-  return { ...app, onOpenEvent, onSearch };
+  return { ...app, onOpenEvent, onOpenPicks, onSearch };
 }
 
 /** A reply that waits until `release` is called. */
@@ -398,5 +404,52 @@ describe("HomeScreen", () => {
       expect(await screen.findByText(common.offlineBar, {}, { timeout: 3000 })).toBeOnTheScreen();
       await act(async () => app.deps.connectivity.report(true));
     });
+  });
+});
+
+describe("the picks", () => {
+  const PICKS = "edition-weekend-2026-10-30";
+  const editions = (list = [editionFixture()]) => json(200, { editions: list });
+  const card = () => screen.queryByTestId(PICKS);
+  // Five events are too few for a weekend, so Home opens on any date. The card is there on that too.
+  it("stand over the list with their count, and open", async () => {
+    const app = await open({ "GET /api/editions/current": editions() });
+    expect(await screen.findByTestId(PICKS)).toHaveProp(
+      "accessibilityLabel",
+      "Five for the weekend. Fri 30 Oct to Sun 1 Nov. Picked by hand. Opens the list.",
+    );
+    await press(PICKS);
+    expect(app.onOpenPicks).toHaveBeenCalledWith("weekend-2026-10-30");
+  });
+
+  it("leave no trace when there are none, and when they cannot be read", async () => {
+    await open({ "GET /api/editions/current": editions([]) });
+    await screen.findByTestId(CARD);
+    expect(card()).toBeNull();
+    await screen.unmount();
+    await open({ "GET /api/editions/current": json(500, { error: "internal" }) });
+    expect(await screen.findByTestId(CARD)).toBeOnTheScreen();
+    expect(card()).toBeNull();
+    expect(screen.queryByText(common.offlineBar)).toBeNull();
+  });
+
+  it("that come after the list wait until the list is out of sight", async () => {
+    const late = heldReply(await editions());
+    await open({ "GET /api/editions/current": late.reply });
+    await screen.findByTestId(CARD);
+    await late.release();
+    await settle();
+    expect(card()).toBeNull();
+    await act(async () => setFront(false));
+    expect(card()).toBeOnTheScreen();
+    await act(async () => setFront(true));
+    expect(card()).toBeOnTheScreen();
+  });
+
+  it("go while a filter of the person's own is on", async () => {
+    await open({ "GET /api/editions/current": editions() });
+    await screen.findByTestId(PICKS);
+    await pick("price-low");
+    expect(card()).toBeNull();
   });
 });

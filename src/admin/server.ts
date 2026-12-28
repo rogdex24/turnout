@@ -39,6 +39,14 @@ import {
   updateOrganiserAction,
   updateSeriesAction,
 } from "./api.js";
+import {
+  createEditionAction,
+  deleteEditionAction,
+  listEditions,
+  publishEditionAction,
+  saveEditionAction,
+  unpublishEditionAction,
+} from "./editions.js";
 import type { AdminFiles } from "./files.js";
 import type { StartRun } from "./runs.js";
 
@@ -68,7 +76,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), and through social/operator.ts the accounts, the ban list and reels. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), and through social/operator.ts the accounts, the ban list and reels. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -151,6 +159,19 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ],
   ["POST", /^\/api\/series$/, async (c, r) => json(createSeriesAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/series\/([^/]+)$/, async (c, r, _u, [id]) => json(updateSeriesAction(c.write, id, await readJson(r), clock(c)()))],
+  ["GET", /^\/api\/editions$/, (c) => json(listEditions(c.read, clock(c)()))],
+  ["POST", /^\/api\/editions$/, async (c, r) => json(createEditionAction(c.write, await readJson(r), clock(c)()), 201)],
+  ["PUT", /^\/api\/editions\/([^/]+)$/, async (c, r, _u, [id]) => json(saveEditionAction(c.write, id, await readJson(r), clock(c)()))],
+  ["POST", /^\/api\/editions\/([^/]+)\/publish$/, (c, _r, _u, [id]) => json(publishEditionAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/editions\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishEditionAction(c.write, id, clock(c)()))],
+  [
+    "DELETE",
+    /^\/api\/editions\/([^/]+)$/,
+    (c, _r, _u, [id]) => {
+      deleteEditionAction(c.write, id, clock(c)());
+      return noContent();
+    },
+  ],
   ["GET", /^\/api\/mutes$/, (c) => json(listMutes(c.read, clock(c)()))],
   ["POST", /^\/api\/mutes$/, async (c, r) => json(createMute(c.write, await readJson(r), clock(c)()), 201)],
   [

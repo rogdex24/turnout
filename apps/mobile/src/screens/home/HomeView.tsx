@@ -1,4 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
+import type { Edition } from "@turnout/contract/editions";
 import type { ApiEvent } from "@turnout/contract/events";
 import { sizes, spacing } from "@turnout/design-tokens";
 import { useIsFocused } from "expo-router";
@@ -10,6 +11,7 @@ import { fieldWords } from "@/copy/filters";
 import { home } from "@/copy/home";
 import { search } from "@/copy/search";
 import { kmTo } from "@/model/distance";
+import { homeEditions } from "@/model/editions";
 import { formatEventDay } from "@/model/eventTime";
 import {
   ANYTHING,
@@ -40,6 +42,7 @@ import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { SkeletonRow } from "@/ui/SkeletonRow";
+import { EditionCard } from "./EditionCard";
 import { EventTileRow, FeaturedCard, MoreHere } from "./EventCard";
 import { FilterControl, Prompts } from "./FilterControl";
 import { FilterSheet, type NearState } from "./FilterSheet";
@@ -55,6 +58,8 @@ export type HomeList =
 
 export interface HomeViewProps {
   list: HomeList;
+  /** The picks as last read. Undefined while there is no answer. */
+  editions?: readonly Edition[];
   now: number;
   filters: HomeFilters;
   /** What Home opens on today, and what this weekend has left when that made it look further. */
@@ -74,6 +79,7 @@ export interface HomeViewProps {
   onRefresh: () => void;
   onRetry: () => void;
   onOpenEvent: (eventId: string) => void;
+  onOpenPicks: (slug: string) => void;
   onSearch: () => void;
 }
 
@@ -113,7 +119,18 @@ function Empty({ events, filters, now, onRemove, onClear }: EmptyProps) {
 /** The header comes in line by line, and the rows follow it this much later. */
 const ROWS_AFTER_MS = 380;
 const NONE: Listed[] = [];
+const NO_EDITIONS: readonly Edition[] = [];
 const NO_CARDS: ReadonlySet<string> = new Set();
+
+/**
+ * The picks the list has room for. A new answer waits until nobody can see the rows move: before there are rows, while Home is behind
+ * another page, during a pull, or as another list comes up. So the card never pushes the list down under a thumb.
+ */
+function useHeldEditions(editions: readonly Edition[] | undefined, free: boolean, list: unknown): readonly Edition[] {
+  const [held, setHeld] = useState({ editions, list });
+  if (held.list !== list || (free && held.editions !== editions)) setHeld({ editions, list });
+  return held.editions ?? NO_EDITIONS;
+}
 
 /** The Events tab: the light, the mark and search, one control for every filter, and the list by day. */
 export function HomeView(props: HomeViewProps) {
@@ -134,12 +151,14 @@ export function HomeView(props: HomeViewProps) {
   const [tradeOpen, setTradeOpen] = useState(false);
 
   const events = list.status === "ready" ? list.events : NONE;
-  const { items, hidden } =
-    list.status === "ready"
-      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), opened, tradeOpen })
-      : { items: [], hidden: new Map<string, number>() };
   // Near me follows the person by itself, which is no other choice of theirs.
   const shown = list.status === "ready" ? JSON.stringify({ ...filters, near: filters.near !== null }) : list.status;
+  const held = useHeldEditions(props.editions, list.status !== "ready" || !focused || props.refreshing, shown);
+  const editions = homeEditions(held, filters, now);
+  const { items, hidden } =
+    list.status === "ready"
+      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), editions, opened, tradeOpen })
+      : { items: [], hidden: new Map<string, number>() };
   const head = useWave({ on: "header", settled, delay: openingMs() });
   const rows = useWave({ on: shown, settled, ready: list.status !== "loading", delay: openingMs() + ROWS_AFTER_MS });
 
@@ -216,6 +235,13 @@ export function HomeView(props: HomeViewProps) {
           onRemove={remove}
           onClear={() => change(props.fresh, { areas: [], price: "any" })}
         />
+      );
+    }
+    if (item.kind === "edition") {
+      return (
+        <View className="pb-1 pt-3">
+          <EditionCard edition={item.edition} onPress={props.onOpenPicks} />
+        </View>
       );
     }
     if (item.kind === "featured") {
