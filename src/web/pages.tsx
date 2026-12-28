@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { type GettingHome, gettingHome } from "@turnout/contract/gettingHome";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
@@ -208,7 +209,13 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
     host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
     series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
   };
-  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()));
+  const home = gettingHome({
+    point: row.latitude !== null && row.longitude !== null ? { lat: row.latitude, lng: row.longitude } : null,
+    startsAt: row.timeKind === "date-only" ? null : row.startsAt,
+    endsAt: row.endsAt,
+    now: now().getTime(),
+  });
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()), home);
   onView?.("event", row.id);
   return htmlResponse(html);
 }
@@ -259,11 +266,18 @@ function renderListing(
   });
 }
 
-function renderDetail(row: EventCard, host: NewcomerDetails, origin: string, reviews: DetailReviews, over: boolean): string {
+function renderDetail(
+  row: EventCard,
+  host: NewcomerDetails,
+  origin: string,
+  reviews: DetailReviews,
+  over: boolean,
+  home: GettingHome | null,
+): string {
   return renderDocument({
     title: row.title,
     jsonLd: buildEventJsonLd(row, host, origin, over),
-    children: <Detail row={row} host={host} reviews={reviews} over={over} />,
+    children: <Detail row={row} host={host} reviews={reviews} over={over} home={home} />,
   });
 }
 

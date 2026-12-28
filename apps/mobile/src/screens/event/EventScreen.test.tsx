@@ -134,6 +134,19 @@ describe("EventScreen", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
+  it("opens the phone's map app from Directions, and a web map when there is none", async () => {
+    await open();
+    expect(await screen.findByTestId("metro-station")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("event-directions"));
+    expect(openURL).toHaveBeenCalledWith("https://maps.apple.com/?ll=17.44,78.38&q=Phoenix%20Arena");
+    expect(openTab).not.toHaveBeenCalled();
+    openURL.mockRejectedValue(new Error("no app"));
+    await fireEvent.press(screen.getByTestId("event-directions"));
+    await waitFor(() =>
+      expect(openTab).toHaveBeenCalledWith(expect.stringContaining("https://www.google.com/maps/search/?api=1&query=17.44%2C78.38")),
+    );
+  });
+
   describe("with no booking page", () => {
     const LINK = "https://wa.me/12025550100";
     const coming = json(200, { rsvp: { shared: false, instagram: null, passed: false } });

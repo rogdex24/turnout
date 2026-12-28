@@ -1202,3 +1202,21 @@ Details worth knowing:
 - Saying it or taking it back fails at once when the phone is offline. A queued answer could hand details over hours later.
 
 Not done: a login for hosts, sending the list by itself, a list on the website, a limit on places, "Did the host reply?".
+
+## 2026-12-28: getting home by metro, from a checked-in list
+
+Decision. An evening event says which metro station is near, how far it is in a straight line, and when the last trains leave. The app and
+the site share one pure rule with its words, `packages/contract/gettingHome.ts`. No maps API, no route, no travel time and no location of
+the member: the venue's point is enough.
+
+- **Stations** are in `packages/contract/metro.ts`: 56 places from Wikidata (CC0). A test checks that the stops of each line follow each other
+  400 m to 2 km apart. A new line is an edit to that file.
+- **One time for all lines, 23:00 at the end stations.** The [official page](https://hmrl.co.in/train-timings/) says 23:35 for the Green
+  Line and a [newspaper](https://www.siasat.com/hyderabad-metro-timings-revised-last-train-at-1100-pm-3290451/amp) says 23:00 for all. The
+  earlier one leaves nobody waiting. A station in the middle of a line sees its last train after that, and the words say so.
+- **The time expires.** It has the day it was checked, and 90 days later it stops showing by itself, in old builds of the app too. Someone has
+  to read the page again and change `LAST_TRAIN` before 28 March 2027.
+- **An approximate point needs no new field.** The public API already answers `null` for a venue placed only at the middle of its area
+  (`src/web/queries.ts`), so a point the app receives is exact.
+- **Directions** opens `geo:` on Android and `maps.apple.com` on iPhone, which has no handler for `geo:`. When neither opens, Google Maps
+  opens in the browser tab.

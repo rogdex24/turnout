@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent } from "react";
 import { telemetry } from "@/analytics";
 import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { askBooked } from "@/api/booking";
-import { openInApp } from "@/api/browser";
+import { openInApp, openMap } from "@/api/browser";
 import { useEventCopy } from "@/api/eventCopy";
 import { eventDetailQuery } from "@/api/events";
 import { resumeReads } from "@/api/queryClient";
@@ -22,6 +22,7 @@ import { moments } from "@/ui/moments";
 import { BookingAnswer } from "./BookingAnswer";
 import { EventReviews } from "./EventReviews";
 import { type EventDetailState, type EventReadState, EventView } from "./EventView";
+import { GettingHome } from "./GettingHome";
 import { GoingAloneAction } from "./GoingAloneAction";
 import { RsvpAction } from "./RsvpAction";
 import { SeriesFollow } from "./SeriesFollow";
@@ -119,6 +120,16 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
         telemetry(prefs).track("event_saved", { event_id: event.id, saved: next });
         save.mutate({ event: savedFromEvent(event, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
       }}
+      gettingHome={
+        event ? (
+          <GettingHome
+            event={event}
+            now={now}
+            onDirections={(point) => void openMap(point, event.venue.name ?? event.title)}
+            onOpenLink={(url) => void openInApp(url)}
+          />
+        ) : null
+      }
       goingAloneAction={
         event ? <GoingAloneAction eventId={event.id} count={event.going_alone_count ?? 0} started={eventStarted(event, now)} /> : null
       }

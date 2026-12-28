@@ -19,6 +19,7 @@ export type TypicalSize = (typeof TYPICAL_SIZES)[number];
 export const eventVenueSchema = z.object({
   name: z.string().nullable(),
   area: z.string(),
+  /** The exact point, or null: the server never sends the middle of an area as if it were the venue. */
   lat: z.number().nullable(),
   lng: z.number().nullable(),
 });

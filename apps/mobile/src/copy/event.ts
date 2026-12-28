@@ -49,6 +49,11 @@ export const event = {
   /** An event added for a host with no site: the credit is the host's own WhatsApp or Instagram. */
   hostCreditPrefix: "Details from the host's",
   hostCreditLabel: (app: string) => `Details from the host's ${app}, opens ${app}`,
+  /** The words about getting home are the site's too: `@turnout/contract/gettingHome`. */
+  directions: "Directions",
+  directionsLabel: (place: string) => `Directions to ${place}, opens your map app`,
+  directionsLabelFallback: "Directions to the venue, opens your map app",
+  metroTimingsLabel: "Metro timings, opens the metro's own page",
   loading: "Loading the event",
   notFound: {
     title: "This event isn't here any more",
