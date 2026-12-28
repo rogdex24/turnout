@@ -1,5 +1,7 @@
 import type { PublicReview, ReviewRollup } from "@turnout/contract/app/reviews";
+import { GETTING_HOME_TITLE, type GettingHome, METRO_TIMINGS_LINK } from "@turnout/contract/gettingHome";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
+import { LAST_TRAIN } from "@turnout/contract/metro";
 import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
@@ -23,12 +25,15 @@ export function Detail({
   host,
   reviews,
   over,
+  home,
 }: {
   row: EventCard;
   host: NewcomerDetails;
   reviews?: DetailReviews;
   /** The date has no year on it and the page stays for good, so a page of an event gone by says so. The map starts from today, so it has no such event. */
   over: boolean;
+  /** How to get back from an evening event, in the app's own words. */
+  home: GettingHome | null;
 }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const chat = hostApp(sourceUrl);
@@ -56,6 +61,22 @@ export function Detail({
             </>
           ) : null}
         </dd>
+        {home ? (
+          <>
+            <dt>{GETTING_HOME_TITLE}</dt>
+            <dd>
+              {home.station ? <p>{`${home.station.title}. ${home.station.distance}.`}</p> : null}
+              {home.lines.map((line) => (
+                <p key={line.about}>{line.text}</p>
+              ))}
+              {home.station || home.lines.some((line) => line.about === "train") ? (
+                <a className="link" href={LAST_TRAIN.url} rel="noopener noreferrer">
+                  {METRO_TIMINGS_LINK}
+                </a>
+              ) : null}
+            </dd>
+          </>
+        ) : null}
         <dt>Price</dt>
         <dd>{price}</dd>
         <dt>Category</dt>

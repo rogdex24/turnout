@@ -1,16 +1,6 @@
 // Parked: go-together
 // Not wired to any route; "Parked: go-together" in AGENTS.md says how it comes back.
-import {
-  countdownText,
-  hereButton,
-  hereCount,
-  istClock,
-  locationLine,
-  mapRegion,
-  mapsUrl,
-  minutesUntil,
-  venueWalkMinutes,
-} from "./meetCard";
+import { countdownText, hereButton, hereCount, istClock, locationLine, mapRegion, minutesUntil, venueWalkMinutes } from "./meetCard";
 
 const MINUTE = 60_000;
 // 6:00 PM in Hyderabad is 12:30 UTC.
@@ -117,12 +107,6 @@ describe("venueWalkMinutes", () => {
   it("is null when a pin is missing", () => {
     expect(venueWalkMinutes(null, { lat: 1, lng: 1 })).toBeNull();
     expect(venueWalkMinutes({ lat: 1, lng: 1 }, null)).toBeNull();
-  });
-});
-
-describe("mapsUrl", () => {
-  it("is the keyless Google Maps link on the cafe's point, which every phone can open", () => {
-    expect(mapsUrl({ lat: 17.44, lng: 78.37 })).toBe("https://www.google.com/maps/search/?api=1&query=17.44%2C78.37");
   });
 });
 

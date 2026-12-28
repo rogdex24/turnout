@@ -958,6 +958,9 @@ the one primary button.
 The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
 stays as the credit to the source, and a tap on it is not counted as a booking.
 
+**Getting home** (event page `/e/<id>`): a row of the facts list, between Where and Price, with the app's own words as text (Mobile app,
+Getting home) and a `link` "Metro timings" to the metro's page. No picture. It shows for an evening event to come, and not otherwise.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1347,7 +1350,25 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - Save and Follow rise to `app-surface-raised` with a lit edge while they are on.
 - A yes to "Did you book?" sends a ripple over the page, led by white, from the button that was pressed, and stamps the ticket with a tick. The stamp repeats what the person said
   and the line beside it says so; it is never our word that a booking exists.
+- Getting home stands under the ticket stub (Getting home, below). Its metro line draws itself as the card arrives.
 - On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
+
+Getting home. A person who thinks of going alone wonders how they get back at night. One calm, neutral card under the ticket stub answers
+it, for everyone. It shows for an event to come that starts at 5 pm or later, or ends at 9 pm or later.
+
+- A heading with the house on a raised disc, then up to three rows on one 40 dp column of marks: the station, the last trains, and when
+  the event ends.
+- The station row is a drawn metro line: a 4 dp rail in `app-outline` runs through the row, with the station as an 18 dp stop ringed in the
+  light. At a station where a line ends, the rail ends at the stop. The name stands in semibold body, the distance under it in `meta`. The rail draws itself from the top as the
+  card arrives; with Reduce Motion it is there. It is decoration, and a screen reader hears the name and the distance as one line.
+- The other rows have an icon well: a train, a clock, or a taxi when a ride home is needed. No row is red and none has a warning sign.
+- Within 2 km the distance says "about" and "in a straight line". Beyond it the card says there is no metro near and to plan a ride.
+  With no exact point there is no distance and no station.
+- The last train's time is the one at the end stations, and the words say that it reaches a station on the way after that. It is never a
+  promise ("Times can change"), and "Metro timings", a quiet link 48 dp tall, opens the metro's own page. 90 days after we last read that page the time goes
+  and the station stays. The card never says that a way home is safe.
+- "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
+  there is no card and the button stands alone, for any venue with an exact point.
 
 Motion. The app moves in the named ways below. `src/ui/motion.tsx`, `src/ui/primitives/press.tsx` and `src/ui/fx/` hold them; a screen
 uses those rather than drawing its own. The numbers are `motion`, `pressed` and `springs` in `packages/design-tokens/native.ts`.
@@ -1507,6 +1528,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 getting home: the nearest metro, the last trains and Directions under the ticket stub, and the same words on the site (Mobile app, Getting home).
 - 2026-12-24 finding an event: one control and one sheet replace the three rows of pills and chips on Home, prompts, photos shown whole, and the `slide` motion (Mobile app, Finding an event).
 - 2026-12-24 app motion: `press` animates, and `swap`, `pop` and `follow` join the vocabulary, with rules for placeholders, retry, the offline bar and double taps (Mobile app, Motion).
 - 2026-12-24 mobile app: an event with no booking page has "I'm coming" and the host's WhatsApp or Instagram in Book's place (Mobile app, No booking page).

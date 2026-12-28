@@ -1,8 +1,9 @@
+import type { Point } from "@turnout/contract/geo";
 import { hostApp } from "@turnout/contract/hostLink";
 import { withReferral } from "@turnout/contract/referral";
 import { dismissBrowser, openBrowserAsync } from "expo-web-browser";
-import { Linking } from "react-native";
-import { safeWebUrl } from "../model/externalLink";
+import { Linking, Platform } from "react-native";
+import { mapAppUrl, mapsUrl, safeWebUrl } from "../model/externalLink";
 
 /**
  * Opens a web page over the app in the system's browser tab: Chrome Custom Tabs on Android, Safari View Controller on iOS. Not a web
@@ -37,4 +38,13 @@ export async function openInApp(url: string): Promise<boolean> {
  */
 export function closeInApp(): void {
   void dismissBrowser()?.catch(() => undefined);
+}
+
+/** Opens the phone's map app on a named point. A phone with no map app gets Google Maps in the browser. */
+export async function openMap(point: Point, label: string): Promise<void> {
+  try {
+    await Linking.openURL(mapAppUrl(point, label, Platform.OS));
+  } catch {
+    await openInApp(mapsUrl(point));
+  }
 }

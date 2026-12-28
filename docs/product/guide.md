@@ -25,7 +25,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 |---|---|---|
 | Listing by date, category, area, venue | Browse what's on, filtered | Built (web and app) |
 | Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
-| Event page | Time, place, price, how to book, link out | Built; booking opens the organiser's page in the phone's browser tab over the app |
+| Event page | Time, place, price, how to book, link out | Built; booking opens the organiser's page in the phone's browser tab over the app. An evening event says how to get home by metro, and Directions opens the map app |
 | "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
