@@ -35,8 +35,10 @@ export type Category = (typeof CATEGORIES)[number];
  * leads because a children's show is a kids' event whatever else it is. Comedy
  * precedes theatre because a standup show carries both labels. Food precedes
  * workshop so a cooking class files under food, where a reader would look for
- * it. Community precedes nightlife so a "startup club" is not a night out. New
- * Year parties come before those, because most are called a carnival or a gala.
+ * it. Words of a dance or an instrument come after workshop, because a guitar
+ * class is a class. Community precedes nightlife so a "startup club" is not a
+ * night out. New Year parties come before both, because most are called a
+ * carnival, and after food and workshop, because a brunch that day is a brunch.
  */
 const RULES: { category: Category; pattern: RegExp }[] = [
   { category: "kids", pattern: /\bkids?\b|\bchildren'?s?\b|\btoddler\b|\bfamily fun\b|\bstory\s?time\b|\bplay ?school\b/ },
@@ -54,18 +56,12 @@ const RULES: { category: Category; pattern: RegExp }[] = [
   {
     category: "theatre",
     pattern:
-      /\btheatre\b|\btheater\b|\bdrama\b|\bplay\b|\bnatak\b|\bmonologue\b|\bmusical\b|\bmythological\b|\bperformances?\b|\bstorytelling\b|\bdance\b|\bballet\b|\brecital\b|\btheatrical\b|\bnatya\b|\bkathak\b|\bkuchipudi\b|\bbharatanatyam\b|\bmagician\b|\bmagic show\b/,
+      /\btheatre\b|\btheater\b|\bdrama\b|\bplay\b|\bnatak\b|\bmonologue\b|\bmusical\b|\bmythological\b|\bperformances?\b|\bstorytelling\b|\bdance\b|\bballet\b|\brecital\b/,
   },
   {
     category: "music",
     pattern:
-      /\bmusic\b|\bconcert\b|\bgig\b|\blive band\b|\blive at\b|\bunplugged\b|\bsymphony\b|\bqawwali\b|\bghazal\b|\bsufi\b|\bcarnatic\b|\bhindustani\b|\bjam(ming|mers)?\b|\bsing(ing|er)?\b|\bv?dj\b|\bjazz\b|\borchestral?\b|\bkirtan\b|\bbhajans?\b|\bmehfil\b|\bbansuri\b|\bguitar\b|\bdrums?\b|\bsongwriters?\b|\bfolk night\b|\bsunburn\b|\bband [\w']+ live\b|\blive\b[ .:-]+band\b/,
-  },
-  // Not one spent in prayer or on a course, and not another calendar's new year. A "fest" on that night is often a church's.
-  {
-    category: "nightlife",
-    pattern:
-      /^(?!.*\b(worship|prayers?|church|service|puja|pooja|satsang|meditation|retreat|workshop|class|fest|resolutions?)\b).*(\bnye\b|\bny (festa|bash|party)\b|(?<!\b(lunar|chinese|telugu|tamil|islamic|hindu|persian|parsi) )\bnew ?year('?s)?( \d{4}| eve| bash| party| gala| carnival| celebrations?| countdown)\b)/,
+      /\bmusic\b|\bconcert\b|\bgig\b|\blive band\b|\blive at\b|\bunplugged\b|\bsymphony\b|\bqawwali\b|\bghazal\b|\bsufi\b|\bcarnatic\b|\bhindustani\b|\bjam(ming|mers)?\b|\bsing(ing|er)?\b|\bv?dj\b|\bsunburn\b|\bband [\w']+ live\b|\blive\b[ .:-]+band\b/,
   },
   {
     category: "food",
@@ -75,7 +71,22 @@ const RULES: { category: Category; pattern: RegExp }[] = [
   {
     category: "workshop",
     pattern:
-      /\bworkshop\b|\bmasterclass\b|\bbootcamp\b|\btraining\b|\bclass(es)?\b|\bcertification\b|\bhands[\s-]?on\b|\bpottery\b|\bclay\b|\bceramic\b|\bpaint(ing)?\b|\bcraft(ing)?\b|\bcalligraphy\b|\bphotography\b|\bdiy\b|\bmake your own\b|\bart\b|\bsketch(ing)?\b|\bdoodle\b|\bresin\b|\bterrarium\b|\bscrapbook\b|\bknit(ting)?\b|\bcrochet\b|\bcandle\b|\bjournal(ing|ling)?\b|\bmacrame\b|\bembroidery\b|\btufting\b|\bmehendi\b|\bmaking\b|\bdecorat(e|ing)\b|\bkintsugi\b|\bikebana\b|\borigami\b|\bfloral\b|\bflower\b|\bplant(er|ing)?\b|\bgarden(ing)?\b|\bmosaic\b|\bsculpt(ing|ure)?\b|\bpoetry\b|\bwriting\b|\btarot\b|\bastrology\b|\b(ai|crash|certificate) course\b/,
+      /\bworkshops?\b|\bmasterclass(es)?\b|\bbootcamp\b|\btraining\b|\bclass(es)?\b|\bcertification\b|\bhands[\s-]?on\b|\bpottery\b|\bclay\b|\bceramic\b|\bpaint(ing)?\b|\bcraft(ing)?\b|\bcalligraphy\b|\bphotography\b|\bdiy\b|\bmake your own\b|\bart\b|\bsketch(ing)?\b|\bdoodle\b|\bresin\b|\bterrarium\b|\bscrapbook\b|\bknit(ting)?\b|\bcrochet\b|\bcandle\b|\bjournal(ing|ling)?\b|\bmacrame\b|\bembroidery\b|\btufting\b|\bmehendi\b|\bmaking\b|\bdecorat(e|ing)\b|\bkintsugi\b|\bikebana\b|\borigami\b|\bfloral\b|\bflower\b|\bplant(er|ing)?\b|\bgarden(ing)?\b|\bmosaic\b|\bsculpt(ing|ure)?\b|\bpoetry\b|\bwriting\b|\btarot\b|\bastrology\b|\b(ai|crash|certificate) course\b/,
+  },
+  {
+    category: "theatre",
+    pattern: /\btheatrical\b|\bnatya\b|\bkathak\b|\bkuchipudi\b|\bbharatanatyam\b|\bmagician\b|\bmagic show\b/,
+  },
+  {
+    category: "music",
+    pattern:
+      /\bjazz\b|\borchestral?\b|\bkirtan\b|\bbhajans?\b|\bmehfil\b|\bbansuri\b|\bguitar\b|\bdrums?\b|\bsongwriters?\b|\bfolk night\b/,
+  },
+  // Not one spent in prayer or at a meetup or a fair, and not another calendar's new year. A "fest" on that night is often a church's.
+  {
+    category: "nightlife",
+    pattern:
+      /^(?!.*\b(worship|prayers?|church|service|puja|pooja|satsang|meditation|retreat|fest|resolutions?|meet[\s-]?ups?|networking|mixer|\w*expos?|exhibitions?|conferences?|summits?|conclave|seminar|talks?|panel|discussion|quiz|trivia|board ?gam(e|ing)|gaming|gamers?|hackathon|start[\s-]?ups?|founders?|entrepreneurs?|book club|volunteer(ing)?|fundrais(er|ing)|blood donation|flea|mela)\b).*(\bnye\b|\bny (festa|bash|party)\b|(?<!\b(lunar|chinese|telugu|tamil|islamic|hindu|persian|parsi) )\bnew ?year('?s)?( \d{4}| eve| bash| party| gala| carnival| celebrations?| countdown)\b)/,
   },
   {
     category: "community",

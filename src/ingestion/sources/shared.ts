@@ -38,9 +38,21 @@ const NOISE_PATTERNS: RegExp[] = [/\bpresents?\b/gi, /\bin association with\b/gi
 const PHONE_IN_TITLE =
   /(?:\b(?:call|contact|whats ?app|phone|ph|mob|mobile)\b(?: (?:us|me|now|on|at|no))*[\s.:-]*)?(?:[\u260e\u260f\u{1f4de}\u{1f4f1}\u{1f4f2}\s]\ufe0f?)*(?<![\p{L}\p{N}])(?:(?:\+?91|0)[\s-]?)?(?:[6-9]\d{4}[\s-]?\d{5}|[6-9]\d{2}[\s-]\d{3}[\s-]\d{4}|[6-9]\d{3}[\s-]\d{3}[\s-]\d{3}|40[\s-]?\d{4}[\s-]?\d{4})(?![\p{L}\p{N}])/giu;
 
-/** A title as a page shows it: no promoter's framing, no phone number, no marks that only shout. The words are never changed. */
+/**
+ * A title as a page shows it: no promoter's framing, no phone number, no marks that only shout. The words are never changed. Empty when
+ * the title was nothing but a phone number; sync holds a listing whose title says nothing.
+ */
 export function cleanTitle(title: string): string {
-  let cleaned = title.replace(PHONE_IN_TITLE, " ").replace(/[\u200b\u2060\ufeff]/g, "");
+  let cleaned = title.replace(PHONE_IN_TITLE, " ");
+  if (cleaned !== title) {
+    // What led to the number or stood around it says nothing without it: "Jam (<number>)", "Jam, <number>!!!", "<number>: Jam".
+    cleaned = cleaned
+      .replace(/[([][\s/,&|\u2013\u2014-]*[)\]]/g, " ")
+      .replace(/\s+(?=[)\]])/g, "")
+      .replace(/^[\s,:;/|&\u2013\u2014-]+/, "")
+      .replace(/[\s,:;/|&\u2013\u2014-]+([!?.]*)\s*$/, "$1");
+  }
+  cleaned = cleaned.replace(/[\u200b\u2060\ufeff]/g, "");
   for (const pattern of NOISE_PATTERNS) cleaned = cleaned.replace(pattern, " ");
   cleaned = cleaned.trim().replace(/\s+/g, " ");
   const tidy = cleaned
@@ -58,10 +70,12 @@ export function cleanTitle(title: string): string {
  */
 const ADVERTISEMENTS: RegExp[] = [
   /^(join the )?(best|top)\b.*\b(online training|training institutes?|coaching cent(er|re)s?)\b/i,
-  /\bfor a site visit\b/i,
+  // The seller's words with it: a heritage group's "site visit to the tombs" is an outing.
+  /\b(call|contact|whats ?app|message)\b.*\bfor a site visit\b/i,
   /\bsell your (old )?(car|bike|scrap)\b/i,
   /\bofficial presentation of\b.*\b(college|university)\b/i,
-  /\badmissions? open\b/i,
+  // Not "Free Admission Open Mic Night" or "Admission Open to All".
+  /(?<!\bfree )\badmissions? open\b(?! (mic|air|house|jam|to (all|every|the public))\b)/i,
   /\bentrance ?test\b/i,
   /\bscholarship test\b/i,
   /\bconsultant\b.*\bis available (in|at)\b/i,
@@ -70,8 +84,9 @@ const ADVERTISEMENTS: RegExp[] = [
 ];
 
 export function isAdvertisement(title: string): boolean {
-  const plain = cleanTitle(title).normalize("NFKC");
-  return ADVERTISEMENTS.some((pattern) => pattern.test(plain));
+  // As it came too: cleaning takes "call" away together with the number after it.
+  const texts = [title, cleanTitle(title)].map((text) => text.normalize("NFKC"));
+  return ADVERTISEMENTS.some((pattern) => texts.some((text) => pattern.test(text)));
 }
 
 /** Whether a start is exactly midnight in India, which is what a source prints when whoever posted it gave no time. */

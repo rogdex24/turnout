@@ -34,6 +34,7 @@ const SPAM_TITLE_PATTERNS: RegExp[] = [
   /\bdistance mba\b/i,
   /\bwebinar\b(?=.*\bcertificate\b)/i,
   // One or two Latin letters or digits, or none of any script: somebody trying the form. A Telugu or Tamil title never matches.
+  // Read without the phone number, or a title that is only a number would pass.
   /^[^\p{L}\p{N}]*[a-z0-9]{0,2}[^\p{L}\p{N}]*$/iu,
 ];
 
@@ -41,6 +42,8 @@ const SPAM_TITLE_PATTERNS: RegExp[] = [
 const PAKISTAN = /,\s*(sindh|pakistan)\s*$/i;
 const OTHER_STATE =
   /(?:^|,)\s*(?:andhra pradesh|assam|bihar|chhattisgarh|delhi|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|odisha|puducherry|punjab|rajasthan|tamil ?nadu|uttar pradesh|uttarakhand|west bengal)[\s,]*(?:\d{6})?[\s,]*(?:india)?\s*$/i;
+/** Addresses here from before 2014 still say Andhra Pradesh, with a PIN code of ours. */
+const TELANGANA_PIN = /(?<!\d)50\d{4}(?!\d)/;
 /** Towns seen as a venue's whole name with a wrong address near us. Only for those: an address with a state or a PIN speaks for itself. */
 const OTHER_TOWN = /^tiruvannamalai$/i;
 
@@ -56,7 +59,9 @@ function isElsewhere(raw: AllEventsRawEvent): boolean {
   if (OTHER_TOWN.test(venue)) return true;
   const address = raw.address ?? "";
   if (/\b(hyderabad|telangana)\b/i.test(`${venue} ${address}`)) return false;
-  return OTHER_STATE.test(venue) || OTHER_STATE.test(address) || /(?<!\d)(?!50)[1-8]\d{5}(?!\d)/.test(address);
+  return (
+    [venue, address].some((text) => OTHER_STATE.test(text) && !TELANGANA_PIN.test(text)) || /(?<!\d)(?!50)[1-8]\d{5}(?!\d)/.test(address)
+  );
 }
 
 const MONTHS: Record<string, number> = {
@@ -236,7 +241,7 @@ export function parsePrice(priceText: string | null): { priceMin: number | null;
 }
 
 function isSpamTitle(title: string): boolean {
-  return isAdvertisement(title) || SPAM_TITLE_PATTERNS.some((pattern) => pattern.test(title));
+  return isAdvertisement(title) || SPAM_TITLE_PATTERNS.some((pattern) => pattern.test(cleanTitle(title)));
 }
 
 /**

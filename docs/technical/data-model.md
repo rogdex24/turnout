@@ -338,13 +338,17 @@ Reject before storage when any of these hold:
   AllEvents and MeraEvents): the best training institute, a site visit, selling
   a car for scrap, a college's presentation, admissions, an entrance or
   scholarship test, a doctor's hours, a streaming release.
-- AllEvents: the title has at most two Latin letters or digits and nothing else.
+- AllEvents: the title, without a phone number, has at most two Latin letters or
+  digits and nothing else.
+- Any source: the cleaned title has no letter or digit of any script, for example
+  one that was only a phone number (`hasWords` in `sync.ts`).
 - AllEvents: the listing's own words put it in another state or country. Its page
   says "Hyderabad, TS" for every event and gives a place it cannot find the
   nearest address it knows, so only the venue's name and the street line count.
   "Sindh" or "Pakistan" at the end of the venue's name is enough. Otherwise the
   point must also be outside the city's box, and the address must end in another
-  state or have a PIN code that does not start with 50 (Telangana).
+  state or have a PIN code that does not start with 50 (Telangana). An address
+  from before 2014, "Andhra Pradesh 500084", is ours.
   "Tiruvannamalai" is named in the code, because its address was a made-up one.
 - The event is online-only with no Hyderabad venue.
 - `starts_at` is more than 400 days in the future or in the past.
@@ -412,6 +416,9 @@ whitespace, and remove these noise patterns:
    normalised title similarity (Jaro-Winkler) at or above 0.82. Same group.
 3. **Venue-name fallback.** When `venue_id` is unresolved on either side, require
    venue name similarity at or above 0.85 plus the same conditions as 2.
+   A date-only listing matches another of the same day, and a timed one only when
+   that starts at exactly midnight: one source's "12:00 AM" is another's day with
+   no time.
 4. **Embedding fallback.** For titles that differ in wording but not meaning
    (`Kenny Sebastian Live` vs `Non Biological Kenny Sebastian`), embed
    `"{title} | {venue} | {date}"` and group at cosine similarity at or above

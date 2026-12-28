@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import type { Occurrence } from "../src/catalog/types.js";
 import {
   type AllEventsRawEvent,
   dropVenueFloodedTitles,
@@ -10,6 +11,7 @@ import {
   toOccurrence,
 } from "../src/ingestion/sources/allEvents.js";
 import { runSync } from "../src/ingestion/sync.js";
+import { indianMobile } from "./appHelpers.js";
 import { memoryDb } from "./helpers.js";
 
 const fixture = fs.readFileSync(path.join(import.meta.dir, "fixtures", "allevents-hyderabad-page1.html"), "utf8");
@@ -147,6 +149,10 @@ test("holds advertisements and empty titles, and keeps short, odd and other-lang
     "Cctv",
     "V",
     "ab!",
+    indianMobile(),
+    `Mob: ${indianMobile()} / ${indianMobile()}`,
+    `${indianMobile()}!!!`,
+    `Jo ${indianMobile()}`,
     "\u{1F697}\u{1F4B0}",
   ]) {
     expect({ title, held: isHeld({ title }) }).toEqual({ title, held: true });
@@ -162,6 +168,9 @@ test("holds advertisements and empty titles, and keeps short, odd and other-lang
     "Be Your Best: Strength Training Workshop",
     "College Fest 2026",
     "Campus Visit and Concert",
+    "Join us for a site visit to the Qutb Shahi Tombs",
+    "Free Admission Open Mic Night",
+    "Poetry Night, Admission Open to All",
     "Live Streaming Setup Workshop",
     "INDUSTRIAL RO PLANTS TRAINING",
   ]) {
@@ -183,6 +192,12 @@ test("holds a listing whose own words put it in another state or country, never 
   expect(isHeld({ venueName: "Farm Resort", address: "Kothur 509228, India", ...outside })).toBe(false);
   expect(isHeld({ venueName: "Fort Warangal", address: "Warangal 506002, India", latitude: 17.95, longitude: 79.6 })).toBe(false);
   expect(isHeld({ venueName: "Farm Resort", address: "Old Highway", ...outside })).toBe(false);
+  // Addresses from before Telangana was a state: our PIN code decides, not the old state's name.
+  const noPoint = { latitude: null, longitude: null };
+  expect(isHeld({ venueName: "Cafe", address: "Kondapur, Andhra Pradesh 500084, India", ...noPoint })).toBe(false);
+  expect(isHeld({ venueName: "Cafe", address: "Kothur, Andhra Pradesh 509228, India", ...outside })).toBe(false);
+  expect(isHeld({ venueName: "Gokarna, Karnataka, India", address: "Kothur 509228, India", ...outside })).toBe(true);
+  expect(isHeld({ venueName: "Cafe", address: "Vijayawada, Andhra Pradesh 520001, India", ...noPoint })).toBe(true);
   // A point here wins over an old address.
   expect(isHeld({ address: "Banjara Hills, Andhra Pradesh, India" })).toBe(false);
 });
@@ -211,4 +226,27 @@ test("the next sync gives a stored event its better kind and takes its false mid
   expect(read() as unknown[]).toEqual([
     { id: before!.id, category: "comedy", starts_at: "2026-09-18T18:30:00.000Z", time_kind: "date-only" },
   ]);
+});
+
+test("a midnight start on another source and AllEvents' copy of it stay one event", async () => {
+  const db = memoryDb();
+  const raw = rawEvent({ title: "Construction Exhibition Hyderabad", venueName: "HITEX", startsAtText: "Sat, 19 Sep \u2022 12:00 AM" });
+  const copy = toOccurrence(raw, NOW)!;
+  const fair = { ...copy, sourceEventId: "fair", timeKind: "timed" as const, endsAt: "2026-09-20T18:30:00.000Z" };
+  const sync = (allevents: Occurrence) =>
+    runSync({
+      db,
+      now: () => NOW,
+      fetchedBySource: {
+        meraevents: [{ id: "fair", raw: {}, occurrences: [fair] }],
+        allevents: [{ id: raw.id, raw, occurrences: [allevents] }],
+      },
+    });
+  const read = () => db.query("SELECT e.id, count(*) AS listings FROM event e JOIN listing l ON l.event_id = e.id GROUP BY e.id").all();
+
+  await sync({ ...copy, timeKind: "timed", endsAt: null }); // as it was stored before
+  const before = read();
+  expect(before).toMatchObject([{ listings: 2 }]);
+  await sync(copy);
+  expect(read()).toEqual(before);
 });

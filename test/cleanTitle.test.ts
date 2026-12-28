@@ -54,6 +54,19 @@ test("a phone number never stays in a title, however it is written", () => {
     expect(cleanTitle(`Pottery Class, call us on ${number} / ${number}`)).not.toMatch(/\d{3}/);
     expect(cleanTitle(`Pottery ${number} Class`)).toBe("Pottery Class");
   }
+  // Nothing that stood around the number is left hanging.
+  const around: Record<string, string> = {
+    [`Jam (${ten})`]: "Jam",
+    [`Jam (call ${ten} / ${ten}) at Dawn`]: "Jam at Dawn",
+    [`Jam (tickets ${ten})`]: "Jam (tickets)",
+    [`Jam for bookings, WhatsApp ${ten}!!!`]: "Jam for bookings!",
+    [`${ten}: Jam`]: "Jam",
+    [ten]: "",
+    [`\u{1F4DE} ${phone}`]: "",
+    [`Call us on ${ten}`]: "",
+  };
+  expect(Object.fromEntries(Object.keys(around).map((title) => [title, cleanTitle(title)]))).toEqual(around);
+  expect(isAdvertisement(`Call ${ten} for a site visit`)).toBe(true);
   // A number alone does not make it an advertisement.
   expect(isAdvertisement(`Pottery Class call ${phone}`)).toBe(false);
 });

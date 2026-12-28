@@ -359,15 +359,19 @@ test("a real venue outranks an earlier incomplete trusted row", () => {
   }
 });
 
-test("date-only rows match the same IST day but never a timed row", () => {
+test("date-only rows match the same IST day, and a timed row only where it says midnight", () => {
   const base = { sourceEventId: "event", title: "Open Mic", venueName: "Lamakaan", firstSeenAt: "2026-09-01T00:00:00Z" };
   const rows = [
     { ...base, id: "a", source: "bookmyshow", startsAt: "2026-09-07T18:30:00.000Z", timeKind: "date-only" as const },
     { ...base, id: "b", source: "unknown", startsAt: "2026-09-08T12:00:00.000Z", timeKind: "date-only" as const },
-    { ...base, id: "c", source: "luma", startsAt: "2026-09-07T18:30:00.000Z", timeKind: "timed" as const },
+    { ...base, id: "c", source: "luma", startsAt: "2026-09-07T19:00:00.000Z", timeKind: "timed" as const },
     { ...base, id: "d", source: "district", startsAt: "2026-09-08T18:30:00.000Z", timeKind: "date-only" as const },
   ];
   const groups = groupDuplicates(rows);
   expect(groups.size).toBe(3);
   expect(groups.get("a")).toEqual(["a", "b"]);
+  const midnight = { ...rows[2]!, startsAt: rows[0]!.startsAt }; // four rows above
+  expect([...groupDuplicates([rows[0]!, midnight]).values()]).toEqual([["c", "a"]]);
+  expect(groupDuplicates([rows[0]!, { ...midnight, venueName: "Phoenix Arena" }]).size).toBe(2);
+  expect(groupDuplicates([rows[3]!, midnight]).size).toBe(2);
 });
