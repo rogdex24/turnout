@@ -311,7 +311,7 @@ Who looked at what, counted for everyone, whatever they answered about usage dat
 | `view_log.kind` | `event`, `host`, `reel_seen`, `reel_watched`, `host_website` or `host_instagram` | What was opened, watched or followed out to the host's own page | Same | Same |
 | `view_log.target_id` | The event, organiser or reel | Counts per event and per host | Same | Same |
 | `view_log.viewer` | A code for one person for one day: a hash of that day's salt with the member id, or with the IP address and browser name on the site | Tells two people from one person twice | Server | Same. While the salt exists the server can work out whose code it is; see `view_salt` |
-| `view_log.source` | `home`, `search`, `reel`, `event`, `host`, `saved`, `picks`, `link`, `notice` or `site` | Where the person came from | The operator and hosts, as counts | Same |
+| `view_log.source` | `home`, `search`, `reel`, `event`, `host`, `saved`, `picks`, `place`, `link`, `notice` or `site` | Where the person came from | The operator and hosts, as counts | Same |
 | `view_log.viewer_area` | The area of the member's last location, or null. Always null for the site | Which areas a host's visitors use Turnout in | The operator, as counts. The host page in the admin leaves out an area with fewer than 10 visits (one person on one day is one visit) | Same |
 | `view_log.n` | How many times that day | Opens, next to people | The operator and hosts, as counts | Same |
 

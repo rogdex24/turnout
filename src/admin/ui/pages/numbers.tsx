@@ -131,6 +131,7 @@ const SOURCE_NAMES: Record<string, string> = {
   host: "The host's page",
   saved: "Saved events",
   picks: "The picks",
+  place: "A place to go",
   link: "A shared link",
   notice: "A notification",
   site: "The website",

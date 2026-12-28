@@ -181,7 +181,7 @@ function Details({ place, onDirections, onOpenLink, onOpenEvent }: { place: Plac
             {copy.nearby}
           </Text>
           {tileRows(place.nearby).map((row) => (
-            <EventTileRow key={row.key} events={row.events} dated from="link" onPress={onOpenEvent} />
+            <EventTileRow key={row.key} events={row.events} dated from="place" onPress={onOpenEvent} />
           ))}
         </Section>
       ) : null}

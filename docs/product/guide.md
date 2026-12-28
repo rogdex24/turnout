@@ -70,9 +70,16 @@ Why we have them: [P6](decisions.md). A place is somewhere one person can go on 
 
 ### Put places in, and keep them right
 
-1. Import the list. `bun run src/cli.ts places-import` reads `content/places/hyderabad.json` and makes drafts (`content/places/README.md` has the shape). Run it on the server with the server's own settings, because it stores the photos too. It never changes a place you have saved or published.
+1. Import the list. It reads `content/places/hyderabad.json` and makes drafts (`content/places/README.md` has the shape). It never changes the words of a place you have saved or published. On the server, run exactly this. It runs as the app's own user, with the app's settings and database. Run as root, it would store photos the site cannot read.
+
+   ```sh
+   sudo systemd-run --pipe --wait --uid=turnout-production --gid=turnout-production \
+     -p EnvironmentFile=/etc/turnout/production.env -p WorkingDirectory=/srv/turnout/current \
+     /usr/local/bin/bun src/cli.ts places-import --db /data/production/production.db
+   ```
+
 2. Open Places in the admin and pick a draft. Read the line against its sources in the file, and against the place's own page.
-3. Look at the photo. It must show this place, and the author and the licence must be the ones on its Wikimedia page.
+3. Look at the photo. It must show this place, and the author and the licence must be the ones on its Wikimedia page. If either is wrong, correct `photo` in the file (for another photo, `commons_file` and `file_page` both), release it and import again. A draft takes the new photo and credit and keeps the words you saved. A published place keeps its photo until you unpublish it, so unpublish first, import, look again, and publish.
 4. Set the day you checked, save, and publish. A place without a line, the "on your own" text, a check date or a photo cannot be published.
 5. After 180 days the list says "Check again". Repeat steps 2 to 4 with today's date. If a place has closed, unpublish it.
 
@@ -90,7 +97,7 @@ Tests check the words: `test/places.test.ts` reads the site's words and every li
 
 ### Later, not built
 
-- Counting views of places, and "from a place" as a source of event views.
+- Counting views of places. An event opened from a place already counts as "A place to go" in a host's numbers.
 - Saving a place.
 - Members' reviews of places.
 - Places on the map.

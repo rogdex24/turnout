@@ -1,6 +1,13 @@
 /** The Places page: check, publish and recheck places. The rows are catalog's (`catalog/cityPlace.ts`), and every write leaves an `operator_action` row. */
 import type { Database } from "bun:sqlite";
-import { PLACE_CHECK_DAYS, PLACE_KINDS, PLACE_NAME_MAX, PLACE_POINT_SOURCES, PLACE_TEXT_MAX } from "@turnout/contract/places";
+import {
+  PLACE_CHECK_DAYS,
+  PLACE_KINDS,
+  PLACE_NAME_MAX,
+  PLACE_POINT_SOURCES,
+  PLACE_TEXT_MAX,
+  placeAddressSchema,
+} from "@turnout/contract/places";
 import { z } from "zod";
 import { AREAS } from "../catalog/area.js";
 import { allPlaces, deletePlace, markPlaceEdited, type PlaceRow, placeById, savePlace, setPlaceState } from "../catalog/cityPlace.js";
@@ -58,11 +65,8 @@ const saveBody = z
       .string()
       .trim()
       .max(500)
-      .refine(
-        (value) => value === "" || (URL.canParse(value) && new URL(value).protocol === "https:"),
-        "an official page starts with https://",
-      )
-      .transform((value) => value || null),
+      .transform((value) => value || null)
+      .pipe(placeAddressSchema.nullable()),
     checkedAt: z
       .string()
       .refine((value) => value === "" || (/^\d{4}-\d{2}-\d{2}$/.test(value) && addDaysToDate(value, 0) === value), "a day is YYYY-MM-DD")

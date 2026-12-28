@@ -26,7 +26,7 @@ export type PlacePointSource = (typeof PLACE_POINT_SOURCES)[number];
 export const PLACE_NAME_MAX = 80;
 /** The line, "On your own" and "Before you go", each. */
 export const PLACE_TEXT_MAX = 140;
-/** Home's row and the app's way in show from this many published places. */
+/** Home's row in the app and the link in the site's footer show from this many published places. */
 export const PLACES_MIN = 6;
 /** The operator is told to check a place's facts again after this many days. */
 export const PLACE_CHECK_DAYS = 180;
@@ -37,6 +37,13 @@ export const PLACE_NEARBY = { km: 1, days: 14, max: 5 } as const;
 export const PLACE_HOURS_NOTE = "Hours and entry can change. Check before you go.";
 export const PLACE_PHOTO_CHANGES = "Cropped and resized";
 export const OSM_CREDIT = { text: "© OpenStreetMap contributors", url: "https://www.openstreetmap.org/copyright" } as const;
+
+/** An address of the import file or the admin's form, as the table's CHECK wants it: `new URL` alone also takes "https:example.com". */
+export const placeAddressSchema = z
+  .string()
+  .trim()
+  .startsWith("https://", "an address starts with https://")
+  .pipe(z.url("that is not an address"));
 
 export const placePhotoSchema = z.object({
   /** A path on the server that answers. It never changes for one picture, so it can be kept for good. */

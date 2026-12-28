@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { mixPlaces, placeDetailSchema, placesSchema } from "@turnout/contract/places";
+import { mixPlaces, PLACES_MIN, placeDetailSchema, placesSchema } from "@turnout/contract/places";
 import { listPlaces } from "../src/admin/cityPlaces.js";
 import { apiResponse } from "../src/admin/server.js";
 import { allPlaces, importedPlace } from "../src/catalog/cityPlace.js";
@@ -160,6 +160,51 @@ describe("the import", () => {
     expect(place(LAKE).line).toStartWith("Made-up line");
   });
 
+  test("a place the operator publishes while the import runs keeps their words", async () => {
+    await run();
+    const plain = store;
+    let first = true;
+    store = {
+      ...plain,
+      get: async (key) => {
+        if (first) {
+          first = false;
+          await admin("PUT", `/api/places/${place(LAKE).id}`, form(LAKE, { line: "The operator's line." }));
+          await admin("POST", `/api/places/${place(LAKE).id}/publish`);
+        }
+        return plain.get(key);
+      },
+    };
+    expect(await run(FILE.map((item) => ({ ...item, line: "Another line." })))).toMatchObject({ updated: 2, skipped: 1 });
+    expect(place(LAKE)).toMatchObject({ line: "The operator's line.", state: "published" });
+  });
+
+  test("a corrected photo or credit reaches a draft the operator has edited, and a published place once it is unpublished", async () => {
+    await run();
+    const { id } = place(LAKE);
+    await admin("PUT", `/api/places/${id}`, form(LAKE, { line: "Mine." }));
+    const withPhoto = (change: object) => [{ ...FILE[0], photo: { ...FIXTURE[0]?.photo, ...change } }];
+    const wiki = commons(() => new Response(png(600, 400)));
+    await run(withPhoto({ author: "The Right Author" }), wiki.fetchImpl);
+    expect(place(LAKE)).toMatchObject({ line: "Mine.", photo: { author: "The Right Author", width: 1280 } });
+    expect(wiki.calls).toEqual([]);
+
+    await admin("POST", `/api/places/${id}/publish`);
+    const other = withPhoto({ commons_file: "Other.jpg", file_page: "https://commons.wikimedia.org/wiki/File:Other.jpg" });
+    const live = place(LAKE);
+    expect((await run(other, wiki.fetchImpl)).lines).toContain(
+      "Seed Lantern Lake: the file has another photo or credit, unpublish it and import again to take it",
+    );
+    expect(place(LAKE)).toEqual(live);
+    await admin("POST", `/api/places/${id}/unpublish`);
+    await run(other, wiki.fetchImpl);
+    expect(place(LAKE)).toMatchObject({
+      line: "Mine.",
+      photo: { width: 600, sourceUrl: "https://commons.wikimedia.org/wiki/File:Other.jpg" },
+    });
+    expect(await store.get(live.photo?.key ?? "")).toBeNull();
+  });
+
   test.each([
     ["the server says no", () => new Response(null, { status: 429 })],
     ["it is no picture", () => new Response("<html>")],
@@ -184,6 +229,8 @@ describe("the import", () => {
       { ...lake, lat: 12.9, lng: 77.6 },
       { ...lake, area: "atlantis" },
       { ...lake, official_url: "http://example.com" },
+      { ...lake, official_url: "https:example.com" },
+      { ...lake, photo: { ...FIXTURE[0]?.photo, licence_url: "https:example.com" } },
       { ...lake, photo: { ...FIXTURE[0]?.photo, author: "" } },
     ]) {
       expect(run([FILE[1], wrong])).rejects.toThrow("The file is not right");
@@ -263,6 +310,11 @@ describe("the admin", () => {
     expect([photo.status, photo.headers.get("content-type")]).toEqual([200, "image/jpeg"]);
     expect((await admin("PUT", `/api/places/${id}`, form(LAKE, { checkedAt: "2026-12-29" }))).status).toBe(400);
     expect((await admin("PUT", `/api/places/${id}`, form(LAKE, { hours: "9 to 5" }))).status).toBe(400);
+    for (const officialUrl of ["https:example.com", "http://example.com", "https://"]) {
+      expect((await admin("PUT", `/api/places/${id}`, form(LAKE, { officialUrl }))).status).toBe(400);
+    }
+    expect((await admin("PUT", `/api/places/${id}`, form(LAKE, { officialUrl: " https://example.com " }))).status).toBe(200);
+    expect(place(LAKE).officialUrl).toBe("https://example.com");
     expect((await admin("GET", "/api/places/none/photo")).status).toBe(404);
   });
 });
@@ -356,10 +408,23 @@ describe("the site", () => {
     const list = await site("/places").text();
     expect(list).toContain(`href="/places/${LAKE}"`);
     expect(list).toContain('href="/places/seed-button-museum"');
-    expect(await site("/").text()).toContain('<a href="/places">');
     const map = await site("/sitemap.xml").text();
     expect(map).toContain(`<loc>http://localhost/places/${LAKE}</loc>`);
     expect(map).not.toContain("seed-reading-garden");
+  });
+
+  test("every page links to the places from the sixth published one, and none before", async () => {
+    await run(FIXTURE);
+    const linked = async () => {
+      const pages = await Promise.all(["/", "/terms", "/none"].map((address) => site(address).text()));
+      return pages.map((html) => html.includes('href="/places"'));
+    };
+    const slugs = allPlaces(db).map(({ slug }) => slug);
+    for (const slug of slugs.slice(0, PLACES_MIN - 1)) await publish(slug);
+    expect(await linked()).toEqual([false, false, false]);
+    expect(await site("/").text()).toContain("Takedown:");
+    await publish(slugs[PLACES_MIN - 1] ?? "");
+    expect(await linked()).toEqual([true, true, true]);
   });
 
   test("with none published the list says so and is not in the sitemap", async () => {

@@ -8,7 +8,8 @@ bun run src/cli.ts places-import                      # content/places/hyderabad
 bun run src/cli.ts places-import <file> --db <path>
 ```
 
-The photos go to the store the app uses, so run it with the server's `OBJECT_STORE`, `FILES_DIR` and `S3_*` settings.
+The photos go to the store the app uses, so it needs the server's `OBJECT_STORE`, `FILES_DIR` and `S3_*` settings. `docs/product/guide.md`, Places,
+has the command for production.
 
 The file is a JSON array. Every field is required, an unknown one is refused, and one fault stops the whole file before anything is written.
 `placesFileSchema` in `src/ingestion/placesImport.ts` is the exact shape, and `test/fixtures/places.json` is an example with places that do not exist.
@@ -29,8 +30,9 @@ The file is a JSON array. Every field is required, an unknown one is refused, an
 | `photo.commons_file` | The file's name on Wikimedia Commons, with or without `File:`. |
 | `photo.author`, `photo.licence`, `photo.licence_url`, `photo.file_page` | The credit, printed on the page. Both addresses are https. |
 
-Running it again is safe. A draft nobody has touched takes what the file says now. A place the operator has saved or published is left as it is, and
-the import says so. A photo that is already stored is not fetched again. One that failed, or whose file is gone from the store, is fetched at the next run, for an edited or a published place too. A
-draft that was deleted comes back while it is in the file.
+Running it again is safe. A draft nobody has touched takes what the file says now. The words of a place the operator has saved or published are left as
+they are, and the import says so. The admin has no field for the photo and its credit, so a draft always takes the file's, and a published place takes
+them once it is unpublished. A photo that is already stored is not fetched again. One that failed, or whose file is gone from the store, is fetched at
+the next run, for an edited or a published place too. A draft that was deleted comes back while it is in the file.
 
 `test/places.test.ts` checks every JSON file here against the shape and the words we do not use.

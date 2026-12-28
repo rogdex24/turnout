@@ -1,6 +1,6 @@
 /** `places-import`: makes and updates drafts of places from a committed JSON file (content/places/README.md) and stores their photos. */
 import type { Database } from "bun:sqlite";
-import { PLACE_KINDS, PLACE_NAME_MAX, PLACE_POINT_SOURCES, PLACE_TEXT_MAX } from "@turnout/contract/places";
+import { PLACE_KINDS, PLACE_NAME_MAX, PLACE_POINT_SOURCES, PLACE_TEXT_MAX, placeAddressSchema } from "@turnout/contract/places";
 import { z } from "zod";
 import { AREAS } from "../catalog/area.js";
 import {
@@ -9,7 +9,6 @@ import {
   PLACE_PHOTO_PREFIX,
   type PlaceFacts,
   type PlacePhotoRow,
-  type PlaceRow,
   placeById,
   savePlace,
   setPlacePhoto,
@@ -28,7 +27,6 @@ const PHOTO_TIMEOUT_MS = 30_000;
 const PHOTO_EVERY_MS = 1000;
 const PHOTO_USER_AGENT = "city-places-import/1.0";
 
-const https = z.string().refine((value) => URL.canParse(value) && new URL(value).protocol === "https:", "must be an https address");
 const text = z.string().trim().min(1).max(PLACE_TEXT_MAX);
 const orNone = <T extends z.ZodType<string>>(schema: T) =>
   z.union([z.literal("").transform(() => null), schema as z.ZodType<string>]).pipe(z.string().nullable());
@@ -40,10 +38,10 @@ const itemSchema = z
     kind: z.enum(PLACE_KINDS),
     line: text,
     /** Where the line's facts are from. Kept in the file, for whoever checks it. */
-    line_sources: z.array(https),
+    line_sources: z.array(placeAddressSchema),
     alone: text,
     heads_up: orNone(text),
-    official_url: orNone(https),
+    official_url: orNone(placeAddressSchema),
     lat: z.number(),
     lng: z.number(),
     point_source: z.enum(PLACE_POINT_SOURCES),
@@ -52,8 +50,8 @@ const itemSchema = z
       commons_file: z.string().trim().min(1).max(240),
       author: z.string().trim().min(1).max(200),
       licence: z.string().trim().min(1).max(100),
-      licence_url: https,
-      file_page: https,
+      licence_url: placeAddressSchema,
+      file_page: placeAddressSchema,
     }),
   })
   .refine(({ lat, lng }) => isUsablePoint(lat, lng), { path: ["lat"], message: "the point is not a place in Hyderabad" });
@@ -113,7 +111,7 @@ export interface PlacesImportOptions {
 export interface PlacesImportResult {
   created: number;
   updated: number;
-  /** Published or edited by the operator, so left as they are. */
+  /** Published or edited by the operator, so their words are left as they are. */
   skipped: number;
   /** Drafts whose photo could not be fetched. The next run tries again. */
   withoutPhoto: number;
@@ -184,27 +182,33 @@ export async function importPlaces(options: PlacesImportOptions): Promise<Places
 
   for (const item of parsed.data) {
     const at = now().toISOString();
-    const known = importedPlace(db, item.name, item.qid);
-    let place: PlaceRow | null = known;
     // The files are in no backup, so a row can name one that went with a disk.
-    const lost = known?.photo ? (await store.get(known.photo.key)) === null : false;
-    if (known?.editedAt) {
-      result.skipped += 1;
-      log(`${item.name}: skipped, the operator has ${known.state === "published" ? "published" : "edited"} it`);
-      // A photo it never got, or lost, is no change of the operator's words.
-      if (known.photo !== null && !lost) continue;
-    } else if (known) {
-      savePlace(db, known.id, factsOf(item), at);
-      result.updated += 1;
-    } else {
-      const id = createPlace(db, factsOf(item), item.qid, at);
-      if (id === null) throw new Error(`${item.name}: the name gives no address, use some Latin letters or digits`);
-      place = placeById(db, id);
-      result.created += 1;
-    }
-    if (place === null) continue;
+    const stored = importedPlace(db, item.name, item.qid)?.photo?.key;
+    const lostKey = stored !== undefined && (await store.get(stored)) === null ? stored : null;
+    // The admin is another process, so the row is read again in the transaction that writes it, with nothing awaited between.
+    const { place, change } = db
+      .transaction(() => {
+        const known = importedPlace(db, item.name, item.qid);
+        if (known?.editedAt) return { place: known, change: "skipped" as const };
+        const id = known?.id ?? createPlace(db, factsOf(item), item.qid, at);
+        if (id === null) throw new Error(`${item.name}: the name gives no address, use some Latin letters or digits`);
+        if (known) savePlace(db, id, factsOf(item), at);
+        // Invariant: this transaction has just written the row.
+        return { place: placeById(db, id)!, change: known ? ("updated" as const) : ("created" as const) };
+      })
+      .immediate();
+    result[change] += 1;
+    if (change === "skipped") log(`${item.name}: skipped, the operator has ${place.state === "published" ? "published" : "edited"} it`);
 
     const old = place.photo;
+    const lost = old !== null && old.key === lostKey;
+    const sameCredit = old !== null && Object.entries(creditOf(item)).every(([key, value]) => old[key as keyof PlacePhotoRow] === value);
+    if (sameCredit && !lost) continue;
+    // The admin has no field for the photo or its credit, so on a draft they are always the file's. What is live changes by the operator alone.
+    if (old && !lost && place.state === "published") {
+      log(`${item.name}: the file has another photo or credit, unpublish it and import again to take it`);
+      continue;
+    }
     let photo: PlacePhotoRow;
     if (old && !lost && old.sourceUrl === item.photo.file_page) photo = { ...old, ...creditOf(item) };
     else {
@@ -217,15 +221,16 @@ export async function importPlaces(options: PlacesImportOptions): Promise<Places
         continue;
       }
     }
-    // The download took a while, and the operator may have worked on the place meanwhile.
+    // The download took a while, and the operator may have published or deleted the place meanwhile.
     const written = db
       .transaction(() => {
         const current = placeById(db, place.id);
-        if (current === null || (current.editedAt !== null && current.photo !== null && !lost)) return false;
+        if (current === null || (current.state === "published" && !lost)) return false;
         setPlacePhoto(db, place.id, photo, at);
         return true;
       })
       .immediate();
+    if (written && change === "skipped") log(`${item.name}: took the file's photo and credit`);
     const kept = written ? photo.key : old?.key;
     for (const key of new Set([old?.key, photo.key])) if (key !== undefined && key !== kept) await store.delete(key);
   }

@@ -52,7 +52,11 @@ function Document({ title, jsonLd, share, canonical, children }: DocumentProps) 
       <body className="site">
         <div className="page">{children}</div>
         <footer className="page foot">
-          <a href="/places">Places to go on your own</a> · Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
+          {/* siteResponse takes it out while there are too few places. */}
+          <span id="places-link">
+            <a href="/places">Places to go on your own</a> ·{" "}
+          </span>
+          Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
         </footer>
         <RawBlock as="script" html={THEME_TOGGLE_JS} />
       </body>

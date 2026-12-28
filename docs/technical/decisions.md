@@ -1366,7 +1366,8 @@ Why the product has them is P6 in `docs/product/decisions.md`. How they are buil
 - **A table of its own, `city_place`** (`src/catalog/cityPlace.ts`). `venue` is written by sync and merged by dedupe, and `catalog/place.ts` compares
   venues. A place is written by a person and never merged, so it shares neither.
 - **The import makes drafts and never touches the operator's work.** `edited_at` marks a row the operator has saved, published or unpublished, and
-  the import skips it, with one exception: a photo that failed before is still filled in. The file's sources for each line stay in the file.
+  the import leaves its words alone. The photo and its credit have no field in the admin, so a draft takes them from the file whoever saved it, and a
+  published place only gets back a file that is lost. The file's sources for each line stay in the file.
 - **Photos are copied, not linked.** They come from `upload.wikimedia.org` only, one a second, at most 15 MB, with no redirect followed, and go through the
   re-encode that profile photos use (`src/utils/image.ts`, moved out of `app-api`). That drops the camera's data and bounds the size.
 - **A photo is served at `/place-photos/<file>`,** outside `/places/`, whose links open the app. The name must match a fixed pattern and the key is always
@@ -1378,5 +1379,8 @@ Why the product has them is P6 in `docs/product/decisions.md`. How they are buil
 - **The row on Home** is the last of the prompts, and stands alone only where there are none and the list has 6 cards or fewer. It waits like
   the weekly card does, so it never pushes the list.
 - **A place's page says where the metro is and nothing about the last train.** That needs an end time, and a place has none.
-- **An event opened from a place counts as `link`.** `view_log.source` has a CHECK, so a source of its own needs a step. It comes with view counting for places.
+- **An event opened from a place counts as `place`** (step 5 widens the CHECK of `view_log.source`). As `link` it told a host that people came through a
+  link they had shared. Opens of a place itself are not counted.
+- **The site's footer links to `/places` from 6 published places** (`PLACES_MIN`), the app's own rule. `siteResponse` takes the link out of the page below that,
+  because most pages have no database at hand.
 - **The page is the event page's own parts** (`Hero`, `TopBar`, `PageLight`, `Section`), with the photo cropped to fill the stage. An event's poster is still shown whole.

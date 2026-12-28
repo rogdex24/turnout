@@ -10,7 +10,7 @@ export default function Place() {
       slug={slug}
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))}
       onSeePlaces={() => router.replace("/places")}
-      onOpenEvent={(id) => router.push({ pathname: "/event/[id]", params: { id, from: "link" } })}
+      onOpenEvent={(id) => router.push({ pathname: "/event/[id]", params: { id, from: "place" } })}
     />
   );
 }

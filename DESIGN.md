@@ -986,8 +986,8 @@ listing `card` for each place with its photo above the words: 3 to 2, cropped to
 card's title, the kind and the area in `meta`, and the line in body text. A place's page is the photo in the same shape with the title in
 `heading` under it, the kind and the area in `lede`, the line in body, then the facts list with "On your own", "Before you go" when there is
 something to say, "Metro" when a station is near, then "Official page" and "Directions" as buttons, "Hours and entry can change. Check before you go."
-in `lede`, the events near it as listing cards under a section heading, and the photo's credit in `lede`. The two pages are linked once, in the footer of
-every page. No hours, fees, ratings or "open now" anywhere.
+in `lede`, the events near it as listing cards under a section heading, and the photo's credit in `lede`. The list is linked once, in the footer of
+every page, from the day 6 places are published. No hours, fees, ratings or "open now" anywhere.
 
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
