@@ -4,15 +4,15 @@ import { ticketPrices } from "@turnout/contract/price";
 import { isPlacedVenue } from "../../catalog/venue.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../../utils/time.js";
 import { readTickets } from "../price.js";
-import { collapseRuns, dayFrom } from "../queries.js";
+import { collapseRuns, dayFrom, linkName } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { NowFn } from "../types.js";
 import type { MapCollection, MapFeature, Trust } from "./types.js";
 
-/** What "View on" names. An event added by hand has no site behind it, so it names the app its link opens. */
+/** What "View on" names: the site the link opens, or the app when the host takes people over WhatsApp or Instagram. */
 function sourceName(row: Pick<Row, "linkSource" | "sourceUrl">): string {
   const app = hostApp(row.sourceUrl);
-  return app === null ? row.linkSource : HOST_APP_NAMES[app];
+  return app === null ? linkName(row) : HOST_APP_NAMES[app];
 }
 
 interface Row {

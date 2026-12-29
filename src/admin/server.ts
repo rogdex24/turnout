@@ -52,6 +52,7 @@ import {
   unpublishEditionAction,
 } from "./editions.js";
 import type { AdminFiles } from "./files.js";
+import { addPostAction, approvePostAction, finishPostAction, listPosts, rejectPostAction, reopenPostAction } from "./posts.js";
 import type { StartRun } from "./runs.js";
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
@@ -80,7 +81,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, the posts to review (posts.ts), editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -154,6 +155,16 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
   ["POST", /^\/api\/events$/, async (c, r) => json(createManualEventAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/events\/([^/]+)$/, async (c, r, _u, [id]) => json(updateManualEventAction(c.write, id, await readJson(r), clock(c)()))],
+  ["GET", /^\/api\/posts$/, (c) => json(listPosts(c.read, clock(c)()))],
+  ["POST", /^\/api\/posts$/, async (c, r) => json(addPostAction(c.write, await readJson(r), clock(c)()), 201)],
+  [
+    "POST",
+    /^\/api\/posts\/([^/]+)\/approve$/,
+    async (c, r, _u, [id]) => json(approvePostAction(c.write, id, await readJson(r), clock(c)()), 201),
+  ],
+  ["POST", /^\/api\/posts\/([^/]+)\/done$/, (c, _r, _u, [id]) => json(finishPostAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/posts\/([^/]+)\/reject$/, (c, _r, _u, [id]) => json(rejectPostAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/posts\/([^/]+)\/reopen$/, (c, _r, _u, [id]) => json(reopenPostAction(c.write, id, clock(c)()))],
   ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read, clock(c)()))],
   ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
   [

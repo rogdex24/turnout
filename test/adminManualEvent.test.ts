@@ -5,6 +5,8 @@ import { getEvent, hostLinkFrom, listRuns } from "../src/admin/api.js";
 import { apiResponse } from "../src/admin/server.js";
 import { createOrganiser, createSeries, updateOrganiser } from "../src/catalog/organiser.js";
 import { runSync } from "../src/ingestion/sync.js";
+import { createMember } from "../src/social/members.js";
+import { setRsvp } from "../src/social/rsvp.js";
 import { siteResponse } from "../src/web/index.js";
 import { item } from "./adminHelpers.js";
 import { indianMobile } from "./appHelpers.js";
@@ -42,7 +44,7 @@ const detail = async (db: Database, id: string) => {
   return response.status === 200 ? eventDetailSchema.parse(await response.json()) : null;
 };
 
-test("the link field reads a number, an Instagram name, or a link to either app", () => {
+test("the link field reads a number, an Instagram name, a link to either app, or a booking page", () => {
   const phone = indianMobile();
   const digits = phone.replace(/\D/g, "").slice(-10);
   for (const typed of [phone, digits, `0${digits}`, ` ${digits.slice(0, 5)} ${digits.slice(5)} `]) {
@@ -52,7 +54,17 @@ test("the link field reads a number, an Instagram name, or a link to either app"
     expect(hostLinkFrom(typed)).toBe("https://www.instagram.com/some.host/");
   }
   expect(hostLinkFrom("https://chat.whatsapp.com/abc")).toBe("https://chat.whatsapp.com/abc");
-  for (const typed of ["12345", "just show up", "javascript:alert(1)", "https://", "https://lu.ma/abc"])
+  expect(hostLinkFrom(" https://lu.ma/abc?tk=1 ")).toBe("https://lu.ma/abc?tk=1");
+  for (const typed of [
+    "12345",
+    "just show up",
+    "javascript:alert(1)",
+    "https://",
+    "http://lu.ma/abc",
+    "https://localhost/abc",
+    "https://127.0.0.1/abc",
+    "https://name:word@example.com/abc",
+  ])
     expect(hostLinkFrom(typed)).toBeNull();
 });
 
@@ -80,6 +92,28 @@ describe("an event added by hand", () => {
     const get = (path: string) => siteResponse(db, new Request(`http://localhost${path}`), () => NOW);
     expect(await get(`/e/${id}`).text()).toContain("Message the host on Instagram");
     expect(JSON.stringify(await get("/api/map").json())).toContain('"source":"Instagram"');
+  });
+
+  test("one with a booking page has Book, named by that page, and nobody can say they are coming to it", async () => {
+    const db = memoryDb();
+    const get = (path: string) => siteResponse(db, new Request(`http://localhost${path}`), () => NOW);
+    const member = createMember(db, indianMobile(), NOW).id;
+    for (const [link, name] of [
+      ["https://www.tickets.example.com/terrace", "tickets.example.com"],
+      ["https://lu.ma/terrace", "luma"],
+      ["https://forms.gle/abc", "Google Forms"],
+    ]) {
+      const id = await added(db, { link, title: `Terrace ${name}` });
+      const event = await detail(db, id);
+      expect(event).toMatchObject({ ticket_url: link, source: { name, url: link } });
+      const page = await get(`/e/${id}`).text();
+      expect(page).toContain("View source");
+      expect(page).not.toContain("Message the host");
+      expect(JSON.stringify(await get("/api/map").json())).toContain(`"source":"${name}"`);
+      expect(setRsvp(db, member, id, { share: false }, NOW)).toEqual({ ok: false, error: "has_booking_page" });
+    }
+    // Its Instagram name is not guessed from a booking page.
+    expect(db.query("SELECT instagram FROM organiser").all()).toEqual([{ instagram: null }]);
   });
 
   test("an edit changes the same event, and a new host replaces the old one on it", async () => {

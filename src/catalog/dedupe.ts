@@ -5,7 +5,7 @@ import type { ListingRow } from "./types.js";
 // data-model.md 8.2's "venue-name fallback" match rule (Phase 1 has no
 // resolved venue_id yet, so this is the applicable strong-match rule):
 // same-ish venue name, starts_at within 90 minutes, similar title.
-const DEFAULT_TITLE_THRESHOLD = 0.82;
+export const TITLE_THRESHOLD = 0.82;
 // Two sources rarely name a venue identically. 0.80 accepts "Novotel HICC"
 // against "Novotel Hyderabad Convention Centre" (0.828), which the old 0.85
 // rejected, while still rejecting genuinely different venues (Lamakaan against
@@ -189,7 +189,7 @@ function matchWindowNeighbors(rows: ListingRow[]): number[][] {
  * Candidate pairs come from matchWindowNeighbors, which bounds the scan to
  * the relevant time window rather than comparing every row against every other.
  */
-export function groupDuplicates(rows: ListingRow[], titleThreshold: number = DEFAULT_TITLE_THRESHOLD): Map<string, string[]> {
+export function groupDuplicates(rows: ListingRow[], titleThreshold: number = TITLE_THRESHOLD): Map<string, string[]> {
   const sorted = [...rows].sort(
     (a, b) =>
       Number(hasRealVenue(b.venueName)) - Number(hasRealVenue(a.venueName)) ||

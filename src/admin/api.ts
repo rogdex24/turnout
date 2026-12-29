@@ -777,12 +777,13 @@ export function setEventHostAction(db: Database, eventId: string, body: unknown,
 // ---- events the operator adds by hand ----
 
 /**
- * How people reach the host, as the link the app opens: an Indian mobile number becomes a WhatsApp chat, a bare name an Instagram
- * page, and a WhatsApp or Instagram link stays as typed. Null for anything else: an event with a booking page comes from its source.
+ * How people reach the host or book, as the link the app opens: an Indian mobile number becomes a WhatsApp chat, a bare name an
+ * Instagram page, and a link stays as typed. `hostApp` then decides what people see: "I'm coming" for WhatsApp and Instagram, Book for
+ * any other page, which has to be https. Null for anything else.
  */
 export function hostLinkFrom(typed: string): string | null {
   const text = typed.trim();
-  if (/^https?:\/\//i.test(text)) return URL.canParse(text) && hostApp(text) !== null ? text : null;
+  if (/^https?:\/\//i.test(text)) return URL.canParse(text) && (hostApp(text) !== null || isBookingPage(new URL(text))) ? text : null;
   if (/^[\d\s()+.-]+$/.test(text)) {
     const phone = normalizePhone(text);
     return phone === null ? null : `https://wa.me/${phone.slice(1)}`;
@@ -790,6 +791,10 @@ export function hostLinkFrom(typed: string): string | null {
   const handle = normalizeHandle("instagram", text);
   return handle === null ? null : `https://www.instagram.com/${handle}/`;
 }
+
+/** A page on the public web, with no name or password in its address. */
+const isBookingPage = (url: URL): boolean =>
+  url.protocol === "https:" && /\.[a-z]{2,}$/i.test(url.hostname) && url.username === "" && url.password === "";
 
 /** A Hyderabad wall-clock time as a datetime-local input sends it, read into an ISO instant. */
 const istLocal = z.string().transform((value, ctx) => {
@@ -843,7 +848,7 @@ function hostNamed(db: Database, name: string, at: string): string {
 /** Writes the event and what hangs from it: the venue, the host by name, and the host's Instagram name when it has none yet. */
 function writeManualEvent(db: Database, id: string, event: z.infer<typeof manualEventBody>, held: HeldEvent | null, now: Date) {
   const link = hostLinkFrom(event.link);
-  if (link === null) throw bad("link: a WhatsApp number or link, or an Instagram name or link");
+  if (link === null) throw bad("link: a WhatsApp number or link, an Instagram name or link, or a booking page that starts with https://");
   const at = now.toISOString();
   if (event.startsAt !== held?.startsAt) {
     // The people on its list said they are coming to the date that has passed.
@@ -896,7 +901,7 @@ function writeManualEvent(db: Database, id: string, event: z.infer<typeof manual
     .immediate();
 }
 
-/** Adds an event no site lists, for a host who takes people over WhatsApp or Instagram. */
+/** Adds an event no site lists, for a host who takes people over WhatsApp or Instagram or has a booking page of their own. */
 export function createManualEventAction(db: Database, body: unknown, now: Date) {
   return writeManualEvent(db, ulid(now), parseBody(manualEventBody, body), null, now);
 }

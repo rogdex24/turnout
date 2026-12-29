@@ -1181,7 +1181,7 @@ What we chose, and why:
 
 Which events it covers. An event has no booking page when its link opens WhatsApp or Instagram (`hostApp` in
 `packages/contract/hostLink.ts`). There is no column for it. In the synced data of 2026-12-08 all 477 listed events had a page, so
-today only events added by hand get this.
+today only events added by hand get this. Since 2026-12-29 one added by hand can have a booking page too, and then it has Book.
 
 Events added by hand use the seeded source `manual` with `origin = 'operator'`, through `putEvent`. No sync fetches that source, so
 none delists them; the operator takes one down with a tick in its edit form. Dedupe leaves them alone (`catalog/dedupe.ts`): a merge
@@ -1505,3 +1505,42 @@ The rules are in `data-model.md`, 6.3. The numbers are from the feed of 29 Decem
 - **An open mic at Lamakaan has no Open mic tag** unless its title says so, because a label that makes the tag also makes it comedy.
 - **No host but Lamakaan.** A host becomes a public page with a name. We cannot tell a person from a club by the name, and we do not guess.
 - **The venue row is "Lamakaan".** A site that writes "Lamakaan, Banjara Hills" makes another row, as before. Dedupe and the change notices take the two as one place.
+
+## 2026-12-29: a review queue for hosts' posts, read by plain rules
+
+Decision. The operator pastes a host's post, plain rules read the facts out of the caption, and a person approves, edits or rejects them
+(`src/ingestion/posts.ts`, `src/ingestion/caption.ts`, `src/admin/posts.ts`, the admin's To review page). Nothing is public before that.
+A later Instagram reader calls the same `addPost`.
+
+- **Rules, not a model.** Hosts write very regular lines: a calendar emoji and a date, a clock and a time, a pin and a place. A rule can be
+  tested, costs nothing and cannot make a fact up.
+- **chrono-node 2.10.3 was tried on real captions and refused.** With day-first order it reads "November 22" as the year 2022, it
+  reads "2D" and "night" as dates, and it never joins a date to the time on the next line. The joining is most of the work, so the library would
+  have added a dependency and its wrong dates without saving the rules.
+- **Measured on 96 posts of eight public host accounts**, against answers written down by hand before the reader ran. The rules were then
+  tuned on the same posts, so a new host will do worse. The captions are other people's words and are not in the repo.
+
+  | Fact | In the captions | Right | Missed | Wrong |
+  |---|---|---|---|---|
+  | Day | 41 | 40 | 1 | 0 |
+  | Start | 23 | 22 | 1 | 0 |
+  | End | 20 | 19 | 1 | 0 |
+  | Venue | 40 | 36 | 4 | 1 |
+  | Price | 8 | 8 | 0 | 0 |
+
+  None of the 59 posts with no date got one. The missed start is a camp from one afternoon to the next morning, which is a range of days on purpose. The
+  wrong venue is the pin of a neighbourhood on a photo that announces nothing.
+- **A missing fact beats a wrong one.** A person who sees an empty field looks at the post. A person who sees a filled one may not. So a weekday
+  that does not fit its date, a range of days, two times, "8-12 PM", midnight, and a post that speaks of a changed date all leave the start empty
+  and say why. Two prices, or one for couples or students, leave the price empty.
+- **What we read is not stored.** It is worked out on each read, so a better reader helps the posts already waiting. The caption is kept as
+  pasted, and no picture is kept.
+- **The post is its own record.** It holds its state and when it was decided, and `post_event` holds which events came of it. So there is no
+  `operator_action` row.
+- **"Maybe listed already" is looser than dedupe** and only tells. It takes a like title (dedupe's 0.82, or one name inside the other) or a like
+  venue (0.75, where dedupe asks 0.80) on the same India day. Dedupe never merges an event added by hand, so the person is the only check.
+- **An event added by hand can have a booking page.** Many of these hosts sell through a form, Luma or their own site, and "I'm coming" would be
+  wrong for them. `hostLinkFrom` takes any https page, `hostApp` decides between the two as it does for every event, and the event has no source to
+  name, so Book names the page (`linkName` in `src/web/queries.ts`).
+
+Not done: fetching from Instagram, reading pictures or video, reasons for rejecting, bulk actions, editing or deleting a stored post, notices.

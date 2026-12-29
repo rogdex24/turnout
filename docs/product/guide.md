@@ -26,7 +26,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Listing by date, category, area, venue | Browse what's on, filtered | Built (web and app) |
 | Map with "near me" | Find events by where they are | Built; distance must use the venue's point, not the source's |
 | Event page | Time, place, price, how to book, link out | Built; when a source lists its tickets the page shows each by name and price, and says "Prices differ" or "See tickets" instead of an amount that only some people pay (District today). Booking opens the organiser's page in the phone's browser tab over the app. An evening event says how to get home by metro, and Directions opens the map app. In the app, Share offers a written plan, a question for someone to come along, or just the link |
-| "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin |
+| "I'm coming" | For a host with no booking page: go on our list, choose what the host may have, then message them on WhatsApp or Instagram | Built; events are added by hand in the admin, from the host's post on its To review page or from nothing. One with a booking page gets Book instead |
 | When will you leave? | After saving, booking, "I'm coming" or "I'm going alone": agree a time to leave, and the phone says when it has come. Also "Add to calendar" | Built (app only; When will you leave, below) |
 | Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
 | Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
@@ -65,6 +65,20 @@ To build for launch, in order:
 
    A missed week simply shows no card. An event that is muted, delisted, moved out of the dates or started drops out by itself, and the title counts what is left. For a festival's gatherings, each host must have agreed to be listed first.
 7. **Attribution.** Every "book" tap is recorded with the channel and a referral code the host can see. The link carries `utm_source=turnout`, so a host sees us in their own numbers too (Luma lists it per guest). Back in the app, the event page asks "Did you book?". The answer is the member's word and many will not answer, so the count is a floor, not a total. This is the evidence organisers will pay for, and the day-90 measure. A host with no booking page gets the same evidence from "I'm coming": show them the count first, and send names and numbers only once they want them and only for the people who agreed.
+
+## Events from hosts' posts
+
+Many hosts announce only on Instagram. The admin's To review page turns such a post into an event. Nothing is public until a person says so.
+
+1. Paste the link, the host's Instagram name, the day it was posted and the caption. The day matters: "this Saturday" and a date with no year count from it.
+2. Compare what we read with the caption. The words we relied on are marked. A fact we were not sure of is left empty, and the red lines say why. Look at the post itself too, because a flyer often holds what the caption does not.
+3. Look at "Maybe listed already". An event added by hand never merges with a site's listing, so a repeat stays until someone takes one down.
+4. Press Check and add, correct the fields, and write one or two lines in our own words. The caption is the host's text and often holds phone numbers, so it is never copied for you. Ctrl+Enter saves.
+5. A post with several dates has a button for each, and stays until all are added or you press Done with this post. Reject the rest. Put back undoes a slip.
+
+The link decides what people see. A WhatsApp or Instagram link gives "I'm coming". The host's own booking page (a form, Luma, their site) gives Book.
+
+Not built: reading Instagram by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
 
 ## Staying for a holiday break
 

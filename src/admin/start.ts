@@ -15,6 +15,7 @@ const PAGES = [
   "/runs/:id",
   "/sources",
   "/events",
+  "/review-queue",
   "/organisers",
   "/picks",
   "/places",

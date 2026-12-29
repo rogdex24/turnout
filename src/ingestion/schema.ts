@@ -128,6 +128,28 @@ CREATE INDEX IF NOT EXISTS idx_listing_event ON listing(event_id);
 CREATE INDEX IF NOT EXISTS idx_listing_source_state ON listing(source_id, state);
 -- An event page is looked up by slug, which several dates of one show can share.
 CREATE INDEX IF NOT EXISTS idx_listing_slug ON listing(src_slug);
+
+-- A host's post that a person reads before anything of it is public (posts.ts). The caption is kept as pasted. What we read out of it
+-- is worked out each time and never stored, and neither is a picture. The row is its own record of the decision.
+CREATE TABLE IF NOT EXISTS post (
+  id TEXT PRIMARY KEY,
+  url TEXT NOT NULL UNIQUE,
+  host TEXT NOT NULL,
+  caption TEXT NOT NULL,
+  posted_at TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'approved', 'rejected')),
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  CHECK ((state = 'waiting') = (decided_at IS NULL))
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_post_state ON post(state, decided_at);
+
+-- The events a person made from a post: one post can announce several dates.
+CREATE TABLE IF NOT EXISTS post_event (
+  post_id TEXT NOT NULL REFERENCES post(id),
+  event_id TEXT NOT NULL UNIQUE REFERENCES event(id),
+  PRIMARY KEY (post_id, event_id)
+) STRICT;
 `;
 
 export function migrate(db: Database): void {

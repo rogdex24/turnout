@@ -233,6 +233,17 @@ describe("EventScreen", () => {
     });
   });
 
+  it("has Book, not I'm coming, for an event added by hand whose host has a booking page", async () => {
+    const url = "https://tickets.example.com/terrace";
+    await open({
+      "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ ticket_url: url, source: { name: "tickets.example.com", url } })),
+    });
+    expect(await screen.findByLabelText(copy.bookLabel("tickets.example.com"))).toBeOnTheScreen();
+    expect(screen.queryByLabelText(rsvpCopy.action)).toBeNull();
+    await fireEvent.press(screen.getByTestId("event-book"));
+    expect(openTab.mock.lastCall?.[0]).toBe(`${url}?${TAG}`);
+  });
+
   it("does not hand anything but a web address to the browser", async () => {
     await open({
       "GET /api/events/monsoon-theory": json(200, eventDetailFixture({ source: { name: "BookMyShow", url: "tel:+910000000100" } })),

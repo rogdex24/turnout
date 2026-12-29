@@ -1,0 +1,530 @@
+/**
+ * Reads the facts of an event out of a host's post: plain rules over the caption, no model and no I/O. What it finds is a suggestion
+ * that a person checks before anything is published, so it prefers a missing fact to a wrong one: a day in doubt gives no start, and a
+ * fact with no words behind it is null. Why not a date library: docs/technical/decisions.md, 2026-12-29.
+ */
+import { AREAS, areaLabel } from "../catalog/area.js";
+import { addDaysToDate, DAY_MS, istCalendarDate, istLocalToIso } from "../utils/time.js";
+
+/** The exact words of the caption that a fact came from: `caption.substr(at, words.length) === words`. */
+export interface Words {
+  at: number;
+  words: string;
+}
+
+export interface CaptionDate {
+  /** The India day, YYYY-MM-DD. */
+  day: string;
+  /** ISO instant. Null when no time was found or the day is in doubt; the warnings say which. */
+  startsAt: string | null;
+  endsAt: string | null;
+  timeFound: boolean;
+  from: Words[];
+}
+
+export interface CaptionFacts {
+  title: (Words & { value: string }) | null;
+  dates: CaptionDate[];
+  venue: (Words & { value: string }) | null;
+  /** The rest of the line that names the place: a street, an area. */
+  address: (Words & { value: string }) | null;
+  /** Rupees for one person. 0 only when the caption says entry is free. */
+  price: (Words & { value: number }) | null;
+  link: (Words & { value: string }) | null;
+  warnings: string[];
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+const MONTH =
+  "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?![a-z])\\.?";
+const WEEKDAY = "(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(?:r|rs|rsday)?|fri(?:day)?|sat(?:urday)?)";
+/** A day number, and not the hour of "5 PM", "5:30" or "4 to 6 PM". */
+const NUMBER = "\\d{1,2}(?:st|nd|rd|th)?(?![\\w:]|\\.\\d|\\s*(?:am|pm|a\\.m|p\\.m|noon)\\b)";
+const DAY = `${NUMBER}(?<=[a-z]|\\d(?!\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)\\b))`;
+const MORE_DAYS = `(?:\\s*(?:-|–|—|to|&|and|,|/)\\s*${DAY})*`;
+const YEAR = "(?:[\\s,]*(20\\d\\d|'\\d\\d)(?!\\d))?";
+const DATE = new RegExp(
+  `\\b(${DAY}${MORE_DAYS})(?:\\s+of)?[\\s,-]*(${MONTH})${YEAR}|\\b(${MONTH})[\\s,-]*(${NUMBER}${MORE_DAYS})${YEAR}|\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](20\\d\\d|\\d\\d)\\b`,
+  "gi",
+);
+const RANGE_WORD = /^\s*(?:-|–|—|to|till|until)\s*$/i;
+
+const CLOCK = "(\\d{1,2})(?:[:.](\\d\\d))?\\s*(am|pm|a\\.m\\.?|p\\.m\\.?|noon)?(?![\\w:])";
+const TIME = new RegExp(`(?<![\\d:.₹])${CLOCK}(?:\\s*(?:-|–|—|to|till|until)\\s*${CLOCK})?`, "gi");
+/** A time after one of these is an end, or not the start of the event. */
+const NOT_A_START =
+  /(?:\bto|till|until|upto|up to|by|before|after|ends?|closes?|check-?\s?(?:in|out)|doors?(?: open)?|gates?(?: open)?|entry|reporting(?: time)?)(?: at| from| time)?[\s:–—-]*$/i;
+
+const DATE_MARK = /^[^\p{L}\p{N}]*(?:📅|🗓|📆)|^[^\p{L}\p{N}]*(?:[a-z]+\s)?(?:dates?|when|date (?:&|and) time)\s*[:–—-]/iu;
+const TIME_MARK = /^[^\p{L}\p{N}]*(?:[🕐-🕧]|⏰|🕰|⏱)|^[^\p{L}\p{N}]*(?:time|timings?)\s*[:–—-]/iu;
+const PLACE_MARK = /^[^\p{L}\p{N}]*📍|^[^\p{L}\p{N}]*(?:venue|location|where|place|address)\s*[:–—-]/iu;
+const PLACE_LABEL = /^[^\p{L}\p{N}@]*(?:(?:venue|location|where|place|address)\s*[:–—-]+)?\s*/iu;
+/** A new fact often starts with its emoji in the middle of a line. */
+const SEGMENT = /\n|(?=📅|🗓|📆|📍|⏰|🕰|⏱|[🕐-🕧])/u;
+
+/** The date is about something else: a deadline, an offer, or what has been. */
+const DEADLINE =
+  /\b(?:last (?:date|day)|deadline|early bird|offer|clos(?:es?|ing)|registrations?|register|ends?|valid|refunds?|book (?:by|before))\b/i;
+/** What stands before a date that is not the day of the event. */
+const NOT_THE_DAY =
+  /\b(?:(?:till|until|upto|up to|before|by|ends?|closes?)[\s:–—-]*|(?:last (?:date|day)|deadline|registrations?|bookings?|tickets?|sales?|early bird)\b[^|,.!]*)$/i;
+const PAST = /\b(?:was|were|had|captured|recorded|happened|took place|celebrated|last (?:week|month|year|night|sunday|saturday))\b/i;
+const CALLED_OFF = /\b(?:postponed|cancelled|canceled|rescheduled|called off|new date|instead of|moved (?:to|from))\b/i;
+const REPEATS = new RegExp(`\\b(?:every|each)\\s+(?:${WEEKDAY}|day|week|weekend|month|alternate|other|second|first|last)`, "i");
+const SPOKEN = new RegExp(`\\b(today|tonight|tomorrow|this\\s+(${WEEKDAY}))\\b`, "gi");
+/** A no-year date further off than this is one that has just passed, not one a host announces. */
+const FAR_DAYS = 200;
+const LONGEST_HOURS = 14;
+
+/** The caption as the rules read it, and where each of its characters stands in the caption as pasted. */
+function normalized(caption: string): { text: string; at: number[] } {
+  let text = "";
+  const at: number[] = [];
+  let index = 0;
+  for (const char of caption) {
+    // Instagram captions use styled Unicode letters and digits. Joiners and emoji selectors would split a word from its mark.
+    const plain = /^(?:\p{Default_Ignorable_Code_Point}|\u20e3)$/u.test(char) ? "" : char === "\r" ? "\n" : char.normalize("NFKC");
+    text += plain;
+    for (let i = 0; i < plain.length; i += 1) at.push(index);
+    index += char.length;
+  }
+  at.push(index);
+  return { text, at };
+}
+
+interface Segment {
+  text: string;
+  start: number;
+}
+
+interface Found {
+  day: string;
+  /** False when the words leave the day or the time in doubt. */
+  sure: boolean;
+  from: number;
+  to: number;
+  segment: number;
+}
+
+interface Clock {
+  start: string;
+  end: string | null;
+  /** The event ends the day after it starts. */
+  nextDay: boolean;
+  from: number;
+  to: number;
+}
+
+const blank = (text: string, pattern: RegExp) => text.replace(pattern, (match) => " ".repeat(match.length));
+const pad = (n: number) => String(n).padStart(2, "0");
+
+function realDay(year: number, month: number, day: number): string | null {
+  const date = `${year}-${pad(month)}-${pad(day)}`;
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && addDaysToDate(date, 0) === date ? date : null;
+}
+
+const weekdayOf = (day: string) => WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()];
+const monthNumber = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
+
+/** Minutes after midnight. `half` is the am or pm the other end of a range lends. */
+function minutes(hour: string, minute: string | undefined, half: string | undefined): number | null {
+  const h = Number(hour);
+  const m = Number(minute ?? 0);
+  if (m > 59) return null;
+  const p = half?.toLowerCase();
+  if (p === undefined) return h >= 13 && h <= 23 && minute !== undefined ? h * 60 + m : null;
+  if (h < 1 || h > 12) return null;
+  return ((h % 12) + (p.startsWith("p") || p === "noon" ? 12 : 0)) * 60 + m;
+}
+
+const clockText = (total: number) => `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+
+/** The times that can be a start in a stretch of text whose dates are blanked out. Null when one is there and cannot be told. */
+function readClocks(text: string, offset: number): Clock[] | null {
+  const clocks: Clock[] = [];
+  for (const match of text.matchAll(TIME)) {
+    const [whole, h1, m1, p1, h2, m2, p2] = match;
+    if (h1 === undefined || (!p1 && !p2 && !(m1 !== undefined && Number(h1) >= 13))) continue;
+    const before = text.slice(0, match.index);
+    if (NOT_A_START.test(before)) continue;
+    // "6 & 8 PM" is two times, and only the second can be read.
+    if (/\d\s*(?:&|and|,|\/|or)\s*$/i.test(before)) return null;
+    let start = minutes(h1, m1, p1 ?? undefined);
+    let end = h2 === undefined ? null : minutes(h2, m2, p2 ?? undefined);
+    if (start === null && end !== null && p2) {
+      // "7-9 PM" lends its PM, and "11-2 PM" cannot: 11 PM is after 2 PM.
+      start = minutes(h1, m1, p2);
+      if (start !== null && start >= end) start = (start + 720) % 1440;
+      // "8-12 PM" may be a morning or an evening that ends at midnight.
+      if (end === 720 || end === 0) return null;
+    }
+    // "12 AM" on a Sunday is the night before to some and the night after to others.
+    if (start === null || start === 0) return null;
+    // "11 AM - 12 AM" is most likely noon, and an end most of a day later is a slip.
+    if (end !== null && ((end === 0 && start < 720) || (end - start + 1440) % 1440 > LONGEST_HOURS * 60)) end = null;
+    clocks.push({
+      start: clockText(start),
+      end: end === null ? null : clockText(end),
+      nextDay: end !== null && end <= start,
+      from: offset + match.index,
+      to: offset + match.index + whole.trimEnd().length,
+    });
+  }
+  const starts = new Set(clocks.map((clock) => clock.start));
+  return starts.size > 1 ? null : clocks;
+}
+
+export function readCaption(caption: string, postedAt: string): CaptionFacts {
+  const { text, at } = normalized(caption);
+  const words = (from: number, to: number): Words => ({ at: at[from] ?? 0, words: caption.slice(at[from], at[to]) });
+  const posted = istCalendarDate(new Date(postedAt));
+  const warnings = new Set<string>();
+
+  const segments: Segment[] = [];
+  let start = 0;
+  for (const part of text.split(SEGMENT)) {
+    segments.push({ text: part, start });
+    start += part.length;
+    if (text[start] === "\n") start += 1;
+  }
+  // A tag, a name and an address on the web hold no facts, and "#2027" or "@club5pm" would read like one.
+  const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
+
+  const dates = readDates(plain, segments, posted, warnings);
+  const calledOff = CALLED_OFF.test(text);
+  if (calledOff) warnings.add("It speaks of a change or a cancelled date. Read it before adding.");
+
+  const isDate = new Set(dates.map((date) => date.segment));
+  const undated = plain.map((line, index) => {
+    let rest = line;
+    for (const date of dates)
+      if (date.segment === index) {
+        const [from, to] = [date.from - (segments[index]?.start ?? 0), date.to - (segments[index]?.start ?? 0)];
+        rest = rest.slice(0, from) + " ".repeat(to - from) + rest.slice(to);
+      }
+    return rest;
+  });
+  const clocksOf = (index: number) => readClocks(undated[index] ?? "", segments[index]?.start ?? 0);
+  /** A line that is a time and nothing else, or that is marked as one. */
+  const isClock = (index: number) =>
+    !isDate.has(index) && (TIME_MARK.test(plain[index] ?? "") || /^[^\p{L}\p{N}]*$/u.test((plain[index] ?? "").replace(TIME, "")));
+
+  /** The time of the date in this segment: on its own line, else on the clock lines that follow it. */
+  const timeOf = (segment: number): Clock | null | "unclear" => {
+    const own = clocksOf(segment);
+    if (own === null) return "unclear";
+    if (own.length > 0) return longest(own);
+    let next = segment + 1;
+    while (isDate.has(next)) next += 1;
+    const found: Clock[] = [];
+    for (; next < segments.length && !isDate.has(next); next += 1) {
+      if (!isClock(next)) continue;
+      const clocks = clocksOf(next);
+      if (clocks === null) return "unclear";
+      found.push(...clocks);
+    }
+    if (new Set(found.map((clock) => clock.start)).size > 1) return "unclear";
+    return found.length > 0 ? longest(found) : null;
+  };
+  const longest = (clocks: Clock[]): Clock => clocks.find((clock) => clock.end !== null) ?? clocks[0]!; // every caller passes one or more
+
+  const byDay = new Map<string, { sure: boolean; from: Words[]; clocks: Clock[]; unclear: boolean }>();
+  for (const date of dates) {
+    const held = byDay.get(date.day) ?? { sure: true, from: [], clocks: [], unclear: false };
+    held.sure &&= date.sure;
+    held.from.push(words(date.from, date.to));
+    const time = timeOf(date.segment);
+    if (time === "unclear") held.unclear = true;
+    else if (time !== null) held.clocks.push(time);
+    byDay.set(date.day, held);
+  }
+  // "Time: 5 PM" above the date, once in the whole caption.
+  if (dates.length > 0 && [...byDay.values()].every((date) => date.clocks.length === 0 && !date.unclear)) {
+    const lines = segments.flatMap((_, index) => (isClock(index) && TIME_MARK.test(plain[index] ?? "") ? [clocksOf(index)] : []));
+    const all = lines.flatMap((line) => line ?? []);
+    const unclear = lines.includes(null) || new Set(all.map((clock) => clock.start)).size > 1;
+    for (const date of byDay.values()) {
+      if (unclear) date.unclear = true;
+      else if (all.length > 0) date.clocks.push(longest(all));
+    }
+  }
+
+  const read: CaptionDate[] = [...byDay].map(([day, { sure, from, clocks, unclear }]) => {
+    const several = unclear || new Set(clocks.map((clock) => clock.start)).size > 1;
+    if (several) warnings.add("It gives several times, or one that can be read two ways. Fill the start yourself.");
+    else if (clocks.length === 0 && sure) warnings.add("No start time found.");
+    const clock = several || clocks.length === 0 ? null : longest(clocks);
+    const startsAt = clock !== null && sure && !calledOff ? istLocalToIso(`${day}T${clock.start}`) : null;
+    if (startsAt !== null && startsAt <= postedAt) {
+      warnings.add("The time had passed when this was posted.");
+      return { day, startsAt: null, endsAt: null, timeFound: true, from };
+    }
+    return {
+      day,
+      startsAt,
+      endsAt: startsAt !== null && clock?.end ? istLocalToIso(`${clock.nextDay ? addDaysToDate(day, 1) : day}T${clock.end}`) : null,
+      timeFound: clock !== null,
+      from: clock === null ? from : [...from, words(clock.from, clock.to)],
+    };
+  });
+  read.sort((a, b) => a.day.localeCompare(b.day));
+  if (REPEATS.test(text)) warnings.add("It says it repeats. Add each date on its own.");
+
+  return {
+    title: readTitle(segments, plain, words),
+    dates: read,
+    ...readPlace(segments, plain, words, warnings),
+    price: readPrice(segments, words, warnings),
+    link: readLink(text, words),
+    warnings: [...warnings],
+  };
+}
+
+/** Every day the caption announces, from the lines marked as dates when there are any. */
+function readDates(plain: string[], segments: Segment[], posted: string, warnings: Set<string>): Found[] {
+  const marked = plain.map((line) => DATE_MARK.test(line));
+  const all = plain.map((line, index) => datesIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+  const inMarked = all.flatMap((found, index) => (marked[index] ? found : []));
+  if (inMarked.length > 0) return inMarked;
+  const loose = all.flat();
+  if (loose.length > 0) return loose;
+  return plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+}
+
+function datesIn(line: string, segment: number, offset: number, marked: boolean, posted: string, warnings: Set<string>): Found[] {
+  if (!marked && (DEADLINE.test(line) || PAST.test(line))) return [];
+  const found: Found[] = [];
+  const doubt = (message: string) => {
+    warnings.add(message);
+    return false;
+  };
+  const weekdays = new Set([...line.matchAll(new RegExp(`\\b${WEEKDAY}s?\\b`, "gi"))].map((match) => match[0].slice(0, 3).toLowerCase()));
+  let last: { end: number } | null = null;
+  for (const match of line.matchAll(DATE)) {
+    const [whole, days1, month1, year1, month2, days2, year2, d, m, y] = match;
+    const before = line.slice(0, match.index);
+    if (last === null && NOT_THE_DAY.test(before)) {
+      doubt("It gives a last day or a day for booking.");
+      continue;
+    }
+    // "You may 5 times" is not a day in May.
+    if (!marked && /^may$/i.test(month2 ?? "") && weekdays.size === 0 && year2 === undefined && /^\d+$/.test(days2 ?? "")) continue;
+    const month = monthNumber(month1 ?? month2 ?? "") || Number(m);
+    const typed = year1 ?? year2 ?? y;
+    const list = days1 ?? days2 ?? d ?? "";
+    const numbers = [...list.matchAll(/\d+/g)].map((number) => Number(number[0]));
+    // "3 to 5 January" and "3 January to 5 January" are one trip or one fair, and only the host knows when each day starts.
+    const between =
+      last === null ? null : blank(line.slice(last.end, match.index), new RegExp(`${TIME.source}|[,|]|\\b${WEEKDAY}\\b`, "gi"));
+    const isRange = /(?:-|–|—|\bto\b)/i.test(list) || (between !== null && RANGE_WORD.test(between));
+    for (const number of isRange && between !== null && RANGE_WORD.test(between) ? [] : isRange ? numbers.slice(0, 1) : numbers) {
+      const day =
+        typed === undefined ? nextDay(month, number, posted) : realDay(Number(typed.replace("'", "").padStart(4, "20")), month, number);
+      if (day === null) {
+        doubt(`"${whole.trim()}" is not a day we can read.`);
+        continue;
+      }
+      const daysOff = (Date.parse(day) - Date.parse(posted)) / DAY_MS;
+      if (daysOff < 0 || (typed === undefined && daysOff > FAR_DAYS)) {
+        doubt(`"${whole.trim()}" had passed when this was posted.`);
+        continue;
+      }
+      const sure = weekdays.size === 0 || weekdays.has(weekdayOf(day) ?? "") || doubt(`"${whole.trim()}" is not the weekday it says.`);
+      found.push({ day, sure, from: offset + match.index, to: offset + match.index + whole.trimEnd().length, segment });
+    }
+    if (isRange) {
+      doubt("It runs over several days. Fill the start yourself.");
+      const first = found.at(-1);
+      if (first) first.sure = false;
+      if (first) first.to = offset + match.index + whole.trimEnd().length;
+    }
+    last = { end: match.index + whole.length };
+  }
+  if (marked && found.length === 0 && /\p{L}/u.test(line.replace(DATE_MARK, ""))) doubt("The line for the date has no day we can read.");
+  return found;
+}
+
+/** The next such date on or after the day of posting. */
+function nextDay(month: number, day: number, posted: string): string | null {
+  const year = Number(posted.slice(0, 4));
+  // A 29 February can be up to eight years off, and then the caption is not about it.
+  const here = realDay(year, month, day);
+  return here !== null && here >= posted ? here : realDay(year + 1, month, day);
+}
+
+/** "This Saturday", "tomorrow" and "today", counted from the day of posting. Read only when the caption prints no date. */
+function spokenIn(line: string, segment: number, offset: number, marked: boolean, posted: string, warnings: Set<string>): Found[] {
+  if (DEADLINE.test(line) || PAST.test(line)) return [];
+  const inviting = marked || /\b(?:happening|see you|join us)\b/i.test(line) || (readClocks(line, 0)?.length ?? 0) > 0;
+  return [...line.matchAll(SPOKEN)].flatMap((match): Found[] => {
+    const [whole, , weekday] = match;
+    const wanted = weekday?.slice(0, 3).toLowerCase();
+    if (!inviting || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line)) return [];
+    let day = whole.toLowerCase() === "tomorrow" ? addDaysToDate(posted, 1) : posted;
+    if (wanted !== undefined) {
+      if (weekdayOf(posted) === wanted) {
+        warnings.add(`"${whole}" was posted on that weekday, so it can be either week.`);
+        return [];
+      }
+      while (weekdayOf(day) !== wanted) day = addDaysToDate(day, 1);
+    }
+    return [{ day, sure: true, from: offset + match.index, to: offset + match.index + whole.length, segment }];
+  });
+}
+
+const PLACE_WORD =
+  /\b(?:stadium|caf[eé]|hall|club|studio|theatre|auditorium|centre|center|hub|grounds?|gardens?|park|bar|brewery|hotel|mall|lounge|library|gallery|arena|space|school|college)\b/iu;
+const tidy = (value: string) =>
+  value
+    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s,|:–—-]+|[\s,|:.!–—-]+$/g, "")
+    .trim();
+const AREA_NAMES = new Set(["hyderabad", ...AREAS.map((area) => areaLabel(area).toLowerCase().replace(/\s/g, ""))]);
+
+function readPlace(
+  segments: Segment[],
+  plain: string[],
+  words: (from: number, to: number) => Words,
+  warnings: Set<string>,
+): Pick<CaptionFacts, "venue" | "address"> {
+  const none = { venue: null, address: null };
+  let lines = segments.flatMap((segment, index) => {
+    if (!PLACE_MARK.test(segment.text)) return [];
+    const label = PLACE_LABEL.exec(segment.text)?.[0].length ?? 0;
+    const line = segment.text.slice(label).split(/https?:|#/)[0] ?? "";
+    // "📍 Venue:" with the name on the next line.
+    const under = segments[index + 1];
+    if (!tidy(line) && under && !DATE_MARK.test(under.text) && !TIME_MARK.test(under.text))
+      return [{ line: under.text, from: under.start }];
+    return [{ line, from: segment.start + label }];
+  });
+  // "7th February | Some Stadium"
+  if (lines.length === 0) {
+    lines = segments.flatMap((segment, index) => {
+      const bar = segment.text.lastIndexOf("|");
+      const line = segment.text.slice(bar + 1);
+      return bar >= 0 && DATE_MARK.test(plain[index] ?? "") && PLACE_WORD.test(line) && !/\d/.test(line)
+        ? [{ line, from: segment.start + bar + 1 }]
+        : [];
+    });
+  }
+  // A pin is also used for a route, for a list of sights and for "limited seats!".
+  lines = lines.filter(({ line }) => tidy(line).length > 1 && !/!\s*$|➝|→|^\s*(?:route|places|limited)\b/iu.test(line));
+  const first = lines[0];
+  if (first === undefined) return none;
+  if (new Set(lines.map(({ line }) => tidy(line).toLowerCase())).size > 1) {
+    warnings.add("It names several places.");
+    return none;
+  }
+  const line = first.line.trimEnd();
+  const comma = line.indexOf(",");
+  const cut = comma === -1 ? line.length : comma;
+  const name = tidy(line.slice(0, cut));
+  const spot = (from: number, to: number) => {
+    const value = tidy(line.slice(from, to));
+    const lead = line.slice(from, to).length - line.slice(from, to).trimStart().length;
+    return value ? { value, ...words(first.from + from + lead, first.from + to) } : null;
+  };
+  // An area or a way to find it is not the name of the place.
+  if (/^(?:opp|near|behind|beside|next to)/i.test(name) || AREA_NAMES.has(name.toLowerCase().replace(/\s/g, ""))) {
+    return { venue: null, address: spot(0, line.length) };
+  }
+  return { venue: spot(0, cut), address: spot(cut + 1, line.length) };
+}
+
+const RUPEES = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(\/-)?|\b(\d[\d,]*)\s*(?:\/-|\/ -|inr\b|rupees\b)/gi;
+/** Money that is not the price of coming. */
+const NOT_A_PRICE =
+  /\b(?:off|coupons?|vouchers?|discounts?|cash\s?back|prizes?|win|worth|deposit|refund(?:able|s)?|penalty|late fee|donat\w+|raised|redeem\w*)\b/i;
+const FREE =
+  /(?<!\b(?:no|not)\s(?:an?\s)?)\b(?:free\s+(?:entry|entrance|admission|registration|event|to attend)|(?:entry|entrance|admission)\s*(?:is|:|-|–)?\s*free)\b/i;
+/** A price for some people, for more than one, or that only starts there. */
+const NOT_EVERYONE =
+  /\b(?:couples?|for (?:two|2)|duo|pairs?|per (?:team|group|table)|group|kids?|child(?:ren)?|students?|members?|ladies|women|girls|onwards|starting|starts|from|upto)\b/i;
+
+function readPrice(segments: Segment[], words: (from: number, to: number) => Words, warnings: Set<string>): CaptionFacts["price"] {
+  const found: { value: number; from: number; to: number }[] = [];
+  let doubt = false;
+  for (const { text, start } of segments) {
+    const free = FREE.exec(text);
+    if (free) {
+      found.push({ value: 0, from: start + free.index, to: start + free.index + free[0].length });
+      if (/\b(?:for|before|till|until|with)\b/i.test(text.slice(free.index + free[0].length)) || NOT_EVERYONE.test(text)) doubt = true;
+    }
+    if (NOT_A_PRICE.test(text)) continue;
+    for (const match of text.matchAll(RUPEES)) {
+      const end = match.index + match[0].length;
+      const value = Number((match[1] ?? match[3] ?? "").replace(/,/g, ""));
+      const after = text.slice(end);
+      if (/^\s*(?:lakhs?|crores?|cr\b)/i.test(after)) continue;
+      // "₹499-999", "₹499/699", "₹1.5k": there is more to it than the number read.
+      if (/^(?:\s*(?:-|–|—|\/|to|&|or)\s*(?:₹|rs\.?|inr)?\s*\d|\.\d|\s?k\b)/i.test(after) || NOT_EVERYONE.test(text)) doubt = true;
+      if (/early\s?bird/i.test(text)) warnings.add("That is an early bird price.");
+      found.push({ value, from: start + match.index, to: start + end });
+    }
+  }
+  const first = found[0];
+  if (first === undefined) return null;
+  if (doubt || new Set(found.map(({ value }) => value)).size > 1 || !Number.isInteger(first.value)) {
+    warnings.add("It gives several prices, or one that is not everyone's.");
+    return null;
+  }
+  return { value: first.value, ...words(first.from, first.to) };
+}
+
+/** Pages that are not where one books: the host's own chat and profile, a map, a video. */
+const NOT_BOOKING =
+  /^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|ig\.me|wa\.me|whatsapp\.com|facebook\.com|youtube\.com|youtu\.be|spotify\.com|maps\.google\.com|goo\.gl|google\.com\/maps)(?:[/?]|$)/i;
+
+function readLink(text: string, words: (from: number, to: number) => Words): CaptionFacts["link"] {
+  const links = [...text.matchAll(/https:\/\/[^\s<>"'()[\]]+/gi)].flatMap((match) => {
+    const value = match[0].replace(/[.,;:!?]+$/, "");
+    return NOT_BOOKING.test(value) || !URL.canParse(value) ? [] : [{ value, from: match.index }];
+  });
+  const first = links[0];
+  // Two pages: which one sells is for the person to say.
+  if (first === undefined || new Set(links.map(({ value }) => value)).size > 1) return null;
+  return { value: first.value, ...words(first.from, first.from + first.value.length) };
+}
+
+const EVENT_WORD =
+  /\b(?:workshop|meet-?up|night|evening|trivia|quiz|open mic|jam|gig|concert|show|screening|class|session|walk|trek|ride|run|camp(?:ing)?|party|market|flea|fest(?:ival)?|exhibition|tournament|talk|experience|edition)\b/i;
+/** "Join us for The Clay Evening, where ..." */
+const INVITED =
+  /(?:[Jj]oin us for|[Gg]et ready for|[Ss]ay hello to|[Ww]elcome to)\s+(?:our |an? )?(.{4,70}?)(?=\s*(?:[-–—.!,|:]|where\b|and\s\p{Ll}|with\b|at\b|on\b|$))/gu;
+
+const isName = (value: string): boolean => {
+  const parts = value.split(/\s+/).filter((word) => /^\p{L}/u.test(word) && !/^(?:a|an|and|at|by|for|in|of|on|the|to|with)$/.test(word));
+  return parts.length > 1 && parts.every((word) => /^\p{Lu}/u.test(word));
+};
+
+/** The first line or phrase that reads as the name of an event, else the first sentence. A person corrects it, so the rule stays short. */
+function readTitle(segments: Segment[], plain: string[], words: (from: number, to: number) => Words): CaptionFacts["title"] {
+  const lines = segments.flatMap((segment, index) => {
+    const line = plain[index] ?? "";
+    const value = tidy(line);
+    const isFact =
+      [DATE_MARK, TIME_MARK, PLACE_MARK].some((mark) => mark.test(line)) || /^\s*(?:[#[(•*✅❌-]|organi[sz]ed|hosted)/iu.test(segment.text);
+    return isFact || !/\p{L}{3}/u.test(value) ? [] : [{ value, line, start: segment.start }];
+  });
+  const whole = ({ value, line, start }: (typeof lines)[number]) => ({
+    value,
+    ...words(start + line.length - line.trimStart().length, start + line.trimEnd().length),
+  });
+  const named = lines.find(({ value }) => value.length <= 80 && EVENT_WORD.test(value) && isName(value));
+  if (named) return whole(named);
+  for (const { line, start } of lines) {
+    for (const match of line.matchAll(INVITED)) {
+      const phrase = (match[1] ?? "").replace(/^(?:\p{Ll}[\p{L}-]*,?\s+)+/u, "").trim();
+      const from = start + match.index + match[0].lastIndexOf(phrase);
+      if ((phrase.match(/(?<!\p{L})\p{Lu}/gu)?.length ?? 0) > 1) return { value: tidy(phrase), ...words(from, from + phrase.length) };
+    }
+  }
+  const first = lines.find(({ value }) => value.length <= 80 && EVENT_WORD.test(value) && !/\?$/.test(value)) ?? lines[0];
+  if (first === undefined) return null;
+  const sentence = first.value.length > 80 ? (/^.+?[.!?](?=\s)/.exec(first.value)?.[0] ?? first.value) : first.value;
+  return { ...whole(first), value: tidy(sentence).slice(0, 120).trim() };
+}

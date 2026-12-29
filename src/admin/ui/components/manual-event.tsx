@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toIstOffset } from "../../../utils/time";
+import { dayName } from "../lib/format";
 
 /** What a datetime-local input holds for an ISO instant: the Hyderabad clock, to the minute. */
 const localTime = (iso: unknown): string => (typeof iso === "string" ? toIstOffset(iso).slice(0, 16) : "");
@@ -19,8 +20,22 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   </label>
 );
 
-/** Adds an event no site lists, or edits one added here. `event` is the row GET /api/events/:id answers. */
-export function ManualEventDialog({ event = {}, saved }: { event?: Record<string, unknown>; saved: () => void }) {
+/** The post an event is made from: the fields start from what was read in it, and saving also moves the post on. */
+export interface FromPost {
+  id: string;
+  trigger: string;
+  /** The day the post names, when its time could not be read. */
+  day: string | null;
+  /** The post has another date that is not added yet. */
+  more: boolean;
+  aside: ReactNode;
+}
+
+/**
+ * Adds an event no site lists, or edits one added here. `event` is the row GET /api/events/:id answers, or what was read in a post,
+ * under the same names.
+ */
+export function ManualEventDialog({ event = {}, post, saved }: { event?: Record<string, unknown>; post?: FromPost; saved: () => void }) {
   const editing = typeof event.id === "string";
   const [title, setTitle] = useState(text(event.title));
   const [startsAt, setStartsAt] = useState(localTime(event.starts_at));
@@ -34,12 +49,19 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
   const [description, setDescription] = useState(text(event.description));
   const [findUs, setFindUs] = useState(text(event.find_us));
   const [down, setDown] = useState(event.state === "delisted");
+  const [keepWaiting, setKeepWaiting] = useState(post?.more ?? false);
   return (
     <EditDialog
-      trigger={editing ? "Edit event" : "Add event"}
-      title={editing ? "Edit event" : "Add an event"}
-      description="For a host no site lists, who takes people over WhatsApp or Instagram. The app shows I'm coming instead of Book. It never merges with a site's listing, so take it down if a site lists the event too."
-      path={editing ? `/api/events/${String(event.id)}` : "/api/events"}
+      trigger={post?.trigger ?? (editing ? "Edit event" : "Add event")}
+      title={editing ? "Edit event" : post ? "Check and add" : "Add an event"}
+      description={
+        post
+          ? "Compare each field with the post, then save. Saving puts the event on the site and in the app."
+          : "For an event no site lists. With a WhatsApp or Instagram link the app shows I'm coming, and with a booking page it shows Book. It never merges with a site's listing, so take it down if a site lists the event too."
+      }
+      aside={post?.aside}
+      primary={post !== undefined}
+      path={editing ? `/api/events/${String(event.id)}` : post ? `/api/posts/${post.id}/approve` : "/api/events"}
       method={editing ? "PUT" : "POST"}
       disabled={![title, startsAt, venue, host, link].every((value) => value.trim())}
       saved={saved}
@@ -56,13 +78,14 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
         description,
         findUs,
         ...(editing && { state: down ? "delisted" : "active" }),
+        ...(post && { keepWaiting }),
       })}
     >
       <Field label="Title">
         <Input value={title} onChange={(e) => setTitle(e.target.value)} />
       </Field>
-      <div className="grid grid-cols-2 gap-2">
-        <Field label="Starts (IST)">
+      <div className="grid sm:grid-cols-2 items-end gap-2">
+        <Field label={post?.day ? `Starts (IST). The post says ${dayName(post.day)}` : "Starts (IST)"}>
           <Input type="datetime-local" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />
         </Field>
         <Field label="Ends (IST), if known">
@@ -75,7 +98,7 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
       <Field label="Address, with the area name">
         <Input value={address} onChange={(e) => setAddress(e.target.value)} />
       </Field>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 items-end gap-2">
         <Field label="Category">
           <Select value={category} onValueChange={setCategory}>
             <SelectTrigger className="w-full">
@@ -97,7 +120,7 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
       <Field label="Host name">
         <Input value={host} onChange={(e) => setHost(e.target.value)} />
       </Field>
-      <Field label="WhatsApp number, Instagram name or link. Everyone can see it, so use one the host already advertises">
+      <Field label="Booking page with https://, or a WhatsApp number, Instagram name or link. Everyone can see it, so use one the host already advertises">
         <Input value={link} onChange={(e) => setLink(e.target.value)} />
       </Field>
       <Field label="Description, with how to join as the host puts it">
@@ -105,11 +128,18 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
           className="min-h-24 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
+          placeholder={post && "Write it in our own words. The caption is the host's text, and it often holds phone numbers."}
         />
       </Field>
       <Field label="How to find the host at this event, in one line. Everyone can see it. Blank uses the host's own line, if it is about this place">
         <Input value={findUs} maxLength={120} onChange={(e) => setFindUs(e.target.value)} placeholder="The long table by the yellow lamp" />
       </Field>
+      {post && (
+        <div className="flex items-center gap-2 text-xs">
+          <Checkbox id="keep-waiting" checked={keepWaiting} onCheckedChange={(checked) => setKeepWaiting(checked === true)} />
+          <label htmlFor="keep-waiting">Keep the post here after this. It has another date to add</label>
+        </div>
+      )}
       {editing && (
         <div className="flex items-center gap-2 text-xs">
           <Checkbox id="taken-down" checked={down} onCheckedChange={(checked) => setDown(checked === true)} />

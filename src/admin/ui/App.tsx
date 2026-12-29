@@ -8,6 +8,7 @@ import {
   Database,
   Hand,
   History,
+  Inbox,
   ListOrdered,
   MapPin,
   MessageSquareText,
@@ -43,6 +44,7 @@ import { OrganisersPage } from "./pages/organisers";
 import { PicksPage } from "./pages/picks";
 import { PlacesPage } from "./pages/places";
 import { ReelsPage } from "./pages/reels";
+import { ReviewQueuePage } from "./pages/review-queue";
 import { ReviewsPage } from "./pages/reviews";
 import { RunDetailPage } from "./pages/run-detail";
 import { RunsPage } from "./pages/runs";
@@ -54,6 +56,7 @@ const NAV = [
   { to: "/runs", label: "Runs", icon: History },
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
+  { to: "/review-queue", label: "To review", icon: Inbox },
   { to: "/organisers", label: "Hosts", icon: UsersRound },
   { to: "/picks", label: "Picks", icon: ListOrdered },
   { to: "/places", label: "Places", icon: MapPin },
@@ -84,6 +87,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <SourcesPage />;
     case "/events":
       return <EventsPage />;
+    case "/review-queue":
+      return <ReviewQueuePage />;
     case "/organisers":
       return <OrganisersPage />;
     case "/picks":
