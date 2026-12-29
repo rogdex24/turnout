@@ -55,7 +55,9 @@ const CLOCK = "(\\d{1,2})(?:[:.](\\d\\d))?\\s*(am|pm|a\\.m\\.?|p\\.m\\.?|noon)?(
 const TIME = new RegExp(`(?<![\\d:.₹])${CLOCK}(?:\\s*(?:-|–|—|to|till|until)\\s*${CLOCK})?`, "gi");
 /** A time after one of these is an end, or not the start of the event. */
 const NOT_A_START =
-  /(?:\bto|till|until|upto|up to|by|before|after|ends?|closes?|check-?\s?(?:in|out)|doors?(?: open)?|gates?(?: open)?|entry|reporting(?: time)?)(?: at| from| time)?[\s:–—-]*$/i;
+  /(?:\bto|till|until|upto|up to|by|before|after|ends?|closes?|check-?\s?(?:in|out)|doors?(?: open)?|gates?(?: open)?|entry|reporting(?: time)?)(?: at| from| time)?[\s:–—-]*$|\b(?:bookings?|tickets?|(?:pre-?\s?)?sales?|registrations?)\b[^|,.!]*$/i;
+/** "6 PM doors open", "6 PM entry". Not "6 PM, entry free". */
+const DOORS_AFTER = /^\s*[(–—-]?\s*(?:doors?|gates?|entry(?!\s*(?:fees?|free|is|:|₹|rs))|check-?\s?in|reporting|pick-?\s?up)\b/i;
 
 const DATE_MARK = /^[^\p{L}\p{N}]*(?:📅|🗓|📆)|^[^\p{L}\p{N}]*(?:[a-z]+\s)?(?:dates?|when|date (?:&|and) time)\s*[:–—-]/iu;
 const TIME_MARK = /^[^\p{L}\p{N}]*(?:[🕐-🕧]|⏰|🕰|⏱)|^[^\p{L}\p{N}]*(?:time|timings?)\s*[:–—-]/iu;
@@ -70,8 +72,20 @@ const DEADLINE =
 /** What stands before a date that is not the day of the event. */
 const NOT_THE_DAY =
   /\b(?:(?:till|until|upto|up to|before|by|ends?|closes?)[\s:–—-]*|(?:last (?:date|day)|deadline|registrations?|bookings?|tickets?|sales?|early bird)\b[^|,.!]*)$/i;
-const PAST = /\b(?:was|were|had|captured|recorded|happened|took place|celebrated|last (?:week|month|year|night|sunday|saturday))\b/i;
-const CALLED_OFF = /\b(?:postponed|cancelled|canceled|rescheduled|called off|new date|instead of|moved (?:to|from))\b/i;
+/** A day or an hour that belongs to the sale and not to the evening: "Bookings open tomorrow", "Tickets drop at 10 AM". */
+const SALE_OPENS =
+  /\b(?:bookings?|tickets?|passes|slots|(?:pre-?\s?)?sales?|registrations?)\b.*\b(?:opens?|opening|drops?|dropping|live|starts?|begins?|out)\b|\b(?:opens?|opening|releas\w+|dropping)\s+(?:\w+\s+)?(?:bookings?|tickets?|passes|slots|registrations?)\b/i;
+const PAST =
+  /\b(?:throwback|flashback|look(?:ing)? back|was|were|had|captured|recorded|happened|took place|celebrated|last (?:week|month|year|night|sunday|saturday))\b/i;
+/** A changed date, or a post about an evening that has been. "90s Throwback Night" is neither. */
+const CALLED_OFF = new RegExp(
+  "\\b(?:postponed|preponed|cancelled|canceled|rescheduled|shifted|called off|new date|instead of|moved (?:to|from)|flashback" +
+    "|throwback(?!\\s+(?:night|evening|party|edition|music|hits|songs|tunes))" +
+    `|(?:earlier|not on|now on)[\\s:]+(?:the\\s+)?(?:\\d+|${MONTH}|${WEEKDAY}\\b))\\b`,
+  "i",
+);
+/** Only this stands between the dates of one list, so they share the time that follows. */
+const LIST_JOIN = new RegExp(`\\b(?:${WEEKDAY}|and|dates?)\\b`, "gi");
 const REPEATS = new RegExp(`\\b(?:every|each)\\s+(?:${WEEKDAY}|day|week|weekend|month|alternate|other|second|first|last)`, "i");
 const SPOKEN = new RegExp(`\\b(today|tonight|tomorrow|this\\s+(${WEEKDAY}))\\b`, "gi");
 /** A no-year date further off than this is one that has just passed, not one a host announces. */
@@ -148,7 +162,7 @@ function readClocks(text: string, offset: number): Clock[] | null {
     const [whole, h1, m1, p1, h2, m2, p2] = match;
     if (h1 === undefined || (!p1 && !p2 && !(m1 !== undefined && Number(h1) >= 13))) continue;
     const before = text.slice(0, match.index);
-    if (NOT_A_START.test(before)) continue;
+    if (NOT_A_START.test(before) || DOORS_AFTER.test(text.slice(match.index + whole.length))) continue;
     // "6 & 8 PM" is two times, and only the second can be read.
     if (/\d\s*(?:&|and|,|\/|or)\s*$/i.test(before)) return null;
     let start = minutes(h1, m1, p1 ?? undefined);
@@ -192,10 +206,11 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   // A tag, a name and an address on the web hold no facts, and "#2027" or "@club5pm" would read like one.
   const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
 
-  const dates = readDates(plain, segments, posted, warnings);
+  const { dates, unread } = readDates(plain, segments, posted, warnings);
   const calledOff = CALLED_OFF.test(text);
-  if (calledOff) warnings.add("It speaks of a change or a cancelled date. Read it before adding.");
+  if (calledOff) warnings.add("It speaks of a change, a cancelled date or an evening that has been. Read it before adding.");
 
+  const plainText = plain.reduce((line, part, index) => line.padEnd(segments[index]?.start ?? 0) + part, "");
   const isDate = new Set(dates.map((date) => date.segment));
   const undated = plain.map((line, index) => {
     let rest = line;
@@ -211,13 +226,24 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   const isClock = (index: number) =>
     !isDate.has(index) && (TIME_MARK.test(plain[index] ?? "") || /^[^\p{L}\p{N}]*$/u.test((plain[index] ?? "").replace(TIME, "")));
 
+  /** Dates share a time only as one list, "9th & 16th January". In "Closed on 1 January, see you on 2 January" the time is not for both. */
+  const isList = (some: Found[]) =>
+    some.every((date, index) => {
+      const last = some[index - 1];
+      return last === undefined || !/[\p{L}\p{N}]/u.test(plainText.slice(last.to, date.from).replace(LIST_JOIN, ""));
+    });
+
   /** The time of the date in this segment: on its own line, else on the clock lines that follow it. */
   const timeOf = (segment: number): Clock | null | "unclear" => {
     const own = clocksOf(segment);
-    if (own === null) return "unclear";
-    if (own.length > 0) return longest(own);
     let next = segment + 1;
+    if (own === null || own.length > 0) {
+      // The time beside a date we did not take, such as the day the sale opens, may be that one's.
+      const shared = unread.has(segment) || !isList(dates.filter((date) => date.segment === segment));
+      return own === null || shared ? "unclear" : longest(own);
+    }
     while (isDate.has(next)) next += 1;
+    const sharing = dates.filter((date) => date.segment >= segment && date.segment < next);
     const found: Clock[] = [];
     for (; next < segments.length && !isDate.has(next); next += 1) {
       if (!isClock(next)) continue;
@@ -226,7 +252,8 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
       found.push(...clocks);
     }
     if (new Set(found.map((clock) => clock.start)).size > 1) return "unclear";
-    return found.length > 0 ? longest(found) : null;
+    if (found.length === 0) return null;
+    return isList(sharing) ? longest(found) : "unclear";
   };
   const longest = (clocks: Clock[]): Clock => clocks.find((clock) => clock.end !== null) ?? clocks[0]!; // every caller passes one or more
 
@@ -244,7 +271,7 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   if (dates.length > 0 && [...byDay.values()].every((date) => date.clocks.length === 0 && !date.unclear)) {
     const lines = segments.flatMap((_, index) => (isClock(index) && TIME_MARK.test(plain[index] ?? "") ? [clocksOf(index)] : []));
     const all = lines.flatMap((line) => line ?? []);
-    const unclear = lines.includes(null) || new Set(all.map((clock) => clock.start)).size > 1;
+    const unclear = lines.includes(null) || (all.length > 0 && !isList(dates)) || new Set(all.map((clock) => clock.start)).size > 1;
     for (const date of byDay.values()) {
       if (unclear) date.unclear = true;
       else if (all.length > 0) date.clocks.push(longest(all));
@@ -282,18 +309,43 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   };
 }
 
-/** Every day the caption announces, from the lines marked as dates when there are any. */
-function readDates(plain: string[], segments: Segment[], posted: string, warnings: Set<string>): Found[] {
+/**
+ * Every day the caption announces, from the lines marked as dates when there are any. `unread` holds the lines with a date that was left
+ * out, whose time may belong to it.
+ */
+function readDates(plain: string[], segments: Segment[], posted: string, warnings: Set<string>): { dates: Found[]; unread: Set<number> } {
+  const unread = new Set<number>();
   const marked = plain.map((line) => DATE_MARK.test(line));
-  const all = plain.map((line, index) => datesIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+  const all = plain.map((line, index) =>
+    datesIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings, unread),
+  );
   const inMarked = all.flatMap((found, index) => (marked[index] ? found : []));
-  if (inMarked.length > 0) return inMarked;
-  const loose = all.flat();
-  if (loose.length > 0) return loose;
-  return plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+  const printed = inMarked.length > 0 ? inMarked : all.flat();
+  const dates =
+    printed.length > 0
+      ? printed
+      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+  const isRead = new Set([...all.flat(), ...dates].map((date) => date.segment));
+  if (plain.some((line, index) => marked[index] && !isRead.has(index) && /\p{L}/u.test(line.replace(DATE_MARK, ""))))
+    warnings.add("The line for the date has no day we can read.");
+  return { dates, unread };
 }
 
-function datesIn(line: string, segment: number, offset: number, marked: boolean, posted: string, warnings: Set<string>): Found[] {
+/** The part of a line around a place in it, up to the full stop or bar on each side. The dot of "10.30" ends nothing. */
+function sentenceAt(line: string, from: number, to: number): string {
+  const end = /[.!?|](?!\d)/;
+  return (line.slice(0, from).split(new RegExp(end, "g")).at(-1) ?? "") + line.slice(from, to) + (line.slice(to).split(end)[0] ?? "");
+}
+
+function datesIn(
+  line: string,
+  segment: number,
+  offset: number,
+  marked: boolean,
+  posted: string,
+  warnings: Set<string>,
+  unread: Set<number>,
+): Found[] {
   if (!marked && (DEADLINE.test(line) || PAST.test(line))) return [];
   const found: Found[] = [];
   const doubt = (message: string) => {
@@ -305,10 +357,16 @@ function datesIn(line: string, segment: number, offset: number, marked: boolean,
   for (const match of line.matchAll(DATE)) {
     const [whole, days1, month1, year1, month2, days2, year2, d, m, y] = match;
     const before = line.slice(0, match.index);
-    if (last === null && NOT_THE_DAY.test(before)) {
+    // "3 January to 5 January" and "3 January, 3 PM till 5 January" are one range.
+    const between =
+      last === null ? null : blank(line.slice(last.end, match.index), new RegExp(`${TIME.source}|[,|]|\\b${WEEKDAY}\\b`, "gi"));
+    const endsRange = between !== null && RANGE_WORD.test(between);
+    if (!endsRange && NOT_THE_DAY.test(before)) {
       doubt("It gives a last day or a day for booking.");
+      unread.add(segment);
       continue;
     }
+    if (SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length))) unread.add(segment);
     // "You may 5 times" is not a day in May.
     if (!marked && /^may$/i.test(month2 ?? "") && weekdays.size === 0 && year2 === undefined && /^\d+$/.test(days2 ?? "")) continue;
     const month = monthNumber(month1 ?? month2 ?? "") || Number(m);
@@ -316,19 +374,19 @@ function datesIn(line: string, segment: number, offset: number, marked: boolean,
     const list = days1 ?? days2 ?? d ?? "";
     const numbers = [...list.matchAll(/\d+/g)].map((number) => Number(number[0]));
     // "3 to 5 January" and "3 January to 5 January" are one trip or one fair, and only the host knows when each day starts.
-    const between =
-      last === null ? null : blank(line.slice(last.end, match.index), new RegExp(`${TIME.source}|[,|]|\\b${WEEKDAY}\\b`, "gi"));
-    const isRange = /(?:-|–|—|\bto\b)/i.test(list) || (between !== null && RANGE_WORD.test(between));
-    for (const number of isRange && between !== null && RANGE_WORD.test(between) ? [] : isRange ? numbers.slice(0, 1) : numbers) {
+    const isRange = /(?:-|–|—|\bto\b)/i.test(list) || endsRange;
+    for (const number of endsRange ? [] : isRange ? numbers.slice(0, 1) : numbers) {
       const day =
         typed === undefined ? nextDay(month, number, posted) : realDay(Number(typed.replace("'", "").padStart(4, "20")), month, number);
       if (day === null) {
         doubt(`"${whole.trim()}" is not a day we can read.`);
+        unread.add(segment);
         continue;
       }
       const daysOff = (Date.parse(day) - Date.parse(posted)) / DAY_MS;
       if (daysOff < 0 || (typed === undefined && daysOff > FAR_DAYS)) {
         doubt(`"${whole.trim()}" had passed when this was posted.`);
+        unread.add(segment);
         continue;
       }
       const sure = weekdays.size === 0 || weekdays.has(weekdayOf(day) ?? "") || doubt(`"${whole.trim()}" is not the weekday it says.`);
@@ -342,7 +400,6 @@ function datesIn(line: string, segment: number, offset: number, marked: boolean,
     }
     last = { end: match.index + whole.length };
   }
-  if (marked && found.length === 0 && /\p{L}/u.test(line.replace(DATE_MARK, ""))) doubt("The line for the date has no day we can read.");
   return found;
 }
 
@@ -362,6 +419,8 @@ function spokenIn(line: string, segment: number, offset: number, marked: boolean
     const [whole, , weekday] = match;
     const wanted = weekday?.slice(0, 3).toLowerCase();
     if (!inviting || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line)) return [];
+    if (NOT_THE_DAY.test(line.slice(0, match.index)) || SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length)))
+      return [];
     let day = whole.toLowerCase() === "tomorrow" ? addDaysToDate(posted, 1) : posted;
     if (wanted !== undefined) {
       if (weekdayOf(posted) === wanted) {
@@ -438,31 +497,41 @@ function readPlace(
 const RUPEES = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(\/-)?|\b(\d[\d,]*)\s*(?:\/-|\/ -|inr\b|rupees\b)/gi;
 /** Money that is not the price of coming. */
 const NOT_A_PRICE =
-  /\b(?:off|coupons?|vouchers?|discounts?|cash\s?back|prizes?|win|worth|deposit|refund(?:able|s)?|penalty|late fee|donat\w+|raised|redeem\w*)\b/i;
+  /\b(?:off|coupons?|vouchers?|discounts?|cash\s?back|prizes?|win|worth|deposit|refund(?:able|s)?|penalty|late fee|donat\w+|raised|redeem\w*|grabs|checkout|extra|add-?\s?ons?|optional|surcharge)\b/i;
+/** Something sold beside the entry, named before its amount ("Parking ₹50") or after it ("₹300 for lunch"). Not "₹499 with lunch". */
+const EXTRA = "(?:materials?|kits?|parking|lunch|dinner|breakfast|snacks?|drinks?|meals?|food|merch\\w*|rentals?|transport|pick-?\\s?up)";
+const EXTRA_BEFORE = new RegExp(`\\b${EXTRA}\\b[^|,.!;)]*$`, "i");
+const EXTRA_AFTER = new RegExp(`^\\s*(?:for|towards)\\s+(?:the\\s+|your\\s+)?${EXTRA}\\b`, "i");
 const FREE =
   /(?<!\b(?:no|not)\s(?:an?\s)?)\b(?:free\s+(?:entry|entrance|admission|registration|event|to attend)|(?:entry|entrance|admission)\s*(?:is|:|-|–)?\s*free)\b/i;
+/** "Free entry on a cover charge", and not "free entry on Saturday". */
+const FREE_ON = new RegExp(`^\\s*(?:on|upon|against)\\b(?!\\s+(?:\\d|${MONTH}|${WEEKDAY}\\b))`, "i");
+const BUYING = /\b(?:buy|buying|purchase|order)\b/i;
 /** A price for some people, for more than one, or that only starts there. */
 const NOT_EVERYONE =
-  /\b(?:couples?|for (?:two|2)|duo|pairs?|per (?:team|group|table)|group|kids?|child(?:ren)?|students?|members?|ladies|women|girls|onwards|starting|starts|from|upto)\b/i;
+  /\b(?:couples?|for (?:two|three|four|\d+(?!\s*(?:hours?|hrs?|min)))|duo|pairs?|teams?|table|group|sessions|classes|course|(?:per|a) month|monthly|membership|season|kids?|child(?:ren)?|students?|members?|ladies|women|girls|onwards|starting|starts|from|upto)\b/i;
 
 function readPrice(segments: Segment[], words: (from: number, to: number) => Words, warnings: Set<string>): CaptionFacts["price"] {
   const found: { value: number; from: number; to: number }[] = [];
-  let doubt = false;
+  // An early price ends before the event does, and often stands on a line of its own.
+  let doubt = segments.some(({ text }) => /\bearly[\s-]?bird/i.test(text));
   for (const { text, start } of segments) {
     const free = FREE.exec(text);
     if (free) {
       found.push({ value: 0, from: start + free.index, to: start + free.index + free[0].length });
-      if (/\b(?:for|before|till|until|with)\b/i.test(text.slice(free.index + free[0].length)) || NOT_EVERYONE.test(text)) doubt = true;
+      const after = text.slice(free.index + free[0].length);
+      if (/\b(?:for|before|till|until|with|if)\b/i.test(after) || FREE_ON.test(after) || BUYING.test(text) || NOT_EVERYONE.test(text))
+        doubt = true;
     }
     if (NOT_A_PRICE.test(text)) continue;
     for (const match of text.matchAll(RUPEES)) {
       const end = match.index + match[0].length;
       const value = Number((match[1] ?? match[3] ?? "").replace(/,/g, ""));
       const after = text.slice(end);
+      if (EXTRA_BEFORE.test(text.slice(0, match.index)) || EXTRA_AFTER.test(after)) continue;
       if (/^\s*(?:lakhs?|crores?|cr\b)/i.test(after)) continue;
       // "₹499-999", "₹499/699", "₹1.5k": there is more to it than the number read.
       if (/^(?:\s*(?:-|–|—|\/|to|&|or)\s*(?:₹|rs\.?|inr)?\s*\d|\.\d|\s?k\b)/i.test(after) || NOT_EVERYONE.test(text)) doubt = true;
-      if (/early\s?bird/i.test(text)) warnings.add("That is an early bird price.");
       found.push({ value, from: start + match.index, to: start + end });
     }
   }
@@ -477,12 +546,35 @@ function readPrice(segments: Segment[], words: (from: number, to: number) => Wor
 
 /** Pages that are not where one books: the host's own chat and profile, a map, a video. */
 const NOT_BOOKING =
-  /^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|ig\.me|wa\.me|whatsapp\.com|facebook\.com|youtube\.com|youtu\.be|spotify\.com|maps\.google\.com|goo\.gl|google\.com\/maps)(?:[/?]|$)/i;
+  /^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|ig\.me|wa\.me|wa\.link|whatsapp\.com|facebook\.com|youtube\.com|youtu\.be|spotify\.com|maps\.google\.com|goo\.gl|google\.com\/maps)(?:[/?]|$)/i;
+
+/** Pages that sell or register, whatever the words beside them say. */
+const BOOKING_SITE =
+  /^https:\/\/(?:[\w-]+\.)*(?:lu\.ma|luma\.com|meetup\.com|meetu\.ps|forms\.gle|docs\.google\.com\/forms|district\.in|townscript\.com|eventbrite\.\w+|allevents\.in|bookmyshow\.com|razorpay\.com|rzp\.io)(?:[/?]|$)/i;
+const BOOKING_WORD =
+  /\b(?:book|bookings?|tickets?|pass(?:es)?|regist\w+|rsvp|sign[\s-]?up|forms?|enrol\w*|reserve|join|seats?|spots?|slots?)\b/i;
+const OTHER_PAGE = /\b(?:menu|playlist|listen|watch|recordings?|photos|blog|article|maps?|directions?)\b/i;
+
+/** The words that say what a link is for: those since the link before it on its line, else the line above. */
+function wordsBefore(text: string, at: number): string {
+  const lines = text
+    .slice(0, at)
+    .split("\n")
+    .filter((line, index, all) => index === all.length - 1 || line.trim());
+  const own =
+    lines
+      .at(-1)
+      ?.split(/https?:\/\/\S+/i)
+      .at(-1) ?? "";
+  return /\p{L}/u.test(own) ? own : (lines.at(-2) ?? "");
+}
 
 function readLink(text: string, words: (from: number, to: number) => Words): CaptionFacts["link"] {
   const links = [...text.matchAll(/https:\/\/[^\s<>"'()[\]]+/gi)].flatMap((match) => {
     const value = match[0].replace(/[.,;:!?]+$/, "");
-    return NOT_BOOKING.test(value) || !URL.canParse(value) ? [] : [{ value, from: match.index }];
+    const about = wordsBefore(text, match.index);
+    const sells = !OTHER_PAGE.test(about) && (BOOKING_SITE.test(value) || BOOKING_WORD.test(about));
+    return NOT_BOOKING.test(value) || !URL.canParse(value) || !sells ? [] : [{ value, from: match.index }];
   });
   const first = links[0];
   // Two pages: which one sells is for the person to say.
@@ -494,7 +586,7 @@ const EVENT_WORD =
   /\b(?:workshop|meet-?up|night|evening|trivia|quiz|open mic|jam|gig|concert|show|screening|class|session|walk|trek|ride|run|camp(?:ing)?|party|market|flea|fest(?:ival)?|exhibition|tournament|talk|experience|edition)\b/i;
 /** "Join us for The Clay Evening, where ..." */
 const INVITED =
-  /(?:[Jj]oin us for|[Gg]et ready for|[Ss]ay hello to|[Ww]elcome to)\s+(?:our |an? )?(.{4,70}?)(?=\s*(?:[-–—.!,|:]|where\b|and\s\p{Ll}|with\b|at\b|on\b|$))/gu;
+  /(?:[Jj]oin us for|[Gg]et ready for|[Ss]ay hello to|[Ww]elcome to)\s+(?:our |an? )?(.{4,70}?)(?=\s*(?:[-–—.!,|:]|$)|\s+(?:(?:where|with|at|on)\b|and\s\p{Ll}))/gu;
 
 const isName = (value: string): boolean => {
   const parts = value.split(/\s+/).filter((word) => /^\p{L}/u.test(word) && !/^(?:a|an|and|at|by|for|in|of|on|the|to|with)$/.test(word));

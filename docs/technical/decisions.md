@@ -1526,13 +1526,16 @@ A later Instagram reader calls the same `addPost`.
   | Start | 23 | 22 | 1 | 0 |
   | End | 20 | 19 | 1 | 0 |
   | Venue | 40 | 36 | 4 | 1 |
-  | Price | 8 | 8 | 0 | 0 |
+  | Price | 8 | 6 | 2 | 0 |
 
   None of the 59 posts with no date got one. The missed start is a camp from one afternoon to the next morning, which is a range of days on purpose. The
-  wrong venue is the pin of a neighbourhood on a photo that announces nothing.
+  wrong venue is the pin of a neighbourhood on a photo that announces nothing. The two missed prices are early bird prices, left out on purpose.
+  The title was not measured, because a person corrects it.
 - **A missing fact beats a wrong one.** A person who sees an empty field looks at the post. A person who sees a filled one may not. So a weekday
   that does not fit its date, a range of days, two times, "8-12 PM", midnight, and a post that speaks of a changed date all leave the start empty
-  and say why. Two prices, or one for couples or students, leave the price empty.
+  and say why. So does a time that may belong to another day on its line, to the doors or to the day the sale opens. Two prices, or one for
+  couples, students or early birds, leave the price empty. A link is taken only when its site or the words before it speak of booking, because a
+  menu taken as the booking page would put Book where "I'm coming" belongs.
 - **What we read is not stored.** It is worked out on each read, so a better reader helps the posts already waiting. The caption is kept as
   pasted, and no picture is kept.
 - **The post is its own record.** It holds its state and when it was decided, and `post_event` holds which events came of it. So there is no

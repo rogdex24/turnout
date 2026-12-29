@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { istCalendarDate } from "../../../utils/time";
-import { request, useApi } from "../api";
+import { ApiError, request, useApi } from "../api";
 import { dayName, istTime } from "../lib/format";
 import type { PostsResponse, WaitingPost } from "../types";
 
@@ -45,6 +45,15 @@ function Caption({ post }: { post: WaitingPost }) {
   return <p className="whitespace-pre-wrap break-words text-sm">{post.caption.trim() ? parts : "No caption."}</p>;
 }
 
+const Warnings = ({ post }: { post: WaitingPost }) =>
+  post.facts.warnings.length > 0 && (
+    <ul aria-label="Check these" className="list-disc space-y-0.5 pl-5 text-destructive text-sm">
+      {post.facts.warnings.map((warning) => (
+        <li key={warning}>{warning}</li>
+      ))}
+    </ul>
+  );
+
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <>
     <dt className="text-muted-foreground">{label}</dt>
@@ -62,7 +71,8 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
 
   const dialog = (date: PostDate | null, more: boolean) => (
     <ManualEventDialog
-      key={date?.day ?? "any"}
+      // The form reads its start once, so it starts again when the post has moved on or the host's name is known.
+      key={[date?.day, post.events.length, post.hostName].join("|")}
       event={{
         title: title?.value,
         starts_at: date?.startsAt,
@@ -82,7 +92,8 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
         day: date !== null && date.startsAt === null ? date.day : null,
         more,
         aside: (
-          <section aria-label="The post" className="max-h-56 overflow-y-auto rounded-md border bg-muted/50 p-3 md:max-h-[60vh]">
+          <section aria-label="The post" className="max-h-56 space-y-2 overflow-y-auto rounded-md border bg-muted/50 p-3 md:max-h-[60vh]">
+            <Warnings post={post} />
             <Caption post={post} />
           </section>
         ),
@@ -127,13 +138,7 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
               <Fact label="Host">{post.hostName}</Fact>
               <Fact label="Link">{post.link || "Not found"}</Fact>
             </dl>
-            {post.facts.warnings.length > 0 && (
-              <ul aria-label="Check these" className="list-disc space-y-0.5 pl-5 text-destructive">
-                {post.facts.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            )}
+            <Warnings post={post} />
             {repeats.length > 0 && (
               <section aria-label="Maybe listed already" className="space-y-0.5">
                 <h3 className="font-medium">Maybe listed already</h3>
@@ -164,7 +169,7 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
             )}
             <div className="flex flex-wrap gap-2">
               {open.length === 0 ? dialog(null, false) : open.map((date) => dialog(date, open.length > 1))}
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => act(post.events.length > 0 ? "done" : "reject")}>
+              <Button size="sm" variant="outline" aria-disabled={busy} onClick={() => act(post.events.length > 0 ? "done" : "reject")}>
                 {post.events.length > 0 ? "Done with this post" : "Reject"}
               </Button>
             </div>
@@ -210,14 +215,19 @@ export function ReviewQueuePage() {
     reload();
   };
 
-  const act = async (path: string, body?: unknown): Promise<boolean> => {
+  /** Sends one change. The buttons are never `disabled`, which would drop the focus. `id` is the post it decides on. */
+  const act = async (path: string, body?: unknown, id?: string): Promise<boolean> => {
+    if (busy) return false;
     setFailure(undefined);
     setBusy(true);
     try {
       await request(path, { method: "POST", body });
+      if (id !== undefined) leave(id);
       return true;
     } catch (caught) {
       setFailure(caught instanceof Error ? caught.message : String(caught));
+      // Someone else decided on it, so what is on the page is old.
+      if (id !== undefined && caught instanceof ApiError && caught.status === 409) leave(id);
       return false;
     } finally {
       setBusy(false);
@@ -237,8 +247,8 @@ export function ReviewQueuePage() {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy}
-            onClick={() => void act(`/api/posts/${post.id}/reopen`).then((ok) => ok && leave(post.id))}
+            aria-disabled={busy}
+            onClick={() => void act(`/api/posts/${post.id}/reopen`, undefined, post.id)}
           >
             Put back
           </Button>
@@ -259,7 +269,12 @@ export function ReviewQueuePage() {
         description="Hosts' posts, soonest date first. We read the facts out of the caption, and you check them. Nothing is public until you add it."
       />
       {error && <ErrorAlert error={error} />}
-      {failure && <ErrorAlert error={failure} title="Not done" />}
+      {failure && (
+        // In view wherever the person is in a long list.
+        <div className="fixed inset-x-4 bottom-0 z-40 mx-auto max-w-xl">
+          <ErrorAlert error={failure} title="Not done" />
+        </div>
+      )}
       <PasteForm linkField={linkField} busy={busy} add={(body) => act("/api/posts", body)} added={reload} />
       {data && data.waiting.length === 0 && <p className="mb-6 text-muted-foreground text-sm">Nothing waits. Paste a post above.</p>}
       <ul ref={list} className="mb-8 space-y-4" aria-label="Waiting posts">
@@ -268,8 +283,11 @@ export function ReviewQueuePage() {
             key={post.id}
             post={post}
             busy={busy}
-            moved={() => leave(post.id)}
-            act={(verb) => void act(`/api/posts/${post.id}/${verb}`).then((ok) => ok && leave(post.id))}
+            moved={() => {
+              setFailure(undefined);
+              leave(post.id);
+            }}
+            act={(verb) => void act(`/api/posts/${post.id}/${verb}`, undefined, post.id)}
           />
         ))}
       </ul>
@@ -299,7 +317,10 @@ function PasteForm({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!(await add({ url, host, postedOn, caption }))) return;
+    // The next post is often another host's, from another day, and neither can be corrected later.
     setUrl("");
+    setHost("");
+    setPostedOn(today);
     setCaption("");
     linkField.current?.focus();
     added();
@@ -334,7 +355,7 @@ function PasteForm({
           onChange={(e) => setCaption(e.target.value)}
         />
       </label>
-      <Button type="submit" size="sm" className="justify-self-start" disabled={busy}>
+      <Button type="submit" size="sm" className="justify-self-start" aria-disabled={busy}>
         Read the post
       </Button>
     </form>

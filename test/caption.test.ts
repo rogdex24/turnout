@@ -176,6 +176,55 @@ describe("the time", () => {
   });
 });
 
+describe("a time that is not the event's", () => {
+  const NONE = "- -";
+  test.each([
+    // Another day on the same line.
+    ["We are closed on 1 January. See you on 2 January at 6 PM", [`01-01 ${NONE}`, `01-02 ${NONE}`]],
+    ["The workshop on 2 January, 6 PM. Kit pickup 1 January.", [`01-01 ${NONE}`, `01-02 ${NONE}`]],
+    ["Auditions: 30 December 6 PM. Show: 10 January", [`12-30 ${NONE}`, `01-10 ${NONE}`]],
+    ["Closed on 1 January, see you on 2 January\n⏰ 6 PM", [`01-01 ${NONE}`, `01-02 ${NONE}`]],
+    ["Time: 6 PM\nClosed on 1 January, see you on 2 January", [`01-01 ${NONE}`, `01-02 ${NONE}`]],
+    ["We are closed on 1 January\nSee you on 2 January\n⏰ 6 PM", [`01-01 ${NONE}`, "01-02 01-02T18:00 -"]],
+    ["On 20 December at 6 PM we sang. The next one is 5 January", [`01-05 ${NONE}`]],
+    // One list still shares its time.
+    ["📅 Sat, 2 January and Sun, 3 January, 6 PM", ["01-02 01-02T18:00 -", "01-03 01-03T18:00 -"]],
+    ["📅 Saturday 2 January\n📅 Sunday 3 January\n⏰ 6 PM", ["01-02 01-02T18:00 -", "01-03 01-03T18:00 -"]],
+    // The sale opens.
+    ["Bookings open tomorrow at 10 AM! Moss Fest is in February.", []],
+    ["Tickets drop tomorrow 10 AM. Join us at Moss Fest.", []],
+    ["We open bookings tomorrow, 10 AM", []],
+    ["Pre-sale starts 2 January, 12 PM. Moss Fest, 14 February, Blue Hall", [`02-14 ${NONE}`]],
+    ["On 2 January, 12 PM, tickets go live", [`01-02 ${NONE}`]],
+    ["📅 9 January, Blue Hall\n⏰ Bookings open 10 AM", [`01-09 ${NONE}`]],
+    ["Tickets are live! See you tomorrow at 7 PM", ["12-29 12-29T19:00 -"]],
+    // The doors.
+    ["📅 9 Jan\n⏰ 6 PM doors open", [`01-09 ${NONE}`]],
+    ["📅 9 Jan\n⏰ 6 PM (gates open)", [`01-09 ${NONE}`]],
+    ["📅 9 Jan\n⏰ 6 PM entry", [`01-09 ${NONE}`]],
+    ["📅 9 Jan\n⏰ 6 PM doors, 7 PM show", ["01-09 01-09T19:00 -"]],
+    ["📅 9 Jan\n⏰ 6 PM, entry free", ["01-09 01-09T18:00 -"]],
+    // What has been, and a day that changed.
+    ["Throwback to our 5 January jam session at 7 PM. More coming.", []],
+    ["Throwback!\nJam session, 5 January, 7 PM", [`01-05 ${NONE}`]],
+    ["90s Throwback Night\n📅 9 January, 7 PM", ["01-09 01-09T19:00 -"]],
+    ["Clay Evening now on 10 January 5 PM (earlier 9 January)", [`01-09 ${NONE}`, `01-10 ${NONE}`]],
+    ["Not on 9 January but 10 January, 5 PM", [`01-09 ${NONE}`, `01-10 ${NONE}`]],
+    ["Not on 10 January\n📅 9 January, 5 PM", [`01-09 ${NONE}`]],
+    ["Come 10 minutes earlier\n📅 9 January, 5 PM", ["01-09 01-09T17:00 -"]],
+  ])("%s", (caption, want) => {
+    expect(times(caption)).toEqual(want);
+    if (want.some((date) => date.endsWith(NONE))) expect(read(caption).warnings).not.toEqual([]);
+  });
+
+  test("a line read by its weekday alone has no warning, and one we cannot read has", () => {
+    const facts = read("📅 This Friday\n⏰ 7 PM\n📍 Blue Hall");
+    expect(facts.dates).toMatchObject([{ startsAt: "2027-01-01T13:30:00.000Z" }]);
+    expect(facts.warnings).toEqual([]);
+    expect(read("📅 Friday\n⏰ 7 PM").warnings.join()).toContain("no day we can read");
+  });
+});
+
 describe("the price", () => {
   test.each([
     ["Entry ₹499", 499],
@@ -199,6 +248,24 @@ describe("the price", () => {
     ["Feel free to come, free coffee and sugar-free cake", null],
     ["Not a free event", null],
     ["Call 98765 for 2 passes", null],
+    ["Materials ₹300 extra", null],
+    ["Lunch ₹300", null],
+    ["₹300 for lunch", null],
+    ["Material kit ₹350 (optional)", null],
+    ["Entry ₹499\nParking ₹50", 499],
+    ["₹499 per person with lunch and materials", 499],
+    ["₹10,000 up for grabs!", null],
+    ["Our partner gives ₹150 at checkout", null],
+    ["Team of 4: ₹800", null],
+    ["₹2000 for 3 sessions", null],
+    ["₹499 for 3 hours", 499],
+    ["Course fee ₹4500 per month", null],
+    ["Early bird ₹799 till 3 January", null],
+    ["Early-Bird offer\n₹799 only", null],
+    ["Free entry on purchase of a drink", null],
+    ["Buy a drink and get free entry", null],
+    ["Free entry if you come early", null],
+    ["Free entry on Saturday", 0],
   ])("%s", (line, want) => expect(read(`Clay night\n📅 3 Jan\n${line}`).price?.value ?? null).toBe(want));
 });
 
@@ -222,7 +289,14 @@ describe("the place, the link and the title", () => {
     ["https://lu.ma/abc and again https://lu.ma/abc", "https://lu.ma/abc"],
     ["https://lu.ma/abc or https://lu.ma/def", null],
     ["https://www.instagram.com/some.host/ https://wa.me/12025550100 https://maps.google.com/?q=x", null],
+    ["DM to join https://wa.link/abc123", null],
     ["http://old.example.com", null],
+    ["Menu: https://menu.example.com/moss", null],
+    ["Our story: https://moss.example.com", null],
+    ["https://moss.example.com", null],
+    ["Register here 👉 https://moss.example.com/f", "https://moss.example.com/f"],
+    ["Tickets:\n\nhttps://moss.example.com/f", "https://moss.example.com/f"],
+    ["Menu: https://menu.example.com/moss | Book: https://moss.example.com/f", "https://moss.example.com/f"],
     ["Link in bio", null],
   ])("%s", (line, want) => expect(read(line).link?.value ?? null).toBe(want));
 
@@ -230,6 +304,9 @@ describe("the place, the link and the title", () => {
     ["Something warm is coming.\nBoard Game Night 🎲\nBring a friend", "Board Game Night"],
     ["Hello you!\nCome join us for a gentle Fern and Clay Workshop where we make pots and talk for a long while", "Fern and Clay Workshop"],
     ["We are back.", "We are back"],
+    ["Join us for Great Cat Meet on Sunday", "Great Cat Meet"],
+    ["Join us for The Mandolin Salon Hour with friends", "The Mandolin Salon Hour"],
+    ["Say hello to Under The Moon where we sing", "Under The Moon"],
     ["#clay #art", null],
   ])("the title of %s", (caption, want) => expect(read(caption).title?.value ?? null).toBe(want));
 });
