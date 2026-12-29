@@ -93,11 +93,12 @@ export function parseFeed(payload: unknown): LamakaanRawEvent[] {
  * poetry and stories as often as jokes. A label that is not here leaves the kind to the title.
  */
 const LABEL_KINDS: [RegExp, Category][] = [
-  [/\bworkshop\b/i, "workshop"],
-  [/\b(film|movie)s?\b/i, "film"],
-  [/\b(play|storytelling)\b/i, "theatre"],
-  [/\b(book launch|meeting|seminar|talk|discussion)\b/i, "community"],
-  [/\bmusic\b/i, "music"],
+  [/\bworkshops?\b/i, "workshop"],
+  [/\b(film|movie|documentary|screening)s?\b|\bdocumentaries\b/i, "film"],
+  [/\bcomedy\b|\bstand[ -]?up\b/i, "comedy"],
+  [/\b(play|drama|dance)s?\b|\b(storytelling|theatre)\b/i, "theatre"],
+  [/\b(book launch|meeting|seminar|talk|lecture|discussion|exhibition)s?\b|\bbook launches\b|\bquiz(zes)?\b/i, "community"],
+  [/\b(music|qawwali|ghazals?|concerts?)\b/i, "music"],
 ];
 
 export function toOccurrence(raw: LamakaanRawEvent, now: Date = new Date()): Occurrence | null {

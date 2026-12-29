@@ -102,10 +102,9 @@ fields are copied from it. `listing` and `source` live in
 | `starts_at`, `time_kind`, `ends_at` | text | | Same rules as the listing |
 | `venue_id` | text | yes | FK `venue.id` |
 | `category`, `area` | text | no | |
-| `price_min`, `is_free` | real, int | | The lowest price that lets one person in, whoever they are, and whether anyone can go alone without paying. Decided from `tickets` when there are any, so a free women's ticket next to a paid one is not a free event. Else the primary listing's own price, or that of another live listing when it has none. |
-| `tickets` | text | no | The primary listing's `src_tickets`, or those of another live listing of the event when it has none |
-| `booking_url` | text | yes | The primary listing's link |
-| `image_url` | text | yes | The primary listing's cover, or that of another live listing of the event when it has none |
+| `price_min`, `is_free` | real, int | | The lowest price that lets one person in, whoever they are, and whether anyone can go alone without paying. Decided from `tickets` when there are any, so a free women's ticket next to a paid one is not a free event. Else the price stated by the listing the event is sold on (8.3). |
+| `tickets` | text | no | The `src_tickets` of the listing the event is sold on (8.3) |
+| `booking_url`, `image_url` | text | yes | The link and the cover of the listing the event is sold on (8.3), so the price, the page and the picture are one site's |
 | `origin` | text | no | `source`, `organiser`, `operator` or `member`. Sync makes `source` events only. |
 | `state` | text | no | `pending_review`, `active`, `delisted` or `cancelled` |
 | `organiser_id` | text | yes | FK `organiser.id`. Sync maps the primary listing's `src_organiser` once, while this is null, and never changes it after; the operator may set it |
@@ -423,7 +422,11 @@ when more than half of its events cannot be read. One bad event costs only itsel
   moves keeps its listing.
 - **Venue.** The name and address come from the feed. The point is the one in `llms.txt`.
 - **Price.** The feed has none, so it is unknown. We never say free, although the
-  site says that most events are. A copy on another site can bring a price.
+  site says that most events are. A copy on another site that states an amount brings its
+  price, page and picture (8.3).
+- **Booking.** The feed has no booking field either, and an event's link is its page in the
+  programme. The app still says "Book on lamakaan" and asks "Did you book?". Open point,
+  see `decisions.md`, 2026-12-29.
 - **Kind.** Hosts type `type` by hand. `LABEL_KINDS` turns it into one of our kinds, which
   is stored as the listing's category in place of the label, so no tag comes from it.
   "Open Mic" alone gives none, because it can be poetry, music or jokes.
@@ -499,8 +502,15 @@ whitespace, and remove these noise patterns:
 Within a dedupe group, the primary listing is the one with a real venue, then
 from the most trusted source (`sourceTrustTier` in
 `src/catalog/listability.ts`; a venue's own programme comes first), then the earliest `first_seen_at`. The group's
-event takes its fields from the primary listing. Its tickets, price and cover come
-from another listing of the group when the primary has none.
+event takes its fields from the primary listing, except what it costs and where to get in.
+
+Those come from one listing, the one the event is sold on: its tickets, price, link and
+cover together. It is the first that has named tickets. When none has, it is the primary
+if that has a price or says free, else the first that states an amount, 0 included. A
+listing that says free without an amount is not used, because Communitie does that when
+it gives no price. When nobody states anything it is the primary. `event_summary` names
+its site as `link_source`, which is what the API, the map and the app show as the source.
+`source` stays the primary's, for mute rules and the source filter.
 
 The other listings stay in the database, linked to the same event, so the admin
 shows every place the show is listed and the event stays live while any of them

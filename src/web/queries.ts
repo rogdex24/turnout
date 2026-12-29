@@ -19,7 +19,8 @@ const selectEvents = (view: "listable_event" | "gone_event") => `SELECT id, sour
               area,
               (SELECT v.lat FROM venue v WHERE v.id = ${view}.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS latitude,
               (SELECT v.lng FROM venue v WHERE v.id = ${view}.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
-              categories, category, is_free AS isFree, price_min AS priceMin, tickets, source, booking_url AS sourceUrl, image_url AS imageUrl,
+              categories, category, is_free AS isFree, price_min AS priceMin, tickets, source, link_source AS linkSource,
+              booking_url AS sourceUrl, image_url AS imageUrl,
               description, organiser_id AS organiserId,
               (SELECT o.name FROM organiser o WHERE o.id = ${view}.organiser_id) AS organiserName,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = ${view}.id) AS tagIds

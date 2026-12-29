@@ -1480,10 +1480,17 @@ What it does is in `docs/product/guide.md`, and the evidence in `docs/product/fe
 
 The rules are in `data-model.md`, 6.3. The numbers are from the feed of 29 December: 21 events, all read.
 
-- **Its own page wins over every other copy.** It has a trust tier of its own, above Luma and Communitie too, because the venue decides the room and the hour. The cost: when a host also lists
-  the evening on Luma, Book opens Lamakaan's page and not the sign-up on Luma.
-- **A merged event keeps a price and a picture.** The feed has no price, and 8 of the 21 events have no picture. An event that AllEvents sold for Rs 100 would have lost both when Lamakaan became
-  its primary. So an event whose primary has no price or no cover now takes it from another live listing, whatever the sources, as tickets already did.
+- **Its own page wins over every other copy.** It has a trust tier of its own, above Luma and Communitie too, because the venue decides the room and the hour. It decides the
+  title, the time, the room and the words.
+- **Who states the price also gets Book, the picture and the credit.** The feed has no price. When AllEvents sells the evening for Rs 100, or Luma has a free sign-up, the event takes the price,
+  the link and the picture from that listing together, whatever the sources. A price beside a page that sells nothing would send people to a dead end, and a picture credited to the wrong
+  site is false. The costs: a poster is not borrowed from a copy that states no price, an event sold elsewhere shows the seller's picture or none, and a Luma sign-up that shows no price
+  (one that needs approval) leaves Book on Lamakaan's page.
+- **"Free" with no amount is not borrowed.** Communitie's adapter says free when the API gives no price. That stays as it was for Communitie's own events and no longer reaches any other.
+- **Open: Lamakaan's events are not booked.** The feed has no booking field and `llms.txt` says there is no charge to come in, yet all 21 events show "Book on lamakaan", read aloud as
+  "opens the booking page", and a tap is followed by "Did you book?". Someone may look for a booking that does not exist. The way into a workshop can also be in the part of the
+  description after our 400 characters, and the app does not show the description of an event with a Book button. This change has no UI. The follow-up: for a source with no
+  booking page, a neutral action such as "See it on Lamakaan", the description on the page, and no "Did you book?".
 - **The label goes before the title, as our word for it.** The kinds were written down by hand first, then compared:
 
   | Rule | Right of 21 |
@@ -1493,7 +1500,8 @@ The rules are in `data-model.md`, 6.3. The numbers are from the feed of 29 Decem
   | The label through a list, then the title | 21 |
 
   As it is, "Movies" and "Meeting" say nothing, "Photography Book Launch" is a workshop and every open mic is comedy. Title first makes the launch of "The Light Craft" a craft
-  workshop. One event stays `other` on purpose: an open mic for all art forms. The list was made on these 21, so expect less on later ones.
+  workshop. One event stays `other` on purpose: an open mic for all art forms. The list was made on these 21, then given the plain words for the other kinds
+  (concert, dance, exhibition and so on). A label it does not know leaves the kind to the title.
 - **An open mic at Lamakaan has no Open mic tag** unless its title says so, because a label that makes the tag also makes it comedy.
 - **No host but Lamakaan.** A host becomes a public page with a name. We cannot tell a person from a club by the name, and we do not guess.
 - **The venue row is "Lamakaan".** A site that writes "Lamakaan, Banjara Hills" makes another row, as before. Dedupe and the change notices take the two as one place.

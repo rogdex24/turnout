@@ -263,7 +263,7 @@ test("the site never prints one group's price as everyone's: list, page, JSON-LD
   db.close();
 });
 
-test("an event whose primary listing names no ticket takes them from another source's listing", async () => {
+test("an event whose primary listing names no ticket takes them, and the page that sells them, from another source's listing", async () => {
   const { db, events } = await synced();
   const now = () => new Date("2026-12-28T12:00:00Z");
   const item = (source: string, printed: TicketPrice[]): FetchedItem => ({
@@ -293,7 +293,9 @@ test("an event whose primary listing names no ticket takes them from another sou
     ],
   });
   await runSync({ db, now, fetchedBySource: { luma: [item("luma", [])], district: [item("district", CLUB)] } });
-  expect(await events()).toMatchObject([{ source: { name: "luma" }, price_min: 2999, tickets: CLUB }]);
+  expect(await events()).toMatchObject([
+    { source: { name: "district", url: "https://district.example/night" }, price_min: 2999, tickets: CLUB },
+  ]);
   expect(await events("&max_price=500")).toEqual([]);
   const { updated_at } = db.query("SELECT updated_at FROM event").get() as { updated_at: string };
   // The same again changes nothing.

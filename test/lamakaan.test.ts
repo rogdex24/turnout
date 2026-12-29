@@ -3,6 +3,7 @@ import type { Occurrence } from "../src/catalog/types.js";
 import { fetchAllEvents, parseFeed, toOccurrence } from "../src/ingestion/sources/lamakaan.js";
 import type { FetchedItem } from "../src/ingestion/sources/types.js";
 import { runSync } from "../src/ingestion/sync.js";
+import { loadMap } from "../src/web/map/queries.js";
 import feed from "./fixtures/lamakaan-events.json";
 import { memoryDb } from "./helpers.js";
 
@@ -95,26 +96,34 @@ test("a sync gives each event the right kind, no tag from its label, and a host 
   db.close();
 });
 
-test("another site's copy joins the event, which takes the venue's own words and keeps the price and the picture only the copy has", async () => {
+/** Another site's copy of the play, which the programme lists with no picture. */
+const copyOf = (change: Partial<Occurrence>): FetchedItem => ({
+  id: "copy",
+  raw: {},
+  occurrences: [
+    {
+      ...toOccurrence(parseFeed(feed)[2]!, NOW)!,
+      timeKind: "timed",
+      sourceEventId: "copy",
+      title: "The Last Roti | Hyderabad",
+      startsAt: "2027-01-03T14:00:00.000Z",
+      endsAt: null,
+      latitude: 17.4211,
+      longitude: 78.4475,
+      imageUrl: "https://example.com/roti",
+      sourceUrl: "https://example.com/copy",
+      ...change,
+    } as Occurrence,
+  ],
+});
+const OWN_PAGE = "https://lamakaan.com/index.php/event-page/?event_id=9003";
+
+test("a ticket seller's copy joins the event, which takes the venue's own words and the seller's price, page and picture", async () => {
   for (const venueName of ["Lamakaan", "Lamakaan, Banjara Hills"]) {
     for (const source of ["allevents", "meraevents"]) {
       const db = memoryDb();
       const own = items().filter((item) => item.id === "9003");
-      const copy: Occurrence = {
-        ...own[0]!.occurrences[0]!,
-        timeKind: "timed",
-        sourceEventId: "copy",
-        title: "The Last Roti | Hyderabad",
-        startsAt: "2027-01-03T14:00:00.000Z",
-        endsAt: null,
-        venueName,
-        latitude: 17.4211,
-        longitude: 78.4475,
-        priceMin: 100,
-        imageUrl: "https://example.com/roti",
-        sourceUrl: "https://example.com/copy",
-      };
-      const others = { [source]: [{ id: "copy", raw: {}, occurrences: [copy] }] };
+      const others = { [source]: [copyOf({ venueName, priceMin: 100 })] };
       const read = () => db.query("SELECT id, title, starts_at, booking_url, price_min, image_url, updated_at FROM event").all();
       await runSync({ db, now: () => NOW, fetchedBySource: others });
       const [before] = read() as { id: string }[];
@@ -126,11 +135,15 @@ test("another site's copy joins the event, which takes the venue's own words and
           id: before!.id,
           title: "The Last Roti",
           starts_at: "2027-01-03T14:30:00.000Z",
-          booking_url: "https://lamakaan.com/index.php/event-page/?event_id=9003",
+          booking_url: "https://example.com/copy",
           price_min: 100,
           image_url: "https://example.com/roti",
         },
       ]);
+      // What the app, the map and the Book button name is the site that Book opens.
+      expect(db.query("SELECT source, link_source FROM listable_event").values()).toEqual([["lamakaan", source]]);
+      const map = loadMap(db, "2027-01-03T00:00:00.000Z", "2027-01-04T00:00:00.000Z", () => NOW);
+      expect(map.features[0]?.properties.events[0]).toMatchObject({ source, sourceUrl: "https://example.com/copy" });
       expect(db.query("SELECT v.name FROM event e JOIN venue v ON v.id = e.venue_id").values()).toEqual([["Lamakaan"]]);
       // The same again changes nothing.
       await runSync({ db, now: () => new Date(NOW.getTime() + 3_600_000), fetchedBySource: { ...others, lamakaan: own } });
@@ -138,6 +151,54 @@ test("another site's copy joins the event, which takes the venue's own words and
       db.close();
     }
   }
+});
+
+test("a copy that states no amount brings nothing, free or not, and a free sign-up brings its page", async () => {
+  const own = items().filter((item) => item.id === "9003");
+  for (const [source, claim, expected] of [
+    // Communitie says free of an event that it gives no price for.
+    ["communitie", { priceMin: null, isFree: true }, [null, 0, OWN_PAGE, null, "lamakaan"]],
+    ["allevents", { priceMin: null, isFree: false }, [null, 0, OWN_PAGE, null, "lamakaan"]],
+    ["luma", { priceMin: 0, isFree: true }, [0, 1, "https://example.com/copy", "https://example.com/roti", "luma"]],
+  ] as const) {
+    const db = memoryDb();
+    await runSync({ db, now: () => NOW, fetchedBySource: { lamakaan: own, [source]: [copyOf(claim)] } });
+    expect(db.query("SELECT price_min, is_free, booking_url, image_url, link_source FROM listable_event").values()).toEqual([
+      [...expected],
+    ]);
+    db.close();
+  }
+});
+
+test("a plain label names the kind when the title says nothing, in one or many, and a bare open mic does not", async () => {
+  const kinds = {
+    Concert: "music",
+    Qawwali: "music",
+    Dance: "theatre",
+    Plays: "theatre",
+    Documentary: "film",
+    "Stand-up Comedy": "comedy",
+    "Art Exhibition": "community",
+    Talks: "community",
+    Workshops: "workshop",
+    "Open Mic": "other",
+    Gathering: "other",
+  };
+  const db = memoryDb();
+  const events = Object.keys(kinds).map((type, at) => ({
+    ...first,
+    id: at,
+    title: "Bhava",
+    type,
+    // A day each, or dedupe takes them as one evening.
+    start: `2027-01-${10 + at}T18:00:00+05:30`,
+    end: null,
+  }));
+  await runSync({ db, now: () => NOW, fetchedBySource: { lamakaan: items({ ...feed, events }) } });
+  expect(
+    db.query("SELECT e.category FROM listing l JOIN event e ON e.id = l.event_id ORDER BY l.src_event_id + 0").values().flat(),
+  ).toEqual(Object.values(kinds));
+  db.close();
 });
 
 test("an event that moves to another day keeps its event", async () => {

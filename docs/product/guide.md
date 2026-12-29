@@ -32,7 +32,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
-| Sources and sync | Seven sources, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
+| Sources and sync | Eight sources, one of them Lamakaan's own programme, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
 | Sign-in, account, notices, push | Phone sign-in, settings, deletion, inbox | Built; shared with go-together |
 

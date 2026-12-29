@@ -23,6 +23,8 @@ export interface EventCard {
   /** JSON array of `TicketPrice`. */
   tickets: string;
   source: string;
+  /** The site `sourceUrl` opens and the picture is from. `source` is the primary listing's. */
+  linkSource: string;
   sourceUrl: string;
   /** The source's own picture, as it gave it. */
   imageUrl: string | null;

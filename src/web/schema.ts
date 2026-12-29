@@ -6,6 +6,8 @@ import { replaceIfChanged } from "../utils/db.js";
 /** An event with what one of its listings (`listing`, a condition on `l`) said, under the names the pages read. */
 const summary = (listing: string, source: string, venueName: string) => `SELECT e.*,
        ${source} AS source,
+       COALESCE((SELECT o.key FROM listing b JOIN source o ON o.id = b.source_id WHERE b.event_id = e.id AND b.src_url = e.booking_url
+                 ORDER BY b.is_primary DESC LIMIT 1), ${source}) AS link_source,
        l.src_event_id AS source_event_id,
        l.src_slug AS slug,
        ${venueName} AS venue_name,
@@ -18,7 +20,8 @@ LEFT JOIN source s ON s.id = l.source_id`;
 
 /**
  * Each event with what its primary listing said and which source said it. The event's own columns are the decisions; the rest are the
- * primary listing's claims. Not public on its own: listable_event filters it.
+ * primary listing's claims. link_source is the site booking_url opens, which sells the event and gave its picture: not always the
+ * primary's. Not public on its own: listable_event filters it.
  */
 const EVENT_SUMMARY_SQL = `
 CREATE VIEW event_summary AS
