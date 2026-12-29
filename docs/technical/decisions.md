@@ -1475,3 +1475,25 @@ What it does is in `docs/product/guide.md`, and the evidence in `docs/product/fe
 - **No new usage event.** A tap sets a filter, which `filters_used` counts already by the name `when`, after a yes to usage data. It does not say which card or break it was.
 - **The city has no disc.** The disc of `LitBadge` has the fill of the slip and cannot be seen on it. The size and the title's lines at 360 and 390 dp were checked in a browser drawing with the app's font and icon.
 - **Not seen on a phone in this change.** The Storybook stories are `screens-home--holiday-break`, `screens-home--sheet-holiday` and `screens-event--holiday-break`.
+
+## 2026-12-29: Lamakaan's programme, from its own feed
+
+The rules are in `data-model.md`, 6.3. The numbers are from the feed of 29 December: 21 events, all read.
+
+- **Its own page wins over every other copy.** It has a trust tier of its own, above Luma and Communitie too, because the venue decides the room and the hour. The cost: when a host also lists
+  the evening on Luma, Book opens Lamakaan's page and not the sign-up on Luma.
+- **A merged event keeps a price and a picture.** The feed has no price, and 8 of the 21 events have no picture. An event that AllEvents sold for Rs 100 would have lost both when Lamakaan became
+  its primary. So an event whose primary has no price or no cover now takes it from another live listing, whatever the sources, as tickets already did.
+- **The label goes before the title, as our word for it.** The kinds were written down by hand first, then compared:
+
+  | Rule | Right of 21 |
+  |---|---|
+  | The label as it is, by the word rules | 14 |
+  | Title first, then the label through a list | 20 |
+  | The label through a list, then the title | 21 |
+
+  As it is, "Movies" and "Meeting" say nothing, "Photography Book Launch" is a workshop and every open mic is comedy. Title first makes the launch of "The Light Craft" a craft
+  workshop. One event stays `other` on purpose: an open mic for all art forms. The list was made on these 21, so expect less on later ones.
+- **An open mic at Lamakaan has no Open mic tag** unless its title says so, because a label that makes the tag also makes it comedy.
+- **No host but Lamakaan.** A host becomes a public page with a name. We cannot tell a person from a club by the name, and we do not guess.
+- **The venue row is "Lamakaan".** A site that writes "Lamakaan, Banjara Hills" makes another row, as before. Dedupe and the change notices take the two as one place.

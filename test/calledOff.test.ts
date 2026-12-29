@@ -96,7 +96,7 @@ describe("sync leaves an event that was called off alone", () => {
   });
 });
 
-/** A source with no slot id of its own: the day of the start is the slot, as Luma, District and MeraEvents have it. */
+/** A source with no slot id of its own: the day of the start is the slot, as Luma, District, MeraEvents and Lamakaan have it. */
 const dated = (id: string, startsAt: string, more: Parameters<typeof item>[1] = {}) =>
   item(id, { ...SHOW, startsAt, slotId: startsAt.slice(0, 10), ...more });
 const SUNDAY = "2026-09-13T13:30:00.000Z";

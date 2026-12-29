@@ -20,6 +20,8 @@ export const SEEDED_SOURCES: readonly { key: string; kind: (typeof SOURCE_KINDS)
   // Its terms forbid this use, so it stays disabled until there is a partner agreement. The parser and its fixture test stay.
   { key: "bookmyshow", kind: "api", terms: "restricted" },
   { key: "growezy", kind: "api", terms: "allowed" },
+  // The venue's own programme. Its robots.txt and llms.txt welcome programs.
+  { key: "lamakaan", kind: "api", terms: "allowed" },
   { key: "agent:grok", kind: "scrape", terms: "allowed" },
   // Events the operator adds by hand in the admin, for hosts no site lists. It has no adapter, so no sync fetches or delists it.
   { key: "manual", kind: "manual", terms: "allowed" },

@@ -439,6 +439,14 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
   return delisted;
 }
 
+/** What a listing says about paying and its picture, which an event may take from a listing that is not its primary. */
+interface Offer {
+  src_tickets: string;
+  src_price_min: number | null;
+  src_is_free: number;
+  src_image_url: string | null;
+}
+
 /**
  * The live listings a run resolves: all but those of events that started and ended before ?1, which keep their event and primary, so
  * the pass does not grow with every event there ever was. An event's listings are taken together or not at all. They are taken again
@@ -489,20 +497,20 @@ function resolveEvents(db: Database, now: () => Date): void {
     `INSERT INTO event (id, title, starts_at, time_kind, category, area, is_free, origin, state, created_at, updated_at)
      SELECT ?, src_title, src_starts_at, src_time_kind, category, area, src_is_free, 'source', 'active', ?, ? FROM listing WHERE id = ?`,
   );
-  // The event shows its primary listing, with the tickets chosen below (?6) and the price eventPrice makes of them (?4, ?5). updated_at moves only when something the event holds changed.
+  // The event shows its primary listing, with the tickets chosen below (?6), the price eventPrice makes of them (?4, ?5) and the cover chosen below (?8). updated_at moves only when something the event holds changed.
   // ?7 is 0 when the event moved: the operator's line on how to find the host is wrong there, so it goes.
   const refreshEvent = db.prepare(
     `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, tickets, price_min, is_free,
                        booking_url, image_url, state, merged_into, updated_at) =
        (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, ?6, ?4,
-               ?5, src_url, src_image_url, 'active', NULL, ?1 FROM listing WHERE id = ?2),
+               ?5, src_url, ?8, 'active', NULL, ?1 FROM listing WHERE id = ?2),
        find_us = CASE WHEN ?7 THEN find_us END
      WHERE id = ?3 AND EXISTS (
        SELECT 1 FROM listing l WHERE l.id = ?2 AND (
          event.title IS NOT l.src_title OR event.description IS NOT l.src_description OR event.starts_at IS NOT l.src_starts_at
          OR event.time_kind IS NOT l.src_time_kind OR event.ends_at IS NOT l.src_ends_at OR event.venue_id IS NOT l.venue_id
          OR event.category IS NOT l.category OR event.area IS NOT l.area OR event.price_min IS NOT ?4
-         OR event.is_free IS NOT ?5 OR event.tickets IS NOT ?6 OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT l.src_image_url
+         OR event.is_free IS NOT ?5 OR event.tickets IS NOT ?6 OR event.booking_url IS NOT l.src_url OR event.image_url IS NOT ?8
          OR event.state != 'active'))`,
   );
   // Another source can spell the venue another way, which is another venue row and the same place.
@@ -522,8 +530,8 @@ function resolveEvents(db: Database, now: () => Date): void {
   );
   const setOrganiser = db.prepare("UPDATE event SET organiser_id = ?, updated_at = ? WHERE id = ? AND organiser_id IS NULL");
   const clearPrimary = db.prepare("UPDATE listing SET is_primary = 0 WHERE event_id = ? AND is_primary = 1");
-  const primaryClaims = db.prepare("SELECT src_title, src_categories, src_tags, src_price_min, src_is_free FROM listing WHERE id = ?");
-  const ticketsOf = db.prepare("SELECT src_tickets FROM listing WHERE id = ?");
+  const primaryClaims = db.prepare("SELECT src_title, src_categories, src_tags FROM listing WHERE id = ?");
+  const offerOf = db.prepare("SELECT src_tickets, src_price_min, src_is_free, src_image_url FROM listing WHERE id = ?");
   const writeTags = eventTagWriter(db);
   const link = db.prepare("UPDATE listing SET event_id = ?, is_primary = ? WHERE id = ?");
 
@@ -549,17 +557,18 @@ function resolveEvents(db: Database, now: () => Date): void {
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
     if (calledOff.has(eventId)) continue;
-    const primary = primaryClaims.get(primaryId) as Record<"src_title" | "src_categories" | "src_tags", string> & {
-      src_price_min: number | null;
-      src_is_free: number;
-    };
-    // Like the host's name: a primary that lists no tickets takes another live listing's, or its one price could be one group's.
-    const tickets = memberIds.map((id) => (ticketsOf.get(id) as { src_tickets: string }).src_tickets).find((list) => list !== "[]") ?? "[]";
+    const primary = primaryClaims.get(primaryId) as Record<"src_title" | "src_categories" | "src_tags", string>;
+    // Like the host's name: a primary that lists no tickets takes another live listing's, or its one price could be one group's. So too
+    // the price and the cover, or a venue's own programme, which has no price and often no picture, would hide what another site gives.
+    const offers = memberIds.map((id) => offerOf.get(id) as Offer);
+    const tickets = offers.find((offer) => offer.src_tickets !== "[]")?.src_tickets ?? "[]";
+    const priced = offers.find((offer) => offer.src_price_min !== null || offer.src_is_free === 1);
     const { priceMin, isFree } = eventPrice(JSON.parse(tickets), {
-      priceMin: primary.src_price_min,
-      isFree: primary.src_is_free === 1,
+      priceMin: priced?.src_price_min ?? null,
+      isFree: priced?.src_is_free === 1,
     });
-    refreshEvent.run(nowIso, primaryId, eventId, priceMin, isFree ? 1 : 0, tickets, keepsLine(primaryId, eventId) ? 1 : 0);
+    const cover = offers.find((offer) => offer.src_image_url !== null)?.src_image_url ?? null;
+    refreshEvent.run(nowIso, primaryId, eventId, priceMin, isFree ? 1 : 0, tickets, keepsLine(primaryId, eventId) ? 1 : 0, cover);
     // Tags follow the primary listing, decided here like category and never re-derived when serving.
     writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
   }

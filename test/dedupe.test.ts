@@ -351,6 +351,14 @@ test("a later trusted API copy beats an earlier agent or HTML copy", () => {
   }
 });
 
+test("a venue's own programme beats every other copy", () => {
+  for (const source of ["communitie", "luma", "meraevents", "district", "allevents", "agent:grok"]) {
+    const early = { ...at("2026-09-12T13:30:00.000Z", "early", source), firstSeenAt: "2026-08-01T00:00:00Z" };
+    const late = at("2026-09-12T13:30:00.000Z", "late", "lamakaan");
+    expect(groupDuplicates([early, late]).get("late")).toEqual(["late", "early"]);
+  }
+});
+
 test("a real venue outranks an earlier incomplete trusted row", () => {
   for (const venueName of [null, "", "  ", "TBD", "TBA", "Venue TBD", "Venue TBA", "Venue to be announced", "venue to be decided"]) {
     const early = { ...at("2026-09-12T13:30:00.000Z", "early", "communitie"), venueName, firstSeenAt: "2026-08-01T00:00:00Z" };

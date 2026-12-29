@@ -32,6 +32,8 @@ export function mergedInto(db: Database, eventId: string): string | null {
 export const MANUAL_SOURCE = "manual";
 
 const SOURCE_TIERS = [
+  // A venue's own programme knows its times, titles and links better than any site that lists them.
+  ["lamakaan"],
   // Townscript shut down in December 2026; its rows stay until they pass, so it keeps its tier.
   ["communitie", "luma", "meraevents", "townscript"],
   ["district", "allevents", "bookmyshow", "growezy"],
