@@ -1622,3 +1622,27 @@ person to follow on Instagram or to leave. Nothing is published or followed with
 
 Left out: a model, pictures and video, editing the searches in the admin, a score or a list of words against noise, reading Facebook pages, a second
 timer, and cost tracking. Most advertisers are noise, and a person says no once.
+
+## 2026-12-30: fewer cards and better names on the To review page
+
+The first real run left 61 cards, 19 posts and 42 ads. More than half had a wrong title, and one flea market filled ten cards.
+
+- **The name of an event** is still found by plain rules (`readTitle` in `src/ingestion/caption.ts`), in this order: a line that is a name, a name
+  inside a sentence ("Join us for ...", "comes The ...", "New Year's Eve at ...", capitals with an event word or a year), who is coming live, and else
+  the first sentence. Three or more lines in a row that start with an emoji are what the evening has, so none of them is its name. A date, a price,
+  "is back" and the city are cut off the end. We measured on the 61 captions, with every third one held back until the rules were written. A name that stands only in a
+  hashtag or a link is not read.
+- **A place in a sentence** is taken only when no line marks one: after "at", with a place word in the name or an area behind it. Two such places
+  give none and a warning.
+- **One decision for one event.** When a person is done with a post, the waiting posts of that host with the same place, day and start are rejected with
+  it (`rejectListed` in `src/ingestion/instagram.ts`), and the page says how many. It is the rule that already left out new posts, with one difference:
+  the day and start are those of the events that were made, so a date the person corrected or left out takes no post with it. They become `rejected` and
+  need no new state, because "Put back" under Decided is there already. A post put back can go again when the person approves another post of that host about the same
+  event. An event that is taken down does not bring the others back by itself. The cost is the one of 2026-12-29: another session at the very same
+  place and time goes too, so look at the names under Decided when the number is a surprise.
+- **An ad for another town** gets a warning and still waits. Searches match any word, such as the home city of a band. The warning comes when the ad
+  gives a place, no line for the place, the day or the title names Hyderabad or an area, and nothing says "in Hyderabad", ", Hyderabad" or has it in the link.
+  There is no list of towns. A farm stay in the hills gets it too, and that is right: a person should look where it is. A post has no such warning, because
+  we chose its host.
+
+Left out: a model, a score, learning from what a person corrects, and editing the rules in the admin.

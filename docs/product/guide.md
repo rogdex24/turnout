@@ -75,6 +75,8 @@ Many hosts announce only on Instagram. The admin's To review page turns such a p
 3. Look at "Maybe listed already". An event added by hand never merges with a site's listing, so a repeat stays until someone takes one down.
 4. Press Check and add, correct the fields, and write one or two lines in our own words. The caption is the host's text and often holds phone numbers, so it is never copied for you. Ctrl+Enter saves.
 5. A post with several dates has a button for each, and stays until all are added or you press Done with this post. Reject the rest. Put back undoes a slip.
+6. A host may post about one event for weeks. When you are done with a post, its other waiting posts with the same place, day and start are rejected with it, and a line at the bottom says how many. Look at them under Decided if the number surprises you: another session at the same place and time goes too, and Put back returns it.
+7. An ad that says "Check where it is" gives a place and never says that it is in Hyderabad. It can be a farm an hour away or a party in another town.
 
 The page also fills itself. Open "Instagram accounts we read", paste the names or profile links of hosts, and press Add and read. Each account is read then, and once a day early in the morning.
 

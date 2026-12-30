@@ -330,3 +330,100 @@ describe("shapes that ads use", () => {
     expect([facts.venue, facts.address?.value]).toEqual([venue, address]);
   });
 });
+
+describe("the name of the event", () => {
+  const LIST = "What waits for you\n🎧 Live DJ & Party Vibes\n🥾 Trekking Experience\n☕ Evening Hi-Tea\n📅 3rd January";
+  test.each([
+    // What the evening has is not its name.
+    [
+      `Get ready for an electric New Year's Eve at FERN Club & Kitchen featuring MOSS MUSIC!\n${LIST}`,
+      "New Year's Eve at FERN Club & Kitchen",
+    ],
+    [`Join The Moss Walkers for a New Year Camping Night at Fern Hills!\n${LIST}`, "New Year Camping Night at Fern Hills"],
+    [`NEW YEAR 2027 – UNDER THE STARS AT FERN!\n${LIST}`, "NEW YEAR 2027 – UNDER THE STARS AT FERN"],
+    [`Come and sit with us.\n${LIST}`, "Come and sit with us"],
+    ["This is for you! ✅ Games ✅ DJ Night ✅ Dinner", "This is for you! ✅ Games ✅ DJ Night ✅ Dinner".replace(/ ✅/g, "")],
+    // A list that opens the post opens with its name.
+    ["🏺 Clay Evening\n🎨 Make a bowl\n☕ Drink coffee\n📅 3rd January", "Clay Evening"],
+    // A batch, a number, a rule, a slogan.
+    [
+      "Step into the world of fern dancing!\nEvening Batch: 5:30 PM – 7:00 PM\nCome explore, move and experience it",
+      "Step into the world of fern dancing",
+    ],
+    ["🍩 EGGLESS BUN & DONUT MASTERCLASS 🍩\nNO BAKING EXPERIENCE REQUIRED!", "EGGLESS BUN & DONUT MASTERCLASS"],
+    ["ONE NIGHT. ENDLESS FUN.\nCome to **MOSS GOLD GALA**, a night of music", "MOSS GOLD GALA"],
+    ["Event ID:12345\nFern Hall, Madhapur", "Fern Hall, Madhapur"],
+    // What stands after the name.
+    ["Fern Drawing Workshop On 3rd January 2027", "Fern Drawing Workshop"],
+    ["FERN DRAWING WORKSHOP IS BACK IN HYDERABAD!", "FERN DRAWING WORKSHOP"],
+    ["FERN NIGHT PARTY @ JUST ₹199!", "FERN NIGHT PARTY"],
+    ["FERN ART TRAINING – Hyderabad", "FERN ART TRAINING"],
+    ["Fern Night 2027", "Fern Night 2027"],
+    ["Tickets are out!\nRegister | Moss Kids Fest 2027 in Hyderabad | Some Site", "Moss Kids Fest 2027"],
+    // A name inside a sentence.
+    ["Thinking of art?\nJoin Fern Education Expo Hyderabad and meet the teachers", "Fern Education Expo Hyderabad"],
+    ["Calling all shops!\nJoin the Fern Franchise Show 2026, an exclusive platform", "Fern Franchise Show 2026"],
+    ["From the people behind it comes The Mossender, one of the biggest", "The Mossender"],
+    ["The group chat agreed.\nSee you at The Mossender!", "The Mossender"],
+    ["Join The Mossender and bring your shop", "The Mossender"],
+    ["Fern lovers! FERNEX India 2027 tickets are out", "FERNEX India 2027"],
+    ["Dance with us!\n📅 Fern Fest, 9-10 January 2027", "Fern Fest"],
+    ["HYDERABAD, SOMETHING BIG IS COMING! Dr. Fern Mossman is coming LIVE on 9 January", "Dr. Fern Mossman"],
+    // The place after "at" is not the event, and a verb starts no name.
+    ["Make a pot with us at The Fern Room", "Make a pot with us at The Fern Room"],
+    ["Walk Fern Hill from home", "Walk Fern Hill from home"],
+  ])("%s", (caption, want) => {
+    const facts = read(caption);
+    expect(facts.title?.value).toBe(want);
+    expectWords(caption, facts);
+  });
+});
+
+describe("a place that no line marks", () => {
+  test.each([
+    ["Fern Mossman is live on 9 January at MOSS Grounds, Hyderabad!", "MOSS Grounds", null],
+    ["Flea Market at FERN LAKE, Kukatpally!", "FERN LAKE", null],
+    ["The class is at **The Fern Academy**.\n📍 Banjara Hills & HITEC City", "The Fern Academy", "Banjara Hills & HITEC City"],
+    ["The class is at Fern Studio. See you at the Fern Studio!", "Fern Studio", null],
+    ["9 January 2027 | FERNEX, Hyderabad.", "FERNEX", "Hyderabad"],
+    ["📍 Hyderabad – Fern Hotel", "Fern Hotel", null],
+    ["📍 Hyderabad – Madhapur", null, "Hyderabad – Madhapur"],
+    ["📍 Fern Nagar (Moss City), Hyderabad", null, "Fern Nagar (Moss City), Hyderabad"],
+    ["📍 Fernory (Moss House), Madhapur, Hyderabad", "Fernory (Moss House)", "Madhapur, Hyderabad"],
+    ["📍 Beautiful location surrounded by two lakes.", null, "Beautiful location surrounded by two lakes"],
+    // A marked line still wins.
+    ["We met at Fern Cafe.\n📍 Moss Room", "Moss Room", null],
+    // Not where people meet, or not said plainly.
+    ["Our teacher trained at Fern College", null, null],
+    ["Thank you all, we were at Fern Cafe", null, null],
+    ["We start at Fern", null, null],
+    ["Come at Sunrise, Madhapur is quiet", null, null],
+    ["9 January 2027 | Saturday", null, null],
+  ])("%s", (caption, venue, address) => {
+    const facts = read(caption);
+    expect([facts.venue?.value ?? null, facts.address?.value ?? null]).toEqual([venue, address]);
+    expectWords(caption, facts);
+  });
+
+  test("two places in the sentences give none, and a warning", () => {
+    const facts = read("Paint at Fern Cafe on 3 January, then at Moss Studio on 4 January");
+    expect(facts.venue).toBeNull();
+    expect(facts.warnings).toContain("It names several places.");
+  });
+});
+
+test("an ad whose lines for the place, the day and the title are not about Hyderabad says so", () => {
+  const warns = (caption: string, isAd = true) =>
+    readCaption(caption, POSTED, isAd).warnings.some((warning) => warning.includes("Check where it is"));
+  const party = "FERN BLAST PARTY\n🎸 Live: The Moss Band – Hyderabad\n📅 31st December 2026";
+  expect(warns(`${party}\n📍 Fern Hall, Mosstown`)).toBe(true);
+  expect(warns(`${party}\n📍 Fern Hills\n🚌 Transport from Hyderabad`)).toBe(true);
+  // A post is of a host we chose to follow.
+  expect(warns(`${party}\n📍 Fern Hall, Mosstown`, false)).toBe(false);
+  expect(warns(`${party}\n📍 Fern Hall, Madhapur`)).toBe(false);
+  expect(warns(`${party} | Hyderabad\n📍 Fern Hall`)).toBe(false);
+  expect(warns(`${party}\n📍 Fern Hall, Mosstown\nThe best party in Hyderabad`)).toBe(false);
+  expect(warns(`${party}\n📍 Fern Hall, Mosstown\nLink: https://fern.example.com/hyderabad`)).toBe(false);
+  // No place at all is another matter.
+  expect(warns(party)).toBe(false);
+});

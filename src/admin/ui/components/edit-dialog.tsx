@@ -27,7 +27,8 @@ export function EditDialog({
   /** What to send, or null while the form is not valid. */
   body: () => unknown;
   disabled?: boolean;
-  saved: () => void;
+  /** Gets what the server answered. */
+  saved: (answer: unknown) => void;
   children: ReactNode;
   /** What to compare the fields with. It stands beside them, and above them on a phone. */
   aside?: ReactNode;
@@ -42,9 +43,9 @@ export function EditDialog({
     setSaving(true);
     setError(undefined);
     try {
-      await request(path, { method, body: body() });
+      const answer = await request(path, { method, body: body() });
       setOpen(false);
-      saved();
+      saved(answer);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {

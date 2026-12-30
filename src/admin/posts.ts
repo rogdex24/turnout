@@ -6,7 +6,15 @@ import { classify } from "../catalog/category.js";
 import { normalizeTitle, TITLE_THRESHOLD, titleSimilarity, venueSimilarity } from "../catalog/dedupe.js";
 import { adHosts, failedSearches, followAdHost, setAdHostRejected } from "../ingestion/ads.js";
 import { isOver } from "../ingestion/caption.js";
-import { addAccounts, countStaleAccounts, instagramAccounts, type Reader, readAccount, removeAccount } from "../ingestion/instagram.js";
+import {
+  addAccounts,
+  countStaleAccounts,
+  instagramAccounts,
+  type Reader,
+  readAccount,
+  rejectListed,
+  removeAccount,
+} from "../ingestion/instagram.js";
 import {
   addPost,
   adLink,
@@ -165,11 +173,14 @@ function decide<T>(db: Database, id: string, from: PostState, step: (post: Post)
 
 const approveBody = z.looseObject({ keepWaiting: z.boolean().default(false) });
 
-/** Writes the event as if it was added by hand, and keeps which post it came from. The post waits on when it has another date to add. */
+/**
+ * Writes the event as if it was added by hand, and keeps which post it came from. The post waits on when it has another date to add. When
+ * it does not, the host's waiting posts that say the same are rejected with it, and `rejected` is how many.
+ */
 export function approvePostAction(db: Database, id: string, body: unknown, now: Date) {
   // The rest is checked, strictly, by the writer of events added by hand.
   const { keepWaiting, ...event } = parseBody(approveBody, body);
-  return decide(db, id, "waiting", () => {
+  return decide(db, id, "waiting", (post) => {
     const before = postEvents(db, id);
     const made = createManualEventAction(db, event, now);
     const added = db.query("SELECT title, starts_at AS startsAt FROM event WHERE id = ?").get(made.eventId) as {
@@ -180,17 +191,18 @@ export function approvePostAction(db: Database, id: string, body: unknown, now: 
       throw new HttpError(409, "this date of the post is added already");
     }
     linkPostEvent(db, id, made.eventId);
-    if (!keepWaiting) setPostState(db, id, "approved", now);
-    return made;
+    if (keepWaiting) return { ...made, rejected: 0 };
+    setPostState(db, id, "approved", now);
+    return { ...made, rejected: rejectListed(db, post, now) };
   });
 }
 
 /** Closes a post whose other dates are not wanted. */
 export function finishPostAction(db: Database, id: string, now: Date) {
-  return decide(db, id, "waiting", () => {
+  return decide(db, id, "waiting", (post) => {
     if (postEvents(db, id).length === 0) throw new HttpError(409, "nothing was added from this post: add an event or reject it");
     setPostState(db, id, "approved", now);
-    return { id };
+    return { id, rejected: rejectListed(db, post, now) };
   });
 }
 
