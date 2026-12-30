@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { listPosts } from "../src/admin/posts.js";
 import { apiResponse } from "../src/admin/server.js";
 import { updateOrganiser } from "../src/catalog/organiser.js";
-import { addPost, canonicalPostUrl } from "../src/ingestion/posts.js";
+import { addPost, canonicalPostUrl, sendPost } from "../src/ingestion/posts.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { item } from "./adminHelpers.js";
 import { memoryDb } from "./helpers.js";
@@ -240,6 +240,17 @@ describe("the host's other posts about an event that was added", () => {
     expect(events(db)).toBe(1);
     expect(await status(db, `/api/posts/${same}/reopen`)).toBe(200);
     expect(await waits(db)).toEqual([same]);
+  });
+
+  test("one that somebody sent on the website stays, and shows what came with it", async () => {
+    const db = memoryDb();
+    const id = await pasted(db);
+    const code = crypto.randomUUID();
+    const answers = { findUs: "The long table", comesAlone: "We say hello" };
+    expect(sendPost(db, { code, url: POST.url, host: POST.host, caption: CAPTION, ...answers }, NOW)).toBe(true);
+    expect(await status(db, `/api/posts/${id}/approve`, EVENT)).toBeLessThan(300);
+    const { waiting } = await list(db);
+    expect(waiting).toMatchObject([{ url: `https://www.instagram.com/p/Abc_1-x/#sent-${code}`, sent: answers }]);
   });
 
   test("one that says anything else stays", async () => {

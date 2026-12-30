@@ -132,6 +132,8 @@ A couple of things I'd love your help with:
 <Only for a host with no booking page:>
 3. People who say they're coming. People can tell us in the app that they're coming to your event. I can tell you how many, and send you the name and number of those who agreed to share them. Would you like that?
 
+For your next date, paste your post at <site link>/list-your-event and we'll read the details. It's free, and you need no account.
+
 If anything on your page is wrong, or you'd rather not be listed, tell me and I'll fix it or take it down the same day.
 
 Thanks, <name>

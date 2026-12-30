@@ -1,3 +1,4 @@
+import { HOST_POST_PATH } from "@turnout/contract/hostPost";
 import { chromeCss } from "@web/ui/chrome";
 import { RawBlock } from "@web/ui/rawBlock";
 import type { ReactNode } from "react";
@@ -56,7 +57,7 @@ function Document({ title, jsonLd, share, canonical, children }: DocumentProps) 
           <span id="places-link">
             <a href="/places">Places to go on your own</a> ·{" "}
           </span>
-          Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
+          <a href={HOST_POST_PATH}>List your event, free</a> · Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
         </footer>
         <RawBlock as="script" html={THEME_TOGGLE_JS} />
       </body>

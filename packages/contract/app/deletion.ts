@@ -20,5 +20,6 @@ export const DELETION_KEPT = [
   "The booking links and host chats you opened, as counts that don't name you.",
   "Details a host already has because you agreed to share them. We ask hosts to delete them after the event, but we can't do it for them.",
   "If you shared usage data: what was already sent to PostHog, under your account number. You can write to the grievance officer to have it removed.",
+  "An event you sent us on our website, because it is not tied to your account. You can write to the grievance officer to have it removed.",
   "A scrambled one-way form of your phone number, only if the account was banned. It cannot be turned back into the number.",
 ] as const;

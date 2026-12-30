@@ -35,6 +35,7 @@
     "./gettingHome": "./gettingHome.ts",
     "./holidays": "./holidays.ts",
     "./hostLink": "./hostLink.ts",
+    "./hostPost": "./hostPost.ts",
     "./metro": "./metro.ts",
     "./places": "./places.ts",
     "./price": "./price.ts",

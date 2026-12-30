@@ -989,6 +989,21 @@ something to say, "Metro" when a station is near, then "Official page" and "Dire
 in `lede`, the events near it as listing cards under a section heading, and the photo's credit in `lede`. The list is linked once, in the footer of
 every page, from the day 6 places are published. No hours, fees, ratings or "open now" anywhere.
 
+**List your event** (`/list-your-event`): a host pastes a post and sends it. No script, so it works in the browsers inside Instagram and WhatsApp. The
+header, the title in `heading`, one paragraph in body, then one column of fields at the page's own reading width, `spacing.6` (24) apart. A field is its
+label in `control` and **ink**, its hint in `meta`, and the input under both: `body` text (16 px, so a phone does not zoom in), at least 44 px high,
+`rounded.sm`, **surface**, a 1 px **tile-edge** border (3 to 1 against the page), the shared focus ring. The first button is "Read my post", primary.
+- What we read is the page's one moment. It is the listing `card`: the name, then the day, the place and the price with the same weights and
+  colors as in the list, so a host sees how the event will look. Several days stand one to a line. It stands above the form and takes the focus. It
+  arrives once: the card fades in and rises `spacing.2` (8) over `base`, and what is in it follows, line by line, `fast` apart. Reduced motion shows
+  it at once. What is missing, and "That day is over.", stand under the facts in `control` and **ink**, never in red, after a **line** hairline.
+- Under it one tick, then "Read again" (secondary) and "Send for review" (primary). The button under the fields is then "Read again" too, and
+  secondary, so the page has one primary button at a time.
+- A fault is a line in `control` and **danger** between the hint and the input, and a card at the top that lists each fault as a link to its field and takes the focus.
+- A sender's private page (`/list-your-event/<code>`) says one thing in `heading` and one line under it: it waits, it is listed (the listing `card` of each
+  event), it is not listed now, or we did not add it. While it waits it shows its own address, to copy, and what was sent as a facts list in one column.
+- The footer of every page has "List your event, free". A host's page ends with "Is this you?" and the `link` "Send your next date".
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1732,6 +1747,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 list your event: a form for hosts on the site, the card with what we read, and a sender's private page (Components, List your event).
 - 2026-12-28 a docked Book also while the page's own is still further down, and a set time to leave stays over a small move (Mobile app, The event page and When will you leave).
 - 2026-12-28 a holiday break: one more choice under When, a card on Home and a line on the event page (Mobile app, A holiday break).
 - 2026-12-28 when will you leave: one time to move under the ticket stub, for someone with a plan, and `roll` joins the motion table (Mobile app, When will you leave).

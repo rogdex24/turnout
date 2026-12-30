@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { deleteUnusedSent } from "../ingestion/posts.js";
 import { addDays } from "../social/dates.js";
 import { purgeErasedConsent } from "../social/deletion.js";
 import { allPhotoKeys } from "../social/profiles.js";
@@ -27,6 +28,8 @@ const OPERATOR_ACTION_DAYS = 365;
 const ALERT_SENT_DAYS = 30;
 /** A year, so one season can be compared with the next. The privacy notice says so. */
 const SEARCH_LOG_DAYS = 365;
+/** What a host sent from the website and we did not add. The privacy notice says so. */
+const SENT_POST_DAYS = 60;
 
 /** Rows that have done their job: old challenges, sessions long past their use, and counters whose window is over. */
 export function sweepRows(db: Database, now: Date, revokedRetentionDays: number, noticeRetentionDays = 30): void {
@@ -48,6 +51,7 @@ export function sweepRows(db: Database, now: Date, revokedRetentionDays: number,
   db.query("DELETE FROM alert_sent WHERE sent_at < ?").run(addDays(now, -ALERT_SENT_DAYS).toISOString());
   db.query("DELETE FROM operator_action WHERE created_at < ?").run(addDays(now, -OPERATOR_ACTION_DAYS).toISOString());
   db.query("DELETE FROM search_log WHERE at < ?").run(addDays(now, -SEARCH_LOG_DAYS).toISOString());
+  deleteUnusedSent(db, addDays(now, -SENT_POST_DAYS).toISOString());
 }
 
 /**

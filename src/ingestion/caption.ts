@@ -25,6 +25,8 @@ export interface CaptionDate {
 export interface CaptionFacts {
   title: (Words & { value: string }) | null;
   dates: CaptionDate[];
+  /** Printed days left out of `dates` because they had passed on the day of posting. */
+  passed: string[];
   venue: (Words & { value: string }) | null;
   /** The rest of the line that names the place: a street, an area. */
   address: (Words & { value: string }) | null;
@@ -164,6 +166,7 @@ interface Found {
 /** What the reading of the days leaves behind, besides the days. */
 interface Notes {
   warnings: Set<string>;
+  passed: string[];
   /** Lines with a date that was left out, whose time may belong to it. */
   unread: Set<number>;
   /** Days that may be the event's, each with its line. `until` as in `CaptionFacts.doubt`. */
@@ -259,7 +262,7 @@ export function readCaption(caption: string, postedAt: string, isAd = false): Ca
   // A tag, a name and an address on the web hold no facts, and "#2027" or "@club5pm" would read like one.
   const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
 
-  const { dates, unread, doubt } = readDates(plain, segments, posted, isAd, warnings);
+  const { dates, passed, unread, doubt } = readDates(plain, segments, posted, isAd, warnings);
   const calledOff = CALLED_OFF.test(text);
   if (calledOff) warnings.add("It speaks of a change, a cancelled date or an evening that has been. Read it before adding.");
 
@@ -381,6 +384,7 @@ export function readCaption(caption: string, postedAt: string, isAd = false): Ca
   return {
     title,
     dates: read,
+    passed,
     ...place,
     price: readPrice(segments, words, warnings),
     link: readLink(text, words),
@@ -398,8 +402,8 @@ function readDates(
   posted: string,
   isAd: boolean,
   warnings: Set<string>,
-): { dates: Found[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
-  const notes: Notes = { warnings, unread: new Set(), doubts: [] };
+): { dates: Found[]; passed: string[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
+  const notes: Notes = { warnings, passed: [], unread: new Set(), doubts: [] };
   const { unread, doubts } = notes;
   const marked = plain.map((line) => DATE_MARK.test(line));
   const all = plain.map((line, index) => {
@@ -407,7 +411,7 @@ function readDates(
     if (marked[index] || !(DEADLINE.test(line) || PAST.test(line)))
       return datesIn(line, index, offset, marked[index] === true, posted, notes);
     // "Register now for 3 January" may name the event's day or the day the offer ends. A person can tell.
-    const found = datesIn(line, index, offset, false, posted, { ...notes, warnings: new Set() });
+    const found = datesIn(line, index, offset, false, posted, { ...notes, warnings: new Set(), passed: [] });
     doubts.push(...found.map(({ day }) => ({ segment: index, until: day })));
     return [];
   });
@@ -436,7 +440,7 @@ function readDates(
   // Beside a day that was read, words that give none, such as the last day to book, are not about another evening.
   const open = doubts.flatMap(({ until }) => (until === null && dates.length > 0 ? [] : [until]));
   const last = open.includes(null) ? null : (open.sort().at(-1) ?? null);
-  return { dates, unread, doubt: open.length === 0 ? null : { until: last } };
+  return { dates, passed: notes.passed, unread, doubt: open.length === 0 ? null : { until: last } };
 }
 
 /**
@@ -468,7 +472,7 @@ function datesIn(
   offset: number,
   marked: boolean,
   posted: string,
-  { warnings, unread, doubts }: Notes,
+  { warnings, passed, unread, doubts }: Notes,
 ): Found[] {
   const found: Found[] = [];
   const doubt = (message: string, until: string | null) => {
@@ -514,6 +518,9 @@ function datesIn(
       }
       if (hadPassed(day)) {
         warnings.add(`"${whole.trim()}" had passed when this was posted.`);
+        // With no year it is the coming one that was read, and the one that has just passed that was meant.
+        const meant = day < posted ? day : realDay(Number(day.slice(0, 4)) - 1, month, number);
+        if (meant !== null) passed.push(meant);
         unread.add(segment);
         continue;
       }

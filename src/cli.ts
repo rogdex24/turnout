@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { HOST_POST_PATH } from "@turnout/contract/hostPost";
 import { adminFilesFromEnv } from "./admin/files.js";
 import { startAdmin } from "./admin/start.js";
 import {
@@ -10,6 +11,7 @@ import {
   ConfigError,
   countSiteView,
   createAppContext,
+  hostPostResponse,
   OUTBOUND_PREFIX,
   outboundRedirect,
   RESTORE_MARKER_SUFFIX,
@@ -30,7 +32,7 @@ import { istCalendarDate, startOfDayIst } from "./utils/time.js";
 import { isUuid } from "./utils/uuid.js";
 import { analyticsFromEnv } from "./web/analytics.js";
 import { appLinksFromEnv, rejectedAppLinkVars } from "./web/appLinks.js";
-import { siteResponse } from "./web/index.js";
+import { hostPostPage, siteResponse } from "./web/index.js";
 import { buildMapAssets } from "./web/map/assets.js";
 import { PLACE_PHOTO_PATH, placePhotoResponse } from "./web/placePhoto.js";
 
@@ -285,6 +287,11 @@ async function main(): Promise<void> {
         if (pathname.startsWith(OUTBOUND_PREFIX)) return outboundRedirect(app, request, peerIp);
         // Pictures of places come from the object store, which the site has no handle on.
         if (pathname.startsWith(PLACE_PHOTO_PATH)) return placePhotoResponse(app.store, request);
+        // What a host sends is written, so it takes that handle too, and the site draws the page.
+        if (pathname === HOST_POST_PATH || pathname.startsWith(`${HOST_POST_PATH}/`))
+          return hostPostResponse(app, request, peerIp, (view, status) =>
+            hostPostPage(siteDb, request, view, status, app.now, app.config.grievance),
+          );
         if (pathname === SEARCH_LOG_PATH) return searchLogResponse(app, request, peerIp);
         return siteResponse(siteDb, request, app.now, {
           grievance: app.config.grievance,

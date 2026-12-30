@@ -205,6 +205,9 @@ export function sqliteCode(error: unknown): string | undefined {
   return typeof code === "string" && /^SQLITE_[A-Z_]+$/.test(code) ? code : undefined;
 }
 
+/** Another connection held the database past `busy_timeout`. SQLITE_BUSY_SNAPSHOT counts too: a read-then-write transaction it overtook. */
+export const isBusy = (code: string | undefined): boolean => code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code);
+
 /** An error class and SQLite's code for an alert or a log, never the message. */
 export function describeFailure(name: string, code: string | undefined): string {
   return code === undefined ? name : `${name} (${code})`;
@@ -214,7 +217,7 @@ export function describeFailure(name: string, code: string | undefined): string 
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 
 /** How long a client is told to wait when the database was busy past `busy_timeout`. */
-const BUSY_RETRY_SECONDS = 2;
+export const BUSY_RETRY_SECONDS = 2;
 
 /**
  * The whole request path: find the route, check the member, run the handler, turn a thrown AppError into the error body, and
@@ -260,11 +263,9 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
     } else {
       failure = error instanceof Error ? error.name : "unknown";
       code = sqliteCode(error);
-      response =
-        // The extended codes count too: SQLITE_BUSY_SNAPSHOT is a read-then-write transaction another connection overtook.
-        code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code)
-          ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
-          : errorResponse(new AppError(500, "server_error", "something went wrong"));
+      response = isBusy(code)
+        ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
+        : errorResponse(new AppError(500, "server_error", "something went wrong"));
       // Only the route pattern, the request id, the error class and SQLite's code: never a body, a member or the message.
       if (response.status === 500)
         await app.alerts.notify(`server_error ${route}`, `request ${requestId} failed with ${describeFailure(failure, code)}`);

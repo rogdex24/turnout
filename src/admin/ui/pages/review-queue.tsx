@@ -108,6 +108,7 @@ function PostCard({
         is_free: price?.value === 0 ? 1 : 0,
         host: post.hostName,
         booking_url: post.link,
+        find_us: post.sent?.findUs,
       }}
       post={{
         id: post.id,
@@ -135,6 +136,7 @@ function PostCard({
           <div className="min-w-0 space-y-2">
             <h2 className="flex flex-wrap items-baseline gap-x-2 font-medium">
               {post.host}
+              {post.sent && <Badge variant="secondary">Sent from the website</Badge>}
               <span className="font-normal text-muted-foreground text-xs">
                 {post.isAd ? "ad since" : "posted"} {dayName(istCalendarDate(new Date(post.postedAt)))}
               </span>
@@ -142,6 +144,11 @@ function PostCard({
                 <NewTab href={post.url}>{openIt(post)}</NewTab>
               </span>
             </h2>
+            {post.sent && (
+              <p className="text-muted-foreground text-sm">
+                Anyone can send this. Open the link and check that the words and the host match.
+              </p>
+            )}
             <div className="max-h-72 overflow-y-auto">
               <Caption post={post} />
             </div>
@@ -165,6 +172,7 @@ function PostCard({
               <Fact label="Price">{price === null ? "Not found" : price.value === 0 ? "Free" : `₹${price.value}`}</Fact>
               <Fact label="Host">{post.hostName}</Fact>
               <Fact label="Link">{post.link || "Not found"}</Fact>
+              {post.sent?.comesAlone && <Fact label="Coming alone">{post.sent.comesAlone}</Fact>}
             </dl>
             <Warnings post={post} />
             {repeats.length > 0 && (

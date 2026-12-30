@@ -118,6 +118,8 @@ export interface Tunables {
   };
   /** One member's opens of one event, host, link or reel that count in an IST day. Hosts are shown opens, so nobody can add them up alone. */
   memberOpensPerTargetDay: number;
+  /** Posts sent from the website that can wait for a person at one time. Past it no more are taken. */
+  hostPostsWaiting: number;
   /** A saved event's reminder is written when the event starts within this many hours. */
   eventReminderHours: number;
   /** When members hear that an event they plan to go to moved or is called off (`eventChanges.ts`). */
@@ -167,6 +169,12 @@ export interface Tunables {
     siteCountPerIpTargetDay: RateRule;
     /** Booking taps in the app that count from one member. Past it the app gets its usual answer. */
     clickPerMemberHour: RateRule;
+    /** Posts read for a host on the website, from one address and from everyone. Reading takes work and stores nothing. */
+    hostReadPerIpHour: RateRule;
+    hostReadPerHour: RateRule;
+    /** Posts hosts send from the website, from one address and from everyone. A person reads each one. */
+    hostSendPerIpDay: RateRule;
+    hostSendPerDay: RateRule;
   };
   review: {
     /** A review can be written or edited for this many days after the event ends. */
@@ -228,6 +236,7 @@ export const DEFAULT_TUNABLES: Tunables = {
     healthStaleSeconds: 5 * 60,
   },
   memberOpensPerTargetDay: 20,
+  hostPostsWaiting: 100,
   eventReminderHours: 24,
   eventChange: { settleMinutes: 5, againMinutes: 30, reminderByMinutes: 30 },
   hostNamesLeadHours: 24,
@@ -284,6 +293,10 @@ export const DEFAULT_TUNABLES: Tunables = {
     // Hosts are shown these numbers, so one address cannot make up a crowd. A shared address passes it only on a very popular event.
     siteCountPerIpTargetDay: { limit: 100, window: "ist_day" },
     clickPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
+    hostReadPerIpHour: { limit: 30, window: { seconds: 60 * 60 } },
+    hostReadPerHour: { limit: 120, window: { seconds: 60 * 60 } },
+    hostSendPerIpDay: { limit: 10, window: "ist_day" },
+    hostSendPerDay: { limit: 60, window: "ist_day" },
   },
 };
 

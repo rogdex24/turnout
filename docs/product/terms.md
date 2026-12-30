@@ -1,6 +1,6 @@
 # Turnout terms of use
 
-Version 2026-12-13.
+Version 2026-12-30.
 
 The terms the app shows on the You tab (Terms of use) and the site serves at `/terms`, the terms URL given to the app stores. They include the community guidelines for reviews. `packages/contract/app/terms.ts` is the source; `test/termsPage.test.ts` fails if this file, the site page and the contract drift apart. Change the version with the text. A lawyer has not reviewed this text yet; that is an owner step in `docs/technical/release-gate.md`.
 
@@ -47,6 +47,8 @@ Do not use Turnout to break the law, to pretend to be someone else, to contact p
 ## Other people's content
 
 Event posters, names and descriptions belong to their hosts. Reels are shown through Instagram's own embed and belong to the people who posted them. If you think something on Turnout uses your content without permission, write to the grievance officer and we will look at it.
+
+If you send us an event, you confirm that you run it or that the host asked you to, and you let us show its details. We may shorten it, decline it or take it down.
 
 ## Ending your account
 

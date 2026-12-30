@@ -53,6 +53,13 @@ test("a regular post gives every fact with its words, in styled letters too", ()
 });
 
 describe("the day", () => {
+  test("a printed day that has passed is told apart from no day, in the year it was meant", () => {
+    expect(read("Clay evening\n📅 20 December").passed).toEqual(["2026-12-20"]);
+    expect(read("Clay evening\n📅 3 October 2026 and 3 January").passed).toEqual(["2026-10-03"]);
+    expect(read("Clay evening\n📅 3 January").passed).toEqual([]);
+    expect(read("Clay evening").passed).toEqual([]);
+  });
+
   test.each([
     ["3rd January", "2027-01-03"],
     ["January 3rd", "2027-01-03"],

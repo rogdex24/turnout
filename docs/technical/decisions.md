@@ -1649,3 +1649,23 @@ The first real run left 61 cards, 19 posts and 42 ads. More than half had a wron
   we chose its host.
 
 Left out: a model, a score, learning from what a person corrects, and editing the rules in the admin.
+
+## 2026-12-30: hosts send us an event with no account
+
+Decision. `/list-your-event` takes the words of a post, a link and the host's name, shows what our reader finds, and puts the post on the admin's
+To review page (`src/app-api/hostPosts.ts`, `src/web/site/ListYourEvent.tsx`, `sendPost` in `src/ingestion/posts.ts`).
+
+- **One form, and the words are the only source of facts.** A host corrects by changing the words and reading again. A field for each fact would
+  give two answers to every question, and the admin would need rules for which one wins.
+- **No account and no contact field.** The link they give is how we check the details and how we reach them. A phone number or an email would be
+  one more thing to keep. The cost is that we cannot tell them what happened, so a private page does. Its address is a random UUID, and whoever has it can read the page.
+- **No captcha.** A trap field, a check that our own page sent the form, limits by address and in all, and at most 100 waiting
+  (`rate.hostRead*`, `rate.hostSend*` and `hostPostsWaiting` in `src/social/model/tunables.ts`). OWASP's sheet on bots calls rate limiting the
+  foundational control. The limits in all mean that somebody with many addresses can close the page for an hour, or for a day once 60 are sent.
+  Nothing else stops with it.
+- **`#sent-<code>` in the address.** `post.url` is unique, and the reader of Instagram skips an address it knows. Without the mark a stranger could send
+  a real post with false words and keep the true one out. For the same reason a sent post counts among a host's posts only once a person approved it (`postsByHost`).
+- **No script.** Plain forms, because the page is opened inside Instagram and WhatsApp. The focus moves by `autofocus` to what the page was drawn again for.
+- **No PostHog** on these pages: it would see the pasted words and the private address.
+
+Left out: fetching the link, posters, marked words, a message to the host, accounts, and a list of what differs from the words.

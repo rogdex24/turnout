@@ -1,6 +1,6 @@
 /**
  * The hosts' posts and ads that wait for a person (`post`, `post_event`). `addPost` is the one way in, for the admin's form and for
- * the reader of Instagram (`instagram.ts`) and of ads (`ads.ts`). Nothing here publishes: the admin writes an event only when a person approves what was read.
+ * the reader of Instagram (`instagram.ts`) and of ads (`ads.ts`), and `sendPost` the one for a host on the website. Nothing here publishes: the admin writes an event only when a person approves what was read.
  */
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
@@ -43,20 +43,26 @@ export function canonicalPostUrl(typed: string): string | null {
   return url.href;
 }
 
-export type AddPostResult = { ok: true; id: string } | { ok: false; error: "bad_url" } | { ok: false; error: "known"; state: PostState };
-
-/** Puts a post in the queue. The same post twice is one row, and the answer says what became of it. */
-export function addPost(db: Database, post: Pick<Post, "url" | "host" | "caption" | "postedAt">, now: Date): AddPostResult {
-  const url = canonicalPostUrl(post.url);
-  if (url === null) return { ok: false, error: "bad_url" };
+/** Null when a post has that address already. */
+function addPostRow(db: Database, post: Pick<Post, "url" | "host" | "caption" | "postedAt">, now: Date): string | null {
   const id = ulid(now);
   const { changes } = db
     .query(
       `INSERT INTO post (id, url, host, caption, posted_at, state, created_at) VALUES (?, ?, ?, ?, ?, 'waiting', ?)
        ON CONFLICT(url) DO NOTHING`,
     )
-    .run(id, url, post.host.trim(), post.caption, post.postedAt, now.toISOString());
-  if (changes > 0) return { ok: true, id };
+    .run(id, post.url, post.host.trim(), post.caption, post.postedAt, now.toISOString());
+  return changes > 0 ? id : null;
+}
+
+export type AddPostResult = { ok: true; id: string } | { ok: false; error: "bad_url" } | { ok: false; error: "known"; state: PostState };
+
+/** Puts a post in the queue. The same post twice is one row, and the answer says what became of it. */
+export function addPost(db: Database, post: Pick<Post, "url" | "host" | "caption" | "postedAt">, now: Date): AddPostResult {
+  const url = canonicalPostUrl(post.url);
+  if (url === null) return { ok: false, error: "bad_url" };
+  const id = addPostRow(db, { ...post, url }, now);
+  if (id !== null) return { ok: true, id };
   const { state } = db.query("SELECT state FROM post WHERE url = ?").get(url) as { state: PostState };
   return { ok: false, error: "known", state };
 }
@@ -84,7 +90,8 @@ export const hasPost = (db: Database, url: string) => db.query("SELECT 1 FROM po
 
 /**
  * The posts and ads of a host, in any state, by its Instagram name or its page's name. The host of a post is as someone typed it: "@Name",
- * or a link to the profile. A host found in ads can have some under each of its two names (`ad_host`).
+ * or a link to the profile. A host found in ads can have some under each of its two names (`ad_host`). What a stranger sent under that name
+ * counts only once a person approved it, so a copy can neither keep the host's real post out nor be rejected with it.
  */
 export function postsByHost(db: Database, host: string): Post[] {
   const pages = db.query("SELECT name, instagram FROM ad_host WHERE lower(name) = lower(?1) OR instagram = lower(?1)").all(host) as {
@@ -99,8 +106,84 @@ export function postsByHost(db: Database, host: string): Post[] {
         .query(`${POST} WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(post.host), lower(value)) > 0)`)
         // As they are written: SQLite lowers a to z only, so "café" would not find "CAFÉ".
         .all(JSON.stringify(known)) as Post[]
-    ).filter((post) => names.has(post.host.toLowerCase()) || names.has(normalizeHandle("instagram", post.host) ?? ""))
+    ).filter(
+      (post) =>
+        (names.has(post.host.toLowerCase()) || names.has(normalizeHandle("instagram", post.host) ?? "")) &&
+        (post.state === "approved" || !isSent(post)),
+    )
   );
+}
+
+// ---- sent from the website ----
+
+/** `canonicalPostUrl` strips a fragment, so no other post has this in its address, and the link still opens. */
+const SENT = "#sent-";
+
+/** Whether a host sent it from the website, or somebody who says so. The address says it, as it does for an ad. */
+export const isSent = ({ url }: Pick<Post, "url">) => url.includes(SENT);
+
+export interface SentPost {
+  /** The address of the sender's private page. */
+  code: string;
+  url: string;
+  host: string;
+  caption: string;
+  findUs: string | null;
+  comesAlone: string | null;
+}
+
+/**
+ * Puts a post that a host sent in the queue, with what they added. Its address is marked, because `post.url` is unique and the reader of
+ * Instagram skips an address it knows: without the mark a stranger could send a real post with false words and keep the true one out. The
+ * same code again changes nothing. False when the link is not one.
+ */
+export function sendPost(db: Database, { code, url: typed, host, caption, findUs, comesAlone }: SentPost, now: Date): boolean {
+  const url = canonicalPostUrl(typed);
+  if (url === null) return false;
+  return db
+    .transaction(() => {
+      if (sentByCode(db, code) !== null) return true;
+      const added = addPostRow(db, { url: `${url}${SENT}${code}`, host, caption, postedAt: now.toISOString() }, now);
+      db.query("INSERT INTO post_sent (post_id, code, find_us, comes_alone) VALUES (?, ?, ?, ?)").run(added, code, findUs, comesAlone);
+      return true;
+    })
+    .immediate();
+}
+
+const SENT_WITH = "SELECT post_id AS postId, find_us AS findUs, comes_alone AS comesAlone FROM post_sent";
+
+type SentWith = Pick<SentPost, "findUs" | "comesAlone">;
+
+/** What the sender added to a post, or null when it did not come from the website. */
+export function sentWith(db: Database, postId: string): SentWith | null {
+  const row = db.query(`${SENT_WITH} WHERE post_id = ?`).get(postId) as SentWith | null;
+  return row && { findUs: row.findUs, comesAlone: row.comesAlone };
+}
+
+/** The post behind a private page, with the link as it was sent. */
+export function sentByCode(db: Database, code: string): (Post & SentWith) | null {
+  const row = db.query(`${SENT_WITH} WHERE code = ?`).get(code) as (SentWith & { postId: string }) | null;
+  const post = row && postById(db, row.postId);
+  return post && row ? { ...post, url: post.url.slice(0, post.url.indexOf(SENT)), findUs: row.findUs, comesAlone: row.comesAlone } : null;
+}
+
+export const countWaitingSent = (db: Database): number =>
+  (db.query("SELECT COUNT(*) AS n FROM post_sent s JOIN post p ON p.id = s.post_id WHERE p.state = 'waiting'").get() as { n: number }).n;
+
+/** Deletes what was sent before `cutoff` and came to nothing. The privacy notice promises it. */
+export function deleteUnusedSent(db: Database, cutoff: string): void {
+  db.transaction(() => {
+    const unused = db
+      .query(
+        `SELECT p.id FROM post_sent s JOIN post p ON p.id = s.post_id
+         WHERE p.state <> 'approved' AND p.created_at < ? AND NOT EXISTS (SELECT 1 FROM post_event e WHERE e.post_id = p.id)`,
+      )
+      .all(cutoff) as { id: string }[];
+    for (const { id } of unused) {
+      db.query("DELETE FROM post_sent WHERE post_id = ?").run(id);
+      db.query("DELETE FROM post WHERE id = ?").run(id);
+    }
+  }).immediate();
 }
 
 // ---- ads ----

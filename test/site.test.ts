@@ -1280,6 +1280,8 @@ test("API and sitemap use stored classified categories rather than source labels
   expect(sitemap).toContain("http://localhost/feeds/comedy.ics</loc>");
   expect(sitemap).not.toContain("Comedy Shows");
   for (const match of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    // `cli.ts` serves this one beside the site (`test/hostPosts.test.ts`).
+    if (match[1]!.endsWith("/list-your-event")) continue;
     expect(siteResponse(db, new Request(match[1]!), NOW).status).toBe(200);
   }
   db.close();

@@ -31,6 +31,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Weekly picks | Up to five events for the weekend, each with a line on why it suits someone coming alone: a card on Home, a page of their own, and `/picks/<slug>` to paste into WhatsApp | Built; made by hand in the admin. A collection (a festival, a long weekend) is the same thing with its own title and up to 12 events. No push notice yet |
 | Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
+| List your event | A host pastes their post at `/list-your-event`, sees what we read, and sends it with no account. A private page says what became of it | Built (site only; Events from hosts' posts, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Eight sources, one of them Lamakaan's own programme, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
@@ -78,6 +79,13 @@ Many hosts announce only on Instagram. The admin's To review page turns such a p
 6. A host may post about one event for weeks. When you are done with a post, its other waiting posts with the same place, day and start are rejected with it, unless one gives any other time, repeats, or you corrected the place, and a line at the bottom says how many. Look at them under Decided if the number surprises you: another session at the same place and time goes too, and Put back returns it.
 7. An ad that says "Check where it is" gives a place and never says that it is in Hyderabad. It can be a farm an hour away or a party in another town.
 
+A host can also send a post without us. `/list-your-event` on the site takes the words, a link and the host's name, shows what we read in them, and puts the post here with the badge "Sent from the website". There is a link to it in the footer of every page.
+
+- Anyone can send one, under any name. Open the link and check that the words and the host match before you add it. Rejecting it, or leaving it, never keeps out the host's real post.
+- What they say about finding them starts the field in the form, and what happens when someone comes alone is on the card. Put that one on the host's page once you trust it.
+- They get no message from us. Their private page says that it waits, shows the event once it is listed, or says that we did not add it.
+- At most 100 wait at a time. One that we did not add is deleted after 60 days.
+
 The page also fills itself. Open "Instagram accounts we read", paste the names or profile links of hosts, and press Add and read. Each account is read then, and once a day early in the morning.
 
 - Check first that the account is in Hyderabad. Three of the first eleven names we were given were not.
@@ -98,7 +106,7 @@ New hosts come from ads. Once a week we search Meta's Ad Library for things such
 
 The link decides what people see. A WhatsApp or Instagram link gives "I'm coming". The host's own booking page (a form, Luma, their site) gives Book.
 
-Not built: following a host by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
+Not built: following a host by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post, a message to a host who sent one.
 
 ## Staying for a holiday break
 

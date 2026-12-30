@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { apiResponse } from "../src/admin/server.js";
 import { addAccounts, instagramAccounts, type Reader, readAccount, readDueAccounts, removeAccount } from "../src/ingestion/instagram.js";
-import { addPost } from "../src/ingestion/posts.js";
+import { addPost, sendPost } from "../src/ingestion/posts.js";
 import { fixedClock } from "../src/utils/clock.js";
 import { memoryDb } from "./helpers.js";
 
@@ -246,6 +246,25 @@ describe("the same words again", () => {
       const { reader } = one(row(FAIR), row("Meet the makers\n📅 7th February 2027\n📍 Moss Room\n⏰ 11 AM to 10 PM"));
       expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 2 });
     });
+  });
+
+  test("a copy that somebody sent on the website keeps the real post out only once it is approved", async () => {
+    const caption = "Clay evening\n📅 3rd January, 5 PM\n📍 Moss Room";
+    const { db, reader, now, replies } = one(row(caption));
+    const url = `https://www.instagram.com/p/Code${serial}/`;
+    const copy = { code: crypto.randomUUID(), url, host: "quiet.clay", caption, findUs: null, comesAlone: null };
+    expect(sendPost(db, copy, now())).toBe(true);
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1, known: 0, repeats: 0 });
+    expect(captions(db)).toHaveLength(2);
+
+    db.query("DELETE FROM post WHERE url = ?").run(url);
+    db.query("UPDATE post SET state = 'rejected', decided_at = created_at").run();
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1 });
+
+    db.query("DELETE FROM post WHERE url = ?").run(url);
+    db.query("UPDATE post SET state = 'approved'").run();
+    replies["quiet.clay"] = { body: answer(row(caption)) };
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, repeats: 1 });
   });
 
   test("with no day to compare, the same words are one announcement for a week", async () => {

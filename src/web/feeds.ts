@@ -209,6 +209,7 @@ export function robotsTxt(origin: string): string {
   return `User-agent: *
 Allow: /
 Disallow: /go/
+Disallow: /list-your-event/
 Sitemap: ${base}/sitemap.xml
 `;
 }
@@ -219,6 +220,7 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
   const urls: string[] = [
     `${base}/`,
     `${base}/map`,
+    `${base}/list-your-event`,
     `${base}/api/events`,
     `${base}/events.ics`,
     `${base}/llms.txt`,

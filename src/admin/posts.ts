@@ -26,6 +26,7 @@ import {
   postById,
   postEvents,
   readPost,
+  sentWith,
   setPostState,
   waitingPosts,
 } from "../ingestion/posts.js";
@@ -101,6 +102,8 @@ function waitingView(db: Database, post: Post, now: Date) {
     id: post.id,
     url: post.url,
     isAd: isAd(post),
+    /** What the sender added, when it came from the website. */
+    sent: sentWith(db, post.id),
     host: post.host,
     postedAt: post.postedAt,
     caption: post.caption,
