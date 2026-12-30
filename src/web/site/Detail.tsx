@@ -4,6 +4,7 @@ import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { LAST_TRAIN } from "@turnout/contract/metro";
 import { ticketPrices } from "@turnout/contract/price";
 import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
@@ -31,6 +32,7 @@ export function Detail({
   reviews,
   over,
   home,
+  invite,
 }: {
   row: EventCard;
   host: NewcomerDetails;
@@ -39,6 +41,8 @@ export function Detail({
   over: boolean;
   /** How to get back from an evening event, in the app's own words. */
   home: GettingHome | null;
+  /** On /i/<id>: the invite above the event. Its button is the page's first one, so the way to the source steps back. */
+  invite?: ReactNode;
 }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const chat = hostApp(sourceUrl);
@@ -47,6 +51,7 @@ export function Detail({
   return (
     <>
       <Header />
+      {invite}
       <a className="link back" href="/">
         <Glyph as={ArrowLeft} />
         Back to listing
@@ -125,7 +130,11 @@ export function Detail({
       {row.description ? <p className="description">{row.description}</p> : null}
       <p className="actions">
         {sourceUrl ? (
-          <a className="button primary source" href={`/go/${encodeURIComponent(row.publicId)}`} rel="nofollow noopener noreferrer">
+          <a
+            className={`button ${invite ? "secondary" : "primary"} source`}
+            href={`/go/${encodeURIComponent(row.publicId)}`}
+            rel="nofollow noopener noreferrer"
+          >
             {chat ? `Message the host on ${HOST_APP_NAMES[chat]}` : "View source"}
             <Glyph as={ExternalLink} />
           </a>

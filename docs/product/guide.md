@@ -32,6 +32,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | List your event | A host pastes their post at `/list-your-event`, sees what we read, and sends it with no account. A private page says what became of it | Built (site only; Events from hosts' posts, below) |
+| Ask someone along by name | In Share, a first name turns the link into an invite that opens on the site with that name on it | Built (Asking someone along, below) |
 | The passport | A private stamp for every evening they said they went to, and a way to remove each one | Built (app only; The passport, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Eight sources, one of them Lamakaan's own programme, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
@@ -109,6 +110,18 @@ New hosts come from ads. Once a week we search Meta's Ad Library for things such
 The link decides what people see. A WhatsApp or Instagram link gives "I'm coming". The host's own booking page (a form, Luma, their site) gives Book.
 
 Not built: following a host by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post, a message to a host who sent one.
+
+## Asking someone along
+
+Share on an event has "Ask someone along". With a friend's first name typed in, the link in the message opens as their invite.
+
+- The page is `/i/<event>` on the site. A card turns over and shows the name, who asked and the event. Under it are "Say yes on WhatsApp" and the event page.
+- "Say yes" opens WhatsApp with a reply written. The friend picks the chat. We are not told, and nor is the sender by us.
+- It opens in the browser even on a phone with the app, because the invite is only there.
+- The names are in the part of the link after the `#`. A browser does not send that part, so we never have them. The preview in the chat says "You're invited" and the event, and cannot say the name.
+- It is no ticket and says so. It has no number and no code. How to get in is on the event page below it.
+- Anyone can write any two names of up to 24 letters. It reaches only the people it is sent to. If it is abused, send `/i/` to `/e/` (`src/web/index.ts`); links already sent then open the event.
+- Nothing we found shows that a name brings more people out, so we never say so. Once there are 100 "Ask someone along" messages from people who share usage data, take it out if fewer than 10 had a name.
 
 ## Staying for a holiday break
 

@@ -55,6 +55,7 @@ import {
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
 import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, newcomerScore } from "@turnout/contract/app/reviews";
 import { eventDetailSchema, eventSchema, newcomerSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { inviteFragment, inviteName, readInvite } from "@turnout/contract/inviteLink";
 import { withReferral } from "@turnout/contract/referral";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
 
@@ -554,4 +555,54 @@ test("the newcomer block of a server from before food, drinks and finding the ho
   const old = { note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] };
   expect(newcomerSchema.parse(old)).toEqual(old);
   expect(newcomerSchema.safeParse({ ...old, food: "pure_veg" }).success).toBe(false);
+});
+
+describe("the names on an invite", () => {
+  const TELUGU = "\u0c36\u0c4d\u200c\u0c30\u0c40\u0c28\u0c41"; // with a joiner
+  const URDU = "\u0632\u06cc\u0646\u0628";
+  const taken = ["Priya", "D'Souza", "D\u2019Souza", "Anna-Maria", TELUGU, URDU, "a".repeat(24)];
+  const refused = [
+    "",
+    " ",
+    "Pr1ya",
+    "\u0c67\u0c68", // Telugu digits
+    "paytm.com",
+    "a/b",
+    "a@b",
+    "<b>",
+    "Priya \u{1f600}",
+    "\u202eayirP",
+    "Pri\u202eya",
+    "'Priya",
+    "\u0301a",
+    "\u200dPriya",
+    "a".repeat(25),
+  ];
+
+  test("takes letters of any script and refuses everything else", () => {
+    for (const name of taken) expect([name, inviteName(name)]).toEqual([name, name]);
+    for (const name of refused) expect([name, inviteName(name)]).toEqual([name, null]);
+    expect(inviteName("  Anna   Maria ")).toBe("Anna Maria");
+    expect(inviteName("Jose\u0301")).toBe("Jos\u00e9");
+  });
+
+  // What the page prints: the source alone, with nothing of this file in reach.
+  const printed = new Function("hash", `return (${readInvite.toString()})(hash, ${inviteName.toString()})`) as (hash: string) => unknown;
+
+  test("comes back out of the link as it went in, in the printed script too", () => {
+    for (const to of taken)
+      for (const from of [null, "Arun", TELUGU]) {
+        const hash = inviteFragment(to, from);
+        expect(hash).toMatch(/^#to=[\w%.~-]+(&from=[\w%.~-]+)?$/);
+        expect(readInvite(hash, inviteName)).toEqual({ to, from });
+        expect(printed(hash)).toEqual({ to, from });
+      }
+  });
+
+  test("a name we do not take, bad encoding and a missing one are null", () => {
+    for (const name of refused) expect(printed(`#to=${encodeURIComponent(name)}&from=Arun`)).toEqual({ to: null, from: "Arun" });
+    expect(printed("#to=%E0%A4%A&from=%")).toEqual({ to: null, from: null });
+    expect(printed("")).toEqual({ to: null, from: null });
+    expect(printed("#from=Arun")).toEqual({ to: null, from: "Arun" });
+  });
 });

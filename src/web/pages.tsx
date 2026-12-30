@@ -27,6 +27,7 @@ import {
 import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
+import { Invite } from "./site/Invite.js";
 import { Listing } from "./site/Listing.js";
 import { ListYourEvent, SentEvent } from "./site/ListYourEvent.js";
 import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js";
@@ -211,7 +212,8 @@ function isOver(row: EventCard, now: Date): boolean {
   return now.getTime() >= (end > start ? end : start + DAY_MS);
 }
 
-export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView): Response {
+/** /e/<id>, and /i/<id> with `asInvite`: the same page under an invite, while the event is still on. */
+export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView, asInvite = false): Response {
   const row = loadEligibleEvent(db, publicId, now);
   if (!row) return calledOffPage(db, publicId, origin, now);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
@@ -231,7 +233,7 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
     endsAt: row.endsAt,
     now: now().getTime(),
   });
-  const html = renderDetail(row, loadNewcomerDetails(db, row.id, now()), origin, rollups, isOver(row, now()), home);
+  const html = renderDetail(row, loadNewcomerDetails(db, row.id, now()), origin, rollups, isOver(row, now()), home, asInvite);
   onView?.("event", row.id);
   return htmlResponse(html);
 }
@@ -413,17 +415,29 @@ function renderDetail(
   reviews: DetailReviews,
   over: boolean,
   home: GettingHome | null,
+  asInvite: boolean,
 ): string {
+  const invited = asInvite && !over;
   const when = [whenWords(row), row.venueName].filter(Boolean).join(" · ");
   return renderDocument({
-    title: row.title,
+    title: invited ? `You're invited: ${row.title}` : row.title,
     share: {
       description: shareLine(over ? `This event is over. ${when}` : when),
-      url: `${origin}/e/${row.publicId}`,
+      url: `${origin}/${invited ? "i" : "e"}/${row.publicId}`,
       image: photoUrl(row),
     },
-    jsonLd: buildEventJsonLd(row, host, origin, over ? "over" : "on"),
-    children: <Detail row={row} host={host} reviews={reviews} over={over} home={home} />,
+    noindex: invited,
+    jsonLd: invited ? undefined : buildEventJsonLd(row, host, origin, over ? "over" : "on"),
+    children: (
+      <Detail
+        row={row}
+        host={host}
+        reviews={reviews}
+        over={over}
+        home={home}
+        invite={invited ? <Invite title={row.title} when={whenWords(row)} url={`${origin}/e/${row.publicId}`} /> : null}
+      />
+    ),
   });
 }
 

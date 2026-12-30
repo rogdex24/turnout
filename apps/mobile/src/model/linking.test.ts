@@ -1,4 +1,4 @@
-import { eventShareUrl, type LinkContext, normalizeLinkHost, picksShareUrl, placeShareUrl, resolveSystemPath } from "./linking";
+import { eventShareUrl, inviteUrl, type LinkContext, normalizeLinkHost, picksShareUrl, placeShareUrl, resolveSystemPath } from "./linking";
 
 const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", devClient: false };
 const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSystemPath(input, { ...ctx, ...over });
@@ -159,6 +159,15 @@ describe("eventShareUrl", () => {
   test("falls back to the server's public page without a link host or with an id the app would not open", () => {
     expect(eventShareUrl("abc123", null, "https://api.example.com/e/abc123")).toBe("https://api.example.com/e/abc123");
     expect(eventShareUrl("../x", "go.example.com", "https://api.example.com/e/x")).toBe("https://api.example.com/e/x");
+  });
+});
+
+describe("inviteUrl", () => {
+  test("is the event's link under /i/ with the names after the #, and the app does not take it", () => {
+    const url = inviteUrl("https://go.example.com/e/abc123", "D'Souza", "Arun");
+    expect(url).toBe("https://go.example.com/i/abc123#to=D%27Souza&from=Arun");
+    expect(inviteUrl("https://api.example.com/e/abc123", "Priya", null)).toBe("https://api.example.com/i/abc123#to=Priya");
+    expect(resolveSystemPath(url, ctx)).toBe("/");
   });
 });
 

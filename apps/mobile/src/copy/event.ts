@@ -37,6 +37,13 @@ export const event = {
         .join("\n"),
     ask: ({ title, when, venue, url }: ShareFacts) =>
       `I'm thinking of going to ${title} on ${[when, venue].filter(Boolean).join(", ")}. Want to come? No stress if not.\n${url}`,
+    /** The question again with a first name on it, for a link that opens as their invite. */
+    invite: (to: string, facts: ShareFacts, link: string): string => `${to}, ${event.send.ask({ ...facts, url: `Your invite: ${link}` })}`,
+    name: "Their first name",
+    nameHint: "Optional. Puts their name on an invite.",
+    nameKept: "Your first names go in the link. We don't see or keep them.",
+    nameRefused: "Letters only, please.",
+    seeInvite: "See the invite",
   },
   soldOut: "Sold out",
   /** What a screen reader hears for one ticket. */

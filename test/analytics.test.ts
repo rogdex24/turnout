@@ -53,6 +53,17 @@ test("every page carries the script with a key, and is otherwise the page it is 
   db.close();
 });
 
+test("an invite has no script, whatever is at its address, because the names on it are in the address", async () => {
+  const db = memoryDb();
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  putEvent(db, { id: "e1", title: "Board games", startsAt: "2026-09-12T13:30:00.000Z", venueId, at: AT });
+  for (const path of ["/i/e1", "/i/e1/", "/i/none", "/i/e1/more", "/i"]) {
+    const answer = siteResponse(db, new Request(`http://localhost${path}`), () => new Date(AT), { analytics: ON });
+    expect([path, (await answer.text()).includes("posthog")]).toEqual([path, false]);
+  }
+  db.close();
+});
+
 test("the script stores nothing in the browser and records no session", () => {
   const { src, key, config } = run(analyticsJs(ON));
   expect(src).toBe("https://us-assets.i.posthog.com/static/array.js");

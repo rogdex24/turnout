@@ -229,4 +229,48 @@ describe("what a chat shows for a link", () => {
     expect(await all()).toEqual(Array(3).fill("http://localhost/e/e1"));
     expect(await all({ "x-forwarded-proto": "http" })).toEqual(Array(3).fill("http://localhost/e/e1"));
   });
+
+  describe("an invite, /i/<id>", () => {
+    test("is the event's page under an invite, kept out of search, and calls itself no ticket", async () => {
+      const { db, get } = site({ imageUrl: PHOTO, slug: "quiz-night", url: "https://example.org/book" });
+      const html = await get("/i/e1");
+      expect(tags(html)).toMatchObject({
+        "og:title": "You&#x27;re invited: Quiz night",
+        "og:description": "Sat, 12 Sept, 7:00 PM · Phoenix Arena",
+        "og:url": "http://localhost/i/e1",
+        "og:image": PHOTO,
+      });
+      expect(html).toContain('<meta name="robots" content="noindex"/>');
+      expect(html).not.toContain("ld+json");
+      expect(html).toContain("This is an invite, not an entry ticket. The names were typed by whoever sent it.");
+      expect(html).toContain('<bdi id="invite-to">You</bdi>');
+      expect(html).toContain('<bdi id="invite-from">Somebody</bdi> asked you along');
+      expect(html.replace("not an entry ticket", "")).not.toMatch(/admit one|entry ticket|\bseat\b/i);
+      const reply = new URL(/href="(https:\/\/wa\.me\/[^"]+)"/.exec(html)![1]!.replaceAll("&#x27;", "'"));
+      expect([...reply.searchParams]).toEqual([["text", "Yes, I'm in for Quiz night, Sat, 12 Sept, 7:00 PM.\nhttp://localhost/e/e1"]]);
+      // One first button. The event's own steps back, and only here.
+      expect(html.match(/button primary/g)).toHaveLength(1);
+      expect(html).toContain('class="button secondary source"');
+      const plain = await get("/e/e1");
+      expect(plain).toContain('class="button primary source"');
+      expect(plain).not.toMatch(/invite|noindex/);
+      expect(await get("/i/quiz-night")).toBe(html);
+      expect((await get("/sitemap.xml")) + (await get("/robots.txt"))).not.toContain("/i/");
+      db.close();
+    });
+
+    test("counts as a view of the event", () => {
+      const { db } = site({});
+      const seen: string[][] = [];
+      siteResponse(db, new Request("http://localhost/i/e1"), NOW, { onView: (kind, id) => void seen.push([kind, id]) });
+      expect(seen).toEqual([["event", "e1"]]);
+    });
+
+    test("to an event that is not there, is over or was called off is the page /e/ has", async () => {
+      const { db, get } = site({}, { startsAt: "2026-09-05T13:30:00.000Z" }, {});
+      db.query("UPDATE event SET state = 'cancelled' WHERE id = 'e3'").run();
+      for (const id of ["none", "e2", "e3"]) expect([id, await get(`/i/${id}`)]).toEqual([id, await get(`/e/${id}`)]);
+      expect(siteResponse(db, new Request("http://localhost/i/none"), NOW).status).toBe(404);
+    });
+  });
 });

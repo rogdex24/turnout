@@ -17,17 +17,19 @@ const EVERYTHING: Partial<ApiEvent> = {
   ends_at: "2027-01-02T22:00:00+05:30",
   venue: { name: "Phoenix Arena", area: "hitec-city", lat: 17.4472, lng: 78.4005 },
 };
-const NOTHING = { plan: "", ask: "" };
 
 // A sheet is a platform Modal, so each story shows it open over the screen rather than a four cell matrix.
 const sheet = (over: Partial<ApiEvent> | null) => (): React.JSX.Element => {
-  const event = eventFixture(over ?? {});
+  const event = eventFixture(over ?? EVERYTHING);
+  const drafts = shareDrafts(event, event.url, NOW, copy.send)!; // the fixture is still to come at NOW
   return (
     <View className="flex-1 bg-bg">
       <ShareSheet
-        drafts={(over && shareDrafts(event, event.url, NOW, copy.send)) ?? NOTHING}
+        drafts={over ? drafts : { ...drafts, plan: "", ask: "" }}
         link={event.url}
+        from="Arun"
         onSend={() => Promise.resolve(false)}
+        onSee={() => undefined}
         onClose={() => undefined}
       />
     </View>

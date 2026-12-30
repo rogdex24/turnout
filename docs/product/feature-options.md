@@ -75,6 +75,10 @@ Kept, in the order we build them:
    - In a study of Foursquare, [75% of 14,297 check-ins did not match where the phone was](https://people.cs.uchicago.edu/~ravenben/publications/pdf/foursquare-hotnets13.pdf). So nothing is given for a stamp, and there is nothing to cheat for.
    - Japanese railway stations have had [free stamps for travellers since at least 1931](https://en.wikipedia.org/wiki/Eki_stamp). It shows the habit lasts. Nothing we found shows that a stamp makes people go out more, so we never say so.
    - Left out: a sign or code at the door, any use of location, a "was there" label for others, rewards, completed rows, an image to share, stamps for places and counts of arrivals. The sign can come once ten listed events have a host who asks what the app brings, the domain and name are final, and app links work on a real phone.
+12. **Ask someone along by name.** Built 2026-12-30 ([`guide.md`](guide.md), Asking someone along). A first name in Share makes the link open as an invite with that name.
+   - Evidence: [an Indian seller of invitations](https://livinginvites.in/) offers a link with each guest's own name and a reply over WhatsApp. It shows that the format is sold. [WhatsApp's own help](https://faq.whatsapp.com/5913398998672934) says a `wa.me/?text=` link shows a list of contacts to choose from. Nothing shows that a name brings more people to an evening out.
+   - Risk: [text put on a page through its address can be used to deceive](https://owasp.org/www-community/attacks/Content_Spoofing). So a name is letters only, and the page says that the sender typed it.
+   - Left out: a drawn picture for the preview, telling the sender it was opened, a No button, several names, contacts, themes and a word filter.
 
 Dropped, with the reason:
 
