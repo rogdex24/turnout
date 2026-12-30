@@ -159,7 +159,7 @@ export function CalledOff({ row }: { row: EventCard }) {
       <p className="lede">Called off. This event is not happening.</p>
       <dl>
         <dt>When</dt>
-        <dd>{row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt)}</dd>
+        <dd>{whenWords(row)}</dd>
         <dt>Where</dt>
         <dd>{row.venueName ?? "Venue TBA"}</dd>
       </dl>
