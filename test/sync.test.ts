@@ -67,6 +67,23 @@ test("re-running with the same payload is idempotent: no new rows, no false upda
   db.close();
 });
 
+test("names sent with HTML codes are stored as people read them, and share one venue with the plain spelling", async () => {
+  const db = openDb();
+  const coded = { ...occurrenceForVenueBackfill("coded", "Spaces &amp; Events"), title: "Women&#39;s run", organiser: "Run &amp; Chai" };
+  const plain = occurrenceForVenueBackfill("plain", "Spaces & Events");
+  await runSync({
+    db,
+    fetchedBySource: { luma: [coded, plain].map((occurrence) => ({ id: occurrence.sourceEventId, raw: {}, occurrences: [occurrence] })) },
+  });
+  expect(db.prepare("SELECT src_title, src_venue_name, src_organiser FROM listing WHERE src_event_id = 'coded'").get()).toEqual({
+    src_title: "Women's run",
+    src_venue_name: "Spaces & Events",
+    src_organiser: "Run & Chai",
+  });
+  expect(db.prepare("SELECT name FROM venue").all()).toEqual([{ name: "Spaces & Events" }]);
+  db.close();
+});
+
 test("a changed field is reflected without creating a duplicate row", async () => {
   const db = openDb();
   await runSync({ db, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
