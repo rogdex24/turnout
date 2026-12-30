@@ -14,6 +14,7 @@ const base: YouViewProps = {
   phoneLocationOff: false,
   usageData: true,
   noticeVersion: "2026-10-26",
+  evenings: 3,
   onOpen: noop,
   onLocation: noop,
   onUsageData: noop,
@@ -32,4 +33,5 @@ export const Default: Story = { render: () => frame({}) };
 export const UsageDataOff: Story = { render: () => frame({ usageData: false }) };
 export const LocationOff: Story = { render: () => frame({ location: false }) };
 export const PhoneLocationOff: Story = { render: () => frame({ location: false, phoneLocationOff: true }) };
+export const NoEvenings: Story = { render: () => frame({ evenings: 0 }) };
 export const NoNameYet: Story = { render: () => frame({ firstName: null }) };

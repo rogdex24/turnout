@@ -6,6 +6,7 @@ import type { YouTarget } from "@/screens/you/YouView";
 
 const ROUTES = {
   profile: "/settings/profile",
+  passport: "/passport",
   notifications: "/settings/notifications",
   privacy: "/settings/privacy",
   terms: "/settings/terms",

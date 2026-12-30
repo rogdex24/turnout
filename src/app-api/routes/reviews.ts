@@ -2,11 +2,12 @@ import {
   attendRequestSchema,
   type EventReviewsResponse,
   eventReviewsQuerySchema,
+  type PassportResponse,
   type ReviewWriteResponse,
   reviewWriteRequestSchema,
 } from "@turnout/contract/app/reviews";
 import { reviewRollup, visibleReviews } from "../../catalog/reviews.js";
-import { eventReviewWindow, hasAttended, markAttended, myReview, writeReview } from "../../social/reviews.js";
+import { eventReviewWindow, hasAttended, markAttended, myReview, passportOf, removeAttendance, writeReview } from "../../social/reviews.js";
 import { authed, requireMember } from "../auth.js";
 import type { Route } from "../context.js";
 import { AppError, notFound } from "../errors.js";
@@ -33,6 +34,27 @@ export const reviewRoutes: Route[] = [
       const result = markAttended(context.app.db, authed(context).member.id, context.params.eventId as string, context.now);
       if (!result.ok) throw result.error === "not_found" ? notFound() : outsideWindow("the event has not started yet");
       return new Response(null, { status: 204 });
+    },
+  },
+  {
+    method: "DELETE",
+    pattern: "/events/:eventId/attendance",
+    auth: "member",
+    handler: async (context) => {
+      parseQuery(context.url, attendRequestSchema);
+      await parseEmptyBody(context.request, attendRequestSchema);
+      if (!removeAttendance(context.app.db, authed(context).member.id, context.params.eventId as string))
+        throw new AppError(403, "forbidden", "the review of this event was taken down, so it stays");
+      return new Response(null, { status: 204 });
+    },
+  },
+  {
+    method: "GET",
+    pattern: "/me/passport",
+    auth: "member",
+    handler: (context) => {
+      parseQuery(context.url, attendRequestSchema);
+      return ok({ stamps: passportOf(context.app.db, authed(context).member.id) } satisfies PassportResponse);
     },
   },
   {

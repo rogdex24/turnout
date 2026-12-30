@@ -367,11 +367,11 @@ A member's own answer to "Did you book?", asked after they open a booking link i
 
 ### `attendance`
 
-"I went": one row per member per event. Only a member's own report today (`self_report`); door codes and host marks come later.
+"I went": one row per member per event. The app's passport shows a member their own rows (`GET /me/passport`), and they can remove each one. Only a member's own report today (`self_report`); door codes and host marks come later.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
-| `attendance.id` | Attendance id (ULID) | The review points at it | Server | Until the member is deleted |
+| `attendance.id` | Attendance id (ULID) | The review points at it | Server | Until the member removes it or is deleted |
 | `attendance.event_id` | The event | Which event they went to | The member; the operator | Same |
 | `attendance.member_id` | The member | Only someone who went can review | The member; the operator | Same |
 | `attendance.method` | `self_report`, `door_code` or `host_marked` | How sure we are that they went | The member; the operator | Same |
@@ -379,11 +379,11 @@ A member's own answer to "Did you book?", asked after they open a booking link i
 
 ### `review`
 
-A member's review of an event they went to. The public sees visible reviews with the reviewer's first name only. Hidden and removed reviews stay for moderation and are never shown or counted.
+A member's review of an event they went to. The public sees visible reviews with the reviewer's first name only. A visible one goes when the member removes the evening from their passport. Hidden and removed reviews stay for moderation and are never shown or counted, so the evening of one cannot be removed in the app.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
-| `review.id` | Review id (ULID) | Pages and moderation | Anyone, while visible | Until the member is deleted |
+| `review.id` | Review id (ULID) | Pages and moderation | Anyone, while visible | Until the member removes the evening (visible reviews only) or is deleted |
 | `review.event_id` | The event | Reviews attach to the event and roll up to the host | Anyone, while visible | Same |
 | `review.member_id` | The reviewer | One review per member per event; the first name is read through it | The member; the operator. Never in a public response | Same |
 | `review.attendance_id` | The reviewer's attendance at that event | Only people who went can review (composite foreign key) | Server | Same |

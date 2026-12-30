@@ -160,7 +160,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
         ) : null
       }
       goingAloneAction={event ? <GoingAloneAction eventId={event.id} count={event.going_alone_count ?? 0} started={started} /> : null}
-      reviewAction={memberId === null ? null : <ReviewAction eventId={memberId} />}
+      reviewAction={shareable ? <ReviewAction event={shareable} /> : null}
       reviews={memberId === null ? null : <EventReviews eventId={memberId} eventTitle={event?.title} />}
       seriesFollow={event?.series ? <SeriesFollow seriesId={event.series.id} name={event.title} /> : null}
       shareAction={shareable && !calledOff ? <ShareEventButton event={shareable} /> : undefined}

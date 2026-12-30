@@ -41,6 +41,8 @@ export const moments = {
   entered: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
   /** Plays with the `celebrate` motion. */
   reviewPosted: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)),
+  /** A stamp hit the page of the passport. */
+  stamped: () => play(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)),
   error: () => play(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)),
 } as const;
 

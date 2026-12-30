@@ -14,6 +14,7 @@ describe("query keys", () => {
       queryKeys.organiser("o1"),
       queryKeys.reviews("abc"),
       queryKeys.reels(),
+      queryKeys.passport(),
       queryKeys.locationAccess(),
     ];
     for (const key of keys) {
@@ -45,6 +46,8 @@ describe("query keys", () => {
     expect(isPersistedKey(queryKeys.follows())).toBe(true);
     expect(isPersistedKey(queryKeys.eventDetail("abc"))).toBe(true);
     expect(isPersistedKey(queryKeys.reviews("abc"))).toBe(false);
+    // Nor does the list of evenings the person went to.
+    expect(isPersistedKey(queryKeys.passport())).toBe(false);
     expect(isPersistedKey(["something", "new"])).toBe(false);
   });
 });

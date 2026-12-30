@@ -1136,7 +1136,7 @@ mockups and the full spec are in `docs/product/design/mobile-final/`.
 
 Direction: Nightlife in Gallery Night, from quiet to lit. Neutral near-black surfaces, ivory for words and the one primary button, and
 one orange light. At rest a page is neutral. Color comes on a touch, on arrival and on an "on" state, and it is loud only in the
-moments that happen once: the invite, coming in, a booking, a posted review. The app is always in the dark palette (`userInterfaceStyle: "dark"`, 2026-12-24); the light values
+moments that happen once: the invite, coming in, a booking, a stamp in the passport, a posted review. The app is always in the dark palette (`userInterfaceStyle: "dark"`, 2026-12-24); the light values
 stay in this file and in the tokens, so going back to following the system is that one setting.
 
 - **`app-signal` is the live signal and nothing else**: finding your group, "In 48 min", the thread is open, someone just arrived.
@@ -1471,6 +1471,8 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
   into place on a raised disc. The first ones come up while the page itself is still opening.
 - The going-alone notes, "I'm going alone", "I went" and the reviews stand on neutral cards. A card gets a low light in the corner behind
   its badge only once what it says is true of the person ("I'm going", "I went"), or, for "How to find them", on the day of the event.
+- "I went" stamps the passport on that card: the evening's stamp falls where the badge was (The passport, below). Coming back, the card has its
+  quiet tick and nothing falls.
 - A name too long for the top bar runs out into the dark at its right end, with no three dots.
 - Book stands over a low light that flares under the finger. While it is out of view, further down or gone off the top, a copy is docked at the foot of the
   page, so there is always one Book in reach and never two. The docked one comes only once the page is measured. Coming from below, Book passes behind it
@@ -1482,6 +1484,24 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - "When will you leave?" stands right under the ticket stub for someone with a plan (When will you leave, below).
 - Getting home stands under it (Getting home, below). Its metro line draws itself as the card arrives.
 - On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
+
+The passport. A private page with a stamp for every evening the person said they went to. It is a record, so it has no share button, streak,
+target, rank or notice, and no screen compares it with anybody.
+
+- A stamp is a dashed ring, 132 dp across, in one ink. The area runs along the top of the ring in the display face, the sign of the kind of event
+  (`CATEGORY_GLYPH`) stands in the middle at 46 dp, and the day and month are under it. It says only what is stored: a kind we do not know
+  gets the sparkle and no words, and an event with no area says "Hyderabad".
+- It leans between 8 degrees left and 8 degrees right. The lean comes from the event, so one evening always looks the same.
+- The ink is ivory. Only the newest stamp is in the orange light, on the page and on the event it was just made for.
+- The moment is on the event page, after the server said yes and never before. The stamp comes down on the card (`stamp`), and as it hits, the
+  phone knocks once, the sparks fly, the card gives by 4 dp and a ripple leaves from it. Then the words: "In your passport. Only you see it.", and "See your
+  passport" to go there.
+- The page is a lit page with its title. The stamps stand two to a row, newest first, each with its title under it. One alone in its row stands
+  in the middle, so no place looks empty. With large text there is one to a row. From three stamps, one line above says how many evenings, kinds and parts of the city.
+- A stamp opens a sheet with the title, the host, the date with its year, "Open the event" when there is a page to open, and Remove. Remove asks once.
+- The way in is a row in You under Account. It is there only when there is a stamp, and it never takes space before.
+- The letters on a stamp keep their size with large text, because they are part of a picture. The title under it grows, and a screen reader
+  hears the title, the date and the area.
 
 Getting home. A person who thinks of going alone wonders how they get back at night. One calm, neutral card under the ticket stub answers
 it, for everyone. The card about when to leave stands between them when there is one. It shows for an event to come that starts at 5 pm or later, or ends that same night between 9 pm and 6 am, when the first trains run.
@@ -1603,8 +1623,9 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 | `follow` | Something tied to the finger: the slide to come in, a header under a scroll | Moves with the finger, 1 to 1 | The same: the finger moves it |
 | `sink` | The primary button | The face drops onto its lip, 4 dp, and comes back on the `press` spring | The same: it is a state |
 | `sheen` | The one thing to press on a page | A streak of light crosses it and rests between passes | Left out |
-| `burst` | A toggle turning on: Save, Follow | Sparks in orange and ivory fly from behind the icon with `pop` | Left out |
-| `ripple` | A step done: the right code, a booking told, a review posted | Rings of light cross the page and clear | A fade |
+| `burst` | A toggle turning on (Save, Follow), and a stamp | Sparks in orange and ivory fly from behind the icon with `pop` | Left out |
+| `stamp` | A booking told, an evening in the passport | A ring of ink falls from 2.6 to its size in 260 ms, speeding up, and leans as it lies. The evening's stamp lets its sparks go as it hits | It is there, with no haptic |
+| `ripple` | A step done: the right code, a booking told, an evening stamped, a review posted | Rings of light cross the page and clear | A fade |
 | `dots` | A button waiting for an answer | The label gives way to four dots in a wave, then a tick when it is done | Still dots, then the tick |
 | `code` | The boxes of the sign-in code | Each digit springs in and lights its box. While the code is checked the digits are dots in a wave | The digit and its light are there; still dots |
 | `focus` | A stage headline | Each line comes out of a blur and a light runs through the letters once | A fade |
@@ -1635,7 +1656,7 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 - The offline bar waits 1.5 s and then stays at least 3 s, so one failed request does not move the page.
 - These stay still: the system's own slides of the other pages and its tabs, times and prices. The time to leave is the exception (`roll`), because
   the finger moves it. No confetti, no sound.
-- Haptics follow moments, not taps: `saved` (light), `booked` (medium), `reviewPosted` (success), the selection tick and the
+- Haptics follow moments, not taps: `saved` (light), `booked` (medium), `stamped` (heavy, as the stamp hits), `reviewPosted` (success), the selection tick and the
   error warning, all in `src/ui/moments.ts`.
 - An event opens out of its card: on iOS 18 and later the pressed poster grows into the page's poster and goes back into the card on the
   way back (the system's zoom, `src/screens/event/ZoomLink.tsx`; with Reduce Motion the system fades). Elsewhere the page fades in and
@@ -1748,6 +1769,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 the passport: a stamp for every evening a person said they went to, its moment on the event page and its page (Mobile app, The passport).
 - 2026-12-30 list your event: a form for hosts on the site, the card with what we read, and a sender's private page (Components, List your event).
 - 2026-12-28 a docked Book also while the page's own is still further down, and a set time to leave stays over a small move (Mobile app, The event page and When will you leave).
 - 2026-12-28 a holiday break: one more choice under When, a card on Home and a line on the event page (Mobile app, A holiday break).

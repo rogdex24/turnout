@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import {
   type MyReview,
   NEWCOMER_FRIENDLY,
+  type PassportStamp,
   REVIEW_BODY_MAX,
   REVIEW_STATES,
   type ReviewWindow as ReviewWindowState,
@@ -92,6 +93,39 @@ export function markAttended(db: Database, memberId: string, eventId: string, no
 
 export function hasAttended(db: Database, memberId: string, eventId: string): boolean {
   return db.query("SELECT 1 FROM attendance WHERE event_id = ? AND member_id = ?").get(eventId, memberId) !== null;
+}
+
+/** Far more than anyone's evenings, so one answer stays small. */
+const PASSPORT_MAX = 500;
+
+/**
+ * Every event the member said they went to, newest start first. It reads `event` and not only the listed ones, because these are the
+ * member's own rows: a source we switch off or an event called off later takes no stamp away. `openId` follows `mergedInto`.
+ */
+export function passportOf(db: Database, memberId: string): PassportStamp[] {
+  return db
+    .query(
+      `SELECT e.id AS eventId, e.title, o.name AS hostName, e.category, e.area, e.starts_at AS startsAt, e.time_kind AS timeKind,
+              COALESCE((SELECT id FROM listable_event WHERE id = e.id), (SELECT id FROM listable_event WHERE id = e.merged_into)) AS openId
+       FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN organiser o ON o.id = e.organiser_id
+       WHERE a.member_id = ? ORDER BY e.starts_at DESC, e.id LIMIT ${PASSPORT_MAX}`,
+    )
+    .all(memberId) as PassportStamp[];
+}
+
+/**
+ * Forgets that the member went, and their review with it (the foreign key's cascade). False, and nothing changes, while the operator has
+ * hidden or removed that review: otherwise its writer could delete it and post it again. True also when there was nothing to remove.
+ */
+export function removeAttendance(db: Database, memberId: string, eventId: string): boolean {
+  return db
+    .transaction(() => {
+      const state = myReview(db, memberId, eventId)?.state ?? "visible";
+      if (state !== "visible") return false;
+      db.query("DELETE FROM attendance WHERE event_id = ? AND member_id = ?").run(eventId, memberId);
+      return true;
+    })
+    .immediate();
 }
 
 interface ReviewRow {

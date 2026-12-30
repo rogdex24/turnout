@@ -2,22 +2,14 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { BookingState } from "@turnout/contract/app/activity";
 import { useEffect } from "react";
 import { View } from "react-native";
-import Animated, {
-  Easing,
-  useAnimatedProps,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { Easing, useAnimatedProps, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 import { bookingMutation, bookingQuery } from "@/api/booking";
 import { booking as copy } from "@/copy/booking";
 import { useDeps } from "@/providers/AppProviders";
 import { useSessionState } from "@/providers/hooks";
-import { Burst } from "@/ui/fx/Burst";
-import { fade, LIGHT } from "@/ui/fx/light";
+import { LIGHT } from "@/ui/fx/light";
+import { Stamp } from "@/ui/fx/Stamp";
 import { useTurned } from "@/ui/fx/useTurned";
 import { moments } from "@/ui/moments";
 import { FadeIn, Swap } from "@/ui/motion";
@@ -34,56 +26,31 @@ export interface BookingAnswerViewProps {
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
-const STAMP = 72;
 const TICK = 40;
 
 /** The tick stamped on the ticket after a yes. It comes down on the paper as the light passes, and is simply there on a later visit. */
-function Stamp({ fresh }: { fresh: boolean }) {
-  const still = useReducedMotion();
-  const [hot, mid] = LIGHT;
-  const down = useSharedValue(fresh ? 0 : 1);
+function TickStamp({ fresh }: { fresh: boolean }) {
   const drawn = useSharedValue(fresh ? 0 : 1);
   useWash(fresh);
   useEffect(() => {
-    if (!fresh) return;
-    down.set(withDelay(380, withTiming(1, { duration: 260, easing: Easing.in(Easing.cubic) })));
-    drawn.set(withDelay(600, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })));
-  }, [fresh, down, drawn]);
-  const land = useAnimatedStyle(() => ({
-    opacity: Math.min(1, down.get() * 2.5),
-    transform: [{ rotate: "-14deg" }, { scale: still ? 1 : 2.6 - 1.6 * down.get() }],
-  }));
+    if (fresh) drawn.set(withDelay(600, withTiming(1, { duration: 320, easing: Easing.out(Easing.cubic) })));
+  }, [fresh, drawn]);
   const tick = useAnimatedProps(() => ({ strokeDashoffset: TICK * (1 - drawn.get()) }));
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="booking-stamp">
-      <Burst on fresh={fresh}>
-        <Animated.View
-          className="items-center justify-center rounded-pill border-2 border-dashed"
-          style={[
-            {
-              width: STAMP,
-              height: STAMP,
-              borderColor: hot,
-              backgroundImage: `radial-gradient(circle, ${fade(mid, 0.3)}, ${fade(mid, 0.06)} 70%)`,
-            },
-            land,
-          ]}
-        >
-          <Svg width={40} height={40} viewBox="0 0 40 40">
-            <AnimatedPath
-              d="M8 21 L17 30 L33 11"
-              stroke={hot}
-              strokeWidth={5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-              strokeDasharray={TICK}
-              animatedProps={tick}
-            />
-          </Svg>
-        </Animated.View>
-      </Burst>
-    </View>
+    <Stamp fresh={fresh} testID="booking-stamp">
+      <Svg width={40} height={40} viewBox="0 0 40 40">
+        <AnimatedPath
+          d="M8 21 L17 30 L33 11"
+          stroke={LIGHT[0]}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+          strokeDasharray={TICK}
+          animatedProps={tick}
+        />
+      </Svg>
+    </Stamp>
   );
 }
 
@@ -117,7 +84,7 @@ export function BookingAnswerView({ state, failed = false, onAnswer }: BookingAn
                 </Text>
                 <TextButton title={copy.undo} className="self-start px-0" onPress={() => onAnswer(false)} />
               </View>
-              <Stamp fresh={fresh} />
+              <TickStamp fresh={fresh} />
             </View>
           )}
           {failed ? (

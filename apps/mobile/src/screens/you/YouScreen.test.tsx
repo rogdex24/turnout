@@ -4,11 +4,13 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { pressed } from "@turnout/design-tokens";
 import { AppState, type AppStateStatus, Linking } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { queryKeys } from "@/api/keys";
 import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
-import { clearTestClients, json, tokenPairBody } from "@/api/testing";
+import { clearTestClients, json, type RouteReply, tokenPairBody } from "@/api/testing";
 import { home } from "@/copy/home";
 import { you } from "@/copy/you";
+import { passportFixture } from "@/model/passportFixtures";
 import { AppProviders } from "@/providers/AppProviders";
 import { createTestApp, meFixture } from "@/providers/testing";
 import { YouScreen } from "./YouScreen";
@@ -23,10 +25,14 @@ afterEach(() => {
   mockSetConsent.mockClear();
 });
 
-async function open(me: MeResponse) {
+async function open(me: MeResponse, passport: RouteReply = json(200, { stamps: [] })) {
   const onOpen = jest.fn();
   const onSignOut = jest.fn();
-  const app = await createTestApp({ me, welcomeSeen: true, routes: { "PUT /me/location": json(200, { area: "abids" }) } });
+  const app = await createTestApp({
+    me,
+    welcomeSeen: true,
+    routes: { "GET /me/passport": passport, "PUT /me/location": json(200, { area: "abids" }) },
+  });
   app.queryClient.setQueryData(["me"], me);
   const tab = (front: boolean) => (
     <AppProviders deps={app.deps}>
@@ -55,6 +61,25 @@ describe("YouScreen", () => {
     }
     await fireEvent.press(screen.getByTestId("you-sign-out"));
     expect(app.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("has a row for the passport from the first evening, and none before or while it loads", async () => {
+    let answer: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const app = await open(meFixture(), async () => {
+      await held;
+      return json(200, { stamps: passportFixture(1) });
+    });
+    expect(screen.queryByTestId("you-passport")).toBeNull();
+    answer();
+    await fireEvent.press(await screen.findByRole("button", { name: "Your passport, 1 evening" }));
+    expect(app.onOpen).toHaveBeenLastCalledWith("passport");
+    await screen.unmount();
+    const none = await open(meFixture());
+    await waitFor(() => expect(none.queryClient.getQueryData(queryKeys.passport())).toEqual([]));
+    expect(screen.queryByTestId("you-passport")).toBeNull();
   });
 
   describe("Location", () => {
