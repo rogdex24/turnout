@@ -19,6 +19,7 @@ import { memoryDb } from "./helpers.js";
 const fixturesDir = path.join(import.meta.dir, "fixtures");
 const listingHtml = fs.readFileSync(path.join(fixturesDir, "district-upcoming-hyderabad.html"), "utf8");
 const detailHtml = fs.readFileSync(path.join(fixturesDir, "district-event-detail.html"), "utf8");
+const ticketsHtml = fs.readFileSync(path.join(fixturesDir, "district-event-tickets.html"), "utf8");
 const sitemapXml = fs.readFileSync(path.join(fixturesDir, "district-event-detail-pages-snippet.xml"), "utf8");
 
 const jsonLd = (body: object) => `<script type="application/ld+json">${JSON.stringify(body)}</script>`;
@@ -142,6 +143,7 @@ function raw(overrides: Partial<DistrictRawEvent> = {}): DistrictRawEvent {
     latitude: 17.4,
     longitude: 78.4,
     priceMin: 999,
+    tickets: null,
     imageUrl: null,
     organiserName: null,
     ...overrides,
@@ -368,4 +370,66 @@ test("District rejects invalid required detail dates and capped crawls", async (
   };
   await expect(fetchAllEvents({ fetchImpl, sleepMs: 0, fetchDetails: true })).rejects.toThrow("start date");
   await expect(fetchAllEvents({ fetchImpl, sleepMs: 0, fetchDetails: true, maxDetailFetches: 0 })).rejects.toThrow("limit");
+});
+
+test("keeps every ticket a District page prints, in its words and order, with what is sold out", () => {
+  const event = parseEventDetailPage(ticketsHtml)!;
+  const occurrence = toOccurrence(event, new Date("2026-12-28T12:00:00Z"))!;
+  // The source's own lowest price is a women's ticket, and stays as its claim.
+  expect(occurrence.priceMin).toBe(2999);
+  expect(occurrence.tickets).toEqual([
+    { name: "GA Early Bird Female Unlimited", price: 2999, sold_out: false },
+    { name: "Weekend Deals: GA Early Bird Female Unlimited", price: 2999, sold_out: true },
+    { name: "Weekend Deals: GA Early Bird Male Unlimited", price: 3999, sold_out: true },
+    { name: "Weekend Deals: GA Early Bird Couple Unlimited", price: 6499, sold_out: true },
+    { name: "Weekend Deals: VIP Early Bird Female Unlimited", price: 3499, sold_out: true },
+    { name: "Weekend Deals: VIP Early Bird Male Unlimited", price: 4499, sold_out: true },
+    { name: "Weekend Deals: VIP Early Bird Couple Unlimited", price: 7499, sold_out: true },
+    { name: "Mezzanine 1 – Table for 8 Pax", price: 75000, sold_out: false },
+    { name: "Ground Floor Premium – Table for 10 Pax", price: 100000, sold_out: false },
+    { name: "EB VIP Unlimited Pack of 4", price: 15698, sold_out: false },
+  ]);
+});
+
+test("a listed event takes its tickets from its own page, and none is made up when that page fails", async () => {
+  const records = ["a", "b"].map((id) => raw({ id: `${id}-hyderabad`, sourceUrl: `https://www.district.in/events/${id}-hyderabad` }));
+  const event = (record: DistrictRawEvent) => ({ "@type": "Event", name: record.title, url: record.sourceUrl, startDate: record.startsAt });
+  const offers = {
+    "@type": "AggregateOffer",
+    lowPrice: 0,
+    offers: [
+      { name: "Female", price: 0 },
+      { name: "Male", price: 500 },
+    ],
+  };
+  const fetchImpl: FetchLike = async (url) => {
+    if (url.includes("sitemap")) return new Response("<urlset></urlset>");
+    if (url === records[0]!.sourceUrl) return new Response(jsonLd({ ...event(records[0]!), offers })); // two records above
+    if (url === records[1]!.sourceUrl) return new Response("unavailable", { status: 503 });
+    return new Response(jsonLd({ "@type": "ItemList", itemListElement: records.map((record) => ({ item: event(record) })) }));
+  };
+  const [a, b] = await fetchAllEvents({ fetchImpl, sleepMs: 0 });
+  expect(a?.tickets?.map((t) => t.name)).toEqual(["Female", "Male"]);
+  expect(b?.tickets).toBeNull();
+  expect(toOccurrence(a!, new Date("2026-09-08T12:00:00Z"))?.isFree).toBe(false);
+});
+
+test("bounds the tickets: 12 at most, those on sale before sold-out ones, clean short names and real prices", () => {
+  const read = (offers: unknown) =>
+    parseEventDetailPage(jsonLd({ "@type": "Event", name: "Clay", url: "https://www.district.in/events/clay-hyderabad", offers }))?.tickets;
+  const offer = (name: unknown, price: unknown, availability = "http://schema.org/InStock") => ({ name, price, availability });
+  expect(
+    read({
+      offers: [offer("  Early   Bird ", "499"), offer("", 5), offer("Free text", "Free"), offer("Minus", -1), offer("None", null), "x"],
+    }),
+  ).toEqual([{ name: "Early Bird", price: 499, sold_out: false }]);
+  expect(read({ offers: [offer("x".repeat(500), 1)] })?.[0]?.name).toHaveLength(120);
+  const many = Array.from({ length: 14 }, (_, i) => offer(`T${i}`, i, i < 3 ? "http://schema.org/SoldOut" : undefined));
+  expect(read({ offers: many })?.map((t) => t.name)).toEqual(["T0", ...Array.from({ length: 11 }, (_, i) => `T${i + 3}`)]);
+  // The men's ticket is what says the women's price is not everyone's, so it is never the one that is cut.
+  const phases = Array.from({ length: 12 }, (_, i) => offer(`Phase ${i + 1} Female`, 500 + i));
+  expect(read({ offers: [...phases, offer("Male", 3000)] })?.at(-1)?.name).toBe("Male");
+  // One plain offer, and a page with no offers, name no ticket.
+  expect(read(offer(undefined, 500))).toEqual([]);
+  expect(read(undefined)).toEqual([]);
 });

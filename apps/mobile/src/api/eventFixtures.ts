@@ -1,7 +1,7 @@
 import type { ApiEvent, ApiEventDetail, EventListResponse } from "@turnout/contract/events";
-import { eventFixture } from "../model/eventFixture";
+import { eventFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE } from "../model/eventFixture";
 
-export { eventFixture };
+export { eventFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE };
 
 export function eventDetailFixture(overrides: Partial<ApiEventDetail> = {}): ApiEventDetail {
   return {

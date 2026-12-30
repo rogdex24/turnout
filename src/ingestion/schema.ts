@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS listing (
   src_tags TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(src_tags)),
   src_price_min REAL,
   src_is_free INTEGER NOT NULL CHECK (src_is_free IN (0, 1)),
+  src_tickets TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(src_tickets)),
   src_url TEXT NOT NULL,
   src_image_url TEXT,
   src_organiser TEXT,

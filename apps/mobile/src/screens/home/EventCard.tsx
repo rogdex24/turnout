@@ -5,7 +5,7 @@ import { CaretDown } from "phosphor-react-native";
 import { View } from "react-native";
 import { home } from "@/copy/home";
 import { areaLabel } from "@/model/eventList";
-import { formatEventShort, formatEventWhen, priceFrom } from "@/model/eventTime";
+import { formatEventShort, formatEventWhen, type PriceHeadline, priceFrom } from "@/model/eventTime";
 import { newcomerBadges } from "@/model/tags";
 import { ZoomFrom, ZoomLink } from "@/screens/event/ZoomLink";
 import { fade } from "@/ui/fx/light";
@@ -33,10 +33,40 @@ function placeText({ venue }: ApiEvent): string {
   return [venue.name, areaLabel(venue.area)].filter(Boolean).join(", ") || home.city;
 }
 
+const priceLine = (price: PriceHeadline) => (price.isRange ? `${home.from} ${price.amount}` : price.amount);
+
 function priceText(event: ApiEvent): string | null {
   const price = priceFrom(event);
-  if (!price) return null;
-  return price.isRange ? `${home.from} ${price.amount}` : price.amount;
+  return price && priceLine(price);
+}
+
+/** The price on a ticket's stub: large figures, or plain words when no amount holds for everyone. `spoken`: it stands alone, not in a card with its own label. */
+export function PriceFigure({ price, spoken = false }: { price: PriceHeadline; spoken?: boolean }) {
+  if (price.words) {
+    return (
+      <Text variant="control" className="text-right font-semibold text-on-photo" style={{ maxWidth: "45%" }}>
+        {price.amount}
+      </Text>
+    );
+  }
+  return (
+    <View className="items-end" accessible={spoken} accessibilityLabel={spoken ? priceLine(price) : undefined}>
+      {price.isRange ? (
+        <Text variant="label" className="text-muted">
+          {home.from}
+        </Text>
+      ) : null}
+      <Text
+        variant="body"
+        tabular
+        allowFontScaling={false}
+        className="font-display font-extrabold text-on-photo"
+        style={displayFaceStyle("display-numeral", 30)}
+      >
+        {price.amount}
+      </Text>
+    </View>
+  );
 }
 
 function cardLabel(event: ApiEvent, distance: string | null): string {
@@ -176,24 +206,7 @@ export function FeaturedCard({ event, distance = null, from = "home", onOpened, 
                   <DistanceLine distance={distance} />
                   <GuideLine event={event} />
                 </View>
-                {price ? (
-                  <View className="items-end">
-                    {price.isRange ? (
-                      <Text variant="label" className="text-muted">
-                        {home.from}
-                      </Text>
-                    ) : null}
-                    <Text
-                      variant="body"
-                      tabular
-                      allowFontScaling={false}
-                      className="font-display font-extrabold text-on-photo"
-                      style={displayFaceStyle("display-numeral", 30)}
-                    >
-                      {price.amount}
-                    </Text>
-                  </View>
-                ) : null}
+                {price ? <PriceFigure price={price} /> : null}
               </View>
             </View>
           )}

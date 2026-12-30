@@ -1220,3 +1220,32 @@ the member: the venue's point is enough.
   (`src/web/queries.ts`), so a point the app receives is exact.
 - **Directions** opens `geo:` on Android and `maps.apple.com` on iPhone, which has no handler for `geo:`. When neither opens, Google Maps
   opens in the browser tab.
+
+## 2026-12-28: the price for one person, from the source's tickets
+
+What was wrong. We kept only a District page's `lowPrice`, so a club night with "Female Entry" 1999 and "Male Entry" 2999 said 1999 to everyone.
+
+Decision. Keep each ticket's name and price as printed, and work out from the names what one person pays. The rule is
+`ticketPrices` in `packages/contract/price.ts`. It reads ticket names only, whole words only, and treats a name it does not know as a
+ticket for anyone.
+
+- **The number is decided at ingest**, like category and area. `event.price_min` is the lowest amount that lets one person in, whoever they
+  are, so the API's `max_price`, the phone's "Up to ₹500", an old app and the admin all go by it without reading names again. The source's own
+  lowest price stays in `listing.src_price_min`.
+- **With women's and men's prices** that amount is the dearer of the two lowest. With GA and VIP for each, it is the men's GA and not the
+  men's VIP: nobody has to buy VIP to get in.
+- **An amount is a headline only when a woman and a man going alone pay the same.** So "General" 500 beside "Group of 4" 1800 says ₹500,
+  and a lone "Couple Entry" or two women's phases say "See tickets". Free needs the same: a lone free ladies' pass is no free event.
+- **A price only women can pay, with no men's or general ticket**, still counts as the price for one in the filter, since it is the only
+  one known. The headline gives no amount.
+- **A number after "entry for" is people only when it ends the name** or leads to "with". "Entry for 7 PM" and "Ticket for 5 km" are for anyone.
+- **Tickets come from another source's listing when the primary has none.** AllEvents and District list the same club nights, and
+  AllEvents gives only the lowest price. The booking link stays the primary's.
+- **At most 12 tickets are kept**, and the cheapest for women, men, anyone, kids and groups is always among them.
+- **Sold-out tickets are kept.** District marks them. They count only when nothing else is left for that person, so a sold-out men's ticket
+  still stops the women's price from standing for everyone.
+- **"Stag" alone is a man.** Listings here use it that way beside "Female" and "Couple".
+- **A page that could not be read keeps the stored tickets.** Otherwise the women's price would come back for a day.
+- **Who can carry it next.** Growezy already sends ticket names and prices in the page we read. MeraEvents sends a lowest and a highest price,
+  and Luma's answer has a `max_price`; neither names a ticket. Communitie and BookMyShow give one lowest price, and AllEvents one price text
+  per card. None of them was changed.

@@ -5,6 +5,7 @@ import { CATEGORIES } from "../catalog/category.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { htmlResponse } from "./html.js";
+import { readTickets } from "./price.js";
 import {
   ALL_DAYS,
   collapseRuns,
@@ -291,6 +292,7 @@ function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string,
     availability: "https://schema.org/InStock",
   };
   if (offersUrl) offers.url = offersUrl;
+  const tickets = readTickets(row.tickets);
   if (row.isFree === 1) {
     offers.price = "0";
   } else if (row.priceMin != null) {
@@ -331,7 +333,14 @@ function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string,
     description: row.description ?? row.title,
     url: eventUrl,
   };
-  if (!over) jsonLd.offers = offers;
+  // With tickets, each is an offer under its own name, so no one's price stands for everybody's.
+  const ticketOffers = tickets.map((ticket) => ({
+    ...offers,
+    name: ticket.name,
+    price: String(ticket.price),
+    availability: `https://schema.org/${ticket.sold_out ? "SoldOut" : "InStock"}`,
+  }));
+  if (!over) jsonLd.offers = ticketOffers.length > 0 ? ticketOffers : offers;
   if (host.organiserName && host.organiserSlug) {
     const sameAs = [host.instagram ? instagramUrl(host.instagram) : null, host.website].filter((link): link is string => link !== null);
     jsonLd.organizer = {

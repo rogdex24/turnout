@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
+import { ticketPrices } from "@turnout/contract/price";
 import { isPlacedVenue } from "../../catalog/venue.js";
 import { endOfDayIst, istCalendarDate, startOfDayIst } from "../../utils/time.js";
+import { readTickets } from "../price.js";
 import { collapseRuns, dayFrom } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { NowFn } from "../types.js";
@@ -24,6 +26,7 @@ interface Row {
   category: string;
   priceMin: number | null;
   isFree: number;
+  tickets: string;
   sourceUrl: string;
   imageUrl: string | null;
   organiser: string | null;
@@ -55,7 +58,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
     .prepare(
       `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
               e.id AS publicId,
-              e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree,
+              e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree, e.tickets,
               e.booking_url AS sourceUrl, e.image_url AS imageUrl, o.name AS organiser,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = e.id) AS tagIds,
               v.id AS venueId, v.name AS venueName, v.area, v.lat, v.lng, v.geocode_state AS state
@@ -100,6 +103,7 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
       category: row.category,
       priceMin: row.priceMin,
       isFree: row.isFree === 1,
+      priceWords: ticketPrices(readTickets(row.tickets))?.words ?? null,
       moreDates,
       source: sourceName(row),
       sourceUrl: publicSourceUrl(row.sourceUrl),

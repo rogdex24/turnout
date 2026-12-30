@@ -3,6 +3,7 @@ import { CATEGORIES, categoryLabel } from "../../catalog/category.js";
 import { FACET_LABEL, TAG_FACETS, TAGS, tagId } from "../../catalog/tagVocabulary.js";
 import { formatIst, formatIstDate, nextSevenDaysIst, weekendRangeIst } from "../../utils/time.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
+import { priceWords } from "../price.js";
 import type { FacetCounts, ListingEntry, ListingFilters } from "../types.js";
 import { listHref, mapHref } from "../viewLinks.js";
 import { Header } from "./Header.js";
@@ -167,7 +168,7 @@ function FilterForm({ filters, facets, now }: { filters: ListingFilters; facets:
 /** One event: its title as the link, then date, time-of-day, price, venue and category, each in its own quiet style. */
 export function Card({ row, moreDates }: ListingEntry) {
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
-  const price = row.isFree ? "Free" : row.priceMin != null ? `₹${row.priceMin}` : "";
+  const price = priceWords(row);
   const runs = moreDates > 0 ? ` · +${moreDates} more date${moreDates === 1 ? "" : "s"}` : "";
   return (
     <article className="card">

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { eventFixture } from "@/api/eventFixtures";
+import { eventFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE } from "@/api/eventFixtures";
 import { EventTile, FeaturedCard } from "./EventCard";
 
 describe.each([
@@ -29,6 +29,27 @@ describe.each([
     expect(label).toContain("Jubilee Hills");
     expect(label).not.toContain("null");
     expect(label).not.toContain("₹");
+  });
+
+  it("says that prices differ when they depend on who you are, and never gives one of them as the price", async () => {
+    await render(<Card event={eventFixture({ price_min: 3499, price_max: null, tickets: TICKETS_BY_WHO })} onPress={jest.fn()} />);
+    const label: string = screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel;
+    expect(label).toContain("Prices differ.");
+    expect(label).not.toMatch(/₹|From/);
+    expect(screen.getByText("Prices differ")).toBeOnTheScreen();
+    expect(screen.queryByText(/₹|From/)).toBeNull();
+  });
+
+  it.each(["Couple Entry", "Phase 1 Female"])("shows no amount when the only ticket is %s", async (name) => {
+    const tickets = [{ name, price: 4499, sold_out: false }];
+    await render(<Card event={eventFixture({ price_min: 4499, price_max: null, tickets })} onPress={jest.fn()} />);
+    expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("See tickets.");
+    expect(screen.queryByText(/₹/)).toBeNull();
+  });
+
+  it("says From for tickets anyone can choose between", async () => {
+    await render(<Card event={eventFixture({ price_min: 799, price_max: null, tickets: TICKETS_IN_A_RANGE })} onPress={jest.fn()} />);
+    expect(screen.getByTestId("event-card-monsoon-theory").props.accessibilityLabel).toContain("From ₹799.");
   });
 
   it("shows and reads the distance when it is given one", async () => {

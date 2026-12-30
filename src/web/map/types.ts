@@ -10,6 +10,8 @@ export interface MapEvent {
   category: string;
   priceMin: number | null;
   isFree: boolean;
+  /** Shown in place of an amount that would mislead, such as "Prices differ" (`ticketPrices` in `@turnout/contract/price`). */
+  priceWords: string | null;
   /** Further dates of the same run, beyond startsAt. */
   moreDates: number;
   /** Source key, or "WhatsApp" or "Instagram" for an event with no booking page. For the "View on <source>" button and credits. */

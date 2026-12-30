@@ -33,9 +33,9 @@ function MetaLine({ event, withCategory }: { event: MapEvent; withCategory: bool
         {formatClock(event.startsAt)}
       </span>
     ) : null,
-    event.isFree ? (
+    event.priceWords || event.isFree ? (
       <span key="p" className="m-price">
-        Free
+        {event.priceWords ?? "Free"}
       </span>
     ) : event.priceMin != null ? (
       <span key="p" className="m-price">

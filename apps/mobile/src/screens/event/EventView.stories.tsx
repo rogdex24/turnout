@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
-import { eventDetailFixture } from "@/api/eventFixtures";
+import { eventDetailFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE } from "@/api/eventFixtures";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { ReviewActionView } from "@/screens/review/ReviewAction";
 import { Matrix } from "@/ui/storybook/Matrix";
@@ -77,6 +77,13 @@ export const FreeNoVenue: Story = {
 };
 export const DateOnlyNoTicket: Story = {
   render: ready(eventDetailFixture({ starts_at_local: "2026-11-07", ticket_url: "", price_max: null })),
+};
+/** Women, men and couples pay different amounts, so no price stands for everybody. */
+export const PricesDiffer: Story = {
+  render: ready(eventDetailFixture({ price_min: 3499, price_max: null, tickets: TICKETS_BY_WHO })),
+};
+export const TicketRange: Story = {
+  render: ready(eventDetailFixture({ price_min: 799, price_max: null, tickets: TICKETS_IN_A_RANGE })),
 };
 export const NotFound: Story = { render: framed({ detail: { status: "not_found" } }) };
 export const ErrorServer: Story = { render: framed({ detail: { status: "error", kind: "server" } }) };

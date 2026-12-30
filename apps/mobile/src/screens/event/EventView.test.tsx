@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Animated, Text } from "react-native";
-import { eventDetailFixture } from "@/api/eventFixtures";
+import { eventDetailFixture, TICKETS_BY_WHO } from "@/api/eventFixtures";
 import { event as copy } from "@/copy/event";
 import { EventView, type EventViewProps } from "./EventView";
 
@@ -33,7 +33,7 @@ describe("EventView, a ready event", () => {
     expect(screen.getByText("Phoenix Arena")).toBeOnTheScreen();
     expect(screen.getByText("Hitec City")).toBeOnTheScreen();
     expect(screen.getByText("₹1,499")).toBeOnTheScreen();
-    expect(screen.getByText(copy.from)).toBeOnTheScreen();
+    expect(screen.getByText("From")).toBeOnTheScreen();
   });
 
   it("uses the area alone when the source gave no venue name, and says Free for a free event", async () => {
@@ -50,12 +50,37 @@ describe("EventView, a ready event", () => {
     });
     expect(screen.getByText("Jubilee Hills")).toBeOnTheScreen();
     expect(screen.getByText("Free")).toBeOnTheScreen();
-    expect(screen.queryByText(copy.from)).toBeNull();
+    expect(screen.queryByText("From")).toBeNull();
+  });
+
+  it("lists the tickets in the source's words when prices depend on who you are, with no From over the lowest", async () => {
+    await draw({ detail: { status: "ready", event: eventDetailFixture({ price_min: 3499, price_max: null, tickets: TICKETS_BY_WHO }) } });
+    expect(screen.getByText("Prices differ")).toBeOnTheScreen();
+    expect(screen.queryByText("From")).toBeNull();
+    const rows = screen.getByTestId("event-tickets").children.map((row) => (typeof row === "string" ? row : row.props.accessibilityLabel));
+    expect(rows).toEqual([
+      "Early Bird Female Stag, ₹1,999",
+      "Early Bird Male Stag, ₹2,999. Sold out",
+      "Phase 1 Male Stag, ₹3,499",
+      "Couple Entry with unlimited food and drinks, ₹4,499",
+    ]);
+  });
+
+  it("lists a lone ticket only when it is sold out or not for everybody", async () => {
+    const one = (name: string, sold_out = false) => eventDetailFixture({ price_max: null, tickets: [{ name, price: 1499, sold_out }] });
+    await draw({ detail: { status: "ready", event: one("General") } });
+    expect(screen.queryByTestId("event-tickets")).toBeNull();
+    expect(screen.getByText("₹1,499")).toBeOnTheScreen();
+    await draw({ detail: { status: "ready", event: one("Couple Entry") } });
+    expect(screen.getByLabelText("Couple Entry, ₹1,499")).toBeOnTheScreen();
+    expect(screen.getByText("See tickets")).toBeOnTheScreen();
+    await draw({ detail: { status: "ready", event: one("General", true) } });
+    expect(screen.getByLabelText("General, ₹1,499. Sold out")).toBeOnTheScreen();
   });
 
   it("leaves the price out when the source gave none", async () => {
     await draw({ detail: { status: "ready", event: eventDetailFixture({ price_min: null, price_max: null }) } });
-    expect(screen.queryByText(copy.from)).toBeNull();
+    expect(screen.queryByText("From")).toBeNull();
   });
 
   it("opens the ticket page from the book button", async () => {

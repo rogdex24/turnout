@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import { BASELINE_APPLICATION_ID, migrate, STEPS, schemaVersion } from "../src/migrate.js";
 import { openDb } from "../src/utils/openDb.js";
 
@@ -104,5 +105,32 @@ test("migrate refuses a database from a newer build", () => {
   const db = openDb(":memory:");
   db.exec(`PRAGMA user_version = ${STEPS.length + 1}`);
   expect(() => migrate(db)).toThrow("schema version");
+  db.close();
+});
+
+test("step 1 gives a filled database the ticket columns and keeps its rows", () => {
+  const db = openDb(":memory:");
+  migrate(db);
+  putEvent(db, {
+    id: "old",
+    title: "Old",
+    startsAt: "2026-12-31T13:30:00.000Z",
+    venueId: null,
+    priceMin: 1999,
+    at: "2026-12-01T00:00:00.000Z",
+  });
+  // As version 0 left the file: neither column. The views are rebuilt around the change, as a deployed file would have them.
+  const views = ["event_summary", "listable_event"].map((name) => viewSql(db, name)!); // both exist after migrate
+  db.exec("DROP VIEW listable_event; DROP VIEW event_summary");
+  db.exec("ALTER TABLE event DROP COLUMN tickets; ALTER TABLE listing DROP COLUMN src_tickets");
+  for (const sql of views) db.exec(sql);
+  db.exec("PRAGMA user_version = 0");
+  migrate(db);
+  expect(schemaVersion(db)).toBe(STEPS.length);
+  expect(db.query("SELECT price_min, tickets FROM event_summary").get()).toEqual({ price_min: 1999, tickets: "[]" });
+  expect(db.query("SELECT src_price_min, src_tickets FROM listing").get()).toEqual({ src_price_min: 1999, src_tickets: "[]" });
+  expect(() => db.exec("UPDATE event SET tickets = 'Female 1999'")).toThrow("CHECK");
+  expect(() => db.exec("UPDATE listing SET src_tickets = 'Female 1999'")).toThrow("CHECK");
+  migrate(db);
   db.close();
 });

@@ -87,6 +87,22 @@ describe("priceFrom", () => {
     expect(priceFrom({ ...base, price_min: null, price_max: 800 })).toEqual({ amount: "₹800", isRange: false });
   });
 
+  it("reads the tickets when the source lists them, and an older server's answer without", () => {
+    const from = (...tickets: [string, number][]) =>
+      priceFrom({ ...base, price_min: 1, price_max: null, tickets: tickets.map(([name, price]) => ({ name, price, sold_out: false })) });
+    expect(from(["Female", 1999], ["Male", 2999])).toEqual({ amount: "Prices differ", isRange: false, words: true });
+    expect(from(["General", 799], ["VIP", 3999])).toEqual({ amount: "₹799", isRange: true });
+    expect(from(["General", 500], ["Group of 4", 1800])).toEqual({ amount: "₹500", isRange: false });
+    expect(from(["Couple entry", 4499])).toEqual({ amount: "See tickets", isRange: false, words: true });
+    const gone = [{ name: "RSVP", price: 0, sold_out: true }];
+    expect(priceFrom({ ...base, is_free: true, price_min: 0, price_max: null, tickets: gone })).toEqual({
+      amount: "Sold out",
+      isRange: false,
+      words: true,
+    });
+    expect(from()).toEqual({ amount: "₹1", isRange: false });
+  });
+
   it("reads a free show and a show with no price", () => {
     expect(priceFrom({ ...base, is_free: true, price_min: null, price_max: null })).toEqual({ amount: "Free", isRange: false });
     expect(priceFrom({ ...base, price_min: null, price_max: null })).toBeNull();

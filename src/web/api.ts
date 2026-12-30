@@ -5,6 +5,7 @@ import { AREAS } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { readCursor, readLimit, readSearch } from "./input.js";
+import { readTickets } from "./price.js";
 import {
   cursorForEvent,
   emptyFilters,
@@ -248,6 +249,7 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean)
     price_min: row.priceMin,
     price_max: null,
     currency: "INR",
+    tickets: readTickets(row.tickets),
     source: { name: row.source, url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
     image_url: row.imageUrl?.startsWith("https://") ? publicSourceUrl(row.imageUrl) : null,

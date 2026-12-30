@@ -38,6 +38,9 @@ search around 17.385,78.487 works and is a later adapter.
 - `source_slot_id`: `startsAt` date (`YYYY-MM-DD`)
 - Prices stored as District reports them (INR rupees), matching current
   Communitie/AllEvents practice in this repo
+- An event's own page lists its tickets in the JSON-LD: `offers.offers[]` with `name`, `price` and
+  `availability` (`InStock` or `SoldOut`), seen on 5 pages on 2026-12-28. A city page has one `price`, the lowest,
+  or the word "Free". So names come only from the event page, which the sync already reads.
 - Rate limit ≥ 1.1s between requests
 - Failures on individual detail URLs are logged and skipped
 

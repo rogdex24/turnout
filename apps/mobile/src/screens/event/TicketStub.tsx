@@ -1,4 +1,5 @@
 import type { ApiEventDetail } from "@turnout/contract/events";
+import { type TicketPrice, ticketPrices } from "@turnout/contract/price";
 import { colors, springs } from "@turnout/design-tokens";
 import { ArrowSquareOut, BookmarkSimple } from "phosphor-react-native";
 import { type ComponentRef, type ReactNode, useRef } from "react";
@@ -16,55 +17,75 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { event as copy } from "@/copy/event";
 import { home } from "@/copy/home";
 import { areaLabel } from "@/model/eventList";
-import { priceFrom } from "@/model/eventTime";
+import { priceFrom, ticketAmount } from "@/model/eventTime";
 import { safeWebUrl } from "@/model/externalLink";
-import { SHADOW, Tear } from "@/screens/home/EventCard";
+import { PriceFigure, SHADOW, Tear } from "@/screens/home/EventCard";
 import { fade, LIGHT } from "@/ui/fx/light";
 import { EDGE } from "@/ui/IconWell";
 import { LitToggle } from "@/ui/LitToggle";
 import { Button } from "@/ui/primitives/Button";
 import { Text } from "@/ui/primitives/Text";
-import { displayFaceStyle } from "@/ui/textScale";
 import { Section, usePlace } from "./page";
 
 const { stage } = colors.dark;
 
+/** The tickets as the source names them, in its order. */
+function Tickets({ tickets, currency }: { tickets: readonly TicketPrice[]; currency: string }) {
+  return (
+    <View className="gap-2" testID="event-tickets">
+      {tickets.map(({ name, price, sold_out }, at) => {
+        const amount = ticketAmount(price, currency);
+        return (
+          <View
+            // biome-ignore lint/suspicious/noArrayIndexKey: a name can come twice, and the rows keep the source's order
+            key={at}
+            className="flex-row items-baseline justify-between gap-3"
+            accessible
+            accessibilityLabel={copy.ticketRow(name, amount, sold_out)}
+          >
+            <Text variant="meta" className={sold_out ? "min-w-0 flex-1 text-muted" : "min-w-0 flex-1"}>
+              {name}
+            </Text>
+            <View className="items-end">
+              <Text variant="meta" tabular className={sold_out ? "font-semibold text-muted" : "font-semibold"}>
+                {amount}
+              </Text>
+              {sold_out ? (
+                <Text variant="label" className="text-muted">
+                  {copy.soldOut}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Facts({ event, alone }: { event: ApiEventDetail; alone: boolean }) {
   const price = priceFrom(event);
   const area = areaLabel(event.venue.area);
+  const tickets = event.tickets ?? [];
   return (
     <View
-      className={`flex-row items-center justify-between gap-3 rounded-t-featured bg-surface-raised px-4 pb-3 pt-4 ${alone ? "rounded-b-featured" : ""}`}
+      className={`gap-3 rounded-t-featured bg-surface-raised px-4 pb-3 pt-4 ${alone ? "rounded-b-featured" : ""}`}
       style={{ boxShadow: EDGE }}
     >
-      <View className="min-w-0 flex-1">
-        <Text variant="title" numberOfLines={2}>
-          {event.venue.name ?? area ?? home.city}
-        </Text>
-        {event.venue.name && area ? (
-          <Text variant="meta" className="text-muted">
-            {area}
+      <View className="flex-row items-center justify-between gap-3">
+        <View className="min-w-0 flex-1">
+          <Text variant="title" numberOfLines={2}>
+            {event.venue.name ?? area ?? home.city}
           </Text>
-        ) : null}
-      </View>
-      {price ? (
-        <View className="items-end" accessible accessibilityLabel={price.isRange ? `${copy.from} ${price.amount}` : price.amount}>
-          {price.isRange ? (
-            <Text variant="label" className="text-muted">
-              {copy.from}
+          {event.venue.name && area ? (
+            <Text variant="meta" className="text-muted">
+              {area}
             </Text>
           ) : null}
-          <Text
-            variant="body"
-            tabular
-            allowFontScaling={false}
-            className="font-display font-extrabold text-on-photo"
-            style={displayFaceStyle("display-numeral", 30)}
-          >
-            {price.amount}
-          </Text>
         </View>
-      ) : null}
+        {price ? <PriceFigure price={price} spoken /> : null}
+      </View>
+      {ticketPrices(tickets)?.list ? <Tickets tickets={tickets} currency={event.currency} /> : null}
     </View>
   );
 }
@@ -134,7 +155,7 @@ export interface TicketStubProps {
   onToggleSave: () => void;
 }
 
-/** The ticket stub: venue and price over a tear line, then Book (opens the browser tab) or "I'm coming", and Save until the event starts. */
+/** The ticket stub: venue, price and the tickets by name over a tear line, then Book (opens the browser tab) or "I'm coming", and Save until the event starts. */
 export function TicketStub({ event, clock, bookFoot, saved, started, bookingAnswer, rsvpAction, onBook, onToggleSave }: TicketStubProps) {
   const book = useRef<ComponentRef<typeof View>>(null);
   const onBookLayout = usePlace(book, (_top, foot) => bookFoot.set(foot));

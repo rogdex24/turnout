@@ -38,7 +38,9 @@ export const event = {
     ask: ({ title, when, venue, url }: ShareFacts) =>
       `I'm thinking of going to ${title} on ${[when, venue].filter(Boolean).join(", ")}. Want to come? No stress if not.\n${url}`,
   },
-  from: "From",
+  soldOut: "Sold out",
+  /** What a screen reader hears for one ticket. */
+  ticketRow: (name: string, amount: string, soldOut: boolean) => `${name}, ${amount}${soldOut ? ". Sold out" : ""}`,
   ticketLabel: "Ticket",
   host: (name: string) => `Hosted by ${name}`,
   hostLabel: (name: string) => `Hosted by ${name}. Opens the host's page`,
