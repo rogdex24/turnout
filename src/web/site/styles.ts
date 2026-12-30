@@ -85,6 +85,7 @@ dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--spacing-2
 dl, .facts { margin: var(--spacing-4) 0; padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
 dt { color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); padding-top: var(--spacing-1); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
+dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
 .description { white-space: pre-line; max-width: 65ch; overflow-wrap: anywhere; }
 .cover { margin: 0 0 var(--spacing-4); }
 .cover div { position: relative; overflow: hidden; aspect-ratio: 3 / 2; margin-bottom: var(--spacing-1); border-radius: var(--rounded-card); background: var(--ph-2); }
