@@ -10,6 +10,8 @@ const [hot, mid] = LIGHT;
 const { onPhoto } = colors.dark;
 /** What the sparks were drawn for. A larger stamp throws them as much further. */
 const SIZE = 72;
+/** How long the fall takes. What it reveals as it hits waits `delay` and this. */
+export const FALL_MS = 260;
 
 export interface StampProps {
   /** The tap just put it there: it comes down on the page. Otherwise it is simply there, as it is with Reduce Motion. */
@@ -44,7 +46,7 @@ export function Stamp({ fresh, size = SIZE, tilt = -14, lit = true, delay = 380,
     down.set(
       withDelay(
         delay,
-        withTiming(1, { duration: 260, easing: Easing.in(Easing.cubic) }, (finished) => {
+        withTiming(1, { duration: FALL_MS, easing: Easing.in(Easing.cubic) }, (finished) => {
           if (finished) scheduleOnRN(land);
         }),
       ),

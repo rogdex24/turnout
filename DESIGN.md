@@ -1472,7 +1472,7 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - The going-alone notes, "I'm going alone", "I went" and the reviews stand on neutral cards. A card gets a low light in the corner behind
   its badge only once what it says is true of the person ("I'm going", "I went"), or, for "How to find them", on the day of the event.
 - "I went" stamps the passport on that card: the evening's stamp falls where the badge was (The passport, below). Coming back, the card has its
-  quiet tick and nothing falls.
+  star, or a clock while the event is on, and nothing falls.
 - A name too long for the top bar runs out into the dark at its right end, with no three dots.
 - Book stands over a low light that flares under the finger. While it is out of view, further down or gone off the top, a copy is docked at the foot of the
   page, so there is always one Book in reach and never two. The docked one comes only once the page is measured. Coming from below, Book passes behind it
@@ -1494,8 +1494,8 @@ target, rank or notice, and no screen compares it with anybody.
 - It leans between 8 degrees left and 8 degrees right. The lean comes from the event, so one evening always looks the same.
 - The ink is ivory. Only the newest stamp is in the orange light, on the page and on the event it was just made for.
 - The moment is on the event page, after the server said yes and never before. The stamp comes down on the card (`stamp`), and as it hits, the
-  phone knocks once, the sparks fly, the card gives by 4 dp and a ripple leaves from it. Then the words: "In your passport. Only you see it.", and "See your
-  passport" to go there.
+  phone knocks once, the sparks fly, the card gives by 4 dp and a ripple opens from where the finger was. Then the words, which are not there while it falls: "In your passport.
+  Only you see it.", and "See your passport" to go there. It falls only for a press on that page, never for one on the review form.
 - The page is a lit page with its title. The stamps stand two to a row, newest first, each with its title under it. One alone in its row stands
   in the middle, so no place looks empty. With large text there is one to a row. From three stamps, one line above says how many evenings, kinds and parts of the city.
 - A stamp opens a sheet with the title, the host, the date with its year, "Open the event" when there is a page to open, and Remove. Remove asks once.

@@ -101,6 +101,7 @@ const PASSPORT_MAX = 500;
 /**
  * Every event the member said they went to, newest start first. It reads `event` and not only the listed ones, because these are the
  * member's own rows: a source we switch off or an event called off later takes no stamp away. `openId` follows `mergedInto`.
+ * One evening is one stamp: of rows whose events dedupe merged into one, it shows that one's, or else the first by id.
  */
 export function passportOf(db: Database, memberId: string): PassportStamp[] {
   return db
@@ -108,7 +109,11 @@ export function passportOf(db: Database, memberId: string): PassportStamp[] {
       `SELECT e.id AS eventId, e.title, o.name AS hostName, e.category, e.area, e.starts_at AS startsAt, e.time_kind AS timeKind,
               COALESCE((SELECT id FROM listable_event WHERE id = e.id), (SELECT id FROM listable_event WHERE id = e.merged_into)) AS openId
        FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN organiser o ON o.id = e.organiser_id
-       WHERE a.member_id = ? ORDER BY e.starts_at DESC, e.id LIMIT ${PASSPORT_MAX}`,
+       WHERE a.member_id = ?1 AND NOT EXISTS (
+         SELECT 1 FROM attendance b JOIN event other ON other.id = b.event_id
+         WHERE b.member_id = ?1 AND COALESCE(other.merged_into, other.id) = COALESCE(e.merged_into, e.id)
+           AND (other.merged_into IS NOT NULL, other.id) < (e.merged_into IS NOT NULL, e.id))
+       ORDER BY e.starts_at DESC, e.id LIMIT ${PASSPORT_MAX}`,
     )
     .all(memberId) as PassportStamp[];
 }
@@ -116,13 +121,19 @@ export function passportOf(db: Database, memberId: string): PassportStamp[] {
 /**
  * Forgets that the member went, and their review with it (the foreign key's cascade). False, and nothing changes, while the operator has
  * hidden or removed that review: otherwise its writer could delete it and post it again. True also when there was nothing to remove.
+ * The rows of events merged with this one go too: the passport shows them as one stamp, so none may stay behind unseen.
  */
 export function removeAttendance(db: Database, memberId: string, eventId: string): boolean {
   return db
     .transaction(() => {
-      const state = myReview(db, memberId, eventId)?.state ?? "visible";
-      if (state !== "visible") return false;
-      db.query("DELETE FROM attendance WHERE event_id = ? AND member_id = ?").run(eventId, memberId);
+      const rows = db
+        .query(
+          `SELECT a.id, r.state FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN review r ON r.attendance_id = a.id
+           WHERE a.member_id = ? AND COALESCE(e.merged_into, e.id) = (SELECT COALESCE(merged_into, id) FROM event WHERE id = ?)`,
+        )
+        .all(memberId, eventId) as { id: string; state: MyReview["state"] | null }[];
+      if (rows.some((row) => row.state !== null && row.state !== "visible")) return false;
+      for (const row of rows) db.query("DELETE FROM attendance WHERE id = ?").run(row.id);
       return true;
     })
     .immediate();

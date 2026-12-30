@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AccessibilityInfo, Animated } from "react-native";
 import * as Reanimated from "react-native-reanimated";
 import { queryKeys } from "@/api/keys";
+import { updateCachedReviews } from "@/api/reviews";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
 import { passport } from "@/copy/passport";
 import { review as copy } from "@/copy/review";
@@ -119,6 +120,33 @@ describe("the stamp", () => {
     expect(screen.getByText(passport.fresh.line)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("review-passport"));
     expect(mockPush).toHaveBeenCalledWith("/passport");
+  });
+
+  it("brings its words up as it hits, and at once with Reduce Motion", async () => {
+    const timing = jest.spyOn(Animated, "timing");
+    const words = () => timing.mock.calls.map(([, config]) => config.delay).filter((delay) => delay !== undefined);
+    const view = (action: "iWent" | "write") => (
+      <ReviewActionView action={action} onIWent={() => undefined} passport={{ event: EVENT, onOpen: () => undefined }} />
+    );
+    const { unmount } = await render(view("iWent"));
+    await screen.rerender(view("write"));
+    expect(words()).toContain(440);
+    await unmount();
+    timing.mockClear();
+    jest.spyOn(Reanimated, "useReducedMotion").mockReturnValue(true);
+    await render(view("iWent"));
+    await screen.rerender(view("write"));
+    expect(screen.getByTestId("review-stamp-words")).toBeOnTheScreen();
+    expect(words()).not.toContain(440);
+  });
+
+  it("does not fall when the yes came from somewhere else, such as the review form on top of this page", async () => {
+    const app = await open(routes({ status: 204, text: "", retryAfter: null }));
+    await screen.findByLabelText(copy.action.iWent);
+    await act(() => updateCachedReviews(app.queryClient, "ev-1", (reviews) => ({ ...reviews, attended: true })));
+    expect(await screen.findByLabelText(copy.action.write)).toBeOnTheScreen();
+    expect(screen.queryByTestId("review-stamp", HIDDEN)).toBeNull();
+    expect(moments.stamped).not.toHaveBeenCalled();
   });
 
   it("is simply there with Reduce Motion, with no knock", async () => {

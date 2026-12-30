@@ -5,7 +5,14 @@ import { useRouter } from "expo-router";
 import { Clock, Star } from "phosphor-react-native";
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { attendMutation, eventReviewsQuery } from "@/api/reviews";
 import { passport } from "@/copy/passport";
 import { review as copy } from "@/copy/review";
@@ -13,6 +20,7 @@ import { type ReviewAction as Action, reviewAction } from "@/model/reviewAction"
 import { useApi } from "@/providers/hooks";
 import { Section, useWash } from "@/screens/event/page";
 import { EveningStamp } from "@/ui/EveningStamp";
+import { FALL_MS } from "@/ui/fx/Stamp";
 import { useTurned } from "@/ui/fx/useTurned";
 import { LitBadge } from "@/ui/LitBadge";
 import { LitCard } from "@/ui/LitCard";
@@ -34,7 +42,7 @@ export interface ReviewActionViewProps {
   onIWent: () => void;
   /** Left out where only "I went" is offered, on the review form. */
   onWrite?: () => void;
-  /** The event page only: the stamp that comes down when they say they went, and the way to the passport. */
+  /** The event page only, once they pressed "I went" on it: the stamp that comes down, and the way to the passport. */
   passport?: { event: StampedEvent; onOpen: () => void };
 }
 
@@ -54,6 +62,8 @@ export function ReviewActionView(props: ReviewActionViewProps) {
 
 /** How far the card goes down under the stamp, in dp. */
 const GIVE = 4;
+/** The stamp waits this long, so the card has faded in and there is something to land on. */
+const FALL_AFTER = 180;
 
 /** `went`: the person said so a moment ago, so the card lights up and the stamp comes down on it. */
 function ReviewSlot({
@@ -116,6 +126,7 @@ function ReviewSlot({
 
 /** The stamp of this evening coming down on the card. As it hits, the phone knocks, the card gives and the light goes out over the page. */
 function Stamped({ event, onOpen, onLand }: { event: StampedEvent; onOpen: () => void; onLand: () => void }) {
+  const still = useReducedMotion();
   const [landed, setLanded] = useState(false);
   useWash(landed);
   useEffect(() => AccessibilityInfo.announceForAccessibility(passport.fresh.stamped), []);
@@ -125,8 +136,7 @@ function Stamped({ event, onOpen, onLand }: { event: StampedEvent; onOpen: () =>
       <EveningStamp
         fresh
         lit
-        // The card has faded in by then, so there is something to land on.
-        delay={180}
+        delay={FALL_AFTER}
         eventId={event.id}
         category={event.category}
         area={event.venue.area}
@@ -138,10 +148,13 @@ function Stamped({ event, onOpen, onLand }: { event: StampedEvent; onOpen: () =>
         }}
         testID="review-stamp"
       />
-      <Text variant="body" className="mt-3 text-center">
-        {passport.fresh.line}
-      </Text>
-      <TextButton title={passport.fresh.see} onPress={onOpen} testID="review-passport" />
+      {/* The words keep their place from the start and come up as the stamp hits. */}
+      <FadeIn className="items-center" delay={still ? 0 : FALL_AFTER + FALL_MS} testID="review-stamp-words">
+        <Text variant="body" className="mt-3 text-center">
+          {passport.fresh.line}
+        </Text>
+        <TextButton title={passport.fresh.see} onPress={onOpen} testID="review-passport" />
+      </FadeIn>
     </View>
   );
 }
@@ -165,7 +178,9 @@ export function ReviewAction({ event }: { event: StampedEvent }) {
       failed={attend.isError}
       onIWent={() => attend.mutate(undefined, { onError: () => moments.error() })}
       onWrite={() => router.push(`/event/${encodeURIComponent(eventId)}/review`)}
-      passport={{ event, onOpen: () => router.push("/passport") }}
+      // Only for a press on this page. The review form on top of it, another phone or a late read can also turn `attended` true, and then
+      // nobody is looking here. Pending counts: the reviews take the server's yes a moment before the mutation is done.
+      passport={attend.isPending || attend.isSuccess ? { event, onOpen: () => router.push("/passport") } : undefined}
     />
   );
 }

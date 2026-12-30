@@ -293,6 +293,30 @@ describe("the passport", () => {
     expect(await mine.passport()).toEqual([]);
   });
 
+  test("events merged into one are one stamp, and removing it forgets every row behind it", async () => {
+    const { t, mine, theirs } = await world();
+    const merge = (id: string) => t.db.query("UPDATE event SET state = 'delisted', merged_into = 'ev-into' WHERE id = ?").run(id);
+    for (const id of ["ev-into", "ev-third"]) seedShow(t.db, { id, startsAt: "2026-10-26T13:00:00.000Z" });
+    for (const id of ["ev-past", "ev-third"]) {
+      await mine.attend(id);
+      await theirs.attend(id);
+    }
+    await mine.review("ev-past");
+    for (const id of ["ev-past", "ev-third"]) merge(id);
+    expect((await mine.passport()).map((s) => [s.eventId, s.openId])).toEqual([["ev-past", "ev-into"]]);
+    await mine.attend("ev-into");
+    expect((await mine.passport()).map((s) => s.eventId)).toEqual(["ev-into"]);
+
+    t.db.exec("UPDATE review SET state = 'removed'");
+    expect((await mine.remove("ev-into")).status).toBe(403);
+    expect(await mine.passport()).toHaveLength(1);
+    t.db.exec("UPDATE review SET state = 'visible'");
+    expect((await mine.remove("ev-into")).status).toBe(204);
+    expect(await mine.passport()).toEqual([]);
+    expect(t.db.query("SELECT COUNT(*) AS n FROM attendance").get()).toEqual({ n: 2 });
+    expect(await theirs.passport()).toHaveLength(1);
+  });
+
   test("removing takes a visible review with it, twice is fine, and the member can say they went again", async () => {
     const { t, mine, theirs } = await world();
     for (const who of [mine, theirs]) await who.attend("ev-past");
