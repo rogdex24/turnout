@@ -84,7 +84,12 @@ describe("the event page", () => {
     const read = async (id: string) => {
       const html = await get(db, `/e/${id}`).text();
       const jsonLd = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]!);
-      return { id, over: html.includes("This event is over."), offers: "offers" in jsonLd, map: html.includes("/map?event=") };
+      return {
+        id,
+        over: html.includes('<div class="essentials"><p>This event is over.</p>'),
+        offers: "offers" in jsonLd,
+        map: html.includes("/map?event="),
+      };
     };
     for (const id of ["over", "no-end"]) expect(await read(id)).toEqual({ id, over: true, offers: false, map: false });
     for (const id of ["late", "bad-end", "on", "today", "next"])

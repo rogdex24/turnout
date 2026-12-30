@@ -88,7 +88,9 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
 dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
 .description { white-space: pre-line; max-width: 65ch; overflow-wrap: anywhere; }
 .cover { margin: 0 0 var(--spacing-4); }
-.cover div { position: relative; overflow: hidden; aspect-ratio: 3 / 2; margin-bottom: var(--spacing-1); border-radius: var(--rounded-card); background: var(--ph-2); }
+.cover div { position: relative; overflow: hidden; width: 100%; aspect-ratio: 3 / 2; margin-bottom: var(--spacing-1); border-radius: var(--rounded-card); background: var(--ph-2); }
+/* A laptop is wide and low: at its full height the picture would push the button out of the first screen. */
+@media (min-width: ${LAYOUT.phoneBelow}px) { .cover div { max-height: 40vh; } }
 .essentials { display: grid; gap: var(--spacing-1); margin: var(--spacing-3) 0 var(--spacing-4); overflow-wrap: anywhere; }
 .essentials p { margin: 0; font-variant-numeric: tabular-nums; }
 /* On the baseline of the price beside it, which is larger. */
@@ -154,7 +156,7 @@ dl.sent { grid-template-columns: 1fr; gap: var(--spacing-4); overflow-wrap: anyw
 @media (max-width: ${LAYOUT.phoneBelow - 1}px) {
   .way { flex: 1 0 100%; }
   .way .button { width: 100%; }
-  .way ~ .button { flex: 1; padding: 0 var(--spacing-2); white-space: nowrap; }
+  .going > .button { flex: 1; padding: 0 var(--spacing-2); white-space: nowrap; }
   @supports (animation-timeline: view()) {
   .docks { height: var(--button-primary-height); view-timeline: --way; }
   .docks > div { animation: dock step-end both; animation-timeline: --way; animation-range: exit 0% exit 100%; }

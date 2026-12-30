@@ -29,12 +29,13 @@ const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
 /** The day and time an event page prints, and the day alone when the source gave no time. */
 export const whenWords = (row: EventCard): string => (row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt));
 
-/** What decides whether somebody goes: the day, the place and the price, in that order. */
-function Essentials({ row, children }: { row: EventCard; children?: ReactNode }) {
+/** What decides whether somebody goes: that it is off or over, then the day, the place and the price, in that order. */
+function Essentials({ row, status, children }: { row: EventCard; status?: string | null; children?: ReactNode }) {
   const area = row.area === "other" ? null : areaLabel(row.area);
   const venue = row.venueName ?? "Venue not listed";
   return (
     <div className="essentials">
+      {status ? <p>{status}</p> : null}
       <p>{whenWords(row)}</p>
       <p>
         {venue}
@@ -153,8 +154,7 @@ export function Detail({
       {invite ?? <AllEvents />}
       {photo ? <Cover src={photo} credit={chat ? `Details from the host's ${HOST_APP_NAMES[chat]}` : listing} /> : null}
       <h1 className="headline">{row.title}</h1>
-      {over ? <p className="lede">This event is over.</p> : null}
-      <Essentials row={row}>
+      <Essentials row={row} status={over ? "This event is over." : null}>
         <p>
           {price ?? <span className="meta">Price not listed</span>}
           <span className="meta">
@@ -170,7 +170,7 @@ export function Detail({
           </a>
         ) : null
       ) : (
-        <div className="actions">
+        <div className="actions going">
           {sourceUrl ? (
             <div className={invite ? "way" : "way docks"}>
               <div>
@@ -258,8 +258,7 @@ export function CalledOff({ row }: { row: EventCard }) {
     <>
       <Header />
       <h1 className="headline">{row.title}</h1>
-      <p className="lede">Called off. This event is not happening.</p>
-      <Essentials row={row} />
+      <Essentials row={row} status="Called off. This event is not happening." />
       <p className="actions">
         <WayOn />
       </p>

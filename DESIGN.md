@@ -973,18 +973,19 @@ in `card-meta`. A 36 px round close button (an X on **surface-glass**, e1, with 
 with the Users glyph, and under it, `spacing.2` (8) down, one `lede` line: "Meet 3 to 5 others with tickets at a cafe nearby, an
 hour before." It links to `https://go.<host>/e/<id>/go?src=web`, so a phone with the app opens the app and any other browser
 lands on the fallback page below. The block renders only on an event that group rules accept now (see `groupEligibility`) and
-only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. "View source" stays
-the one primary button.
+only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. The way in
+("Book on Luma") stays the one primary button.
 
 **Event page** (`/e/<id>`): the app's event page in the site's simpler form, where a stranger decides to go or not. One picture, three facts, one
 button, then calm detail. No script and no light. From the top:
 - "All events", a `link`. On an invite it stands at the end, because the invite and its button come first and the picture follows them.
-- The picture, 3 to 2, `rounded.card`, cropped to fill, over placeholder step 2, which is all that shows when it fails. Under it, in `meta`, the app's
-  credit: "Listing and photo from Luma", or "Details from the host's WhatsApp". With no picture the page starts with the title.
+- The picture, 3 to 2, `rounded.card`, cropped to fill, over placeholder step 2, which is all that shows when it fails. From 720 px up it is at most 40% of the
+  window's height (40vh) and keeps its width, so the button is in the first screen of a laptop too. Under it, in `meta`, the app's credit: "Listing and photo from Luma", or "Details from the host's WhatsApp". With no picture the page starts with the title.
 - The title in `display`. Then the day and time, the venue with its area, and the price, each one line in `title` and **ink**. The street address stands under the
   venue in `meta`, and the kind of event beside the price. A price nobody gave is "Price not listed" in `meta`.
 - The way in: the one primary button says what happens, "Book on Luma" or "Message the host on WhatsApp". The name is the credit's, written as the
-  site writes itself. Then "Add to calendar" and "Show on the map", secondary. Under 720 px the first fills the width and the two share the next line.
+  site writes itself. Then "Add to calendar" and "Show on the map", secondary. Under 720 px the first fills the width and the two share the next line, which is
+  the only one when there is no link.
 - Under 720 px, once that button has left the top of the screen, it stands at the foot over **bg** with a **line** hairline. It is the same link, moved by a scroll-driven
   rule, so a screen reader meets it once, and the page ends that much lower. A browser without `animation-timeline` leaves it where it is. An invite has none.
 - "Tickets", then "What to expect" (the host, how it repeats and the newcomer rows, as a facts list), "Getting home", "About" with its line breaks,
@@ -992,13 +993,13 @@ button, then calm detail. No script and no light. From the top:
 - What else is on: up to three rows of the listing, "More from <host>" with the host's next dates, or else "Also that evening" ("Also that day" for one that starts before
   5 pm) with events in the same area or of the same kind. One row for each series, and only what is still to come.
 
-**Past event** (event page `/e/<id>`): the page stays, for its reviews. A `lede` line under the title says "This event is over."
-The page offers no ticket: its JSON-LD has no `offers`. There is no button. A `link` "See where it was listed, on Luma" is the credit to the source, and a
-tap on it is not counted as a booking.
+**Past event** (event page `/e/<id>`): the page stays, for its reviews. "This event is over." is the first of the lines under the
+title, in `title` and **ink** like the day after it, because the day has no year. The page offers no ticket: its JSON-LD has no `offers`.
+There is no button. A `link` "See where it was listed, on Luma" is the credit to the source, and a tap on it is not counted as a booking.
 
-**Called off** (event page `/e/<id>`): a `lede` line under the title says "Called off. This event is not happening." The page keeps the
-date and the place, and has one secondary button, "See all events". Everything else is gone. Its JSON-LD says
-`EventCancelled` and has no `offers`. No red, as everywhere.
+**Called off** (event page `/e/<id>`): "Called off. This event is not happening." is the first of the lines under the title, in `title` and
+**ink**, so nobody reads the day before it. The page keeps the date and the place, and has one secondary button, "See all events".
+Everything else is gone. Its JSON-LD says `EventCancelled` and has no `offers`. No red, as everywhere.
 
 **Not found** (any address with nothing behind it): "This page isn't here" in `display`, one line in body, and "See all events".
 

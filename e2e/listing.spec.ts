@@ -153,6 +153,20 @@ test("the event page offers the source, the calendar and the map, and the map op
   await expect(page.locator("li.row.open")).toBeVisible();
 });
 
+for (const height of [720, 800])
+  test(`the way in is in the first screen of a laptop ${height} high, under the picture and a title of two lines`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto("/e/e1");
+    await page.locator("h1").evaluate((h1) => {
+      h1.textContent = "Jazz night with a quintet that plays until late in the old hall";
+    });
+    expect((await page.locator("h1").boundingBox())!.height).toBeGreaterThan(60);
+    await expect(page.locator(".cover img")).toBeInViewport({ ratio: 1 });
+    // Lower, and still as wide as the page's column.
+    expect((await page.locator(".cover img").boundingBox())!.width).toBe((await page.locator("dl, .facts").first().boundingBox())!.width);
+    await expect(page.getByRole("link", { name: "Book on Communitie" })).toBeInViewport({ ratio: 1 });
+  });
+
 test.describe("the event page on a phone, with JavaScript off", () => {
   test.use({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
 
@@ -177,6 +191,15 @@ test.describe("the event page on a phone, with JavaScript off", () => {
     expect((await book.boundingBox())!.width).toBe(width);
     const foot = (await page.getByRole("link", { name: /^List your event/ }).boundingBox())!;
     expect(foot.y + foot.height).toBeLessThan((await book.boundingBox())!.y);
+  });
+
+  test("with no link, the calendar and the map still share one full line", async ({ page }) => {
+    await page.goto("/e/e1");
+    await page.locator(".way").evaluate((way) => way.remove());
+    const calendar = (await page.getByRole("link", { name: "Add to calendar" }).boundingBox())!;
+    const map = (await page.getByRole("link", { name: "Show on the map" }).boundingBox())!;
+    expect(map.y).toBe(calendar.y);
+    expect([calendar.x, Math.round(map.x + map.width)]).toEqual([16, 374]);
   });
 
   test("nothing scrolls sideways at 320", async ({ page }) => {
