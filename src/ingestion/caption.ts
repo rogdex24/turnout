@@ -63,7 +63,8 @@ const WEEKDAY = "(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:s|nesday)?|thu(
 /** A day number, and not the hour of "5 PM", "5:30" or "4 to 6 PM". */
 const NUMBER = "\\d{1,2}(?:st|nd|rd|th)?(?![\\w:]|\\.\\d|\\s*(?:am|pm|a\\.m|p\\.m|noon)\\b)";
 const DAY = `${NUMBER}(?<=[a-z]|\\d(?!\\s*(?:-|–|—|to)\\s*\\d{1,2}(?:[:.]\\d\\d)?\\s*(?:am|pm)\\b))`;
-const MORE_DAYS = `(?:\\s*(?:-|–|—|to|&|and|,|/)\\s*${DAY})*`;
+// At most 30 more: a month has no more days, and without an end a page of "1/1/1/" takes seconds to read.
+const MORE_DAYS = `(?:\\s*(?:-|–|—|to|&|and|,|/)\\s*${DAY}){0,30}`;
 const YEAR = "(?:[\\s,]*(20\\d\\d|'\\d\\d)(?!\\d))?";
 const DATE = new RegExp(
   `\\b(${DAY}${MORE_DAYS})(?:\\s+of)?[\\s,-]*(${MONTH})${YEAR}|\\b(${MONTH})[\\s,-]*(${NUMBER}${MORE_DAYS})${YEAR}|\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](20\\d\\d|\\d\\d)\\b`,
