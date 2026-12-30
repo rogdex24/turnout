@@ -202,6 +202,8 @@ function withAnalytics(response: Response, analytics: WebAnalytics | undefined):
 export function siteResponse(db: Database, request: Request, now: NowFn = () => new Date(), options: SiteOptions = {}): Response {
   try {
     const url = new URL(request.url);
+    // The proxy ends TLS, so a page it served over https reaches us as http, and every address we print would say so.
+    if (request.headers.get("x-forwarded-proto") === "https") url.protocol = "https:";
     // Validate encoding even on a path that no route matches.
     decodeURIComponent(url.pathname);
     decodeURIComponent(url.search);

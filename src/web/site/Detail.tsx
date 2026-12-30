@@ -18,6 +18,9 @@ const Glyph = ({ as: Icon }: { as: typeof MapIcon }) => (
   <Icon className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
 );
 
+/** The day and time an event page prints, and the day alone when the source gave no time. */
+export const whenWords = (row: EventCard): string => (row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt));
+
 /**
  * /e/<id>: what, when, where and price, who hosts it and what a newcomer should expect, with the way out to the source and to the
  * calendar. Only listing-eligible events get one.
@@ -39,7 +42,6 @@ export function Detail({
 }) {
   const sourceUrl = publicSourceUrl(row.sourceUrl);
   const chat = hostApp(sourceUrl);
-  const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = priceWords(row) ?? "Price TBA";
   const tickets = readTickets(row.tickets);
   return (
@@ -53,7 +55,7 @@ export function Detail({
       {over ? <p className="lede">This event is over.</p> : null}
       <dl>
         <dt>When</dt>
-        <dd>{when}</dd>
+        <dd>{whenWords(row)}</dd>
         <dt>Where</dt>
         <dd>
           {row.venueName ?? "Venue TBA"}
@@ -157,7 +159,7 @@ export function CalledOff({ row }: { row: EventCard }) {
       <p className="lede">Called off. This event is not happening.</p>
       <dl>
         <dt>When</dt>
-        <dd>{row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt)}</dd>
+        <dd>{whenWords(row)}</dd>
         <dt>Where</dt>
         <dd>{row.venueName ?? "Venue TBA"}</dd>
       </dl>
