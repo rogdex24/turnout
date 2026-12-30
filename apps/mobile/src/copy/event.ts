@@ -41,7 +41,7 @@ export const event = {
     invite: (to: string, facts: ShareFacts, link: string): string => `${to}, ${event.send.ask({ ...facts, url: `Your invite: ${link}` })}`,
     name: "Their first name",
     nameHint: "Optional. Puts their name on an invite.",
-    nameKept: "Your first names go in the link. We don't see or keep them.",
+    nameKept: "Their name goes in the link, with yours if we have it. The link doesn't send either to us.",
     nameRefused: "Letters only, please.",
     seeInvite: "See the invite",
   },

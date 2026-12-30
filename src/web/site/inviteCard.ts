@@ -53,7 +53,11 @@ export function inviteCss(): string {
   if (cached) return cached;
   const token = (name: string) => readDesignFront().colors[`app-${name}`]!; // the app's colors are always in DESIGN.md
   const [hot, mid, deep, ground, stage, ink] = ["light-hot", "light-mid", "light-deep", "stage-raised", "stage", "on-photo"].map(token);
-  const fade = (color: string | undefined, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+  // The alpha is written into the hex: a browser with no color-mix() would drop every background of the card.
+  const fade = (color: string | undefined, pct: number) =>
+    `${color}${Math.round(pct * 2.55)
+      .toString(16)
+      .padStart(2, "0")}`;
   cached = `.invite { --w: min(72vw, ${WIDTH}px); display: grid; justify-items: center; gap: var(--spacing-3); margin: var(--spacing-3) 0 var(--spacing-8); text-align: center; }
 .invite > p { max-width: 42ch; margin: 0; text-wrap: balance; }
 .invite > .button { position: relative; }

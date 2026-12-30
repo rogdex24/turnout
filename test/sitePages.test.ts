@@ -5,6 +5,7 @@ import { putEvent } from "../src/ingestion/putEvent.js";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { siteResponse } from "../src/web/index.js";
+import { inviteCss } from "../src/web/site/inviteCard.js";
 import { listHref, mapHref } from "../src/web/viewLinks.js";
 import { communitieItems, memoryDb } from "./helpers.js";
 
@@ -257,6 +258,12 @@ describe("what a chat shows for a link", () => {
       expect(await get("/i/quiz-night")).toBe(html);
       expect((await get("/sitemap.xml")) + (await get("/robots.txt"))).not.toContain("/i/");
       db.close();
+    });
+
+    test("draws its card with colors every phone can read", () => {
+      const css = inviteCss();
+      expect(css).not.toMatch(/color-mix|undefined/);
+      for (const [hex] of css.matchAll(/#[0-9a-z]+/g)) expect(hex).toMatch(/^#([0-9a-f]{6}|[0-9a-f]{8})$/);
     });
 
     test("counts as a view of the event", () => {
