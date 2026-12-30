@@ -33,11 +33,16 @@ const ACCOUNT = "SELECT name, last_read_at AS lastReadAt, last_failure AS lastFa
 
 export const instagramAccounts = (db: Database) => db.query(`${ACCOUNT} ORDER BY name`).all() as InstagramAccount[];
 
-/** Adds the names and profile links in a pasted text. What is neither, such as a link to a post, comes back in `bad`. */
+/**
+ * Adds the names and profile links in a pasted text. What is neither, such as a link to a post, comes back in `bad`. `unread` is every
+ * name in it that has never been read, so pasting a list again goes on where a stopped read ended.
+ */
 export function addAccounts(db: Database, pasted: string, now: Date) {
   const added: string[] = [];
   const known: string[] = [];
   const bad: string[] = [];
+  const unread: string[] = [];
+  const neverRead = db.query("SELECT 1 FROM instagram_account WHERE name = ? AND last_read_at IS NULL");
   const insert = db.query("INSERT INTO instagram_account (name, added_at) VALUES (?, ?) ON CONFLICT(name) DO NOTHING");
   db.transaction(() => {
     for (const typed of new Set(pasted.split(/[\s,;]+/).filter(Boolean))) {
@@ -46,11 +51,20 @@ export function addAccounts(db: Database, pasted: string, now: Date) {
       const name = isPost ? null : normalizeHandle("instagram", typed);
       if (name === null) bad.push(typed);
       else if (insert.run(name, now.toISOString()).changes > 0) added.push(name);
-      else if (!added.includes(name)) known.push(name);
+      else if (!added.includes(name) && !known.includes(name)) known.push(name);
     }
+    unread.push(...[...added, ...known].filter((name) => neverRead.get(name) !== null));
   }).immediate();
-  return { added, known, bad };
+  return { added, known, bad, unread };
 }
+
+/** How many accounts nothing was read from for two days, though none has a failure of its own: the daily run was stopped, or is off. */
+export const countStaleAccounts = (db: Database, now: Date): number =>
+  (
+    db
+      .query("SELECT count(*) AS n FROM instagram_account WHERE last_failure IS NULL AND coalesce(last_read_at, added_at) <= ?")
+      .get(new Date(now.getTime() - 2 * DAY_MS).toISOString()) as { n: number }
+  ).n;
 
 export const removeAccount = (db: Database, name: string): boolean =>
   db.query("DELETE FROM instagram_account WHERE name = ?").run(name).changes > 0;
@@ -173,32 +187,30 @@ async function fetchPosts(reader: Reader, name: string): Promise<{ ok: true; pos
 const bare = (caption: string) => caption.replace(/\s+/g, "");
 const dayNumber = (instant: string) => Date.parse(istCalendarDate(new Date(instant))) / DAY_MS;
 
-/** The host said the same before, for the same days. "This Saturday" a week later is another day. */
+/** The host said the same before, for every day still to come. "This Saturday" a week later is another day. */
 function isRepeat(db: Database, post: InstagramPost, days: string[]): boolean {
   const text = bare(post.caption);
   return postsByHandle(db, post.owner).some((held) => {
     if (bare(held.caption) !== text) return false;
-    const heldDays = readCaption(held.caption, held.postedAt).dates.map((date) => date.day);
     // With no day to compare, the same words within a week are one announcement.
-    if (days.length === 0 && heldDays.length === 0) return Math.abs(dayNumber(post.postedAt) - dayNumber(held.postedAt)) < 7;
-    return days.join() === heldDays.join();
+    if (days.length === 0) return Math.abs(dayNumber(post.postedAt) - dayNumber(held.postedAt)) < 7;
+    const { dates, doubt } = readCaption(held.caption, held.postedAt);
+    // Said again after its first date, a series gives only the days that are left.
+    return days.every((day) => day === doubt?.until || dates.some((date) => date.day === day));
   });
 }
 
 /** Queues a post that announces a day to come, or that may. A post left out is not stored: the next read decides again. */
 function takePost(db: Database, post: InstagramPost, now: Date): "queued" | "known" | "repeats" | "skipped" {
   if (hasPost(db, post.url)) return "known";
-  const { dates, dayInDoubt } = readCaption(post.caption, post.postedAt);
+  const { dates, doubt } = readCaption(post.caption, post.postedAt);
+  const days = dates.filter((date) => !isOver(date, now)).map((date) => date.day);
   const isRecent = now.getTime() - Date.parse(post.postedAt) <= DOUBT_DAYS * DAY_MS;
-  if (!dates.some((date) => !isOver(date, now)) && !(dayInDoubt && isRecent)) return "skipped";
-  if (
-    isRepeat(
-      db,
-      post,
-      dates.map((date) => date.day),
-    )
-  )
-    return "repeats";
+  const until = doubt?.until ?? null;
+  const mayCome = doubt !== null && isRecent && (until === null || !isOver({ day: until, startsAt: null }, now));
+  if (days.length === 0 && !mayCome) return "skipped";
+  if (mayCome && until !== null) days.push(until);
+  if (isRepeat(db, post, days)) return "repeats";
   addPost(db, { ...post, host: post.owner }, now);
   return "queued";
 }

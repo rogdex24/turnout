@@ -363,8 +363,9 @@ Roughly 40 accounts across: cafes running open mics, comedy producers, flea
 market and pop-up organisers, run and cycling clubs, indie music promoters,
 board game and chess collectives, book clubs, art spaces, and the established
 Hyderabad city pages. The operator keeps the list on the admin's To review page
-(`instagram_account`), which shows when each was last read and why a read failed,
-so a silently dead account is visible rather than invisible.
+(`instagram_account`), which shows when each was last read, why its own read failed, and
+how many were not read for two days, so a silently dead account or a stopped daily
+run is visible rather than invisible.
 
 ### 6.1 Junk filter (applies to Tier A HTML sources)
 Reject before storage when any of these hold:

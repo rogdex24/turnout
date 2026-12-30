@@ -5,7 +5,7 @@ import { z } from "zod";
 import { classify } from "../catalog/category.js";
 import { normalizeTitle, TITLE_THRESHOLD, titleSimilarity, venueSimilarity } from "../catalog/dedupe.js";
 import { isOver, readCaption } from "../ingestion/caption.js";
-import { addAccounts, instagramAccounts, type Reader, readAccount, removeAccount } from "../ingestion/instagram.js";
+import { addAccounts, countStaleAccounts, instagramAccounts, type Reader, readAccount, removeAccount } from "../ingestion/instagram.js";
 import {
   addPost,
   decidedPosts,
@@ -200,7 +200,7 @@ export function reopenPostAction(db: Database, id: string, now: Date) {
 
 // ---- the Instagram accounts we read ----
 
-export const listAccounts = (db: Database) => ({ accounts: instagramAccounts(db) });
+export const listAccounts = (db: Database, now: Date) => ({ accounts: instagramAccounts(db), stale: countStaleAccounts(db, now) });
 
 const accountsBody = z.strictObject({ names: z.string().trim().min(1).max(10_000) });
 

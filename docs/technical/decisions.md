@@ -1565,11 +1565,13 @@ The owner chose Treg knowing the two risks below.
   caption, moment). The list, the rules, the timer and the page stay. There is no provider interface, because there is one provider.
 - **What it costs.** One call per account a day, about $0.0009 each and 1.5 seconds, measured on 29 December 2026. A name that does not exist costs nothing. An
   account read in the last 20 hours is not read again by the daily run. A timeout is not tried again, because Treg may have charged for it.
-- **Which posts wait.** One that announces a day that is not over. Also one whose day the rules could not settle (a wrong weekday, a month
-  alone, several days that have begun) when it is at most 14 days old, because a person can tell and a missed evening is silent. The rest is
+- **Which posts wait.** One that announces a day that is not over. Also one whose day the rules could not settle, when it is at most 14 days
+  old and the last day it can mean is not over, because a person can tell and a missed evening is silent. That is a wrong weekday, a month
+  alone, several days that have begun, a day beside words such as "register" or "offer", and, on a line with a time, a loose day such as
+  "on Sunday", "this weekend", "New Year's Eve" or "03/01". The rest is
   counted, not stored, so a better caption reader finds it on the next read, as long as it is among the 12 posts of an answer.
 - **The same words again.** Hosts repost a caption word for word several times a week. The same words for the same days wait once, whatever a
-  person decided about the first. "This Saturday" a week later is another day, so it waits again. When the words give no day at all, they are
+  person decided about the first. Only the days still to come are compared, so a series does not come back after each of its dates. "This Saturday" a week later is another day, so it waits again. When the words give no day at all, they are
   one announcement for a week.
 - **A post made with another account is kept under its owner.** The owner wrote the words, the link opens the owner's post, and the answer is the same
   whichever of the two accounts we read first. The operator can correct the host in the form.
@@ -1577,4 +1579,5 @@ The owner chose Treg knowing the two risks below.
   operator would have pasted. No picture, count or raw answer. A caption often holds a host's phone number, and it reaches only the admin.
 
 Left out: pictures, posters and video, a model, a second provider, cost tracking, a schedule per account, finding hosts by itself, notices, and deleting
-old posts. A post that only says "every Sunday" names no day, so it is left out and has to be pasted.
+old posts. A post that only says "every Sunday" names no day, so it is left out and has to be pasted. So is one that says "Sunday" or "this weekend"
+with no time on that line.

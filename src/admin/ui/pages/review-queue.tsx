@@ -364,11 +364,14 @@ function Accounts({ found }: { found: () => void }) {
   const add = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      const { added, known, bad } = await request<AddAccountsResponse>("/api/instagram-accounts", { method: "POST", body: { names } });
+      const { added, known, bad, unread } = await request<AddAccountsResponse>("/api/instagram-accounts", {
+        method: "POST",
+        body: { names },
+      });
       // What was not taken stays in the field, to be corrected.
       setNames(bad.join("\n"));
       reload();
-      await read(added, [
+      await read(unread, [
         ...(added.length > 0 ? [`Added ${added.join(", ")}.`] : []),
         ...(known.length > 0 ? [`On the list already: ${known.join(", ")}.`] : []),
         ...(bad.length > 0 ? [`Not an account name or a profile link: ${bad.join(", ")}.`] : []),
@@ -381,6 +384,7 @@ function Accounts({ found }: { found: () => void }) {
       <summary className="cursor-pointer text-muted-foreground">
         Instagram accounts we read{data && `: ${data.accounts.length}`}
         {failing > 0 && <span className="text-destructive">, {failing} could not be read</span>}
+        {data !== undefined && data.stale > 0 && <span className="text-destructive">, {data.stale} not read for 2 days</span>}
       </summary>
       <div className="mt-3 grid gap-3">
         <form className="grid gap-2" onSubmit={add}>

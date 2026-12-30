@@ -78,7 +78,8 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
 
 ## Hosts' Instagram posts are not read
 
-The admin's To review page says when each account was last read and why a read failed. `journalctl -u turnout-posts` has one line per account
+The admin's To review page says when each account was last read, and why that account's own read failed. A refusal by Treg stops the whole run
+and is on no account: the page then says "N not read for 2 days", and the reason is only in the journal and in the answer to Read now. `journalctl -u turnout-posts` has one line per account
 and a total. `systemctl start turnout-posts` runs it again and reads only the accounts that were not read in the last 20 hours.
 
 - "TREG_TOKEN is not set": add it to `/etc/turnout/production.env` and restart `turnout-admin`.

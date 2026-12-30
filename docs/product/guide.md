@@ -80,8 +80,10 @@ The page also fills itself. Open "Instagram accounts we read", paste the names o
 
 - Check first that the account is in Hyderabad. Three of the first eleven names we were given were not.
 - A post waits when it announces a day to come, or when it is new and its day is in doubt. The same words for the same days wait once. The rest is left out, and the page says how many.
-- It reads the caption and never the flyer. A post whose date is only in the picture is left out, and so is one that only says "every Sunday". Paste those.
+- It reads the caption and never the flyer. A post whose date is only in the picture is left out, and so is one that only says "every Sunday", or "this weekend" with no time beside it. Paste those.
 - A red line under an account says why it could not be read. Most often the host changed the name.
+- "Not read for 2 days" in red beside the title means that the daily reading has stopped. Open it and press Read now on one account: the answer says why.
+- When Add and read stops halfway, paste the same names again. It reads the ones that were never read.
 - A caption can hold a host's phone number. It is shown on this page only, and nothing of it is public.
 - The posts come through a paid service that collects them against Meta's terms, and it can stop any day. Pasting always works.
 

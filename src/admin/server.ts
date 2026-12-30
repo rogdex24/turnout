@@ -181,7 +181,7 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/posts\/([^/]+)\/done$/, (c, _r, _u, [id]) => json(finishPostAction(c.write, id, clock(c)()))],
   ["POST", /^\/api\/posts\/([^/]+)\/reject$/, (c, _r, _u, [id]) => json(rejectPostAction(c.write, id, clock(c)()))],
   ["POST", /^\/api\/posts\/([^/]+)\/reopen$/, (c, _r, _u, [id]) => json(reopenPostAction(c.write, id, clock(c)()))],
-  ["GET", /^\/api\/instagram-accounts$/, (c) => json(listAccounts(c.read))],
+  ["GET", /^\/api\/instagram-accounts$/, (c) => json(listAccounts(c.read, clock(c)()))],
   ["POST", /^\/api\/instagram-accounts$/, async (c, r) => json(addAccountsAction(c.write, await readJson(r), clock(c)()), 201)],
   [
     "POST",

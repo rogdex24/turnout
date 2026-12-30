@@ -85,6 +85,38 @@ describe("which posts wait for a person", () => {
     ["this Sunday, said on a Sunday", "Join us this Sunday at 5 PM", "2026-12-27T10:00:00Z", 1],
     ["several days that have begun", "Clay fair\n📅 28 December to 2 January", "2026-12-20T10:00:00Z", 1],
     ["an evening that has been", "Thank you for the clay evening on 26 December!", "2026-12-28T10:00:00Z", 0],
+    // Words about booking, an offer or the last evening beside the day.
+    ["a day and a call to register", "Join us on 5 January at 7 PM. Registration link in bio", "2026-12-28T10:00:00Z", 1],
+    ["register now for the day", "Clay evening\nRegister now for 3 January, 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["register at the link", "Clay evening\nSunday, 3 January, 5 PM. Limited seats, register at the link", "2026-12-28T10:00:00Z", 1],
+    ["a day and an offer", "Clay evening on 3 January, 5 PM. Offer: 10% off", "2026-12-28T10:00:00Z", 1],
+    ["the last evening and the next", "We had fun on 27 December. Next one on 3 January, 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["registrations are open", "Registrations open! 10 January, 5 PM, Studio", "2026-12-28T10:00:00Z", 1],
+    ["this Saturday, register now", "Clay evening this Saturday, 7 PM. Register now", "2026-12-28T10:00:00Z", 1],
+    ["this Saturday, book now", "Clay evening this Saturday, 7 PM. Book now", "2026-12-28T10:00:00Z", 1],
+    ["register now, and the day is over", "Register now for 27 December, 5 PM", "2026-12-20T10:00:00Z", 0],
+    ["the day is over, and so is the last day to book", "📅 27 December, 5 PM\nBook before 26 December", "2026-12-20T10:00:00Z", 0],
+    // A day in doubt that is over, whatever it meant.
+    ["two days that are over", "Clay fair\n📅 19-20 December, 11 AM", "2026-12-16T10:00:00Z", 0],
+    ["two days that were over when it was posted", "Clay fair\n📅 19-20 December", "2026-12-22T10:00:00Z", 0],
+    ["thanks for two days", "What a lovely time at our 19 to 20 December workshop", "2026-12-22T10:00:00Z", 0],
+    ["this Sunday, said on a Sunday nine days ago", "Join us this Sunday at 5 PM", "2026-12-20T10:00:00Z", 0],
+    ["a marked day that had passed", "Clay evening\n📅 27 December, 5 PM", "2026-12-28T10:00:00Z", 0],
+    // A day that only a person can place.
+    ["this coming Sunday", "Clay jam this coming Sunday, 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["next Sunday", "See you next Sunday at 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["on Sunday", "Clay jam on Sunday, 5 PM at the studio", "2026-12-28T10:00:00Z", 1],
+    ["on Sunday, and it is over", "Clay jam on Sunday, 5 PM at the studio", "2026-12-24T10:00:00Z", 0],
+    ["this weekend", "Join us this weekend at our studio, 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["New Year's Eve", "New Year’s Eve party at the studio, 8 PM onwards", "2026-12-28T10:00:00Z", 1],
+    ["31st night", "31st night party! 8 PM onwards", "2026-12-28T10:00:00Z", 1],
+    ["a day in numbers", "Clay on 03/01 at 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["a weekend with no time", "Another weekend, another batch", "2026-12-28T10:00:00Z", 0],
+    ["opening hours", "Our studio: Monday to Friday, 11 AM - 8 PM", "2026-12-28T10:00:00Z", 0],
+    ["open 24/7", "Open 24/7, chai from 5 PM", "2026-12-28T10:00:00Z", 0],
+    ["every Sunday", "Clay jam every Sunday, 5 PM", "2026-12-28T10:00:00Z", 0],
+    ["thanks for Sunday", "Last Sunday at 5 PM we made forty bowls", "2026-12-28T10:00:00Z", 0],
+    ["the sale opens on a weekday", "Tickets drop on Sunday, 10 AM", "2026-12-28T10:00:00Z", 0],
   ])("%s", async (_, caption, takenAt, queued) => {
     const { reader, db } = one(row(caption, takenAt));
     expect(await readAccount(reader, "quiet.clay")).toMatchObject({ ok: true, queued, skipped: 1 - queued });
@@ -167,6 +199,20 @@ describe("the same words again", () => {
     expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1, repeats: 0 });
   });
 
+  test.each([
+    ["a series after its first date", "Board games night\n📅 3rd & 10th January\n7 PM", "2026-12-28T10:00:00Z", "2027-01-05T10:00:00Z"],
+    ["several days that have begun", "Clay fair\n📅 28 December to 2 January", "2026-12-28T04:00:00Z", "2026-12-29T10:00:00Z"],
+  ])("%s says nothing new, in a later read and inside one answer", async (_, words, first, again) => {
+    const { reader, db, now, replies } = one(row(words, first));
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1 });
+    now.set(again);
+    replies["quiet.clay"] = { body: answer(row(words, again)) };
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, repeats: 1 });
+    db.exec("DELETE FROM post");
+    replies["quiet.clay"] = { body: answer(row(words, first), row(words, again)) };
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1, repeats: 1 });
+  });
+
   test("a post pasted by hand counts, however its host was typed, and another host's does not", async () => {
     const { reader, db, now } = one(row("Clay evening\n📅 3rd January"));
     const paste = (url: string, host: string) =>
@@ -179,7 +225,7 @@ describe("the same words again", () => {
   });
 
   test("with no day to compare, the same words are one announcement for a week", async () => {
-    const words = "Join us this Sunday at 5 PM";
+    const words = "Clay camp\n📅 January";
     const { reader } = one(row(words, "2026-12-27T10:00:00Z"), row(words, "2026-12-27T05:00:00Z"), row(words, "2026-12-20T10:00:00Z"));
     expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 2, repeats: 1 });
   });
@@ -320,13 +366,49 @@ describe("the admin's list of accounts", () => {
           "https://example.com/x",
           "no!",
         ],
+        unread: ["fern.hall", "moss_room", "quiet.clay"],
       },
     });
     expect((await call("GET")).body).toEqual({
       accounts: ["fern.hall", "moss_room", "quiet.clay"].map((name) => ({ name, lastReadAt: null, lastFailure: null })),
+      stale: 0,
     });
     expect((await call("POST", "", { names: " " })).status).toBe(400);
     expect((await call("POST", "", { names: "a", more: 1 })).status).toBe(400);
+  });
+
+  test("a list pasted again gives the names that were never read, once each", async () => {
+    const { reader } = treg({
+      "quiet.clay": { body: answer(row("Clay evening\n📅 3rd January")) },
+      "moss.room": { status: 429, body: "" },
+    });
+    const call = api(reader);
+    await call("POST", "/quiet.clay/read");
+    expect((await call("POST", "/moss.room/read")).status).toBe(503);
+    expect((await call("POST", "", { names: "quiet.clay moss.room @moss.room" })).body).toEqual({
+      added: [],
+      known: ["quiet.clay", "moss.room"],
+      bad: [],
+      unread: ["moss.room"],
+    });
+  });
+
+  test("accounts that a stopped run left unread for two days are counted, and one with its own failure is not", async () => {
+    const good = { body: answer(row("Clay evening\n📅 3rd January")) };
+    const { reader, now, replies } = treg({ "a.first": good, "b.never": { status: 402, body: "" }, "c.gone": { body: UNKNOWN } });
+    const call = api(reader);
+    const stale = async () => ((await call("GET")).body as { stale: number }).stale;
+    await readAccount(reader, "c.gone");
+    await readDueAccounts(reader, () => {});
+    replies["a.first"] = { status: 402, body: "" };
+    now.advance(2 * 86_400_000 - 1);
+    await readDueAccounts(reader, () => {});
+    expect(await stale()).toBe(0);
+    now.advance(1);
+    expect(await stale()).toBe(2);
+    replies["a.first"] = good;
+    await readAccount(reader, "a.first");
+    expect(await stale()).toBe(1);
   });
 
   test("a read answers with what it found, and with the account's own failure", async () => {
