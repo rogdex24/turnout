@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
+import { collectionFixture, editionFixture } from "@/api/editionFixtures";
 import { EVENTS, eventFixture, FIXTURE_NOW } from "@/api/eventFixtures";
 import { ANYTHING, type HomeFilters, openingFilters, THIS_WEEKEND, TRADE_TAG, upcoming, WEST } from "@/model/homeFilters";
 import { Matrix } from "@/ui/storybook/Matrix";
@@ -19,6 +20,7 @@ const base: HomeViewProps = {
   now: FIXTURE_NOW,
   filters: ANYTHING,
   opening: openingFilters(upcoming(EVENTS, FIXTURE_NOW), ANYTHING, FIXTURE_NOW),
+  remembered: ANYTHING,
   fresh: ANYTHING,
   onChangeFilters: noop,
   onReset: noop,
@@ -30,6 +32,7 @@ const base: HomeViewProps = {
   onRefresh: noop,
   onRetry: noop,
   onOpenEvent: noop,
+  onOpenPicks: noop,
   onSearch: noop,
 };
 
@@ -45,6 +48,10 @@ export const Loaded: Story = { render: framed({}) };
 export const Weekend: Story = {
   render: framed({ filters: THIS_WEEKEND, opening: { filters: THIS_WEEKEND, few: null } }),
 };
+export const Picks: Story = {
+  render: framed({ filters: THIS_WEEKEND, opening: { filters: THIS_WEEKEND, few: null }, editions: [editionFixture()] }),
+};
+export const PicksAndCollection: Story = { render: framed({ editions: [editionFixture(), collectionFixture()] }) };
 export const Refreshing: Story = { render: framed({ refreshing: true }) };
 export const Filtered: Story = filtered({ when: "weekend", part: "evening", areas: WEST, kinds: ["music", "comedy"], price: "low" });
 export const Areas: Story = filtered({ areas: ["banjara-hills", "jubilee-hills"] });

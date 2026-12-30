@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { migrate as migrateEdition } from "./catalog/edition.js";
 import { migrate as migrateCatalog } from "./catalog/schema.js";
 import { migrate as migrateTags } from "./catalog/tag.js";
 import { migrate as migrateCuration } from "./curation/schema.js";
@@ -30,6 +31,29 @@ export const STEPS: readonly ((db: Database) => void)[] = [
         db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(${column}))`);
       }
     }
+  },
+  // 2. `view_log.source` takes 'picks' (2026-12-28). A CHECK cannot be altered, so the table is made again with its rows. A fresh file
+  // has the new CHECK from the base.
+  (db) => {
+    const table = db.query("SELECT sql FROM sqlite_master WHERE name = 'view_log'").get() as { sql: string };
+    if (table.sql.includes("'picks'")) return;
+    db.exec(`
+      CREATE TABLE view_log_new (
+        day TEXT NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('event', 'host', 'reel_seen', 'reel_watched', 'host_website', 'host_instagram')),
+        target_id TEXT NOT NULL,
+        viewer TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('home', 'search', 'reel', 'event', 'host', 'saved', 'picks', 'link', 'notice', 'site')),
+        viewer_area TEXT,
+        n INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (day, kind, target_id, viewer, source)
+      ) STRICT, WITHOUT ROWID;
+      INSERT INTO view_log_new (day, kind, target_id, viewer, source, viewer_area, n)
+        SELECT day, kind, target_id, viewer, source, viewer_area, n FROM view_log;
+      DROP TABLE view_log;
+      ALTER TABLE view_log_new RENAME TO view_log;
+      CREATE INDEX idx_view_log_target ON view_log(kind, target_id, day);
+    `);
   },
 ];
 
@@ -76,6 +100,7 @@ export function migrate(db: Database): void {
     if (version > STEPS.length) throw new Error(`database is at schema version ${version}, this build knows ${STEPS.length}`);
     migrateCatalog(db);
     migrateTags(db);
+    migrateEdition(db);
     migrateIngestion(db);
     migrateCuration(db);
     migrateWeb(db);

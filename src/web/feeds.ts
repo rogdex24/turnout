@@ -11,6 +11,7 @@ import { CATEGORIES } from "../catalog/category.js";
 import { normalizeVenueKey } from "../catalog/venue.js";
 import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { SITE_NAME } from "./config.js";
+import { currentEditions } from "./editions.js";
 import { escapeHtml } from "./html.js";
 import { emptyFilters, loadEligibleEvent, queryListingEvents, readFilters } from "./queries.js";
 import { publicSourceUrl } from "./source-url.js";
@@ -224,6 +225,8 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
     `${base}/tools/list_areas`,
     `${base}/tools/list_venues`,
   ];
+
+  for (const { edition } of currentEditions(db, now)) urls.push(`${base}/picks/${edition.slug}`);
 
   const freeFilters = emptyFilters();
   freeFilters.free = true;

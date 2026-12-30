@@ -143,7 +143,7 @@ describe("/.well-known/apple-app-site-association", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toEqual({
-      applinks: { details: [{ appIDs: ["TEAM123456.app.example.turnout"], components: [{ "/": "/e/*" }] }] },
+      applinks: { details: [{ appIDs: ["TEAM123456.app.example.turnout"], components: [{ "/": "/e/*" }, { "/": "/picks/*" }] }] },
     });
   });
 });

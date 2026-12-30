@@ -28,6 +28,7 @@
     "./app/terms": "./app/terms.ts",
     "./app/thread": "./app/thread.ts",
     "./category": "./category.ts",
+    "./editions": "./editions.ts",
     "./events": "./events.ts",
     "./geo": "./geo.ts",
     "./gettingHome": "./gettingHome.ts",

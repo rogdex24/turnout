@@ -4,9 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { startAdmin } from "../src/admin/start.js";
+import { createEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
+import { istCalendarDate } from "../src/utils/time.js";
 import { appLinksFromEnv } from "../src/web/appLinks.js";
 import { siteResponse } from "../src/web/index.js";
 import { buildMapAssets } from "../src/web/map/assets.js";
@@ -95,7 +97,26 @@ export function seed(file: string, now: Date = NOW): void {
       });
     }
   }
+  seedPicks(db, now);
   db.close();
+}
+
+/** One published weekly edition with made-up lines: events 1, 3, 4, 2 and 6, from about 28 to 54 hours away. */
+function seedPicks(db: Database, now: Date): void {
+  const at = now.toISOString();
+  const days = { firstDay: istCalendarDate(now), lastDay: istCalendarDate(new Date(now.getTime() + 60 * 3_600_000)) };
+  // Invariant: a given slug is always enough for an id.
+  const id = createEdition(db, { slug: "fixture-picks", kind: "weekly", title: null, ...days }, at) as string;
+  const lines = [
+    ["e1", "Made-up line: seats face the band, so coming alone looks like coming to listen."],
+    ["e3", "Made-up line: one act, rows of chairs, done in ninety minutes."],
+    ["e4", "Made-up line: anyone can read, and most people only listen."],
+    ["e2", "Made-up line: short sets, with a break after each to look around."],
+    ["e6", "Made-up line: standing only, so there is no table to fill."],
+  ] as const;
+  const items = lines.map(([eventId, line]) => ({ eventId, line }));
+  saveEdition(db, id, { title: null, intro: "A made-up edition over the fixture events.", ...days, items }, at);
+  setEditionState(db, id, "published", at);
 }
 
 if (import.meta.main) {

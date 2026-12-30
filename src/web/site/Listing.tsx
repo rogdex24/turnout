@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { AREAS } from "../../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../../catalog/category.js";
 import { FACET_LABEL, TAG_FACETS, TAGS, tagId } from "../../catalog/tagVocabulary.js";
@@ -166,12 +167,14 @@ function FilterForm({ filters, facets, now }: { filters: ListingFilters; facets:
 }
 
 /** One event: its title as the link, then date, time-of-day, price, venue and category, each in its own quiet style. */
-export function Card({ row, moreDates }: ListingEntry) {
+/** `lead` stands above the title: the number and the line of a pick. */
+export function Card({ row, moreDates, lead }: ListingEntry & { lead?: ReactNode }) {
   const when = row.timeKind === "date-only" ? formatIstDate(row.startsAt) : formatIst(row.startsAt);
   const price = priceWords(row);
   const runs = moreDates > 0 ? ` · +${moreDates} more date${moreDates === 1 ? "" : "s"}` : "";
   return (
     <article className="card">
+      {lead}
       <h2>
         <a href={`/e/${row.publicId}`}>{row.title}</a>
       </h2>

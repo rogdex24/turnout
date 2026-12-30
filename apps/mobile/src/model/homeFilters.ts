@@ -64,6 +64,9 @@ export function weekendRange(now: number): { from: string; to: string } {
   return { from: istDate(now + fromOffset * DAY_MS), to: istDate(now + toSunday * DAY_MS) };
 }
 
+/** The next 7 days, today included. */
+export const weekRange = (now: number): { from: string; to: string } => ({ from: istDate(now), to: istDate(now + 6 * DAY_MS) });
+
 /** An event with what the filters read, worked out once. */
 export interface Listed {
   event: ApiEvent;
@@ -97,12 +100,11 @@ function inWhen(when: When, now: number): (listed: Listed) => boolean {
     const friday = istWeekday(Date.parse(`${from}T12:00:00+05:30`)) === FRIDAY ? from : null;
     return ({ date, hour }) => date >= from && date <= to && (date !== friday || (hour !== null && hour >= EVENING));
   }
-  const today = istDate(now);
   if (when === "week") {
-    const last = istDate(now + 6 * DAY_MS);
-    return ({ date }) => date >= today && date <= last;
+    const { from, to } = weekRange(now);
+    return ({ date }) => date >= from && date <= to;
   }
-  const day = when === "today" ? today : when === "tomorrow" ? istDate(now + DAY_MS) : when;
+  const day = when === "today" ? istDate(now) : when === "tomorrow" ? istDate(now + DAY_MS) : when;
   return ({ date }) => date === day;
 }
 
@@ -191,7 +193,7 @@ export function unknown(events: readonly Listed[], filters: HomeFilters, field: 
 export const toggled = (list: readonly string[], value: string): string[] =>
   list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
 
-const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((entry) => b.includes(entry));
+export const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((entry) => b.includes(entry));
 
 /** Exactly the areas around Kondapur and Gachibowli. */
 export const isWest = (areas: readonly string[]) => sameSet(areas, WEST);

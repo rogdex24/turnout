@@ -6,8 +6,10 @@ import { followsResponseSchema, savedEventsResponseSchema } from "@turnout/contr
 import { meResponseSchema } from "@turnout/contract/app/me";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { eventReviewsResponseSchema } from "@turnout/contract/app/reviews";
+import { currentEditionsSchema } from "@turnout/contract/editions";
 import { eventDetailSchema, eventListResponseSchema, organiserDetailSchema } from "@turnout/contract/events";
 import {
+  SEED_EDITION_SLUG,
   SEED_GUIDE_IDS,
   SEED_MEMBERS,
   SEED_PHONES,
@@ -66,6 +68,24 @@ describe("the staging seed", () => {
     expect(body.events.map((e) => e.title)).toEqual(
       expect.arrayContaining(["Seed comedy night", "Seed live music", "Seed theatre evening"]),
     );
+  });
+
+  test("one weekly edition is current with five picks, also after running it again", async () => {
+    const { t } = await seeded();
+    for (const later of [0, 30 * HOUR]) {
+      const now = new Date(t.clock().getTime() + later);
+      if (later > 0) await seedStaging(t.db, t.app.store, now);
+      const response = siteResponse(t.db, new Request("http://localhost/api/editions/current"), () => now);
+      const { editions } = currentEditionsSchema.parse(await response.json());
+      expect(editions.map((edition) => [edition.slug, edition.items.length])).toEqual([[SEED_EDITION_SLUG, 5]]);
+    }
+  });
+
+  test("running it again puts an edition someone unpublished back in its place", async () => {
+    const { t } = await seeded();
+    t.db.exec("UPDATE edition SET state = 'draft', published_at = NULL");
+    await seedStaging(t.db, t.app.store, t.clock());
+    expect(t.db.query("SELECT slug, state FROM edition").all()).toEqual([{ slug: SEED_EDITION_SLUG, state: "published" }]);
   });
 
   test("running it again keeps every id, moves the events and puts members back in their state", async () => {

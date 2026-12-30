@@ -20,7 +20,8 @@ and `bun run check` for the baseline.
   loopback address, refuse to start unless `ADMIN_TOKEN` is also set, and then require
   `Authorization: Bearer <token>` on every request. Test both cases.
 - The public `serve` command and `src/web/` stay exactly as they are.
-- The admin's DB connection writes only `mute_rule`. Syncs run in a child process.
+- The admin's DB connection writes only `mute_rule`. Syncs run in a child process. (This was
+  the first version. What it may write today is in `AGENTS.md`, Invariants.)
 
 ## Stack
 

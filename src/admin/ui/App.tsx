@@ -8,6 +8,7 @@ import {
   Database,
   Hand,
   History,
+  ListOrdered,
   MessageSquareText,
   Search,
   UserCog,
@@ -38,6 +39,7 @@ import { MutesPage } from "./pages/mutes";
 import { NoticesPage } from "./pages/notices";
 import { HostNumbersPage, NumbersPage } from "./pages/numbers";
 import { OrganisersPage } from "./pages/organisers";
+import { PicksPage } from "./pages/picks";
 import { ReelsPage } from "./pages/reels";
 import { ReviewsPage } from "./pages/reviews";
 import { RunDetailPage } from "./pages/run-detail";
@@ -51,6 +53,7 @@ const NAV = [
   { to: "/sources", label: "Sources", icon: Database },
   { to: "/events", label: "Events", icon: CalendarDays },
   { to: "/organisers", label: "Hosts", icon: UsersRound },
+  { to: "/picks", label: "Picks", icon: ListOrdered },
   { to: "/numbers", label: "Numbers", icon: ChartColumn },
   { to: "/searches", label: "Searches", icon: Search },
   { to: "/mutes", label: "Mutes", icon: VolumeX },
@@ -80,6 +83,8 @@ function Page({ path }: { path: string }): ReactNode {
       return <EventsPage />;
     case "/organisers":
       return <OrganisersPage />;
+    case "/picks":
+      return <PicksPage />;
     case "/numbers":
       return <NumbersPage />;
     case "/searches":

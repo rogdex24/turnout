@@ -4,6 +4,8 @@ import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
+import { photoUrl } from "./api.js";
+import { currentEditions, loadEdition } from "./editions.js";
 import { htmlResponse } from "./html.js";
 import { readTickets } from "./price.js";
 import {
@@ -20,6 +22,7 @@ import { Detail, type DetailReviews, NotFound } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
+import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 
@@ -235,6 +238,27 @@ export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, 
   });
   onView?.("host", organiser.id);
   return htmlResponse(html);
+}
+
+/** /picks/<slug>. An edition that is over keeps its page, because its link was shared. */
+export function picksPage(db: Database, slug: string, origin: string, now: NowFn): Response {
+  const page = loadEdition(db, slug, now);
+  if (!page) return htmlResponse(notFoundPage(), 404);
+  const image = page.items.map(({ event }) => photoUrl(event)).find((url) => url !== null) ?? null;
+  return htmlResponse(
+    renderDocument({
+      title: editionName(page),
+      share: { description: editionSummary(page), url: `${origin}/picks/${page.edition.slug}`, image },
+      children: <PicksPage page={page} />,
+    }),
+  );
+}
+
+/** /picks: on to the current edition, and not for good, because next week it is another one. */
+export function picksIndex(db: Database, now: NowFn): Response {
+  const [current] = currentEditions(db, now);
+  if (current) return new Response(null, { status: 302, headers: { location: `/picks/${current.edition.slug}` } });
+  return htmlResponse(renderDocument({ title: "Picks", children: <NoPicks /> }));
 }
 
 /** The latest visible reviews an event page shows under its rating. */

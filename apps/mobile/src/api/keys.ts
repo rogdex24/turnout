@@ -27,6 +27,9 @@ export const queryKeys = {
   organiser: (organiserId: string) => ["organiser", organiserId] as const,
   /** Every cached host page, for invalidation. */
   organisers: () => ["organiser"] as const,
+  /** GET /api/editions/current for Home, and one edition by its slug. */
+  editionsCurrent: () => ["editions", "current"] as const,
+  edition: (slug: string) => ["editions", "one", slug] as const,
   /** GET /events/:id/reviews, the first page. */
   reviews: (eventId: string) => ["reviews", eventId] as const,
   reels: () => ["reels"] as const,
@@ -51,6 +54,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["saves"], staleTime: 5 * MINUTE },
   { prefix: ["follows"], staleTime: 5 * MINUTE },
   { prefix: ["organiser"], staleTime: 5 * MINUTE },
+  { prefix: ["editions"], staleTime: 5 * MINUTE },
   { prefix: ["reviews"], staleTime: MINUTE },
   { prefix: ["reels"], staleTime: 5 * MINUTE },
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
@@ -61,10 +65,18 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
 ];
 
 /**
- * Only these are written to disk, so an offline start shows the events, the person's saves and follows, and their own account. The
+ * Only these are written to disk, so an offline start shows the events, the picks, the person's saves and follows, and their own account. The
  * cache is emptied at sign-out. A key that is not listed is never persisted; a new one is added here by the task that builds its screen.
  */
-export const PERSISTED_PREFIXES: readonly QueryKey[] = [["me"], ["config"], ["events", "home"], ["events", "list"], ["saves"], ["follows"]];
+export const PERSISTED_PREFIXES: readonly QueryKey[] = [
+  ["me"],
+  ["config"],
+  ["events", "home"],
+  ["events", "list"],
+  ["editions"],
+  ["saves"],
+  ["follows"],
+];
 
 export function keyStartsWith(key: QueryKey, prefix: QueryKey): boolean {
   return prefix.length <= key.length && prefix.every((part, index) => part === key[index]);

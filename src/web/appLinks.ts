@@ -98,5 +98,5 @@ export function assetlinksResponse(config: AppLinksConfig | undefined): Response
 /** `/.well-known/apple-app-site-association`: null (404) until `APP_LINKS_IOS_APP_IDS` exists. */
 export function aasaResponse(config: AppLinksConfig | undefined): Response | null {
   if (!config || config.iosAppIds.length === 0) return null;
-  return publicJson({ applinks: { details: [{ appIDs: config.iosAppIds, components: [{ "/": "/e/*" }] }] } });
+  return publicJson({ applinks: { details: [{ appIDs: config.iosAppIds, components: [{ "/": "/e/*" }, { "/": "/picks/*" }] }] } });
 }

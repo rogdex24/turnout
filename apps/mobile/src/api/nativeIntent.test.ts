@@ -70,6 +70,12 @@ describe("a show link opened before the app is open", () => {
     expect(takeLinkAfterOnboarding()).toBeNull();
   });
 
+  it("is held for the picks too", () => {
+    build({});
+    redirectSystemPath({ path: "turnout://picks/weekend-2026-10-30", initial: true });
+    expect(takeLinkAfterOnboarding()).toBe("/picks/weekend-2026-10-30");
+  });
+
   it("is not held while the app is open: the router opens it directly", () => {
     build({});
     setAppOpen(true);

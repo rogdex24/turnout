@@ -18,6 +18,7 @@ import type {
   listRuns,
   listSources,
 } from "../api";
+import type { listEditions } from "../editions";
 
 export type SourcesResponse = { sources: ReturnType<typeof listSources> };
 export type RunsResponse = ReturnType<typeof listRuns>;
@@ -26,6 +27,8 @@ export type RunDetail = ReturnType<typeof getRun>;
 export type EventsResponse = ReturnType<typeof listEvents>;
 export type EventRow = EventsResponse["events"][number];
 export type EventDetail = ReturnType<typeof getEvent>;
+export type EditionsResponse = ReturnType<typeof listEditions>;
+export type Edition = EditionsResponse["editions"][number];
 export type MutesResponse = ReturnType<typeof listMutes>;
 export type Mute = ReturnType<typeof createMute>;
 export type OrganisersResponse = ReturnType<typeof listOrganisers>;

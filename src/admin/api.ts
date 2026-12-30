@@ -65,7 +65,7 @@ export class HttpError extends Error {
   }
 }
 
-const bad = (message: string) => new HttpError(400, message);
+export const bad = (message: string) => new HttpError(400, message);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -210,6 +210,7 @@ interface EventListRow {
   source_event_id: string;
   title: string;
   starts_at: string;
+  time_kind: string;
   venue_name: string | null;
   area: string;
   category: string;
@@ -257,7 +258,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
   const total = (db.prepare(`SELECT COUNT(*) c FROM event_summary AS event ${clause}`).get(...values) as { c: number }).c;
   const rows = db
     .prepare(
-      `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.venue_name, event.area,
+      `SELECT event.id, event.source, event.source_event_id, event.title, event.starts_at, event.time_kind, event.venue_name, event.area,
               event.category, event.price_min, event.is_free, event.booking_url, event.state AS status, ${IS_LISTED_SQL} AS listed,
               (SELECT COUNT(*) FROM outbound_click c WHERE c.event_id = event.id) AS book_taps,
               (SELECT COUNT(*) FROM booking_answer b WHERE b.event_id = event.id AND b.is_booked = 1) AS said_booked
@@ -275,6 +276,7 @@ export function listEvents(db: Database, params: URLSearchParams) {
       sourceEventId: row.source_event_id,
       title: row.title,
       startsAt: row.starts_at,
+      timeKind: row.time_kind,
       venueName: row.venue_name,
       area: row.area,
       category: row.category,
@@ -400,7 +402,7 @@ export function deleteMute(db: Database, id: string): void {
 }
 
 /** The body, read with a strict schema: a field the route does not know is a 400, and so is a reason outside the fixed list. */
-function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
+export function parseBody<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   const parsed = schema.safeParse(body);
   if (!parsed.success) throw bad(parsed.error.issues.map((i) => `${i.path.join(".") || "body"}: ${i.message}`).join("; "));
   return parsed.data;

@@ -13,7 +13,7 @@ export type ViewKind = z.infer<typeof viewKindSchema>;
 export const REEL_WATCHED_SECONDS = 3;
 
 /** Where the person came from. `link` is a shared or outside link, `notice` a push or a notice. */
-export const APP_VIEW_SOURCES = ["home", "search", "reel", "event", "host", "saved", "link", "notice"] as const;
+export const APP_VIEW_SOURCES = ["home", "search", "reel", "event", "host", "saved", "picks", "link", "notice"] as const;
 export const appViewSourceSchema = z.enum(APP_VIEW_SOURCES);
 export type AppViewSource = z.infer<typeof appViewSourceSchema>;
 

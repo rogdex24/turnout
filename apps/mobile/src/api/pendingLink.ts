@@ -1,14 +1,14 @@
 /**
- * An event link opened while onboarding is on screen. The protected stack sends the person to their onboarding step and drops the link,
- * so it waits here, in memory, until `(app)` opens. Only `/event/...` routes that `resolveSystemPath` already checked are kept.
+ * An event or picks link opened while onboarding is on screen. The protected stack sends the person to their onboarding step and drops the link,
+ * so it waits here, in memory, until `(app)` opens. Only `/event/...` and `/picks/...` routes that `resolveSystemPath` already checked are kept.
  */
 let pending: string | null = null;
 let appOpen = false;
 let onboardingShown = false;
 
-/** Called with every route the native intent resolved. Keeps an event route while the app proper is closed. */
+/** Called with every route the native intent resolved. Keeps an event or picks route while the app proper is closed. */
 export function holdIfGated(route: string): string {
-  if (!appOpen && route.startsWith("/event/")) pending = route;
+  if (!appOpen && /^\/(?:event|picks)\//.test(route)) pending = route;
   return route;
 }
 

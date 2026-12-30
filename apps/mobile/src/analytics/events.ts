@@ -1,5 +1,6 @@
 import type { NoticeKind } from "@turnout/contract/app/notices";
 import type { AppViewSource } from "@turnout/contract/app/stats";
+import type { EditionKind } from "@turnout/contract/editions";
 import type { OnboardingStep } from "../model/gates";
 import type { ShareDraft } from "../model/shareDrafts";
 import { scrubText } from "./scrub";
@@ -24,6 +25,8 @@ export interface EventProps {
   /** The share sheet was completed (Android always reports completed). `draft` is which message it began as, never its words. */
   event_shared: { event_id: string; draft: ShareDraft };
   host_shared: { host_id: string };
+  /** An edition of picks came on screen. `slug` is its public address. */
+  edition_opened: { slug: string; kind: EditionKind };
   /** One finished search. `results` counts exact matches, `opened` is whether a result was opened. */
   searched: { text: string; results: number; opened: boolean };
   /**
@@ -65,6 +68,7 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   coming_set: ["event_id", "coming", "shared"],
   event_shared: ["event_id", "draft"],
   host_shared: ["host_id"],
+  edition_opened: ["slug", "kind"],
   searched: ["text", "results", "opened"],
   reel_viewed: ["reel_id", "event_id", "host_id", "position", "seconds", "started", "exit"],
   reel_saved: ["reel_id", "event_id", "saved"],

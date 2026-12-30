@@ -1,10 +1,12 @@
 import type { ApiEvent } from "@turnout/contract/events";
+import type { EditionCardFacts } from "./editions";
 import { type DayGroup, dayGroups, tileRows } from "./eventList";
 import type { Listed, Prompt } from "./homeFilters";
 
 export type HomeItem =
   | { kind: "day"; key: string; date: string; relative: DayGroup["relative"]; count: number }
   | { kind: "empty"; key: "empty" }
+  | { kind: "edition"; key: string; edition: EditionCardFacts }
   | { kind: "featured"; key: string; event: ApiEvent }
   | { kind: "prompts"; key: "prompts"; prompts: Prompt[] }
   | { kind: "tiles"; key: string; events: [ApiEvent] | [ApiEvent, ApiEvent]; dated?: boolean }
@@ -35,21 +37,27 @@ export function folded(events: readonly ApiEvent[], opened: ReadonlySet<string>)
 export interface HomeListOptions {
   now: number;
   prompts: Prompt[];
+  /** The picks (`homeEditions`). */
+  editions?: readonly EditionCardFacts[];
   /** The cards whose events at the same time and place are shown. */
   opened: ReadonlySet<string>;
   tradeOpen: boolean;
 }
 
-/** Home's rows: the soonest event as the ticket, the prompts, then tiles by day, and the trade fairs and the like behind one row at the end. */
-export function homeItems(listed: readonly Listed[], { now, prompts, opened, tradeOpen }: HomeListOptions) {
+/** Home's rows: the weekly picks, the soonest event as the ticket, the prompts, the other picks, then tiles by day, and the trade fairs and the like behind one row at the end. */
+export function homeItems(listed: readonly Listed[], { now, prompts, editions = [], opened, tradeOpen }: HomeListOptions) {
   const events = listed.filter(({ trade }) => !trade).map(({ event }) => event);
   const trade = listed.filter((entry) => entry.trade).map(({ event }) => event);
   const { shown, hidden } = folded(events, opened);
   const counts = new Map(dayGroups(events, now).map((group) => [group.date, group.events.length]));
   const promptRow: HomeItem[] = prompts.length > 0 ? [{ kind: "prompts", key: "prompts", prompts }] : [];
 
+  const slip = (edition: EditionCardFacts): HomeItem => ({ kind: "edition", key: `edition-${edition.slug}`, edition });
+  const others = editions.filter((edition) => !edition.weekly).map(slip);
+
   const items: HomeItem[] = [];
   if (shown.length === 0) items.push({ kind: "empty", key: "empty" }, ...promptRow);
+  else items.push(...editions.filter((edition) => edition.weekly).map(slip));
   dayGroups(shown, now).forEach((group, index) => {
     const { date, relative } = group;
     items.push({ kind: "day", key: `day-${date}`, date, relative, count: counts.get(date) ?? group.events.length });
@@ -58,7 +66,7 @@ export function homeItems(listed: readonly Listed[], { now, prompts, opened, tra
       items.push(...tileRows(group.events));
       return;
     }
-    items.push({ kind: "featured", key: `featured-${first.id}`, event: first }, ...promptRow, ...tileRows(rest));
+    items.push({ kind: "featured", key: `featured-${first.id}`, event: first }, ...promptRow, ...others, ...tileRows(rest));
   });
   if (trade.length > 0) {
     items.push({ kind: "trade", key: "trade", count: trade.length, open: tradeOpen });

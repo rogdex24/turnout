@@ -277,7 +277,15 @@ operator reaches a host. No public page, feed or API reads it.
 ("every Saturday, 4 pm"), `default_venue_id`, `state` (`active`, `paused`,
 `ended`). Its dates are `event` rows with `series_id` set.
 
-There is no `digest_issue` or `digest_pick` table.
+### `edition` and `edition_item`
+`src/catalog/edition.ts` owns them. An edition is a few events picked by hand, each
+with a line: `kind` is `weekly` (at most 5 events, no title of its own) or
+`collection` (at most 12, with a title). `slug` is its address, `/picks/<slug>`, and
+never changes. `first_day` and `last_day` are days in India. `state` is `draft` or
+`published`. `edition_item` has `position` and `line` (1 to 160 characters), and an
+event is in an edition once. `src/web/editions.ts` leaves out an item that is not in
+`listable_event`, has started, or is outside the days. There is no
+`digest_issue` or `digest_pick` table.
 
 ## 6. Source registry
 

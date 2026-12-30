@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Linking } from "react-native";
 import { telemetry } from "@/analytics";
+import { currentEditionsQuery } from "@/api/editions";
 import { homeEventsQuery } from "@/api/events";
 import { nativeLocation } from "@/api/locationNative";
 import { homeKept, keepHome } from "@/api/prefs";
@@ -22,20 +23,27 @@ export const FILTERS_SETTLE_MS = 1_000;
 
 export interface HomeScreenProps {
   onOpenEvent: (eventId: string) => void;
+  onOpenPicks: (slug: string) => void;
   onSearch: () => void;
 }
 
 /** The Events tab on live data. The whole list is read once and filtered on the phone (`homeEventsQuery`). */
-export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
+export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenProps) {
   const deps = useDeps();
   const { connectivity, prefs } = deps;
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
   const now = useNow(CLOCK_EVERY_MS);
   const today = istDate(now);
-  const query = useQuery(homeEventsQuery(useApi()));
+  const api = useApi();
+  const query = useQuery(homeEventsQuery(api));
+  // The picks stand beside the list and never hold it up: loading and failed both read as none.
+  const editions = useQuery(currentEditionsQuery(api));
   const events = query.data ? upcoming(query.data, now) : null;
 
   const [kept, setKept] = useState(() => homeKept(prefs));
+  // For the day, like a choice: an area picked today is a question of today, and tomorrow Home opens on it.
+  const [remembered, setRemembered] = useState({ day: today, kept });
+  if (remembered.day !== today) setRemembered({ day: today, kept });
   /** What the person picked, for the day they picked it on: "today" means another day tomorrow. */
   const [chosen, setChosen] = useState<{ day: string; filters: HomeFilters } | null>(null);
   const work = (): { on: string; opening: HomeViewProps["opening"]; fresh: HomeFilters } => ({
@@ -108,19 +116,24 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
 
   /** A pull that is still going on. It ends when the read stops for any reason, so one that resumes later does not spin. */
   const [pulled, setPulled] = useState(false);
-  const refreshing = pulled && query.fetchStatus === "fetching";
+  // The picks are part of a pull until they fail once: their retries must not keep it going.
+  const readingPicks = editions.fetchStatus === "fetching" && editions.failureCount === 0;
+  const refreshing = pulled && (query.fetchStatus === "fetching" || readingPicks);
   if (pulled && !refreshing) setPulled(false);
 
   const read = () => {
     resumeReads();
     void query.refetch();
+    void editions.refetch();
   };
   return (
     <HomeView
       list={state}
+      editions={editions.data}
       now={now}
       filters={filters}
       opening={own.opening}
+      remembered={remembered.kept}
       fresh={own.fresh}
       onChangeFilters={choose}
       onReset={() => setChosen(null)}
@@ -132,10 +145,12 @@ export function HomeScreen({ onOpenEvent, onSearch }: HomeScreenProps) {
       onRefresh={() => {
         if (filters.near !== null) void followNear();
         void query.refetch();
+        void editions.refetch();
         setPulled(true);
       }}
       onRetry={read}
       onOpenEvent={onOpenEvent}
+      onOpenPicks={onOpenPicks}
       onSearch={onSearch}
     />
   );

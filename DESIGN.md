@@ -966,6 +966,13 @@ stays as the credit to the source, and a tap on it is not counted as a booking.
 **Getting home** (event page `/e/<id>`): a row of the facts list, between Where and Price, with the app's own words as text (Mobile app,
 Getting home) and a `link` "Metro timings" to the metro's page. No picture. It shows for an evening event to come, and not otherwise.
 
+**Picks page** (`/picks/<slug>`): a few events someone chose, each with their line. The header, the title in `heading`, the dates and
+"Picked by hand" in `lede`, the intro in body when there is one, then a numbered list. Each pick is the listing `card`: its number and
+the line in body text above the event's own title, time, place and price. The number is **muted-foreground** and the line **ink**. After
+the last one a `lede` line, "That is all of them.", then a `link` to the whole list. Picks that have started or are no longer listed are
+left out, and one `lede` line says how many. An edition that is over keeps its page and says so. `/picks` goes to the current edition,
+and with none it says that there are no picks right now, with the same `link`.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1120,7 +1127,7 @@ Light. The `app-light-*` tokens are one light, three colors from its hot middle 
 - Light is decoration. It never carries a meaning on its own and is never a text color.
 - Cards, tickets, stubs, chips, icon wells and badges are neutral (`app-surface`, `app-surface-raised`) with a hairline of ivory on
   their top edge (`EDGE` in `src/ui/IconWell.tsx`) and a black shadow. They have no colored fill, border or glow at rest.
-- A page has one light: behind its top (Home, Saved, You, a host) or behind the date band (an event). Settings pages have none.
+- A page has one light: behind its top (Home, Saved, You, a host, the picks) or behind the date band (an event). Settings pages have none.
 - A card's photo is the event's own, shown whole over a dark blurred copy of itself, with nothing printed on it: the title is text
   under the picture. On the event page the title stands at the poster's foot, in the 132 dp below the photo, and shrinks to 20 dp to stay there. A photo that is missing or does not
   load gives way to the drawn poster. The event page names where the photo is from.
@@ -1145,7 +1152,7 @@ flies up with their name and turns over, and a ring of light opens onto Home onc
 (`src/screens/boot/WelcomeIn.tsx`; a slow network holds it 2.6 s at most). It plays once per sign-in, never over a page a link or a notification opens. The You tab keeps
 the card at its top: it turns to its front each time the tab opens, and a tap spins it.
 
-Saved, You and the host page stand under Home's top light (`src/screens/LitPage.tsx`). A saved event and a host's date are tickets on
+Saved, You, the host page and the picks stand under Home's top light (`src/screens/LitPage.tsx`). A saved event and a host's date are tickets on
 their side (`TicketRow`), always with drawn art and never a photo, which would be too small to read: the poster art with the title, a tear line, the day on the stub. The icon of a row sits in a small raised well
 (`src/ui/IconWell.tsx`); a switch that is off and the rows that leave (Sign out, Delete account) have a gray icon. A page under the top
 light has a still picture of it, and its title, on its first frame: a tab tap never passes through black, and the living light comes up
@@ -1339,6 +1346,30 @@ Reviews and hosts.
 - A followed host can have nothing listed any more. Their page then says so, with "See events", and a member who follows them also gets
   the host page's "Following" button at the foot, which stops following. After that tap the button is gone, because a host without a page
   cannot be followed.
+
+Picks. A person chooses a few events and writes one line on each. An edition is up to five for the weekend, or up to twelve for a
+festival, and both look the same.
+
+- Home has one card for it while the weekly edition is on, above the first day (`src/screens/home/EditionCard.tsx`). It is a printed slip
+  and no ticket: `app-surface-raised` with no bites and no poster, a hairline frame set 6 dp inside its edge, the title in the display
+  face at 30, the dates and "Picked by hand" in `meta`, and the mark at the right, leaning, where a signature goes. It has no light
+  of its own: the page's one light is above it. It is one press target about 90 dp high, so the first event still starts on the first screen of a 390 by 844 phone.
+- The title counts what is still to come: "Five for the weekend", then "Four for the weekend" once one has started. It is never a fixed name.
+  A collection has its own title. At large text sizes the title keeps its size and wraps, and the line under it grows.
+- With no edition, while it loads and when it fails there is nothing at all: no gap, no placeholder, no note. An answer that comes while the
+  list is on screen waits, so the list never moves under a thumb. It takes its place before the first rows show, when the choice changes, on
+  a pull, or while Home is behind another page or another app.
+- The card belongs to Home as it opens. It shows while the only choice is this weekend, the next 7 days or any date, and the
+  edition has a day in that time. An area or a price remembered from another day hides nothing, because Home opens on it. A kind, an area, a price, a time of day or Near me picked today is a question of the person's own, and then the card is gone.
+- A collection's card stands after the first event and the prompts, and alone it never takes the first place.
+- The edition screen (`src/screens/picks`) is a page under the top light: the title large in the display face, the dates, the intro.
+  Then each pick: its number in `display-numeral` beside the line in `app-title-large`, and under them the event's own ticket with its date. The line is the
+  largest text of the pick, because it is what is new. A line describes the event. It never says that we went.
+- Each pick arrives once, as it comes on screen, and its number lands on the page: from large and leaning to its place. With Reduce
+  Motion it fades in.
+- It ends. After the last pick come the mark and "That's all of them.", with nothing to load under it.
+- Picks that have started or are no longer listed are left out, and one line in `app-muted` says how many. With none left the page says the picks are
+  over, that they have started or are no longer listed, and offers what is on now. It names no other reason, because it knows none.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails on a regression.
 
