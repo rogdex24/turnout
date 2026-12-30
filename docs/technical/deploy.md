@@ -110,6 +110,8 @@ wrong.
   (`docs/technical/plans/mobile-accounts.md`).
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)
   and `PLAY_STORE_URL` (the Play listing; until it is set the fallback page says the app is in testing on Android).
+- Hosts' Instagram posts, optional: `TREG_TOKEN`, the key of treg.to. The daily reader and the admin's Read now both need it. Without it the
+  timer's run says so and ends well, and posts are pasted by hand. It costs about $0.0009 per account a day. Restart `turnout-admin` after setting it.
 - Later: `SENTRY_DSN`.
 
 ## Staging and the seed
@@ -139,14 +141,14 @@ Layout on the host:
 | Code, one directory per release, owned by `turnout` | `/srv/turnout/releases/<sha>`, `/srv/turnout/current` points at the live one |
 | Databases and files, one directory per environment (mode 0700, owned by `turnout-<env>`) | `/data/production/production.db`, `/data/production/files`, `/data/staging/staging.db`, `/data/staging/files` |
 | Settings (mode 0600, root only; systemd reads them before it drops to the service user) | `/etc/turnout/production.env`, `/etc/turnout/staging.env`, `/etc/turnout/litestream.env` |
-| Units | `turnout@production` (port 3000), `turnout@staging` (port 3002), `turnout-admin` (127.0.0.1:3001), `turnout-sync.timer`, `litestream`, `caddy` |
+| Units | `turnout@production` (port 3000), `turnout@staging` (port 3002), `turnout-admin` (127.0.0.1:3001), `turnout-sync.timer`, `turnout-posts.timer`, `litestream`, `caddy` |
 | Proxy | Caddy: `<domain>` and `go.<domain>` to production, `staging.<domain>` to staging, HTTPS and HSTS |
 
 Users. `turnout` owns the code and installs its dependencies, and runs nothing. Production runs as
 `turnout-production` and staging as `turnout-staging`. Each unit can write only its own
 `/data/<env>` (`ReadWritePaths`, with `ProtectSystem=strict`), so a bug or a compromise in staging
-cannot read or change production's members, and neither app can change the code. The admin and the
-sync run as `turnout-production` with `/data/production` writable; the sync cannot see the files
+cannot read or change production's members, and neither app can change the code. The admin, the
+sync and the reader of posts run as `turnout-production` with `/data/production` writable; the last two cannot see the files
 (`InaccessiblePaths`). The admin keeps write access to the files because erasing an account deletes
 its photo and ticket files.
 
@@ -175,6 +177,7 @@ Files in `deploy/`:
 - `litestream.yml` backs up the production database only, with a snapshot every hour kept 7 days. Staging is
   the repeatable seed. Photos and tickets are backed up only once they are on S3 (see File storage).
 - `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST).
+- `turnout-posts.timer` reads the hosts' new Instagram posts once a day at 05:00 IST (`read-posts`).
 
 Order:
 
@@ -186,9 +189,9 @@ Order:
    `FAKE_UNDELIVERABLE_PHONES` in `staging.env` and restart `turnout@staging`. Check
    `https://staging.<domain>/api/app/v1/health`.
 4. Add the production values to `/etc/turnout/production.env`: `GRIEVANCE_*`, `SUPPORT_EMAIL`,
-   `WHATSAPP_*`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL`, and later `APP_LINKS_ANDROID_*` and
-   `PLAY_STORE_URL`. Run `deploy/deploy.sh <ref>` again; production, the admin, Litestream and the
-   sync timer start.
+   `WHATSAPP_*`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL`, and later `APP_LINKS_ANDROID_*`,
+   `PLAY_STORE_URL` and `TREG_TOKEN`. Run `deploy/deploy.sh <ref>` again; production, the admin, Litestream and the
+   two timers start.
 5. Register the WhatsApp webhook (`docs/technical/meta-setup.md`) and send a code to a team phone.
 6. The drill, recorded in `docs/technical/runbook.md`: kill the app process and see it restart; run the
    recovery drill below; check that one ticker lease holder exists.

@@ -266,6 +266,12 @@ not waiting, `CHECK`) and `created_at`. What we read out of the caption is never
 `caption.ts` works it out on each read. `post_event` (`post_id`, `event_id` unique) says which
 events a person made from a post, because one post can announce several dates.
 
+### `instagram_account`
+`src/ingestion/instagram.ts` owns it: the hosts' accounts whose posts are read once a day. `name`
+(primary key, lower case, `CHECK`), `added_at`, `last_read_at` (the last read that worked) and
+`last_failure` (why the newest try did not, in our own words, null once one works). Removing an
+account deletes the row and leaves its posts. No raw answer, picture or count is stored.
+
 ### `mute_rule`
 `id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
 `note`, `created_at`. Decides what is served; sync still ingests everything.
@@ -356,9 +362,9 @@ Highest effort, and the only tier that makes the product hard to copy. Phase 3.
 Roughly 40 accounts across: cafes running open mics, comedy producers, flea
 market and pop-up organisers, run and cycling clubs, indie music promoters,
 board game and chess collectives, book clubs, art spaces, and the established
-Hyderabad city pages. The account list lives in `config/instagram-accounts.json`
-with a `tier`, `expected_post_rate` and `last_success_at` per account, so a
-silently dead account is visible rather than invisible.
+Hyderabad city pages. The operator keeps the list on the admin's To review page
+(`instagram_account`), which shows when each was last read and why a read failed,
+so a silently dead account is visible rather than invisible.
 
 ### 6.1 Junk filter (applies to Tier A HTML sources)
 Reject before storage when any of these hold:

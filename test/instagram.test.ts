@@ -1,0 +1,371 @@
+import type { Database } from "bun:sqlite";
+import { describe, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { apiResponse } from "../src/admin/server.js";
+import { addAccounts, instagramAccounts, type Reader, readAccount, readDueAccounts, removeAccount } from "../src/ingestion/instagram.js";
+import { addPost } from "../src/ingestion/posts.js";
+import { fixedClock } from "../src/utils/clock.js";
+import { memoryDb } from "./helpers.js";
+
+// A Tuesday, 11:30 in India.
+const NOW = "2026-12-29T06:00:00.000Z";
+const KEY = "not-a-real-key";
+const UNKNOWN = {
+  rows: [],
+  data: { meta: { warnings: ["module: instagram-posts: @x: no such account: Instagram has no user of that name"] } },
+};
+
+let serial = 0;
+const row = (caption: string | null | undefined, takenAt = "2026-12-28T10:00:00Z", more: object = {}) => {
+  serial += 1;
+  return {
+    url: `https://www.instagram.com/p/Code${serial}/`,
+    code: `Code${serial}`,
+    owner: "quiet.clay",
+    taken_at: takenAt,
+    caption,
+    kind: "reel",
+    likes: 4,
+    ...more,
+  };
+};
+const answer = (...rows: unknown[]) => ({ rows, partial: true, data: { meta: { partial: true, warnings: ["12 posts"] } } });
+
+type Reply = { status?: number; body: unknown } | Error;
+/** Treg with an answer for each account: one for every call, or a list used in order. */
+function treg(replies: Record<string, Reply | Reply[]>, start = NOW) {
+  const db = memoryDb();
+  const calls: { name: string; url: string; init: RequestInit }[] = [];
+  const now = fixedClock(start);
+  const reader: Reader = {
+    db,
+    token: KEY,
+    now,
+    fetch: async (url, init) => {
+      const name = (JSON.parse(String(init.body)) as { username: string }).username;
+      calls.push({ name, url, init });
+      const held = replies[name];
+      const reply = Array.isArray(held) ? held.shift() : held;
+      if (reply === undefined) throw new Error(`no answer for ${name}`);
+      if (reply instanceof Error) throw reply;
+      return new Response(typeof reply.body === "string" ? reply.body : JSON.stringify(reply.body), { status: reply.status ?? 200 });
+    },
+  };
+  addAccounts(db, Object.keys(replies).join(" "), now());
+  return { db, reader, now, calls, replies };
+}
+const one = (...rows: unknown[]) => treg({ "quiet.clay": { body: answer(...rows) } });
+const captions = (db: Database) => (db.query("SELECT caption FROM post ORDER BY posted_at").values() as string[][]).flat();
+const account = (db: Database, name = "quiet.clay") => instagramAccounts(db).find((held) => held.name === name);
+
+test("one call: the name in the body, the key in a header, no redirect followed, and a time limit", async () => {
+  const { reader, calls } = one(row("Clay evening\n📅 3rd January, 5 PM"));
+  await readAccount(reader, "quiet.clay");
+  expect(calls).toHaveLength(1);
+  const [{ url, init }] = calls as [(typeof calls)[number]];
+  expect(url).toBe("https://treg.to/call/crawl4ai.instagram.user.posts");
+  expect(init).toMatchObject({ method: "POST", redirect: "manual", body: '{"username":"quiet.clay"}' });
+  expect(new Headers(init.headers).get("x-treg-token")).toBe(KEY);
+  expect(init.signal).toBeInstanceOf(AbortSignal);
+});
+
+describe("which posts wait for a person", () => {
+  test.each([
+    ["a day to come", "Clay evening\n📅 Sunday, 3rd January\n⏰ 5 PM", "2026-12-28T10:00:00Z", 1],
+    ["today, with no time", "Clay evening\n📅 29th December", "2026-12-28T10:00:00Z", 1],
+    ["today, and the time has gone", "Clay evening\n📅 29th December, 10 AM", "2026-12-28T10:00:00Z", 0],
+    ["one day over and one to come", "Clay evening\n📅 27th December and 3rd January", "2026-12-20T10:00:00Z", 1],
+    ["days that are over", "Clay evening\n📅 27th December, 5 PM", "2026-12-20T10:00:00Z", 0],
+    ["no day at all", "Our studio is made of wood and light.", "2026-12-28T10:00:00Z", 0],
+    ["the wrong weekday", "Clay evening\n📅 Friday, 3rd January", "2026-12-28T10:00:00Z", 1],
+    ["a month alone", "Clay camp\n📅 January", "2026-12-28T10:00:00Z", 1],
+    ["a month alone, 15 days ago", "Clay camp\n📅 January", "2026-12-14T05:00:00Z", 0],
+    ["this Sunday, said on a Sunday", "Join us this Sunday at 5 PM", "2026-12-27T10:00:00Z", 1],
+    ["several days that have begun", "Clay fair\n📅 28 December to 2 January", "2026-12-20T10:00:00Z", 1],
+    ["an evening that has been", "Thank you for the clay evening on 26 December!", "2026-12-28T10:00:00Z", 0],
+  ])("%s", async (_, caption, takenAt, queued) => {
+    const { reader, db } = one(row(caption, takenAt));
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ ok: true, queued, skipped: 1 - queued });
+    expect(captions(db)).toEqual(queued ? [caption] : []);
+  });
+
+  test("a queued post keeps the caption, the owner and the moment, and waits", async () => {
+    const post = row("Clay evening\n📅 3rd January", "2026-12-28T10:00:00+05:30");
+    const { reader, db } = one(post);
+    await readAccount(reader, "quiet.clay");
+    expect(db.query("SELECT url, host, caption, posted_at, state FROM post").get()).toEqual({
+      url: post.url,
+      host: "quiet.clay",
+      caption: post.caption,
+      posted_at: "2026-12-28T04:30:00.000Z",
+      state: "waiting",
+    });
+    expect(account(db)).toEqual({ name: "quiet.clay", lastReadAt: NOW, lastFailure: null });
+  });
+
+  test("a post we have is left as it is, also when a person rejected it", async () => {
+    const post = row("Clay evening\n📅 3rd January");
+    const { reader, db } = one(post);
+    await readAccount(reader, "quiet.clay");
+    db.exec(`UPDATE post SET state = 'rejected', decided_at = '${NOW}'`);
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, known: 1 });
+    expect(db.query("SELECT state FROM post").all()).toEqual([{ state: "rejected" }]);
+  });
+
+  test("a pinned post from years ago stands second in the answer and is not taken for a new one", async () => {
+    const { reader, db } = one(
+      row("Clay evening\n📅 3rd January"),
+      row("Our first evening\n📅 9th January", "2024-01-05T10:00:00Z"),
+      row("Glaze morning\n📅 4th January", "2026-12-27T10:00:00Z"),
+    );
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 2, skipped: 1 });
+    expect(captions(db)).toEqual(["Glaze morning\n📅 4th January", "Clay evening\n📅 3rd January"]);
+  });
+
+  test("a post without a caption and a broken row do not spoil the others", async () => {
+    const { reader, db } = one(
+      row(null),
+      row(undefined),
+      row("Clay evening\n📅 3rd January", "last week"),
+      row("Clay evening\n📅 3rd January", undefined, { url: "https://example.com/p/abc/" }),
+      row("Clay evening\n📅 3rd January", undefined, { url: "javascript:alert(1)" }),
+      "not a post",
+      row("Glaze morning\n📅 4th January", undefined, { owner: 7 }),
+    );
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ ok: true, queued: 1, skipped: 2, unreadable: 4 });
+    expect(captions(db)).toEqual(["Glaze morning\n📅 4th January"]);
+  });
+
+  test("a post made with another account is kept under its owner", async () => {
+    const { reader, db } = one(row("Clay evening\n📅 3rd January", undefined, { owner: "Fern.Hall" }));
+    await readAccount(reader, "quiet.clay");
+    expect(db.query("SELECT host FROM post").get()).toEqual({ host: "fern.hall" });
+  });
+});
+
+describe("the same words again", () => {
+  const WORDS = "Clay evening\nJoin us this Saturday at 5 PM";
+
+  test("in one answer the newest is kept, whatever the order and the spaces", async () => {
+    const newest = row("Clay  evening\n\nJoin us this Saturday at 5 PM ", "2026-12-29T04:00:00Z");
+    const { reader, db } = one(row(WORDS, "2026-12-27T10:00:00Z"), newest, row(WORDS, "2026-12-28T10:00:00Z"));
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1, repeats: 2 });
+    expect(db.query("SELECT url FROM post").all()).toEqual([{ url: newest.url }]);
+  });
+
+  test("a later read leaves them out in any state, and a week later they are another day", async () => {
+    const { reader, db, now, replies } = one(row(WORDS, "2026-12-28T10:00:00Z"));
+    await readAccount(reader, "quiet.clay");
+    db.exec(`UPDATE post SET state = 'rejected', decided_at = '${NOW}'`);
+    now.set("2026-12-30T06:00:00Z");
+    replies["quiet.clay"] = { body: answer(row(WORDS, "2026-12-30T05:00:00Z")) };
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, repeats: 1 });
+    now.set("2027-01-05T06:00:00Z");
+    replies["quiet.clay"] = { body: answer(row(WORDS, "2027-01-04T10:00:00Z")) };
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1, repeats: 0 });
+  });
+
+  test("a post pasted by hand counts, however its host was typed, and another host's does not", async () => {
+    const { reader, db, now } = one(row("Clay evening\n📅 3rd January"));
+    const paste = (url: string, host: string) =>
+      addPost(db, { url, host, caption: "Clay evening\n📅 3rd January", postedAt: "2026-12-26T18:30:00.000Z" }, now());
+    paste("https://www.instagram.com/p/other/", "not.quiet.clay");
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1 });
+    db.exec("DELETE FROM post");
+    paste("https://www.instagram.com/p/hand/", "@Quiet.Clay");
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, repeats: 1 });
+  });
+
+  test("with no day to compare, the same words are one announcement for a week", async () => {
+    const words = "Join us this Sunday at 5 PM";
+    const { reader } = one(row(words, "2026-12-27T10:00:00Z"), row(words, "2026-12-27T05:00:00Z"), row(words, "2026-12-20T10:00:00Z"));
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 2, repeats: 1 });
+  });
+});
+
+describe("failures", () => {
+  const good = { body: answer(row("Clay evening\n📅 3rd January")) };
+  const timeout = new DOMException("The operation timed out.", "TimeoutError");
+
+  test.each<[string, Reply[], string, number]>([
+    ["an unknown account", [{ body: UNKNOWN }], "Instagram has no account of this name", 1],
+    ["an account that shows nothing", [{ body: { rows: [] } }], "It shows no posts", 1],
+    ["another shape", [{ body: { posts: [] } }], "a form we do not know", 1],
+    ["rows of another shape", [{ body: { rows: [{ link: "x" }] } }], "a form we do not know", 1],
+    ["no JSON", [{ body: "<html>upstream-words</html>" }], "a form we do not know", 1],
+    ["a bad request", [{ status: 400, body: "upstream-words" }], "HTTP 400", 1],
+    ["a redirect", [{ status: 302, body: "" }], "HTTP 302", 1],
+    [
+      "two server errors",
+      [
+        { status: 502, body: "upstream-words" },
+        { status: 503, body: "" },
+      ],
+      "HTTP 503",
+      2,
+    ],
+    ["no network, twice", [new Error(`bad header ${KEY}`), new Error(`bad header ${KEY}`)], "could not be reached", 2],
+    ["a timeout", [timeout], "took too long", 1],
+  ])("%s is said in our own words on its row, and the next account is read", async (_, replies, words, tries) => {
+    const { reader, db, calls } = treg({ "a.gone": replies, "quiet.clay": good });
+    const log: string[] = [];
+    expect(await readDueAccounts(reader, (line) => log.push(line))).toEqual({ ok: true });
+    expect(calls.filter((call) => call.name === "a.gone")).toHaveLength(tries);
+    expect(account(db, "a.gone")).toMatchObject({ lastReadAt: null, lastFailure: expect.stringContaining(words) });
+    expect(log).toEqual([
+      `a.gone: ${account(db, "a.gone")?.lastFailure}`,
+      "quiet.clay: new=1 known=0 repeats=0 no_day_to_come=0 unreadable=0",
+      "Read 1 of 2 accounts, 1 new posts to review.",
+    ]);
+    const kept = JSON.stringify([log, db.query("SELECT * FROM instagram_account").all(), db.query("SELECT * FROM post").all()]);
+    expect(kept).not.toContain(KEY);
+    expect(kept).not.toContain("upstream-words");
+  });
+
+  test("a second try can work, and a read that works clears the failure and not the other way round", async () => {
+    const { reader, db, replies } = treg({ "quiet.clay": [{ status: 500, body: "" }, good] });
+    expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 1 });
+    replies["quiet.clay"] = { body: UNKNOWN };
+    await readAccount(reader, "quiet.clay");
+    expect(account(db)).toMatchObject({ lastReadAt: NOW, lastFailure: expect.stringContaining("no account") });
+    replies["quiet.clay"] = good;
+    await readAccount(reader, "quiet.clay");
+    expect(account(db)).toMatchObject({ lastFailure: null });
+  });
+
+  test.each([401, 402, 403, 429])("HTTP %d stops the run at once and blames no account", async (status) => {
+    const { reader, db, calls } = treg({ "a.first": good, "b.second": { status, body: "upstream-words" }, "quiet.clay": good });
+    const log: string[] = [];
+    expect(await readDueAccounts(reader, (line) => log.push(line))).toEqual({ ok: false });
+    expect(calls.map((call) => call.name)).toEqual(["a.first", "b.second"]);
+    expect(account(db, "b.second")).toMatchObject({ lastReadAt: null, lastFailure: null });
+    expect(log.at(-1)).toBe("Stopped after 1 of 3 accounts, 1 new posts to review.");
+    expect(log.join()).not.toContain("upstream-words");
+  });
+
+  test("a run in which every account failed is not well, and one with nothing to read is", async () => {
+    const { reader, db } = treg({ "a.gone": { body: UNKNOWN } });
+    expect(await readDueAccounts(reader, () => {})).toEqual({ ok: false });
+    removeAccount(db, "a.gone");
+    expect(await readDueAccounts(reader, () => {})).toEqual({ ok: true });
+  });
+
+  test("an account removed while it was read queues nothing", async () => {
+    const { reader, db } = treg({ "quiet.clay": good });
+    const reading = readAccount(reader, "quiet.clay");
+    removeAccount(db, "quiet.clay");
+    expect(await reading).toMatchObject({ ok: false });
+    expect(captions(db)).toEqual([]);
+  });
+});
+
+test("an account is read again only after 20 hours", async () => {
+  const { reader, now, calls } = one(row("Clay evening\n📅 3rd January"));
+  const run = () => readDueAccounts(reader, () => {});
+  await run();
+  now.advance(20 * 3_600_000 - 1);
+  expect(await run()).toEqual({ ok: true });
+  expect(calls).toHaveLength(1);
+  now.advance(1);
+  await run();
+  expect(calls).toHaveLength(2);
+});
+
+test("read-posts without a key says so in one line, ends well and makes no file", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "read-posts-"));
+  const dbPath = path.join(dir, "db.sqlite");
+  const { exitCode, stdout, stderr } = Bun.spawnSync(["bun", "run", "src/cli.ts", "read-posts", "--db", dbPath], {
+    env: { ...process.env, TREG_TOKEN: "" },
+  });
+  expect({ exitCode, stdout: stdout.toString(), stderr: stderr.toString() }).toEqual({
+    exitCode: 0,
+    stdout: "TREG_TOKEN is not set, so no Instagram account was read.\n",
+    stderr: "",
+  });
+  expect(fs.readdirSync(dir)).toEqual([]);
+  fs.rmSync(dir, { recursive: true });
+});
+
+describe("the admin's list of accounts", () => {
+  const api = ({ db, fetch, now }: Reader, tregToken: string | null = KEY) => {
+    const call = async (method: string, route = "", body?: unknown) => {
+      const response = await apiResponse(
+        { read: db, write: db, agentRunsDir: "/nonexistent", now, fetch, tregToken, startRun: () => ({ runId: "r", logPath: "x" }) },
+        new Request(`http://127.0.0.1:3001/api/instagram-accounts${route}`, {
+          method,
+          ...(body !== undefined && { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+        }),
+      );
+      return { status: response.status, body: response.status === 204 ? null : ((await response.json()) as unknown) };
+    };
+    return call;
+  };
+
+  test("names and profile links are added, what is neither is named back, and nothing is added twice", async () => {
+    const { reader } = treg({ "quiet.clay": { body: UNKNOWN } });
+    const call = api(reader, null);
+    const names =
+      "@Fern.Hall, https://www.instagram.com/moss_room/?hl=en\nfern.hall;quiet.clay\nhttps://www.instagram.com/p/Abc1/ instagram.com/some.host/reel/Abc2/ https://www.instagram.com/share/Abc3 https://example.com/x no!";
+    expect(await call("POST", "", { names })).toEqual({
+      status: 201,
+      body: {
+        added: ["fern.hall", "moss_room"],
+        known: ["quiet.clay"],
+        bad: [
+          "https://www.instagram.com/p/Abc1/",
+          "instagram.com/some.host/reel/Abc2/",
+          "https://www.instagram.com/share/Abc3",
+          "https://example.com/x",
+          "no!",
+        ],
+      },
+    });
+    expect((await call("GET")).body).toEqual({
+      accounts: ["fern.hall", "moss_room", "quiet.clay"].map((name) => ({ name, lastReadAt: null, lastFailure: null })),
+    });
+    expect((await call("POST", "", { names: " " })).status).toBe(400);
+    expect((await call("POST", "", { names: "a", more: 1 })).status).toBe(400);
+  });
+
+  test("a read answers with what it found, and with the account's own failure", async () => {
+    const { reader } = treg({ "quiet.clay": { body: answer(row("Clay evening\n📅 3rd January")) }, "a.gone": { body: UNKNOWN } });
+    const call = api(reader);
+    expect(await call("POST", "/quiet.clay/read")).toEqual({
+      status: 200,
+      body: { ok: true, queued: 1, known: 0, repeats: 0, skipped: 0, unreadable: 0 },
+    });
+    expect(await call("POST", "/a.gone/read")).toMatchObject({ status: 200, body: { ok: false } });
+    expect(await call("POST", "/nobody/read")).toMatchObject({ status: 404 });
+  });
+
+  test("a second click while it reads does not pay twice", async () => {
+    const { reader, calls } = one(row("Clay evening\n📅 3rd January"));
+    const call = api(reader);
+    const [first, second] = await Promise.all([call("POST", "/quiet.clay/read"), call("POST", "/quiet.clay/read")]);
+    expect([first.status, second.status]).toEqual([200, 409]);
+    expect(calls).toHaveLength(1);
+    expect((await call("POST", "/quiet.clay/read")).status).toBe(200);
+  });
+
+  test("without a key, and when Treg refuses it, a read is a 503 in plain words", async () => {
+    const { reader, calls } = treg({ "quiet.clay": { status: 402, body: "upstream-words" } });
+    expect(await api(reader, null)("POST", "/quiet.clay/read")).toEqual({
+      status: 503,
+      body: { error: "Reading is off: TREG_TOKEN is not set on the admin process" },
+    });
+    expect(calls).toHaveLength(0);
+    expect(await api(reader)("POST", "/quiet.clay/read")).toEqual({ status: 503, body: { error: "The Treg account has no money left." } });
+  });
+
+  test("removing an account leaves its posts", async () => {
+    const { reader, db } = one(row("Clay evening\n📅 3rd January"));
+    const call = api(reader);
+    await call("POST", "/quiet.clay/read");
+    expect((await call("DELETE", "/quiet.clay")).status).toBe(204);
+    expect((await call("DELETE", "/quiet.clay")).status).toBe(404);
+    expect(instagramAccounts(db)).toEqual([]);
+    expect(captions(db)).toHaveLength(1);
+  });
+});

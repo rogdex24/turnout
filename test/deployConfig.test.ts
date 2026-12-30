@@ -37,18 +37,30 @@ describe("each environment is its own user with its own data", () => {
     expect(directive(app, "ProtectSystem")).toEqual(["strict"]);
   });
 
-  test("the admin and the sync run as the production user and can write /data/production only; the sync cannot see the files", () => {
-    for (const name of ["turnout-admin.service", "turnout-sync.service"]) {
+  test("the admin, the sync and the reader of posts run as the production user and can write /data/production only; only the admin sees the files", () => {
+    for (const name of ["turnout-admin.service", "turnout-sync.service", "turnout-posts.service"]) {
       const text = unit(name);
       expect(directive(text, "User")).toEqual(["turnout-production"]);
       expect(directive(text, "ReadWritePaths")).toEqual(["/data/production"]);
       expect(directive(text, "EnvironmentFile")).toEqual(["/etc/turnout/production.env"]);
     }
-    expect(directive(unit("turnout-sync.service"), "InaccessiblePaths")).toEqual(["/data/production/files"]);
+    for (const name of ["turnout-sync.service", "turnout-posts.service"])
+      expect(directive(unit(name), "InaccessiblePaths")).toEqual(["/data/production/files"]);
+  });
+
+  test("a release installs and starts both timers, and the posts are read once a day", () => {
+    const release = read("deploy/release.sh");
+    for (const name of ["turnout-sync", "turnout-posts"]) {
+      expect(release).toContain(`deploy/${name}.service`);
+      expect(release).toContain(`deploy/${name}.timer`);
+    }
+    expect(release).toContain("systemctl enable --now turnout-sync.timer turnout-posts.timer");
+    expect(directive(unit("turnout-posts.timer"), "OnCalendar")).toEqual(["*-*-* 05:00:00 Asia/Kolkata"]);
+    expect(unit("turnout-posts.service")).toContain("bun src/cli.ts read-posts --db");
   });
 
   test("no unit runs as the code owner or can write all of /data", () => {
-    for (const name of ["turnout@.service", "turnout-admin.service", "turnout-sync.service"]) {
+    for (const name of ["turnout@.service", "turnout-admin.service", "turnout-sync.service", "turnout-posts.service"]) {
       const text = unit(name);
       expect(directive(text, "User")).not.toContain("turnout");
       expect(directive(text, "ReadWritePaths")).not.toContain("/data");

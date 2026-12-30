@@ -32,7 +32,13 @@ export interface CaptionFacts {
   price: (Words & { value: number }) | null;
   link: (Words & { value: string }) | null;
   warnings: string[];
+  /** It names a day that the rules could not settle, so a post with no day to come may still announce one. */
+  dayInDoubt: boolean;
 }
+
+/** One rule for the admin and the reader of Instagram. A day with no start is over once the day is. */
+export const isOver = ({ day, startsAt }: Pick<CaptionDate, "day" | "startsAt">, now: Date): boolean =>
+  startsAt === null ? day < istCalendarDate(now) : startsAt <= now.toISOString();
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -91,6 +97,7 @@ const SPOKEN = new RegExp(`\\b(today|tonight|tomorrow|this\\s+(${WEEKDAY}))\\b`,
 /** A no-year date further off than this is one that has just passed, not one a host announces. */
 const FAR_DAYS = 200;
 const LONGEST_HOURS = 14;
+const HAD_PASSED = "had passed when this was posted.";
 
 /** The caption as the rules read it, and where each of its characters stands in the caption as pasted. */
 function normalized(caption: string): { text: string; at: number[] } {
@@ -207,6 +214,8 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
 
   const { dates, unread } = readDates(plain, segments, posted, warnings);
+  // Only the days have warned so far. One that had passed is settled: the post looks back.
+  const dayInDoubt = [...warnings].some((warning) => !warning.endsWith(HAD_PASSED));
   const calledOff = CALLED_OFF.test(text);
   if (calledOff) warnings.add("It speaks of a change, a cancelled date or an evening that has been. Read it before adding.");
 
@@ -306,6 +315,7 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
     price: readPrice(segments, words, warnings),
     link: readLink(text, words),
     warnings: [...warnings],
+    dayInDoubt,
   };
 }
 
@@ -385,7 +395,7 @@ function datesIn(
       }
       const daysOff = (Date.parse(day) - Date.parse(posted)) / DAY_MS;
       if (daysOff < 0 || (typed === undefined && daysOff > FAR_DAYS)) {
-        doubt(`"${whole.trim()}" had passed when this was posted.`);
+        doubt(`"${whole.trim()}" ${HAD_PASSED}`);
         unread.add(segment);
         continue;
       }

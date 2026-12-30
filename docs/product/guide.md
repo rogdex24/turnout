@@ -76,9 +76,18 @@ Many hosts announce only on Instagram. The admin's To review page turns such a p
 4. Press Check and add, correct the fields, and write one or two lines in our own words. The caption is the host's text and often holds phone numbers, so it is never copied for you. Ctrl+Enter saves.
 5. A post with several dates has a button for each, and stays until all are added or you press Done with this post. Reject the rest. Put back undoes a slip.
 
+The page also fills itself. Open "Instagram accounts we read", paste the names or profile links of hosts, and press Add and read. Each account is read then, and once a day early in the morning.
+
+- Check first that the account is in Hyderabad. Three of the first eleven names we were given were not.
+- A post waits when it announces a day to come, or when it is new and its day is in doubt. The same words for the same days wait once. The rest is left out, and the page says how many.
+- It reads the caption and never the flyer. A post whose date is only in the picture is left out, and so is one that only says "every Sunday". Paste those.
+- A red line under an account says why it could not be read. Most often the host changed the name.
+- A caption can hold a host's phone number. It is shown on this page only, and nothing of it is public.
+- The posts come through a paid service that collects them against Meta's terms, and it can stop any day. Pasting always works.
+
 The link decides what people see. A WhatsApp or Instagram link gives "I'm coming". The host's own booking page (a form, Luma, their site) gives Book.
 
-Not built: reading Instagram by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
+Not built: finding hosts by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
 
 ## Staying for a holiday break
 

@@ -36,6 +36,7 @@ There is no production data yet, so this is a fresh baseline, not a migration.
 | `sync_run`, `sync_run_source` | run, source, `outcome` (ok, failed, skipped), counts | A failed run never counts toward delisting. |
 | `listing` | `source_id`, `src_event_id`, `src_slot_id` (UNIQUE together), `event_id`, `is_primary`, `state`, `src_title`, `src_starts_at`, `src_lat`, `src_lng`, `src_categories` (JSON), `last_seen_run_id` | What one source said. `event_id` is the dedupe decision. A partial unique index allows one primary listing per event. |
 | `post`, `post_event` | `url` UNIQUE, `host`, `caption`, `posted_at`, `state` (waiting, approved, rejected), `decided_at`; `post_id`, `event_id` UNIQUE | A host's post that waits for a person. `decided_at` is set exactly when the post is not waiting (CHECK). What we read out of the caption is never stored. An event comes from one post at most. |
+| `instagram_account` | `name` primary key (lower case, CHECK), `added_at`, `last_read_at`, `last_failure` | The hosts' accounts we read. Removing one deletes the row and leaves its posts. |
 | `raw_payload` | `listing_id`, `body`, `fetched_at` | Cold, for debugging only. |
 | `city` | `slug` UNIQUE (`hyderabad`), `name`, `timezone`, bounding box, centre | One row per city we run. Seeded with Hyderabad. |
 | `venue` | `name`, `city_id`, `name_key` UNIQUE per city, `area`, `address`, `lat`, `lng`, `geocode_state`, `geocode_source` | Owns coordinates and the city. Areas belong to a city. CHECKs replace today's triggers. A manual venue is never overwritten. |

@@ -9,10 +9,13 @@ import { Input } from "@/components/ui/input";
 import { istCalendarDate } from "../../../utils/time";
 import { ApiError, request, useApi } from "../api";
 import { dayName, istTime } from "../lib/format";
-import type { PostsResponse, WaitingPost } from "../types";
+import type { AccountsResponse, AddAccountsResponse, PostsResponse, ReadAccountResponse, WaitingPost } from "../types";
 
 type Decided = PostsResponse["decided"][number];
 type PostDate = WaitingPost["dates"][number];
+
+const TEXTAREA = "w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm";
+const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 
 const eventPath = (id: string) => `/events?event=${encodeURIComponent(id)}`;
 
@@ -225,7 +228,7 @@ export function ReviewQueuePage() {
       if (id !== undefined) leave(id);
       return true;
     } catch (caught) {
-      setFailure(caught instanceof Error ? caught.message : String(caught));
+      setFailure(messageOf(caught));
       // Someone else decided on it, so what is on the page is old.
       if (id !== undefined && caught instanceof ApiError && caught.status === 409) leave(id);
       return false;
@@ -276,6 +279,7 @@ export function ReviewQueuePage() {
         </div>
       )}
       <PasteForm linkField={linkField} busy={busy} add={(body) => act("/api/posts", body)} added={reload} />
+      <Accounts found={reload} />
       {data && data.waiting.length === 0 && <p className="mb-6 text-muted-foreground text-sm">Nothing waits. Paste a post above.</p>}
       <ul ref={list} className="mb-8 space-y-4" aria-label="Waiting posts">
         {data?.waiting.map((post) => (
@@ -294,6 +298,163 @@ export function ReviewQueuePage() {
       <h2 className="mb-2 font-semibold">Decided</h2>
       <DataTable columns={columns} rows={data?.decided} loading={loading} rowKey={(post) => post.id} empty="No post decided yet." />
     </>
+  );
+}
+
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** The hosts' accounts we read once a day. Closed until asked for, so the waiting posts stay near the top. */
+function Accounts({ found }: { found: () => void }) {
+  const { data, error, reload } = useApi<AccountsResponse>("/api/instagram-accounts");
+  const [names, setNames] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [failure, setFailure] = useState<string>();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const failing = data?.accounts.filter((account) => account.lastFailure !== null).length ?? 0;
+
+  /** One step at a time: reading costs money, so a second click while it runs does nothing. */
+  const run = async (step: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setFailure(undefined);
+    setNotes([]);
+    try {
+      await step();
+    } catch (caught) {
+      setFailure(messageOf(caught));
+    } finally {
+      setBusy(false);
+      reload();
+    }
+  };
+
+  /** One request per account, so each answer shows at once and none runs long. `before` stays above what the reads say. */
+  const read = async (list: string[], before: string[] = []) => {
+    const sum = { read: 0, queued: 0, known: 0, repeats: 0, skipped: 0, unreadable: 0 };
+    const say = (last: string) => setNotes([...before, last]);
+    const told = () =>
+      [
+        `${plural(sum.queued, "new post")} to review from ${plural(sum.read, "account")}.`,
+        sum.known > 0 && `${sum.known} here already.`,
+        sum.repeats > 0 && `${plural(sum.repeats, "repeat")} left out.`,
+        sum.skipped > 0 && `${sum.skipped} with no day to come left out.`,
+        sum.unreadable > 0 && `${sum.unreadable} could not be read.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    try {
+      for (const [index, name] of list.entries()) {
+        say(`Reading ${name}, ${index + 1} of ${list.length}. ${index > 0 ? told() : ""}`);
+        const result = await request<ReadAccountResponse>(`/api/instagram-accounts/${encodeURIComponent(name)}/read`, { method: "POST" });
+        reload();
+        if (!result.ok) {
+          before = [...before, `${name}: ${result.failure}`];
+          continue;
+        }
+        sum.read += 1;
+        for (const key of ["queued", "known", "repeats", "skipped", "unreadable"] as const) sum[key] += result[key];
+        if (result.queued > 0) found();
+      }
+    } finally {
+      setNotes(sum.read > 0 ? [...before, told()] : before);
+    }
+  };
+
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    void run(async () => {
+      const { added, known, bad } = await request<AddAccountsResponse>("/api/instagram-accounts", { method: "POST", body: { names } });
+      // What was not taken stays in the field, to be corrected.
+      setNames(bad.join("\n"));
+      reload();
+      await read(added, [
+        ...(added.length > 0 ? [`Added ${added.join(", ")}.`] : []),
+        ...(known.length > 0 ? [`On the list already: ${known.join(", ")}.`] : []),
+        ...(bad.length > 0 ? [`Not an account name or a profile link: ${bad.join(", ")}.`] : []),
+      ]);
+    });
+  };
+
+  return (
+    <details className="mb-6 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">
+        Instagram accounts we read{data && `: ${data.accounts.length}`}
+        {failing > 0 && <span className="text-destructive">, {failing} could not be read</span>}
+      </summary>
+      <div className="mt-3 grid gap-3">
+        <form className="grid gap-2" onSubmit={add}>
+          <label className="grid gap-1 text-xs">
+            Instagram names or profile links, one or many
+            <textarea
+              ref={field}
+              required
+              className={`min-h-16 ${TEXTAREA}`}
+              aria-describedby="accounts-hint"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={names}
+              onChange={(e) => setNames(e.target.value)}
+            />
+          </label>
+          <p id="accounts-hint" className="text-muted-foreground text-xs">
+            Check first that the account is in Hyderabad. Three of the first eleven names we were given were not. We read each one now, then
+            once a day.
+          </p>
+          <Button type="submit" size="sm" className="justify-self-start" aria-disabled={busy}>
+            Add and read
+          </Button>
+        </form>
+        <div role="status" className="space-y-0.5 break-words empty:hidden">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+        {(failure || error) && <ErrorAlert error={failure ?? error!} title="Not done" />}
+        {data && data.accounts.length > 0 && (
+          <ul aria-label="Accounts" className="max-h-80 divide-y overflow-y-auto rounded-md border">
+            {data.accounts.map(({ name, lastReadAt, lastFailure }) => (
+              <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <div className="min-w-0 flex-1 basis-60 break-words">
+                  <NewTab href={`https://www.instagram.com/${name}/`}>{name}</NewTab>{" "}
+                  <span className="text-muted-foreground text-xs">
+                    {lastReadAt === null ? "not read yet" : `read ${istTime(lastReadAt)}`}
+                  </span>
+                  {lastFailure !== null && <p className="text-destructive text-xs">{lastFailure}</p>}
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Read ${name} now`}
+                    aria-disabled={busy}
+                    onClick={() => void run(() => read([name]))}
+                  >
+                    Read now
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Remove ${name}`}
+                    aria-disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await request(`/api/instagram-accounts/${encodeURIComponent(name)}`, { method: "DELETE" });
+                        setNotes([`Removed ${name}. Its posts stay.`]);
+                        // The button goes with its row.
+                        field.current?.focus();
+                      })
+                    }
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -349,11 +510,7 @@ function PasteForm({
       </label>
       <label className="grid gap-1 text-xs sm:col-span-3">
         Caption, as it is
-        <textarea
-          className="min-h-20 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-        />
+        <textarea className={`min-h-20 ${TEXTAREA}`} value={caption} onChange={(e) => setCaption(e.target.value)} />
       </label>
       <Button type="submit" size="sm" className="justify-self-start" aria-disabled={busy}>
         Read the post

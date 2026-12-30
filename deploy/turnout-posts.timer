@@ -1,0 +1,11 @@
+# Once a day at 05:00 IST, between two syncs, so the new posts wait when the operator starts the day.
+[Unit]
+Description=Turnout reader of hosts' Instagram posts, once a day
+
+[Timer]
+OnCalendar=*-*-* 05:00:00 Asia/Kolkata
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
