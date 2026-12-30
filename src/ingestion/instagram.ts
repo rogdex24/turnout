@@ -6,7 +6,7 @@
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
-import { normalizeVenue } from "../catalog/dedupe.js";
+import { normalizeVenue, VENUE_NAME_THRESHOLD, venueSimilarity } from "../catalog/dedupe.js";
 import type { Clock } from "../utils/clock.js";
 import { DAY_MS, istCalendarDate } from "../utils/time.js";
 import { type CaptionFacts, isOver } from "./caption.js";
@@ -180,9 +180,9 @@ function isRepeat(db: Database, post: FoundPost, facts: CaptionFacts, days: stri
 
 type Start = Pick<CaptionFacts["dates"][number], "day" | "startsAt">;
 
-/** It names the same place as an event a person made, no day still to come but the event's own, and no other start. No change, no doubt. */
+/** It names the same place as an event a person made, no day still to come but the event's own, and no other time. No change, no doubt. */
 function saysTheSame(facts: CaptionFacts, venue: string, made: Start[], now: Date): boolean {
-  if (venue === "" || venueOf(facts) !== venue || facts.calledOff || facts.doubt !== null) return false;
+  if (venue === "" || venueOf(facts) !== venue || facts.calledOff || facts.moreTimes || facts.doubt !== null) return false;
   const toCome = facts.dates.filter((date) => !isOver(date, now));
   return (
     toCome.length > 0 &&
@@ -203,12 +203,16 @@ const isListed = (db: Database, post: FoundPost, facts: CaptionFacts, now: Date)
 
 /**
  * Once a person is done with a post, rejects the waiting posts of its host that `isListed` would leave out today, and says how many. The
- * starts are those of the events the person made, so a date left out or corrected in the form takes no other post with it. Each one can be
+ * days, the starts and the place are those of the events the person made, so what was left out or corrected in the form takes no other
+ * post with it. Each one can be
  * put back.
  */
 export function rejectListed(db: Database, done: Post, now: Date): number {
-  const venue = venueOf(readPost(done));
-  const made = postEvents(db, done.id).map(({ startsAt }) => ({ day: istCalendarDate(new Date(startsAt)), startsAt }));
+  const facts = readPost(done);
+  const venue = venueOf(facts);
+  const made = postEvents(db, done.id)
+    .filter(({ venueName }) => venueSimilarity(venueName, facts.venue?.value ?? null) >= VENUE_NAME_THRESHOLD)
+    .map(({ startsAt }) => ({ day: istCalendarDate(new Date(startsAt)), startsAt }));
   const ofHost = new Set(postsByHost(db, normalizeHandle("instagram", done.host) ?? done.host).map(({ id }) => id));
   const same = waitingPosts(db).filter(
     (post) => ofHost.has(post.id) && postEvents(db, post.id).length === 0 && saysTheSame(readPost(post), venue, made, now),

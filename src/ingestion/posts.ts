@@ -25,6 +25,7 @@ export interface PostEvent {
   id: string;
   title: string;
   startsAt: string;
+  venueName: string | null;
 }
 
 const INSTAGRAM_POST = /^https?:\/\/(?:www\.|m\.)?instagram\.com\/(?!share\/)(?:[^/?#]+\/)?(?:p|reel|reels|tv)\/([\w-]+)/i;
@@ -127,7 +128,8 @@ export const readPost = (post: Pick<Post, "url" | "caption" | "postedAt">) => re
 export const postEvents = (db: Database, postId: string) =>
   db
     .query(
-      `SELECT e.id, e.title, e.starts_at AS startsAt FROM post_event p JOIN event e ON e.id = p.event_id
+      `SELECT e.id, e.title, e.starts_at AS startsAt, v.name AS venueName
+       FROM post_event p JOIN event e ON e.id = p.event_id LEFT JOIN venue v ON v.id = e.venue_id
        WHERE p.post_id = ? ORDER BY e.starts_at, e.id`,
     )
     .all(postId) as PostEvent[];

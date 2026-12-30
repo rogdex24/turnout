@@ -255,6 +255,11 @@ describe("the host's other posts about an event that was added", () => {
       await post(db, "No day\n📍 Moss Room"),
       await post(db, "Over\n📅 20th December, 5 PM\n📍 Moss Room", { postedOn: "2026-12-19" }),
       await post(db, `Another host\n${MARKED}`, { host: "fern.house" }),
+      await post(db, "Clay Kids Batches\n📅 3rd January\n11 AM and 3 PM\n📍 Moss Room"),
+      await post(db, "Two shows\n📅 3rd January\n6 & 8 PM\n📍 Moss Room"),
+      await post(db, "No am or pm\n📅 3rd January\n11 to 1\n📍 Moss Room"),
+      await post(db, "Batches\n📅 3rd January\nBatch 1: 11 AM - 1 PM\nBatch 2: 3 PM - 5 PM\n📍 Moss Room"),
+      await post(db, "Yoga every Sunday from 3rd January\n⏰ 5 PM\n📍 Moss Room"),
     ];
     expect(await approve(db, first)).toBe(0);
     expect(await waits(db)).toEqual(stay.sort());
@@ -270,6 +275,16 @@ describe("the host's other posts about an event that was added", () => {
     const done = await send(db, "POST", `/api/posts/${first}/done`);
     expect(await done.json()).toEqual({ id: first, rejected: 1 });
     expect(await waits(db)).toEqual([tenth]);
+  });
+
+  test("a place corrected in the form takes none with it, and another spelling of it does", async () => {
+    const db = memoryDb();
+    const first = await pasted(db);
+    const second = await post(db, `Again\n${MARKED}`);
+    expect(await approve(db, first, { venue: "Fern Hall" })).toBe(0);
+    const third = await post(db, `Once more\n${MARKED}`);
+    expect(await approve(db, second, { venue: "Moss Room Cafe" })).toBe(1);
+    expect(await waits(db)).not.toContain(third);
   });
 
   test("a start corrected in the form, and a post that has an event of its own, take none away", async () => {
