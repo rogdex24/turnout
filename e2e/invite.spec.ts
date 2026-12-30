@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { SITE_NAME } from "../src/web/config";
 import { expect, test } from "./fixtures";
 
 /** /i/<id>: the names are in the part of the address the browser keeps, and the card shows them. */
@@ -34,7 +35,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
         stored: localStorage.length + sessionStorage.length + document.cookie.length,
         inTags: [...document.querySelectorAll("*")].some((e) => [...e.attributes].some((a) => /Priya|Arun/.test(a.value))),
       }));
-      expect(left).toEqual({ title: "You're invited: Jazz night · Hyd Tonight", stored: 0, inTags: false });
+      expect(left).toEqual({ title: `You're invited: Jazz night · ${SITE_NAME}`, stored: 0, inTags: false });
     });
   });
 

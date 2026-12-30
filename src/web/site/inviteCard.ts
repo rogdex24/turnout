@@ -5,7 +5,6 @@
  */
 import { inviteName, readInvite } from "@turnout/contract/inviteLink";
 import { readDesignFront } from "../../utils/design.js";
-import { MARK } from "../../utils/markShape.js";
 
 /** Height over width, and where the tear line crosses, from the top: the app's `CARD_RATIO` and `TEAR`. */
 const RATIO = 1.42;
@@ -38,13 +37,6 @@ const bites = (radius: number) => {
   const half = (side: string) =>
     `radial-gradient(circle ${radius}px at ${side} ${TEAR}%, transparent calc(100% - .5px), black) ${side} / 51% 100% no-repeat`;
   return `-webkit-mask: ${half("0")}, ${half("100%")}; mask: ${half("0")}, ${half("100%")};`;
-};
-
-/** The crescent of the site's mark on its own, one em wide, with the cut left clear. */
-const crescent = () => {
-  const { moon, cut } = MARK;
-  const em = (value: number) => `${(value / (moon.r * 2)).toFixed(3)}em`;
-  return `width: 1em; height: 1em; border-radius: 50%; background: radial-gradient(circle ${em(cut.r)} at ${em(cut.cx - moon.cx + moon.r)} ${em(cut.cy - moon.cy + moon.r)}, transparent 98%, currentColor);`;
 };
 
 let cached: string | null = null;
@@ -88,9 +80,9 @@ export function inviteCss(): string {
 .invite-card p { margin: 0; text-shadow: 0 0 2px ${deep}, 0 0 4px ${deep}, 0 0 9px ${deep}; font: var(--weight-meta) var(--font-meta); font-variant-numeric: tabular-nums; }
 .invite-card .invite-name { text-shadow: none; margin: 2px 0 var(--spacing-2) -.04em; font-weight: 900; font-size: var(--invite-size, calc(var(--w) * .34)); line-height: var(--invite-line, .92); letter-spacing: -.035em; text-transform: uppercase; }
 .invite-card .invite-title { font: 600 var(--size-control)/var(--leading-control) var(--font-family); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.invite-mark { display: block; font-size: 26px; ${crescent()} }
+.invite-mark { display: block; width: 26px; height: 26px; }
 .invite-back .invite-body { align-items: center; justify-content: center; }
-.invite-back .invite-mark { font-size: calc(var(--w) * .46); color: ${hot}; }
+.invite-back .invite-mark { width: calc(var(--w) * .46); height: auto; color: ${hot}; }
 .invite-back .invite-body::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle closest-side, ${fade(mid, 50)}, transparent); }
 .invite-back .invite-mark { position: relative; }
 @media (prefers-reduced-motion: no-preference) {

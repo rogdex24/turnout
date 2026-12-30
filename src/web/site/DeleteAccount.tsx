@@ -1,4 +1,5 @@
 import { DELETION_ERASED, DELETION_KEPT } from "@turnout/contract/app/deletion";
+import { SITE_NAME } from "../config.js";
 import { Header } from "./Header.js";
 import { type GrievanceBlock, GrievanceDetails } from "./Privacy.js";
 
@@ -10,11 +11,11 @@ export function DeleteAccount({ grievance }: { grievance: GrievanceBlock | null 
   return (
     <>
       <Header />
-      <h1>Delete your Turnout account</h1>
+      <h1>Delete your {SITE_NAME} account</h1>
       <p>You can delete your account at any time. It takes a minute and you do not need to write to anyone.</p>
       <h2>In the app</h2>
       <ol>
-        <li>Open Turnout and go to the You tab.</li>
+        <li>Open {SITE_NAME} and go to the You tab.</li>
         <li>Tap Delete account and read what is deleted.</li>
         <li>Tap Send code to delete. We send a 6-digit code on WhatsApp to your number.</li>
         <li>Enter the code. Your account is deleted at once and you are signed out of every phone.</li>

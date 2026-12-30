@@ -1,36 +1,38 @@
 ---
 version: alpha
-name: Hyd Tonight map
-description: The visual system for the public events map at /map. Softly tinted basemap, neutral venue tiles, one accent for state.
+name: Turnout
+description: The visual system for the public site and its map at /map. Ivory and near-black, neutral venue tiles, one orange signal.
 colors:
-  primary: "#1f6f5c"
-  on-primary: "#ffffff"
-  primary-dark: "#6fcfb0"
-  on-primary-dark: "#0d1f19"
+  primary: "#181818"
+  on-primary: "#ede8e1"
+  primary-dark: "#ede8e1"
+  on-primary-dark: "#121212"
+  signal: "#94400a"
+  signal-dark: "#ea6e12"
   map: "#f2f3f0"
   map-dark: "#0c0c0c"
-  bg: "#f4f5f2"
-  bg-dark: "#15191b"
-  surface: "#ffffff"
-  surface-dark: "#1f2427"
-  surface-glass: "#ffffffee"
-  surface-glass-dark: "#1f2427ee"
-  ink: "#1d2327"
-  ink-dark: "#e8ecee"
-  muted-foreground: "#5f6870"
-  muted-foreground-dark: "#9aa4ab"
+  bg: "#ede8e1"
+  bg-dark: "#121212"
+  surface: "#f6f2ed"
+  surface-dark: "#1a1a1a"
+  surface-glass: "#f6f2edee"
+  surface-glass-dark: "#1a1a1aee"
+  ink: "#181818"
+  ink-dark: "#ede8e1"
+  muted-foreground: "#645f59"
+  muted-foreground-dark: "#9a958e"
   danger: "#b42318"
   on-danger: "#ffffff"
   danger-dark: "#ff8f86"
-  on-danger-dark: "#0d1f19"
-  line: "#1d232720"
-  line-dark: "#e8ecee26"
-  tile-edge: "#7f888f"
-  tile-edge-dark: "#6b757c"
-  badge: "#1d2327"
-  on-badge: "#ffffff"
-  badge-dark: "#e8ecee"
-  on-badge-dark: "#1f2427"
+  on-danger-dark: "#121212"
+  line: "#cfc8be"
+  line-dark: "#2f2f2f"
+  tile-edge: "#87827b"
+  tile-edge-dark: "#6b665f"
+  badge: "#181818"
+  on-badge: "#ede8e1"
+  badge-dark: "#ede8e1"
+  on-badge-dark: "#121212"
   shadow: "#000000"
   basemap-water: "#c4dceb"
   basemap-water-dark: "#132a3d"
@@ -294,11 +296,11 @@ components:
   basemap-major-casing:
     backgroundColor: "{colors.basemap-major-casing}"
   location-dot:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.signal}"
     rounded: "{rounded.full}"
     size: 20px
   location-dot-dark:
-    backgroundColor: "{colors.primary-dark}"
+    backgroundColor: "{colors.signal-dark}"
   count-badge:
     backgroundColor: "{colors.badge}"
     textColor: "{colors.on-badge}"
@@ -348,11 +350,11 @@ components:
     textColor: "{colors.on-primary-dark}"
   link:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.signal}"
     typography: "{typography.control}"
   link-dark:
     backgroundColor: "{colors.surface-dark}"
-    textColor: "{colors.primary-dark}"
+    textColor: "{colors.signal-dark}"
   map-canvas:
     backgroundColor: "{colors.map}"
   map-canvas-dark:
@@ -530,14 +532,14 @@ components:
     backgroundColor: "{colors.app-light-deep-dark}"
 ---
 
-# Hyd Tonight map
+# Turnout
 
 ## Overview
 
 `/map` shows this week's Hyderabad events on a quiet map. People use it on phones, often
 outdoors, deciding where to go tonight. It should feel calm and exact: a muted basemap,
-neutral square tiles for venues, one green accent that only ever means "selected" or
-"act here".
+neutral square tiles for venues, and one orange signal that only ever means a link, the
+venue you selected or where you are.
 
 **How to use this file (agents and humans).** Read it before any UI change to `/map`.
 Use only the tokens in the front matter. Never invent a color, size, radius or shadow;
@@ -582,34 +584,44 @@ Token pairs with a `-dark` suffix are the same role in dark mode, applied under
 `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]`. Never derive dark values
 by inverting.
 
-- **primary** `#1f6f5c` / **primary-dark** `#6fcfb0`: the only accent. Selected ring,
-  active pill, primary button, links. Never decorative.
+The site wears the app's look, so an invite, a host's form and the app read as one company. Every
+neutral below has the value of its `app-*` twin (Mobile app), and `test/mobileTokens.test.ts` fails when
+one of the two moves alone. At rest a page is neutral.
+
+- **primary** `#181818` / **primary-dark** `#ede8e1`: the primary action, in ink. The primary button,
+  a control that is on (a pill, the List / Map switch, Group by), the focus ring, prices. The app's
+  selected chip is ink too.
+- **signal** `#94400a` / **signal-dark** `#ea6e12`: the one orange, the app's `app-signal`. Links, the
+  ring of the selected venue, and what is live: your location and its circle. Never a fill behind
+  text, a price, a count or a heading. The bright orange is for dark only: on ivory it fails 4.5.
 - **map** `#f2f3f0` / **map-dark** `#0c0c0c`: read from the OpenFreeMap Positron and Dark
-  style JSON. Do not restyle in CSS; contrast is computed against these.
+  style JSON. Do not restyle in CSS; contrast is computed against these. The land kept its own
+  neutral when the page became ivory: the two sit side by side without a tint.
 - **surface**, **surface-glass**: pills, tiles, card, sheet. Glass is for the floating card
   with an 8 px backdrop blur.
 - **ink**, **muted-foreground**: text. Muted is secondary text. The name matches shadcn's
   `--muted-foreground`, so the Tailwind utility `text-muted-foreground` is this color.
 - **danger** / **on-danger**: destructive actions and errors only. Never decorative.
 - **line**: decorative hairlines only.
-- **tile-edge** `#7f888f` / `#6b757c`: the marker tile border; must reach 3:1 on **map**.
+- **tile-edge** `#87827b` / `#6b665f`: the marker tile border and the edge of a form field; must
+  reach 3:1 on **map**, **bg** and **surface**.
 - **badge** / **on-badge**: count badge.
 
-Verified contrast (WCAG relative luminance, computed 2026-10-10):
+Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails
+on a regression.
 
 | Pair | Light | Dark | Needed |
 |---|---|---|---|
-| ink on surface | 15.89 | 13.18 | 4.5 |
-| muted-foreground on surface | 5.67 | 6.17 | 4.5 |
-| primary text on surface | 6.02 | 8.38 | 4.5 |
-| on-primary on primary | 6.02 | 9.15 | 4.5 |
-| primary ring on map | 5.41 | 10.46 | 3 (SC 1.4.11) |
-| tile-edge on map | 3.24 | 4.16 | 3 |
-| on-badge on badge | 15.89 | 13.18 | 4.5 |
-| on-danger on danger | 6.57 | 7.76 | 4.5 |
-| danger text on surface | 6.57 | 7.11 | 4.5 |
-
-`#8a939a` was tried for tile-edge and failed at 2.81:1.
+| ink on bg, surface | 14.57, 15.93 | 15.37, 14.28 | 4.5 |
+| muted-foreground on bg, surface | 5.19, 5.67 | 6.30, 5.85 | 4.5 |
+| signal text on bg, surface | 5.75, 6.29 | 6.01, 5.58 | 4.5 |
+| on-primary on primary | 14.57 | 15.37 | 4.5 |
+| on-badge on badge | 14.57 | 15.37 | 4.5 |
+| on-danger on danger | 6.57 | 8.50 | 4.5 |
+| danger text on bg, surface | 5.39, 5.90 | 8.50, 7.89 | 4.5 |
+| primary ring on bg, surface, map | 14.57, 15.93, 15.94 | 15.37, 14.28, 16.05 | 3 (SC 1.4.11) |
+| signal ring on map | 6.29 | 6.28 | 3 |
+| tile-edge on bg, surface, map | 3.13, 3.42, 3.42 | 3.29, 3.06, 3.44 | 3 |
 
 **Roles map onto shadcn.** `src/web/map/tokens.ts` emits the standard shadcn variables from
 the roles above, once for light and once for dark, and `src/web/ui/styles.css` exposes them
@@ -703,7 +715,7 @@ Basemap: OpenFreeMap Positron (light) and Dark, URLs in one constant, with a lig
 repaint so the city reads at a glance: water is blue, green space is green, motorways are
 warm amber. Everything else (land, buildings, minor roads, labels) stays as published, and
 the land color stays **map**. The tints are pale enough that the venue tiles and the
-**primary** accent stay the loudest things on screen. The colors are the `basemap-*` tokens (with `-dark` twins); `basemap.ts` reads
+**signal** ring stay the loudest things on screen. The colors are the `basemap-*` tokens (with `-dark` twins); `basemap.ts` reads
 them from the generated CSS variables and maps them onto layers:
 
 | Token | Layers |
@@ -806,7 +818,7 @@ same hue as the icon's glyph, so it reads as a soft glow behind it. It is decora
 the icon and the label carry the category, so two tints never need telling apart.
 Clusters and the selected ring stay neutral. States:
 default; hover on pointer devices (translate up 2 px); focused (2 px **primary** ring);
-selected (`marker-tile-selected`: 48 px, 3 px **primary** ring outside the edge, label
+selected (`marker-tile-selected`: 48 px, 3 px **signal** ring outside the edge, label
 chip always shown, raised); loading (shimmer skeleton at 40 px).
 
 **Count badge** (`count-badge`): when a venue has more than one event in the current
@@ -837,7 +849,7 @@ or sheet) and frames the 4 km circle with an 80 px margin on every side. Draggin
 the tiles, the list and the count live, once per animation frame; letting go (or the end of a
 key press) frames the new circle the same way. Venues farther away are hidden, not dimmed. An approximate venue
 counts from its area centre. The radius is not in the URL, because your position is not.
-The radius is drawn on the map as a circle in **primary**: fill at 4% opacity and a
+The radius is drawn on the map as a circle in **signal**: fill at 4% opacity and a
 1.25 px dashed edge (3 on, 3 off) at 45%, under the place labels and the venue tiles. It
 follows the slider live and goes away with Near me.
 
@@ -858,8 +870,8 @@ opens them never downloads them. Without JavaScript the pill is a native disclos
 form with the same fields (the newcomer pills are checkboxes there).
 
 **Location dot** (`location-dot`): where you are, shown only after "Near me" is on and
-removed when it is turned off. A 20 px **primary** disc in a 3 px **surface** ring with e2,
-and one soft ring of **primary** that grows to 2.5x and fades every 2 s. Under reduced
+removed when it is turned off. A 20 px **signal** disc in a 3 px **surface** ring with e2,
+and one soft ring of **signal** that grows to 2.5x and fades every 2 s. Under reduced
 motion the ring does not animate. It sits above venue tiles, since you are often at one,
 and never takes a click, so the tile under it still opens.
 
@@ -933,7 +945,7 @@ icon plus the word in **muted-foreground**. When every event at a venue shares o
 category, the category moves to the venue line ("Madhapur · 11 events · Comedy", with the icon) and
 the rows leave it out; a venue with mixed categories keeps it on each row, where it tells
 them apart. The " · " separators sit at 50% opacity.
-Price is the one accent in the line, so the eye finds cost first after the date.
+Date and price have the same weight and tone, and nothing in the line is orange.
 
 **Tickets and prices** (the listing's cards, `/e/<id>` and the map's rows): the rule is `ticketPrices` in `packages/contract/price.ts`,
 the same as in the app (Mobile app, Tickets and prices). A range says "From ₹799". When no amount holds for everyone, the line says
@@ -1015,15 +1027,13 @@ card (radius `card`, **surface**, 1 px **line**, e1, `spacing.4` padding) readin
 "4.6" and count "(212)" in `meta`, credit "via <source>". Renders only when a real rating
 with count ≥ 5 exists. See "Images, organisers and ratings".
 
-**Brand lockup** (`src/web/brand.ts`; the mark's geometry lives in `src/utils/brandMark.ts`,
-and its two colors are read from this file's **ink** and **primary-dark**, so the public
-favicon, the lockup and the admin favicon cannot drift): the mark plus the wordmark. The
-mark is a venue tile (64 grid, radius 19, the same 0.3 ratio as `marker-tile`) in
-**ink** holding a crescent moon in **primary-dark**: a place, tonight. It is also the
-favicon (`/favicon.svg`; `/favicon.ico` redirects to it). Wordmark: "Hyd" at weight 700
-in **ink**, "Tonight" at weight 500 in **primary** (**primary-dark** in dark mode),
-letter-spacing -0.02em. Mark 28 px in headers. This is the one place **primary** is
-decorative; nothing else borrows that exception.
+**Brand lockup** (`src/web/ui/components/brand.tsx`): the app's mark and the site's name (`SITE_NAME` in `src/web/config.ts`,
+the only place it is written), both in **ink**. The mark is one person and one arriving at each side, which make a T (Mobile app,
+Logo), 24 px high and without a tile. The name is at weight 700, letter-spacing -0.02em, `spacing.2` after it.
+
+The favicon (`/favicon.svg`; `/favicon.ico` redirects to it) and the touch icon (`/apple-touch-icon.png`) are the app's icon: the
+mark in ivory over the light. `src/utils/brandMark.ts` draws the first from the `app-*` colors in this file, with the 0.3 corner of
+`marker-tile`, and the admin serves the same one. `apps/mobile/scripts/build-icons.ts` draws the second.
 
 **Icons**: two families, one job each. Lucide (ISC license) as inline SVG for UI controls, 16 px inline,
 stroke 1.75, color inherits from text. Categories use Phosphor duotone (`@phosphor-icons/core` 2.1.1, MIT,
@@ -1053,7 +1063,7 @@ listing rows and the event page) draws it through the one `CategoryIcon` compone
 
 ## Do's and Don'ts
 
-- Do keep one accent. **primary** means selected or "act here", nothing else, except the "Tonight" in the brand lockup.
+- Do keep one orange. **signal** means a link, the selected venue or your location, nothing else. "Act here" is **primary**, in ink.
 - Do show the date without a time when the source gave none. Don't print "7:00 PM" as a
   guess.
 - Don't color markers by category with solid fills. The faint `tint-*` fade on a tile is the
@@ -1063,7 +1073,7 @@ listing rows and the event page) draws it through the one `CategoryIcon` compone
 - Don't show a rating, review count or star row without real data. No "0 stars", no "New".
 - Don't use stock photos or AI-generated images as event covers. A placeholder must look
   like a placeholder.
-- Don't use more than three font weights (400, 500, 600) on one screen. The one exception is "Hyd" in the brand lockup at 700.
+- Don't use more than three font weights (400, 500, 600) on one screen. The exceptions are the name in the brand lockup at 700 and the name on an invite at 900.
 - Don't add shadows heavier than e3 or radii outside the scale.
 - Don't open a new page when a marker is tapped; open the card or sheet.
 - Don't let the page scroll sideways at any width.
@@ -1129,8 +1139,8 @@ justify it.
 
 ## Mobile app
 
-The Turnout app (`apps/mobile`) has its own palette and type scale in this file, under the `app-` prefix. Every web and
-`/map` token above is unchanged; `primary` stays `#1f6f5c`. `src/web/map/tokens.ts` leaves the app tokens out of the page's
+The Turnout app (`apps/mobile`) has its own type scale and palette in this file, under the `app-` prefix. The site's tokens above
+take their neutrals and their orange from it. `src/web/map/tokens.ts` leaves the app tokens out of the page's
 CSS, and `scripts/build-mobile-tokens.ts` turns them into `packages/design-tokens` (`bun run tokens:mobile`). The reference
 mockups and the full spec are in `docs/product/design/mobile-final/`.
 
@@ -1187,7 +1197,7 @@ the card at its top: it turns to its front each time the tab opens, and a tap sp
 
 The invite on the web. `/i/<id>` is the event's page on the site with the card above it (`src/web/site/Invite.tsx`), for a friend who may never have
 heard of us. The card is the app's: the ratio, the bites, the tear line, the engraved lines and the light, in the dark stage colors in both themes,
-at `min(72vw, 280px)`, leaning 2 degrees on its own shadow. It has the site's mark and the site's Inter at 900, because the page is the site's.
+at `min(72vw, 280px)`, leaning 2 degrees on its own shadow. It has the mark, on its front and large on its back, and the site's Inter at 900, because the page is the site's.
 
 - From the top: the mark and "Invite", "This one is for", the name in capitals or "You", who asked, then the event and its time on the stub.
   It never says "Admit one" and has no seat, number or code, and a line under the button says that it is no entry ticket.
@@ -1785,6 +1795,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 the site wears the app's look: its neutrals, one orange (`signal`), its mark and one name (Colors, Brand lockup).
 - 2026-12-30 the invite on the web: `/i/<id>` turns a card over with a friend's first name on it, a field for that name joins "Ask someone along", and `turn` joins the motion table (Mobile app, The invite on the web, Sending an event).
 - 2026-12-30 the passport: a stamp for every evening a person said they went to, its moment on the event page and its page (Mobile app, The passport).
 - 2026-12-30 list your event: a form for hosts on the site, the card with what we read, and a sender's private page (Components, List your event).

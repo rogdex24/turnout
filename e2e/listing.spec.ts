@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { SITE_NAME } from "../src/web/config";
 import { expect, test } from "./fixtures";
 
 /** S7: the listing and event pages are server-rendered React with the shared tokens, and run only the theme toggle's script. */
@@ -29,7 +30,7 @@ for (const path of ["/", "/c/comedy", "/e/e1"]) {
 test("the header is the map's: brand, List / Map and a theme button that cycles auto, light, dark", async ({ page }) => {
   await page.goto("/");
   const head = page.locator(".site-head");
-  await expect(head.getByRole("link", { name: "Hyd Tonight" })).toBeVisible();
+  await expect(head.getByRole("link", { name: SITE_NAME })).toBeVisible();
   await expect(head.getByRole("navigation", { name: "View" }).getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
   const toggle = page.locator("#theme-toggle");
   await expect(toggle).toBeVisible();
@@ -41,7 +42,7 @@ test("the header is the map's: brand, List / Map and a theme button that cycles 
   await toggle.click();
   await expect(html).toHaveAttribute("data-theme", "dark");
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bg).not.toBe("rgb(244, 245, 242)"); // the dark page color, from the same token as the map
+  expect(bg).not.toBe("rgb(237, 232, 225)"); // the dark page color, from the same token as the map
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark"); // stored, applied before paint
   await toggle.click();
@@ -145,7 +146,7 @@ test.describe("event page icons", () => {
     const icon = page.locator("dd svg.cat-icon use");
     await expect(icon).toHaveAttribute("href", /\/assets\/icons\/categories\.[0-9a-f]+\.svg#music$/);
     const [r, g, b] = await page.locator("dd svg.cat-icon").evaluate(glyphRgb);
-    // tint-music #4f7cff mixed with ink #1d2327 at 30%: still blue-led, darker than the tint.
+    // tint-music #4f7cff mixed with ink #181818 at 30%: still blue-led, darker than the tint.
     expect(b!).toBeGreaterThan(r!);
     expect(b!).toBeLessThan(0xff * 0.85);
     expect(g!).toBeLessThan(0x7c);
@@ -163,15 +164,15 @@ test.describe("event page icons", () => {
   });
 });
 
-test("'Back to listing' and 'Details'-style links compute to the primary color", async ({ page }) => {
+test("'Back to listing' and 'Details'-style links compute to the signal color", async ({ page }) => {
   await page.goto("/e/e1");
-  const [link, primary] = await page.evaluate(() => {
+  const [link, signal] = await page.evaluate(() => {
     const probe = document.createElement("i");
-    probe.style.color = "var(--primary)";
+    probe.style.color = "var(--signal)";
     document.body.append(probe);
     const p = getComputedStyle(probe).color;
     probe.remove();
     return [getComputedStyle(document.querySelector("a.link")!).color, p];
   });
-  expect(link).toBe(primary);
+  expect(link).toBe(signal);
 });

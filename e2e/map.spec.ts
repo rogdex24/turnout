@@ -476,7 +476,7 @@ test("the map is a labelled region, a closed row's time, price and venue are its
   expect(labels.length).toBeGreaterThan(1);
 });
 
-test("All events is a primary link, and the venue grouping's headings use the title size (S8 item 11)", async ({ page }) => {
+test("All events is a signal link, and the venue grouping's headings use the title size (S8 item 11)", async ({ page }) => {
   await openMap(page, "/map?group=venue");
   const titles = await page.evaluate(() => ({
     vn: getComputedStyle(document.querySelector(".venue .vn")!).fontSize,
@@ -485,13 +485,13 @@ test("All events is a primary link, and the venue grouping's headings use the ti
   }));
   expect(titles.vn).toBe(titles.title);
   await page.locator(".venue .vn a").first().click();
-  const [back, primary] = await page.evaluate(() => {
+  const [back, signal] = await page.evaluate(() => {
     const p = document.createElement("i");
-    p.style.color = "var(--primary)";
+    p.style.color = "var(--signal)";
     document.body.append(p);
     const c = getComputedStyle(p).color;
     p.remove();
     return [getComputedStyle(document.querySelector(".back")!).color, c];
   });
-  expect(back).toBe(primary);
+  expect(back).toBe(signal);
 });

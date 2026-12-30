@@ -6,6 +6,7 @@ import { ticketPrices } from "@turnout/contract/price";
 import { ArrowLeft, CalendarPlus, ExternalLink, Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatIst, formatIstDate } from "../../utils/time.js";
+import { SITE_NAME } from "../config.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
 import { priceWords, readTickets, rupees } from "../price.js";
@@ -214,7 +215,7 @@ function Reviews({ rollup, reviews }: Pick<DetailReviews, "rollup" | "reviews">)
               </article>
             ))}
           </div>
-          <p className="lede">Reviews are members' own words. Turnout does not review events.</p>
+          <p className="lede">Reviews are members' own words. {SITE_NAME} does not review events.</p>
         </>
       )}
     </section>

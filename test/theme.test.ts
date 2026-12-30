@@ -87,11 +87,12 @@ test("only utils/theme.ts touches the theme preference (the admin's pre-paint sc
   expect(users.sort()).toEqual(["src/utils/theme.ts"]);
 });
 
-test("the favicon colors are DESIGN.md's ink and primary-dark, the same source the admin uses", async () => {
-  const { ink, "primary-dark": moon } = readDesignFront().colors;
+test("the favicon colors are the app icon's in DESIGN.md, the same source the admin uses", async () => {
+  const { colors } = readDesignFront();
   const svg = await faviconResponse().text();
-  expect(svg).toContain(`fill="${ink}"`);
-  expect(svg).toContain(`fill="${moon}"`);
+  expect(svg).toContain(`fill="${colors["app-on-photo"]}"`);
+  for (const name of ["app-light-hot", "app-light-mid", "app-light-deep", "app-stage"])
+    expect(svg).toContain(`stop-color="${colors[name]}"`);
   expect(fs.readFileSync("src/web/brand.ts", "utf8")).not.toMatch(/#[0-9a-f]{6}/i);
   expect(fs.readFileSync("src/admin/ui/index.html", "utf8")).not.toContain("data:image/svg+xml");
 });

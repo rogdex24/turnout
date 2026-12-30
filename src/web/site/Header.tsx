@@ -1,5 +1,6 @@
 import { Brand } from "@web/ui/components/brand";
 import { ViewSwitch } from "@web/ui/components/view-switch";
+import { SITE_NAME } from "../config.js";
 import { ThemeToggle } from "./ThemeToggle.js";
 
 /**
@@ -10,7 +11,7 @@ export function Header({ view }: { view?: { current: "list" | "map"; list: strin
   return (
     <header className="site-head">
       <a className="brand-link" href="/">
-        <Brand />
+        <Brand name={SITE_NAME} />
       </a>
       {view ? <ViewSwitch {...view} /> : null}
       <span className="grow" />

@@ -124,7 +124,7 @@ export function categoryOrAreaIcsFeed(db: Database, slug: string, url: URL, now:
     });
   }
   const rows = queryListingEvents(db, filters, now, 500, 30);
-  const ics = buildCalendarIcs(rows, `hydsocial-${slug}-30d`, url.origin);
+  const ics = buildCalendarIcs(rows, `${SITE_NAME}: ${slug}`, url.origin);
   return new Response(ics, {
     status: 200,
     headers: {
@@ -144,7 +144,7 @@ export function eventIcs(db: Database, publicId: string, origin: string, now: No
       headers: { "content-type": "text/plain; charset=utf-8" },
     });
   }
-  const ics = buildCalendarIcs([row], `hydsocial-${publicId}`, origin);
+  const ics = buildCalendarIcs([row], SITE_NAME, origin);
   return new Response(ics, {
     status: 200,
     headers: {
@@ -158,7 +158,7 @@ export function eventIcs(db: Database, publicId: string, origin: string, now: No
 export function eventsIcsFeed(db: Database, url: URL, now: NowFn): Response {
   const filters = readFilters(url);
   const rows = queryListingEvents(db, filters, now, 500, 30);
-  const ics = buildCalendarIcs(rows, "hydsocial-events-30d", url.origin);
+  const ics = buildCalendarIcs(rows, `${SITE_NAME}: events`, url.origin);
   return new Response(ics, {
     status: 200,
     headers: {

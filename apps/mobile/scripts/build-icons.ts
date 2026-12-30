@@ -1,5 +1,5 @@
 /**
- * Draws the app icons and the splash mark into `assets/` from the mark's shape (`src/ui/markShape.ts`) and the colors in DESIGN.md.
+ * Draws the app icons and the splash mark into `assets/`, and the site's touch icon, from the mark's shape (`src/ui/markShape.ts`) and the colors in DESIGN.md.
  * Run `bun apps/mobile/scripts/build-icons.ts` after either changes, and commit the PNGs. It uses the Playwright browser the e2e tests
  * already need, so there is no image package.
  */
@@ -29,13 +29,15 @@ const files: Record<string, string> = {
   "adaptive-foreground.png": mark(c.onPhoto, 0.62),
   "adaptive-monochrome.png": mark("#fff", 0.62),
   "notification.png": mark("#fff", 1.3),
+  // The site's icon on a phone's home screen, which has to be a PNG.
+  "../../../src/web/icons/touch.png": ground + mark(c.onPhoto),
   // One person, waiting: the app's opening has the other two turn up.
   "splash.png": mark(c.onPhoto, 1, [MARK.heads[1]]),
 };
 
 const browser = await chromium.launch();
 for (const [name, body] of Object.entries(files)) {
-  const side = name === "notification.png" ? 96 : 1024;
+  const side = name === "notification.png" ? 96 : name.endsWith("touch.png") ? 180 : 1024;
   const page = await browser.newPage({ viewport: { width: side, height: side } });
   await page.setContent(
     `<body style="margin:0"><svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 1024 1024" style="display:block">${body}</svg></body>`,
