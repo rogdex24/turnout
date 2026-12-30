@@ -258,6 +258,14 @@ days are deleted, except the newest one for each record. When a parser is
 wrong, the fix is replaying stored payloads, not re-crawling and hoping the
 source still has the page.
 
+### `post` and `post_event`
+`src/ingestion/posts.ts` owns them. `post` is a host's post that waits for a person: `id`,
+`url` (unique, one address however it was shared), `host` (as typed), `caption` (as pasted),
+`posted_at`, `state` (`waiting`, `approved`, `rejected`), `decided_at` (set exactly when it is
+not waiting, `CHECK`) and `created_at`. What we read out of the caption is never stored:
+`caption.ts` works it out on each read. `post_event` (`post_id`, `event_id` unique) says which
+events a person made from a post, because one post can announce several dates.
+
 ### `mute_rule`
 `id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
 `note`, `created_at`. Decides what is served; sync still ingests everything.
@@ -529,7 +537,9 @@ ask for structured output directly. One call, better accuracy, less code.
 
 Order of attempts per post, stopping at the first success:
 1. **Caption parse.** Most organisers put the date, time and venue in the
-   caption. Cheapest path, no image cost, `extraction_method = 'caption'`.
+   caption. Cheapest path, no image cost, `extraction_method = 'caption'`. Built with plain
+   rules and a person who approves (`src/ingestion/caption.ts`, the admin's To review page).
+   Nothing below is built.
 2. **Vision extraction.** Send the image with a strict JSON schema.
    `extraction_method = 'vision'`.
 3. **Discard.** Not every post is an event. Most are not.

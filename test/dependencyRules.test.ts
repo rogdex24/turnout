@@ -125,6 +125,12 @@ describe("dependency rules", () => {
         "src/social/model/tunables.ts": "export const x = 1;\n",
         "src/web/page.ts": 'import { c } from "../catalog/c.ts";\nexport const z = c;\n',
         "src/app-api/x.ts": 'import { x } from "../social/model/tunables.ts";\nexport const a = x;\n',
+        // What the review queue takes from ingestion: the post store and the caption reader.
+        "src/ingestion/caption.ts": "export const read = 1;\n",
+        "src/ingestion/posts.ts": "export const add = 1;\n",
+        "src/admin/posts.ts":
+          'import { read } from "../ingestion/caption.ts";\nimport { add } from "../ingestion/posts.ts";\nexport const p = read + add;\n',
+        "src/admin/ui/types.ts": 'import type { p } from "../posts.ts";\nexport type P = typeof p;\n',
         "src/cli.ts": 'import { a } from "./app-api/x.ts";\nimport { z } from "./web/page.ts";\nexport const run = a + z;\n',
         "apps/mobile/src/ui/moments.ts": 'import "expo-haptics";\n',
         "node_modules/expo-haptics/package.json": '{ "name": "expo-haptics", "main": "index.js" }\n',

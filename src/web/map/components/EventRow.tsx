@@ -110,7 +110,8 @@ export function EventRow({
   const venueId = feature.properties.venueId;
   const more = event.moreDates > 0 ? ` · +${plural(event.moreDates, "more date")}` : "";
   const region = `ex-${event.publicId}`;
-  const source = event.source.charAt(0).toUpperCase() + event.source.slice(1);
+  // An address such as "tickets.example.in" stays as it is.
+  const source = event.source.includes(".") ? event.source : event.source.charAt(0).toUpperCase() + event.source.slice(1);
   return (
     <li className={open ? "row open" : "row"}>
       <NavLink

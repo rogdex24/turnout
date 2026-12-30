@@ -15,6 +15,7 @@ import {
   emptyFilters,
   eventTagIds,
   lastChecked,
+  linkName,
   loadActiveSeries,
   loadCalledOffEvent,
   loadEligibleEvent,
@@ -302,7 +303,7 @@ function toApiEvent(row: EventCard, origin: string, includeDescription: boolean)
     price_max: null,
     currency: "INR",
     tickets: readTickets(row.tickets),
-    source: { name: row.linkSource, url: publicSourceUrl(row.sourceUrl) },
+    source: { name: linkName(row), url: publicSourceUrl(row.sourceUrl) },
     ticket_url: publicSourceUrl(row.sourceUrl),
     image_url: photoUrl(row),
     // Go-together is parked: no event can have a group. Kept for app builds that still read it.

@@ -46,7 +46,12 @@ async function world() {
 }
 
 test("an event has no booking page when its link opens WhatsApp or Instagram", () => {
-  for (const link of ["https://wa.me/12025550100", "http://chat.whatsapp.com/abc", "https://api.whatsapp.com/send?phone=1"]) {
+  for (const link of [
+    "https://wa.me/12025550100",
+    "https://wa.link/abc123",
+    "http://chat.whatsapp.com/abc",
+    "https://api.whatsapp.com/send?phone=1",
+  ]) {
     expect(hostApp(link)).toBe("whatsapp");
   }
   for (const link of [

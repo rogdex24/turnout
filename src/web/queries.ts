@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { hostApp } from "@turnout/contract/hostLink";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
 import { LIVE_LISTING_SQL, MANUAL_SOURCE, mergedInto } from "../catalog/listability.js";
@@ -317,6 +318,24 @@ export function mergedPath(db: Database, publicId: string, now: NowFn): string |
   const id = mergedInto(db, publicId);
   if (id === null || !(loadEligibleEvent(db, id, now) ?? loadCalledOffEvent(db, id))) return null;
   return `/e/${encodeURIComponent(id)}`;
+}
+
+/** Booking pages people know by another name than their address. */
+const PAGE_NAMES: Readonly<Record<string, string>> = {
+  "lu.ma": "luma",
+  "luma.com": "luma",
+  "forms.gle": "Google Forms",
+  "docs.google.com": "Google Forms",
+};
+
+/**
+ * The name of the site a listing's link opens, for "Book on" and "View on". An event added by hand has no source to name, so it is named
+ * by its booking page. One that opens WhatsApp or Instagram has no booking page, and every surface names the app instead (`hostApp`).
+ */
+export function linkName({ linkSource, sourceUrl }: Pick<EventCard, "linkSource" | "sourceUrl">): string {
+  if (linkSource !== MANUAL_SOURCE || hostApp(sourceUrl) !== null || !URL.canParse(sourceUrl)) return linkSource;
+  const domain = new URL(sourceUrl).hostname.replace(/^www\./, "");
+  return PAGE_NAMES[domain] ?? domain;
 }
 
 /** When a site last printed the event, or null for one only the operator added. */

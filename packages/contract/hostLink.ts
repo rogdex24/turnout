@@ -5,6 +5,7 @@ export const HOST_APP_NAMES: Readonly<Record<HostApp, string>> = { whatsapp: "Wh
 
 const HOST_APP_DOMAINS: Readonly<Record<string, HostApp>> = {
   "wa.me": "whatsapp",
+  "wa.link": "whatsapp",
   "whatsapp.com": "whatsapp",
   "api.whatsapp.com": "whatsapp",
   "chat.whatsapp.com": "whatsapp",

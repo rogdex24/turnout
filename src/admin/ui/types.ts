@@ -20,6 +20,7 @@ import type {
 } from "../api";
 import type { listPlaces } from "../cityPlaces";
 import type { listEditions } from "../editions";
+import type { listPosts } from "../posts";
 
 export type SourcesResponse = { sources: ReturnType<typeof listSources> };
 export type RunsResponse = ReturnType<typeof listRuns>;
@@ -32,6 +33,8 @@ export type EditionsResponse = ReturnType<typeof listEditions>;
 export type Edition = EditionsResponse["editions"][number];
 export type PlacesResponse = ReturnType<typeof listPlaces>;
 export type Place = PlacesResponse["places"][number];
+export type PostsResponse = ReturnType<typeof listPosts>;
+export type WaitingPost = PostsResponse["waiting"][number];
 export type MutesResponse = ReturnType<typeof listMutes>;
 export type Mute = ReturnType<typeof createMute>;
 export type OrganisersResponse = ReturnType<typeof listOrganisers>;

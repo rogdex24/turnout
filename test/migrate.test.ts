@@ -115,6 +115,34 @@ test("every catalog, ingestion and curation table is STRICT", () => {
   db.close();
 });
 
+test("a filled database from before the review queue gets its tables and keeps its events", () => {
+  const db = openDb(":memory:");
+  migrate(db);
+  const at = "2026-12-01T00:00:00.000Z";
+  const venueId = resolveVenueId(db, { name: "Moss Room", address: null, area: "madhapur", nowIso: at });
+  putEvent(db, { id: "held", title: "Clay evening", startsAt: "2027-01-03T11:30:00.000Z", venueId, venueName: "Moss Room", at });
+  db.exec("DROP TABLE post_event; DROP TABLE post");
+  migrate(db);
+  expect(db.query("SELECT id FROM listable_event").values()).toEqual([["held"]]);
+  const add = (id: string, state: string, decidedAt: string | null) =>
+    db
+      .query(
+        "INSERT INTO post (id, url, host, caption, posted_at, state, decided_at, created_at) VALUES (?1, ?1, 'h', 'c', ?4, ?2, ?3, ?4)",
+      )
+      .run(id, state, decidedAt, at);
+  add("a", "waiting", null);
+  add("b", "rejected", at);
+  // A post is decided exactly when it says when.
+  expect(() => add("c", "waiting", at)).toThrow("CHECK");
+  expect(() => add("d", "approved", null)).toThrow("CHECK");
+  expect(() => add("e", "lost", at)).toThrow("CHECK");
+  expect(() => add("a", "waiting", null)).toThrow("UNIQUE");
+  db.query("INSERT INTO post_event (post_id, event_id) VALUES ('a', 'held')").run();
+  // One event comes from one post.
+  expect(() => db.query("INSERT INTO post_event (post_id, event_id) VALUES ('b', 'held')").run()).toThrow("UNIQUE");
+  db.close();
+});
+
 test("migrate refuses a database from a newer build", () => {
   const db = openDb(":memory:");
   db.exec(`PRAGMA user_version = ${STEPS.length + 1}`);
