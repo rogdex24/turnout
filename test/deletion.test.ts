@@ -280,6 +280,7 @@ describe("a request in flight while its account is erased", () => {
     "PUT /reels/:reelId/save": { path: "/reels/reel-1/save", body: {} },
     "DELETE /reels/:reelId/save": { path: "/reels/reel-1/save", body: {} },
     "PUT /events/:eventId/attendance": { path: "/events/ev-past/attendance", body: {} },
+    "DELETE /events/:eventId/attendance": { path: "/events/ev-past/attendance", body: {} },
     "PUT /events/:eventId/review": {
       path: "/events/ev-past/review",
       body: { rating: 5, newcomerFriendly: "yes", wasWelcomed: true, wouldReturn: true },

@@ -35,6 +35,7 @@ export const attendMutation = (api: ApiClient, queryClient: QueryClient, eventId
     // A read that began before the write would answer that they did not go.
     await queryClient.cancelQueries({ queryKey: queryKeys.reviews(eventId) });
     updateCachedReviews(queryClient, eventId, (reviews) => ({ ...reviews, attended: true }));
+    void queryClient.invalidateQueries({ queryKey: queryKeys.passport() });
   },
 });
 

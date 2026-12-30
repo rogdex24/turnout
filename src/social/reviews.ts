@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import {
   type MyReview,
   NEWCOMER_FRIENDLY,
+  type PassportStamp,
   REVIEW_BODY_MAX,
   REVIEW_STATES,
   type ReviewWindow as ReviewWindowState,
@@ -92,6 +93,50 @@ export function markAttended(db: Database, memberId: string, eventId: string, no
 
 export function hasAttended(db: Database, memberId: string, eventId: string): boolean {
   return db.query("SELECT 1 FROM attendance WHERE event_id = ? AND member_id = ?").get(eventId, memberId) !== null;
+}
+
+/** Far more than anyone's evenings, so one answer stays small. */
+const PASSPORT_MAX = 500;
+
+/**
+ * Every event the member said they went to, newest start first. It reads `event` and not only the listed ones, because these are the
+ * member's own rows: a source we switch off or an event called off later takes no stamp away. `openId` follows `mergedInto`.
+ * One evening is one stamp: of rows whose events dedupe merged into one, it shows that one's, or else the first by id.
+ */
+export function passportOf(db: Database, memberId: string): PassportStamp[] {
+  return db
+    .query(
+      `SELECT e.id AS eventId, e.title, o.name AS hostName, e.category, e.area, e.starts_at AS startsAt, e.time_kind AS timeKind,
+              COALESCE((SELECT id FROM listable_event WHERE id = e.id), (SELECT id FROM listable_event WHERE id = e.merged_into)) AS openId
+       FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN organiser o ON o.id = e.organiser_id
+       WHERE a.member_id = ?1 AND NOT EXISTS (
+         SELECT 1 FROM attendance b JOIN event other ON other.id = b.event_id
+         WHERE b.member_id = ?1 AND COALESCE(other.merged_into, other.id) = COALESCE(e.merged_into, e.id)
+           AND (other.merged_into IS NOT NULL, other.id) < (e.merged_into IS NOT NULL, e.id))
+       ORDER BY e.starts_at DESC, e.id LIMIT ${PASSPORT_MAX}`,
+    )
+    .all(memberId) as PassportStamp[];
+}
+
+/**
+ * Forgets that the member went, and their review with it (the foreign key's cascade). False, and nothing changes, while the operator has
+ * hidden or removed that review: otherwise its writer could delete it and post it again. True also when there was nothing to remove.
+ * The rows of events merged with this one go too: the passport shows them as one stamp, so none may stay behind unseen.
+ */
+export function removeAttendance(db: Database, memberId: string, eventId: string): boolean {
+  return db
+    .transaction(() => {
+      const rows = db
+        .query(
+          `SELECT a.id, r.state FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN review r ON r.attendance_id = a.id
+           WHERE a.member_id = ? AND COALESCE(e.merged_into, e.id) = (SELECT COALESCE(merged_into, id) FROM event WHERE id = ?)`,
+        )
+        .all(memberId, eventId) as { id: string; state: MyReview["state"] | null }[];
+      if (rows.some((row) => row.state !== null && row.state !== "visible")) return false;
+      for (const row of rows) db.query("DELETE FROM attendance WHERE id = ?").run(row.id);
+      return true;
+    })
+    .immediate();
 }
 
 interface ReviewRow {

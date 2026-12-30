@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { eventReviewsResponseSchema, newcomerScore, reviewWriteResponseSchema } from "@turnout/contract/app/reviews";
+import {
+  eventReviewsResponseSchema,
+  newcomerScore,
+  passportResponseSchema,
+  reviewWriteResponseSchema,
+} from "@turnout/contract/app/reviews";
 import { apiResponse } from "../src/admin/server.js";
 import { runTickerPass } from "../src/app-api/index.js";
 import { attachEvent, createOrganiser, createSeries } from "../src/catalog/organiser.js";
@@ -31,6 +36,8 @@ async function world() {
   const me = await memberSession(t, 0, { name: "Asha" });
   const other = await memberSession(t, 1, { name: "Ravi" });
   const as = (s: { token: string }) => ({
+    passport: async () => passportResponseSchema.parse(await (await t.call("GET", "/me/passport", { token: s.token })).json()).stamps,
+    remove: (eventId: string) => t.call("DELETE", `/events/${eventId}/attendance`, { token: s.token }),
     attend: (eventId: string) => t.call("PUT", `/events/${eventId}/attendance`, { token: s.token }),
     review: (eventId: string, body: unknown = GOOD) => t.call("PUT", `/events/${eventId}/review`, { token: s.token, body }),
     list: async (eventId: string) =>
@@ -254,6 +261,86 @@ describe("reading reviews", () => {
     expect(refused.status).toBe(403);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("forbidden");
     expect(t.db.query("SELECT rating FROM review WHERE id = ?").get(theirId)).toEqual({ rating: 2 });
+  });
+});
+
+describe("the passport", () => {
+  test("has only the member's own evenings, newest start first, and keeps one whose source was switched off", async () => {
+    const { t, mine, theirs } = await world();
+    seedShow(t.db, { id: "ev-old", title: "Quiz", startsAt: "2026-10-20T13:00:00.000Z", source: "luma" });
+    seedShow(t.db, { id: "ev-theirs", startsAt: "2026-10-25T13:00:00.000Z" });
+    const at = t.clock().toISOString();
+    const organiserId = createOrganiser(t.db, "lamp-club", { name: "Lamp Club" }, at);
+    attachEvent(t.db, "ev-past", { organiserId, seriesId: null, newcomerNote: null }, at);
+    for (const id of ["ev-old", "ev-past"]) await mine.attend(id);
+    await theirs.attend("ev-theirs");
+    t.db.exec("UPDATE source SET is_enabled = 0 WHERE key = 'luma'");
+    const stamps = await mine.passport();
+    expect(stamps.map((s) => [s.eventId, s.openId, s.hostName])).toEqual([
+      ["ev-past", "ev-past", "Lamp Club"],
+      ["ev-old", null, null],
+    ]);
+    expect(stamps[0]).toMatchObject({ title: "Board games", category: "comedy", startsAt: "2026-10-26T13:00:00.000Z", timeKind: "timed" });
+  });
+
+  test("a merged event opens the one it was merged into, and is removed by its own id", async () => {
+    const { t, mine } = await world();
+    seedShow(t.db, { id: "ev-into", startsAt: "2026-10-26T13:00:00.000Z" });
+    await mine.attend("ev-past");
+    t.db.exec("UPDATE event SET state = 'delisted', merged_into = 'ev-into' WHERE id = 'ev-past'");
+    expect((await mine.passport()).map((s) => [s.eventId, s.openId])).toEqual([["ev-past", "ev-into"]]);
+    expect((await mine.remove("ev-past")).status).toBe(204);
+    expect(await mine.passport()).toEqual([]);
+  });
+
+  test("events merged into one are one stamp, and removing it forgets every row behind it", async () => {
+    const { t, mine, theirs } = await world();
+    const merge = (id: string) => t.db.query("UPDATE event SET state = 'delisted', merged_into = 'ev-into' WHERE id = ?").run(id);
+    for (const id of ["ev-into", "ev-third"]) seedShow(t.db, { id, startsAt: "2026-10-26T13:00:00.000Z" });
+    for (const id of ["ev-past", "ev-third"]) {
+      await mine.attend(id);
+      await theirs.attend(id);
+    }
+    await mine.review("ev-past");
+    for (const id of ["ev-past", "ev-third"]) merge(id);
+    expect((await mine.passport()).map((s) => [s.eventId, s.openId])).toEqual([["ev-past", "ev-into"]]);
+    await mine.attend("ev-into");
+    expect((await mine.passport()).map((s) => s.eventId)).toEqual(["ev-into"]);
+
+    t.db.exec("UPDATE review SET state = 'removed'");
+    expect((await mine.remove("ev-into")).status).toBe(403);
+    expect(await mine.passport()).toHaveLength(1);
+    t.db.exec("UPDATE review SET state = 'visible'");
+    expect((await mine.remove("ev-into")).status).toBe(204);
+    expect(await mine.passport()).toEqual([]);
+    expect(t.db.query("SELECT COUNT(*) AS n FROM attendance").get()).toEqual({ n: 2 });
+    expect(await theirs.passport()).toHaveLength(1);
+  });
+
+  test("removing takes a visible review with it, twice is fine, and the member can say they went again", async () => {
+    const { t, mine, theirs } = await world();
+    for (const who of [mine, theirs]) await who.attend("ev-past");
+    await mine.review("ev-past", { ...GOOD, rating: 1 });
+    await theirs.review("ev-past");
+    expect(reviewRollup(t.db, "event", "ev-past")).toMatchObject({ count: 2, averageRating: 3 });
+    expect((await mine.remove("ev-past")).status).toBe(204);
+    expect((await mine.remove("ev-past")).status).toBe(204);
+    expect((await mine.remove("no-such-event")).status).toBe(204);
+    expect(reviewRollup(t.db, "event", "ev-past")).toMatchObject({ count: 1, averageRating: 5 });
+    expect((await mine.attend("ev-past")).status).toBe(204);
+    expect(await mine.passport()).toHaveLength(1);
+    expect((await mine.list("ev-past")).mine).toBeNull();
+  });
+
+  test.each(["hidden", "removed"])("a %s review keeps its evening, so it cannot be posted again", async (state) => {
+    const { t, mine } = await world();
+    await mine.attend("ev-past");
+    await mine.review("ev-past");
+    t.db.query("UPDATE review SET state = ?").run(state);
+    const refused = await mine.remove("ev-past");
+    expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([403, "forbidden"]);
+    expect(await mine.passport()).toHaveLength(1);
+    expect(t.db.query("SELECT state FROM review").all()).toEqual([{ state }]);
   });
 });
 

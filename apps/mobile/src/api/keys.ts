@@ -46,6 +46,8 @@ export const queryKeys = {
   booking: (eventId: string) => ["booking", eventId] as const,
   /** GET /events/:id/rsvp, the caller's own "I'm coming". */
   rsvp: (eventId: string) => ["rsvp", eventId] as const,
+  /** GET /me/passport. Where the person has been says a lot about them, so it is not written to disk. */
+  passport: () => ["passport"] as const,
   /** Not a request: what the phone and the person allow us to read of where they are. */
   locationAccess: () => ["locationAccess"] as const,
 };
@@ -70,6 +72,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },
   { prefix: ["booking"], staleTime: 5 * MINUTE },
   { prefix: ["rsvp"], staleTime: MINUTE },
+  { prefix: ["passport"], staleTime: 5 * MINUTE },
   // Read again on each return, because the person changes it in the phone's settings.
   { prefix: ["locationAccess"], staleTime: 0 },
 ];

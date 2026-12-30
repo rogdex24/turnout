@@ -3,6 +3,7 @@ import { appRoutes } from "../src/app-api/routes/index.js";
 import { addNotice } from "../src/social/notices.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 import { memberSession, type Session } from "./helpers/appFixture.js";
+import { seedShow } from "./helpers/socialFixture.js";
 
 /**
  * The S19 audit, for the routes that stay with go-together parked. Every member route that takes an id from the caller refuses
@@ -127,10 +128,19 @@ describe("S19 audit, nothing about another member leaves the server", () => {
     expect(w.t.db.query("SELECT member_id FROM member_location").all()).toEqual([{ member_id: w.other.memberId }]);
   });
 
+  test("a passport and a removal are the caller's own: the other member's evening is neither shown nor touched", async () => {
+    const w = await world();
+    seedShow(w.t.db, { id: "ev-past", startsAt: "2026-10-26T13:00:00.000Z" });
+    await w.t.call("PUT", "/events/ev-past/attendance", { token: w.other.token });
+    expect(await (await w.t.call("GET", "/me/passport", { token: w.me.token })).json()).toEqual({ stamps: [] });
+    expect((await w.t.call("DELETE", "/events/ev-past/attendance", { token: w.me.token })).status).toBe(204);
+    expect(w.t.db.query("SELECT member_id FROM attendance").all()).toEqual([{ member_id: w.other.memberId }]);
+  });
+
   test("no member route answer or log line names another member by id, phone or name", async () => {
     const w = await world();
     const bodies: string[] = [];
-    for (const path of ["/me", "/me/photo", "/notices", "/reels"]) {
+    for (const path of ["/me", "/me/photo", "/me/passport", "/notices", "/reels"]) {
       const response = await w.t.call("GET", path, { token: w.me.token });
       bodies.push(await response.text());
     }

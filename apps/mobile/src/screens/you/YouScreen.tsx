@@ -6,6 +6,7 @@ import { telemetry } from "@/analytics";
 import { queryKeys } from "@/api/keys";
 import { locationAllowed, sameMember } from "@/api/location";
 import { nativeLocation } from "@/api/locationNative";
+import { passportQuery } from "@/api/passport";
 import { analyticsConsent } from "@/api/prefs";
 import { useDeps } from "@/providers/AppProviders";
 import { useMe } from "@/providers/hooks";
@@ -27,6 +28,7 @@ export function YouScreen({ onOpen, onSignOut, front = true }: YouScreenProps) {
   const deps = useDeps();
   const { prefs } = deps;
   const me = useMe().data;
+  const evenings = useQuery(passportQuery(deps.api)).data?.length ?? 0;
   const [usageData, setUsageData] = useState(() => analyticsConsent(prefs));
 
   const { data: access, refetch } = useQuery({
@@ -68,6 +70,7 @@ export function YouScreen({ onOpen, onSignOut, front = true }: YouScreenProps) {
       phoneLocationOff={tapped && access?.phoneOn === false}
       usageData={usageData}
       noticeVersion={me?.consent.noticeVersion ?? NOTICE_VERSION}
+      evenings={evenings}
       onOpen={onOpen}
       onLocation={() => void onLocation().catch(() => undefined)}
       onUsageData={setUsage}

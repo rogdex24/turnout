@@ -15,8 +15,27 @@ export type ReviewState = (typeof REVIEW_STATES)[number];
 /** The longest review text and the longest host reply, in characters. */
 export const REVIEW_BODY_MAX = 500;
 
-/** PUT /events/:eventId/attendance ("I went") takes an empty body and answers 204, the first time and on a repeat. */
+/** PUT /events/:eventId/attendance ("I went") takes an empty body and answers 204, the first time and on a repeat. GET /me/passport and the DELETE take nothing either. */
 export const attendRequestSchema = z.object({}).strict();
+
+/**
+ * GET /me/passport: every event the caller said they went to, newest start first. `openId` is the event page to open, null when there is
+ * none any more. `eventId` is what DELETE /events/:eventId/attendance takes (an empty body; 204, also when there is nothing to remove,
+ * and 403 `forbidden` while the caller's review of it is hidden or removed).
+ */
+export const passportStampSchema = z.object({
+  eventId: z.string(),
+  openId: z.string().nullable(),
+  title: z.string(),
+  hostName: z.string().nullable(),
+  category: z.string(),
+  area: z.string(),
+  startsAt: z.string(),
+  timeKind: z.enum(["timed", "date-only"]),
+});
+export type PassportStamp = z.infer<typeof passportStampSchema>;
+export const passportResponseSchema = z.object({ stamps: z.array(passportStampSchema) });
+export type PassportResponse = z.infer<typeof passportResponseSchema>;
 
 /** PUT /events/:eventId/review writes or replaces the caller's review. An empty or blank body is stored as no text. */
 export const reviewWriteRequestSchema = z

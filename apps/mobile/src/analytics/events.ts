@@ -29,6 +29,9 @@ export interface EventProps {
   host_shared: { host_id: string };
   /** An edition of picks came on screen. `slug` is its public address. */
   edition_opened: { slug: string; kind: EditionKind };
+  /** The passport came on screen, and an evening was taken out of it. Never which, whose or how many. */
+  passport_opened: Record<never, never>;
+  stamp_removed: Record<never, never>;
   /** One finished search. `results` counts exact matches, `opened` is whether a result was opened. */
   searched: { text: string; results: number; opened: boolean };
   /**
@@ -72,6 +75,8 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   event_shared: ["event_id", "draft"],
   host_shared: ["host_id"],
   edition_opened: ["slug", "kind"],
+  passport_opened: [],
+  stamp_removed: [],
   searched: ["text", "results", "opened"],
   reel_viewed: ["reel_id", "event_id", "host_id", "position", "seconds", "started", "exit"],
   reel_saved: ["reel_id", "event_id", "saved"],

@@ -32,6 +32,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Staying for a holiday break | When three or more days off come in a row: what is on in Hyderabad on exactly those days, as a card on Home and a choice under When. An event on those days says to check that it is on | Built (app only; Staying for a holiday break, below) |
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | List your event | A host pastes their post at `/list-your-event`, sees what we read, and sends it with no account. A private page says what became of it | Built (site only; Events from hosts' posts, below) |
+| The passport | A private stamp for every evening they said they went to, and a way to remove each one | Built (app only; The passport, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Eight sources, one of them Lamakaan's own programme, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
 | Admin console | Review sync runs, mute rules, fix venues, set start times | Built |
@@ -172,6 +173,18 @@ One card on the event page in the app, under the ticket, for someone who plans t
 - Nobody but the person sees the time. It stays on the phone and goes at sign-out. We count that a time was set or removed, after a yes to usage data, and never which time or event.
 - "Add to calendar" opens Google Calendar's form on Android and the event's calendar file on an iPhone. The phone asks for no calendar permission. With no end time, Google's form gets one hour, because it needs an end. The iPhone's file keeps the site's own rule of two hours.
 - It has no travel time, no map and no second reminder. We make no claim that it helps people go ([`feature-options.md`](feature-options.md)).
+
+## The passport
+
+After an event, "I went" on its page puts a stamp in the member's passport. The passport is a page in the app, reached from You.
+
+- It is the list of evenings we already kept for them, now where they can see it. Nothing new is stored.
+- A stamp has the area, the kind of event and the date. It is made from what is stored about the event, and it stays when the listing is gone.
+- It rests on the member's word. We never call it proof of a visit, and nothing is given for it.
+- They can remove any stamp. We then forget that they went, and their review of that event goes with it. A review the operator hid or took down keeps its stamp, because removing it would let the same review be posted again. The app then says to write to the grievance officer.
+- Only the member sees it. Hosts get totals, as before. A list of evenings can say something about a person's faith, health or politics, so nothing of it is in a notice, and the row in You says only how many evenings.
+- We count that the page was opened and that a stamp was removed, after a yes to usage data, and never which event.
+- It has no streak, target, reward, sharing or door code ([`feature-options.md`](feature-options.md)). We make no claim that it brings people out.
 
 ## Monetisation, later
 

@@ -20,7 +20,7 @@ The test for every option: would it make a good ad by itself? A feature that a 1
 
 ## Coming back is rewarded
 
-9. **The Hyderabad passport.** A stamp for each kind of activity you attend, checked by a code the host shows at the door: board games, a run, pottery, a quiz night. Complete a row and get a shareable card. People share it to Instagram, which is free distribution. Cost: medium. Risk: needs the door code from hosts.
+9. **The Hyderabad passport.** A stamp for each kind of activity you attend, checked by a code the host shows at the door: board games, a run, pottery, a quiz night. Complete a row and get a shareable card. People share it to Instagram, which is free distribution. Cost: medium. Risk: needs the door code from hosts. Built 2026-12-30 without the door, the rows and the card (number 11 of the research list below).
 10. **Verified-visit reviews.** A review is marked "went" when the door code was used, like a verified purchase. Cost: low once the passport exists. Risk: none.
 11. **Regulars.** After three dates with one host, you are a regular, and the host can see it. An opt-in chat per series can come later. Cost: low for the badge; high for chat (moderation). Risk: chat drags go-together's safety load back in.
 12. **Story cards.** "I'm going to Boardrama on Saturday", generated as an Instagram story with the date and a Turnout link. Every share is an ad. Cost: low (an image template). Risk: none.
@@ -71,6 +71,10 @@ Kept, in the order we build them:
    - Nobody has measured how many stay, or whether they want to go out. So the app makes no claim about them.
    - Supply is thin. The snapshot of 24 December has 7 listings on 14 to 17 January 2027. One is a trade listing, which we do not count. Of the other 6, two are a greeting and an advertisement for a stream, and a third gives no sign of what it is.
 10. **List your event.** Built 2026-12-30 ([`guide.md`](guide.md), Events from hosts' posts). A host pastes their post on the site and a person checks it. Evidence: [hyderabad2go.in](https://hyderabad2go.in/submit-event) and [hyderabadhome.com](https://hyderabadhome.com/submit-your-event/) list for free after a review, and both ask for an email and a phone number. We ask for neither. Nothing we found shows that such a page brings events in.
+11. **The passport, without the door.** Built 2026-12-30 ([`guide.md`](guide.md), The passport). "I went" stamps a private page that shows the evenings we already kept, and each can be removed. The evidence is about its shape, not its effect:
+   - In a study of Foursquare, [75% of 14,297 check-ins did not match where the phone was](https://people.cs.uchicago.edu/~ravenben/publications/pdf/foursquare-hotnets13.pdf). So nothing is given for a stamp, and there is nothing to cheat for.
+   - Japanese railway stations have had [free stamps for travellers since at least 1931](https://en.wikipedia.org/wiki/Eki_stamp). It shows the habit lasts. Nothing we found shows that a stamp makes people go out more, so we never say so.
+   - Left out: a sign or code at the door, any use of location, a "was there" label for others, rewards, completed rows, an image to share, stamps for places and counts of arrivals. The sign can come once ten listed events have a host who asks what the app brings, the domain and name are final, and app links work on a real phone.
 
 Dropped, with the reason:
 
@@ -81,7 +85,7 @@ Dropped, with the reason:
 - Expected versus felt: asks for feelings before it gives anything.
 - One small mission: it encourages approaching strangers, and the risk falls on women.
 - Missed it? Here's the next one: a small effect, and it needs better tags and series.
-- A private diary: empty for months, and close to a location history.
+- A private diary: empty for months, and close to a location history. The passport (11) has no text to write, no row in You while it is empty, and shows only what we already kept.
 - Cards worth posting: spreads the word but does not help the first member. It stays as option 12.
 - Because you liked this: needs history and tags we do not have.
 - A turnout estimate: needs counts from hosts after each date.
