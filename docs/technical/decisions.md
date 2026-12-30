@@ -1573,6 +1573,10 @@ The owner chose Treg knowing the two risks below.
 - **The same words again.** Hosts repost a caption word for word several times a week. The same words for the same days wait once, whatever a
   person decided about the first. Only the days still to come are compared, so a series does not come back after each of its dates. "This Saturday" a week later is another day, so it waits again. When the words give no day at all, they are
   one announcement for a week.
+- **Another post about an event we have.** On the first real read one flea market had seven different captions for one day, and a host may post
+  daily until then. Once a person has made an event from one of them, a post of that host with the same place, day and start is left out. A new
+  time or place, one more day, or words about a change still wait. The cost: a second session at the very same place and time is left out too, and
+  must be pasted by hand.
 - **A post made with another account is kept under its owner.** The owner wrote the words, the link opens the owner's post, and the answer is the same
   whichever of the two accounts we read first. The operator can correct the host in the form.
 - **What we keep.** The account's name, when it was added and last read, and why the last try failed, in our own words. Of a post, what the

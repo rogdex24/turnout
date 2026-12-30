@@ -6,10 +6,11 @@
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
+import { normalizeVenue } from "../catalog/dedupe.js";
 import type { Clock } from "../utils/clock.js";
 import type { FetchLike } from "../utils/http.js";
 import { DAY_MS, istCalendarDate } from "../utils/time.js";
-import { isOver, readCaption } from "./caption.js";
+import { type CaptionFacts, isOver, readCaption } from "./caption.js";
 import { addPost, canonicalPostUrl, hasPost, postsByHandle } from "./posts.js";
 
 const TREG_URL = "https://treg.to/call/crawl4ai.instagram.user.posts";
@@ -200,17 +201,36 @@ function isRepeat(db: Database, post: InstagramPost, days: string[]): boolean {
   });
 }
 
+/**
+ * A person already made an event from another post of this host at the same place and start, on every day still to come. A host may post
+ * daily about one event for weeks. A new time or place, or words about a change, still wait.
+ */
+function isListed(db: Database, post: InstagramPost, facts: CaptionFacts, now: Date): boolean {
+  const venue = normalizeVenue(facts.venue?.value ?? null);
+  if (venue === "" || facts.calledOff || facts.doubt !== null) return false;
+  const toCome = facts.dates.filter((date) => !isOver(date, now));
+  return postsByHandle(db, post.owner).some((held) => {
+    if (held.state !== "approved") return false;
+    const made = readCaption(held.caption, held.postedAt);
+    return (
+      normalizeVenue(made.venue?.value ?? null) === venue &&
+      toCome.every(({ day, startsAt }) => made.dates.some((date) => date.day === day && (startsAt === null || startsAt === date.startsAt)))
+    );
+  });
+}
+
 /** Queues a post that announces a day to come, or that may. A post left out is not stored: the next read decides again. */
 function takePost(db: Database, post: InstagramPost, now: Date): "queued" | "known" | "repeats" | "skipped" {
   if (hasPost(db, post.url)) return "known";
-  const { dates, doubt } = readCaption(post.caption, post.postedAt);
+  const facts = readCaption(post.caption, post.postedAt);
+  const { dates, doubt } = facts;
   const days = dates.filter((date) => !isOver(date, now)).map((date) => date.day);
   const isRecent = now.getTime() - Date.parse(post.postedAt) <= DOUBT_DAYS * DAY_MS;
   const until = doubt?.until ?? null;
   const mayCome = doubt !== null && isRecent && (until === null || !isOver({ day: until, startsAt: null }, now));
   if (days.length === 0 && !mayCome) return "skipped";
   if (mayCome && until !== null) days.push(until);
-  if (isRepeat(db, post, days)) return "repeats";
+  if (isRepeat(db, post, days) || isListed(db, post, facts, now)) return "repeats";
   addPost(db, { ...post, host: post.owner }, now);
   return "queued";
 }
@@ -240,7 +260,7 @@ export async function readAccount(reader: Reader, name: string): Promise<ReadRes
     .immediate();
 }
 
-/** The daily run: every account not read in the last 20 hours, one after another. Not ok when it was stopped or nothing could be read. */
+/** The daily run: every account not read in the last 20 hours, one after another. Not ok when it was stopped or no account works. */
 export async function readDueAccounts(reader: Reader, log: (line: string) => void): Promise<{ ok: boolean }> {
   const since = new Date(reader.now().getTime() - READ_AGAIN_HOURS * 60 * 60 * 1000).toISOString();
   const due = reader.db
@@ -263,5 +283,6 @@ export async function readDueAccounts(reader: Reader, log: (line: string) => voi
     );
   }
   log(`Read ${read} of ${due.length} accounts, ${queued} new posts to review.`);
-  return { ok: due.length === 0 || read > 0 };
+  // The others were read in the last 20 hours, so only the accounts that fail each time were left.
+  return { ok: read > 0 || due.length < instagramAccounts(reader.db).length || due.length === 0 };
 }

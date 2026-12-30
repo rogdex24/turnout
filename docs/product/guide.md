@@ -79,7 +79,7 @@ Many hosts announce only on Instagram. The admin's To review page turns such a p
 The page also fills itself. Open "Instagram accounts we read", paste the names or profile links of hosts, and press Add and read. Each account is read then, and once a day early in the morning.
 
 - Check first that the account is in Hyderabad. Three of the first eleven names we were given were not.
-- A post waits when it announces a day to come, or when it is new and its day is in doubt. The same words for the same days wait once. The rest is left out, and the page says how many.
+- A post waits when it announces a day to come, or when it is new and its day is in doubt. The same words for the same days wait once, and once you add an event, the host's later posts about it stay out unless the time or place is new. The rest is left out, and the page says how many.
 - It reads the caption and never the flyer. A post whose date is only in the picture is left out, and so is one that only says "every Sunday", or "this weekend" with no time beside it. Paste those.
 - A red line under an account says why it could not be read. Most often the host changed the name.
 - "Not read for 2 days" in red beside the title means that the daily reading has stopped. Open it and press Read now on one account: the answer says why.

@@ -32,6 +32,8 @@ export interface CaptionFacts {
   price: (Words & { value: number }) | null;
   link: (Words & { value: string }) | null;
   warnings: string[];
+  /** Its words speak of a change, a cancelled date or an evening that has been. */
+  calledOff: boolean;
   /**
    * It names a day that the rules could not settle, so a post with no day to come may still announce one. `until` is the last day it can
    * mean, or null when the words do not say.
@@ -333,6 +335,7 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
     ...readPlace(segments, plain, words, warnings),
     price: readPrice(segments, words, warnings),
     link: readLink(text, words),
+    calledOff,
     warnings: [...warnings],
     doubt,
   };

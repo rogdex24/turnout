@@ -224,6 +224,30 @@ describe("the same words again", () => {
     expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 0, repeats: 1 });
   });
 
+  describe("another post about an event a person has made", () => {
+    const FAIR = "Clay fair\n📅 7th February 2027\n📍 Moss Room, Hyderabad\n⏰ 11 AM to 10 PM";
+    test.each([
+      ["other words", "Meet the makers\n📅 7th February 2027\n📍 Moss Room, Hyderabad\n⏰ 11 AM to 10 PM", 0],
+      ["no time given", "Meet the makers\n📅 7th February 2027\n📍 Moss Room", 0],
+      ["another time", "Meet the makers\n📅 7th February 2027\n📍 Moss Room\n⏰ 4 PM to 10 PM", 1],
+      ["another place", "Meet the makers\n📅 7th February 2027\n📍 Fern Hall\n⏰ 11 AM to 10 PM", 1],
+      ["no place", "Meet the makers\n📅 7th February 2027\n⏰ 11 AM to 10 PM", 1],
+      ["one more day", "Meet the makers\n📅 7th & 8th February 2027\n📍 Moss Room\n⏰ 11 AM to 10 PM", 1],
+      ["it is called off", "The clay fair is cancelled\n📅 7th February 2027\n📍 Moss Room\n⏰ 11 AM to 10 PM", 1],
+    ])("%s", async (_, words, queued) => {
+      const { reader, db, replies } = one(row(FAIR));
+      await readAccount(reader, "quiet.clay");
+      db.exec(`UPDATE post SET state = 'approved', decided_at = '${NOW}'`);
+      replies["quiet.clay"] = { body: answer(row(words)) };
+      expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued, repeats: 1 - queued });
+    });
+
+    test("until a person has made it, each of them waits", async () => {
+      const { reader } = one(row(FAIR), row("Meet the makers\n📅 7th February 2027\n📍 Moss Room\n⏰ 11 AM to 10 PM"));
+      expect(await readAccount(reader, "quiet.clay")).toMatchObject({ queued: 2 });
+    });
+  });
+
   test("with no day to compare, the same words are one announcement for a week", async () => {
     const words = "Clay camp\n📅 January";
     const { reader } = one(row(words, "2026-12-27T10:00:00Z"), row(words, "2026-12-27T05:00:00Z"), row(words, "2026-12-20T10:00:00Z"));
@@ -294,6 +318,9 @@ describe("failures", () => {
   test("a run in which every account failed is not well, and one with nothing to read is", async () => {
     const { reader, db } = treg({ "a.gone": { body: UNKNOWN } });
     expect(await readDueAccounts(reader, () => {})).toEqual({ ok: false });
+    addAccounts(db, "quiet.clay", reader.now());
+    db.exec(`UPDATE instagram_account SET last_read_at = '${NOW}' WHERE name = 'quiet.clay'`);
+    expect(await readDueAccounts(reader, () => {})).toEqual({ ok: true });
     removeAccount(db, "a.gone");
     expect(await readDueAccounts(reader, () => {})).toEqual({ ok: true });
   });
