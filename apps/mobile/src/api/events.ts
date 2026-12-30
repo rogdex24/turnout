@@ -85,7 +85,14 @@ export const searchQuery = (api: ApiClient, text: string) =>
   });
 
 export function fetchEvent(api: ApiClient, eventId: string): Promise<ApiEventDetail> {
-  return api.request({ root: "origin", path: `/api/events/${encodeURIComponent(eventId)}`, schema: eventDetailSchema, auth: false });
+  return api.request({
+    root: "origin",
+    path: `/api/events/${encodeURIComponent(eventId)}`,
+    // An event that was called off is answered only to an app that asks, because it has to say so.
+    query: { called_off: "1" },
+    schema: eventDetailSchema,
+    auth: false,
+  });
 }
 
 /** One event. The server answers 404 for an event that is gone, which the screen reads as "not found". */

@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { eventDetailFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE } from "@/api/eventFixtures";
+import { event as copy } from "@/copy/event";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { ReviewActionView } from "@/screens/review/ReviewAction";
 import { Matrix } from "@/ui/storybook/Matrix";
@@ -85,6 +86,23 @@ export const PricesDiffer: Story = {
 export const TicketRange: Story = {
   render: ready(eventDetailFixture({ price_min: 799, price_max: null, tickets: TICKETS_IN_A_RANGE })),
 };
+const STARTS = "2026-10-30T14:30:00.000Z";
+/** It moved to another day and place after the person saved it. */
+export const Changed: Story = {
+  render: ready(eventDetailFixture(), {
+    saved: true,
+    checked: copy.checked(0),
+    change: {
+      eventId: "monsoon-theory",
+      time: { was: { startsAt: "2026-10-29T13:30:00.000Z", isAllDay: false }, now: { startsAt: STARTS, isAllDay: false } },
+      place: { was: "Lamakaan", now: "Phoenix Arena" },
+      backOn: false,
+    },
+  }),
+};
+export const CalledOff: Story = { render: ready(eventDetailFixture({ status: "called_off" }), { reviewAction: null, reviews: null }) };
+/** Not seen on its site for days. */
+export const CheckedLongAgo: Story = { render: ready(eventDetailFixture(), { checked: copy.checked(5) }) };
 export const NotFound: Story = { render: framed({ detail: { status: "not_found" } }) };
 export const ErrorServer: Story = { render: framed({ detail: { status: "error", kind: "server" } }) };
 export const ErrorOffline: Story = { render: framed({ detail: { status: "error", kind: "offline" } }) };

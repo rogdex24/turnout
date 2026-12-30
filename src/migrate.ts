@@ -5,6 +5,7 @@ import { migrate as migrateTags } from "./catalog/tag.js";
 import { migrate as migrateCuration } from "./curation/schema.js";
 import { migrate as migrateIngestion } from "./ingestion/schema.js";
 import { migrate as migrateActivity } from "./social/activity.js";
+import { migrate as migrateEventChanges } from "./social/eventChanges.js";
 import { migrate as migrateGoingAlone } from "./social/goingAlone.js";
 import { migrate as migrateReviews } from "./social/reviews.js";
 import { migrate as migrateRsvp } from "./social/rsvp.js";
@@ -53,6 +54,60 @@ export const STEPS: readonly ((db: Database) => void)[] = [
       DROP TABLE view_log;
       ALTER TABLE view_log_new RENAME TO view_log;
       CREATE INDEX idx_view_log_target ON view_log(kind, target_id, day);
+    `);
+  },
+  // 3. `notice.kind` takes 'event_changed' and 'event_called_off', and a notice can carry a detail (2026-12-28). `push_delivery` points
+  // at `notice` and is deleted with it, so both are made again with their rows. A fresh file has the new shape from the base.
+  (db) => {
+    const table = db.query("SELECT sql FROM sqlite_master WHERE name = 'notice'").get() as { sql: string };
+    if (table.sql.includes("'event_called_off'")) return;
+    db.exec(`
+      CREATE TABLE notice_new (
+        id TEXT PRIMARY KEY,
+        member_id TEXT NOT NULL REFERENCES member(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('ticket_approved', 'ticket_rejected', 'handle_rejected', 'group_confirmed', 'group_changed',
+          'group_smaller', 'group_called_off', 'no_group', 'meet_card_live', 'head_over', 'thread_message', 'morning_after',
+          'event_reminder', 'new_date_from_followed', 'review_request', 'host_reply', 'event_changed', 'event_called_off')),
+        plan_id TEXT,
+        group_id TEXT,
+        event_id TEXT,
+        dedupe_key TEXT NOT NULL UNIQUE,
+        created_at TEXT NOT NULL,
+        read_at TEXT,
+        stale_after TEXT NOT NULL,
+        push_state TEXT NOT NULL DEFAULT 'pending' CHECK (push_state IN ('pending', 'sending', 'sent', 'stale', 'no_device', 'not_sent')),
+        claimed_at TEXT,
+        pushed_at TEXT,
+        retry_at TEXT,
+        detail TEXT CHECK (detail IS NULL OR json_valid(detail))
+      ) STRICT;
+      INSERT INTO notice_new (id, member_id, kind, plan_id, group_id, event_id, dedupe_key, created_at, read_at, stale_after, push_state,
+          claimed_at, pushed_at, retry_at)
+        SELECT id, member_id, kind, plan_id, group_id, event_id, dedupe_key, created_at, read_at, stale_after, push_state,
+          claimed_at, pushed_at, retry_at FROM notice;
+      CREATE TABLE push_delivery_new (
+        id TEXT PRIMARY KEY,
+        notice_id TEXT NOT NULL REFERENCES notice_new(id) ON DELETE CASCADE,
+        device_id TEXT NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+        expo_ticket_id TEXT,
+        state TEXT NOT NULL CHECK (state IN ('ticketed', 'delivered', 'failed', 'device_gone')),
+        error_code TEXT,
+        created_at TEXT NOT NULL,
+        receipt_checked_at TEXT
+      ) STRICT;
+      INSERT INTO push_delivery_new (id, notice_id, device_id, expo_ticket_id, state, error_code, created_at, receipt_checked_at)
+        SELECT id, notice_id, device_id, expo_ticket_id, state, error_code, created_at, receipt_checked_at FROM push_delivery;
+      DROP TABLE push_delivery;
+      DROP TABLE notice;
+      -- The rename points push_delivery_new at the new name too.
+      ALTER TABLE notice_new RENAME TO notice;
+      ALTER TABLE push_delivery_new RENAME TO push_delivery;
+      CREATE INDEX idx_notice_member ON notice(member_id, id);
+      CREATE INDEX idx_notice_push ON notice(push_state, created_at);
+      CREATE INDEX idx_notice_created ON notice(created_at);
+      CREATE INDEX idx_push_delivery_notice ON push_delivery(notice_id);
+      CREATE INDEX idx_push_delivery_receipt ON push_delivery(state, created_at);
+      CREATE INDEX idx_push_delivery_created ON push_delivery(created_at);
     `);
   },
 ];
@@ -109,6 +164,7 @@ export function migrate(db: Database): void {
     migrateReviews(db);
     migrateGoingAlone(db);
     migrateRsvp(db);
+    migrateEventChanges(db);
     migrateStats(db);
     for (const [index, step] of STEPS.entries()) if (index >= version) step(db);
     // A pragma takes no bound parameter; STEPS.length is our own integer.

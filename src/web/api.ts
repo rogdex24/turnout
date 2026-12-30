@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
-import { AREAS } from "../catalog/area.js";
+import { AREAS, areaLabel } from "../catalog/area.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
@@ -11,7 +11,9 @@ import {
   cursorForEvent,
   emptyFilters,
   eventTagIds,
+  lastChecked,
   loadActiveSeries,
+  loadCalledOffEvent,
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
@@ -122,13 +124,6 @@ export function listAreasTool(db: Database, now: NowFn): Response {
   });
 }
 
-function areaLabel(slug: string): string {
-  return slug
-    .split("-")
-    .map((w) => (w.length ? w[0]!.toUpperCase() + w.slice(1) : w))
-    .join(" ");
-}
-
 /** An answer to an address that holds what someone typed or where they are: a phone must not keep it in its cache. */
 function personal(body: unknown): Response {
   const response = jsonResponse(body);
@@ -162,14 +157,17 @@ export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   return filters.lat === null ? jsonResponse(body) : personal(body);
 }
 
-export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn): Response {
-  const row = loadEligibleEvent(db, publicId, now);
+/** One listed event. With `calledOff` also one that was called off, which says so: only a caller that knows `status` may ask for it. */
+export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn, calledOff = false): Response {
+  const listed = loadEligibleEvent(db, publicId, now);
+  const row = listed ?? (calledOff ? loadCalledOffEvent(db, publicId) : null);
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }
   const details = loadNewcomerDetails(db, row.id);
   return jsonResponse({
     ...toApiEvent(row, origin, true),
+    ...(listed ? { checked_at: lastChecked(db, row.id) } : { status: "called_off" }),
     organiser:
       details.organiserId === null
         ? null

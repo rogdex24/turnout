@@ -963,6 +963,10 @@ the one primary button.
 The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
 stays as the credit to the source, and a tap on it is not counted as a booking.
 
+**Called off** (event page `/e/<id>`): a `lede` line under the title says "Called off. This event is not happening." The page keeps the
+date and the place. "View source", the price, the calendar, the map, getting home and the reviews are gone. Its JSON-LD says
+`EventCancelled` and has no `offers`. No red, as everywhere.
+
 **Getting home** (event page `/e/<id>`): a row of the facts list, between Where and Price, with the app's own words as text (Mobile app,
 Getting home) and a `link` "Metro timings" to the metro's page. No picture. It shows for an evening event to come, and not otherwise.
 
@@ -1426,6 +1430,25 @@ start at midnight sharp is a listing with no time, and a start later in the nigh
 - "Directions" is a secondary button at the foot of the card. It opens the phone's own map app on the venue. By day, and once the event has begun,
   there is no card and the button stands alone, for any venue with an exact point.
 
+Changed or called off. Someone going alone has nobody to warn them, so the page says it. Every line below is the neutral note
+(`app-surface-raised` with an icon), it stands still, and none is red, orange or urgent.
+
+- **Called off.** The first thing under the date band and the host: "Called off. This event is not happening." Book,
+  "I'm coming", "I'm going alone", "I went", Save, Share, Directions, getting home and the reviews are gone. The stage light and
+  the bulbs of the date band stand still, because moving they say that a show is on. The poster, the date, the
+  venue and the credit stay, so the person knows which event it was. In Saved the ticket stays until its day ends, with "Called off" in
+  semibold on its own line over the date. An event called off is in no list, search, map, feed or picks.
+- **Changed.** For someone we told, the same place on the page says what moved, one line for the time and one for the place: "Was Sat 12
+  Dec, 8 PM, now Sun 13 Dec, 7 PM", "Was at X, now at Y". Two branches of one name get their areas: "Was at X, Gachibowli, now at X, Jubilee Hills". A screen reader says
+  the note when it appears. It stays until the event starts. An event that was called off and is on again says
+  "This event is on again."
+- **No longer listed.** A site that stops listing an event has not said why, so the app never calls that called off. The ticket in Saved
+  says "No longer listed. Check with the organiser before you go." in the same place. It has no page to open, so the ticket lies still.
+- **Remove.** Both kinds of ticket have a quiet text button under them, at the right, that takes the event out of Saved. Such an event has
+  no Save button of its own.
+- **Checked.** Under the credit at the foot of the page, in `meta` and `app-muted`: "Checked today", "Checked 2 days ago". Past 3 days a
+  second sentence says what that means: "It may have changed, so check before you go." An event added by hand has no such line.
+
 Sending an event. People talk an evening over on WhatsApp before they go. Share on the event page opens one short sheet
 (`src/screens/event/ShareSheet.tsx` on `LiftSheet`) with the message already written.
 
@@ -1608,6 +1631,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-28 changed or called off: neutral notes on the event page and in Saved for an event that moved, was called off or is no longer listed, and "Checked today" under the credit (Mobile app, Changed or called off).
 - 2026-12-28 tickets and prices: the ticket stub and the site list the tickets by name, and "Prices differ", "See tickets" or "Sold out" replaces an amount that does not hold for everyone (Mobile app, Tickets and prices).
 - 2026-12-28 sending an event: Share opens a short sheet with the plan, a question for someone to come along, and the link (Mobile app, Sending an event).
 - 2026-12-28 getting home: the nearest metro, the last trains and Directions under the ticket stub, and the same words on the site (Mobile app, Getting home).

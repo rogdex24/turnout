@@ -24,6 +24,12 @@ export const istTime = (instant: string): string => through(instant, formatEvent
 /** "Fri 7:00 PM", for a moment within the week. */
 export const istShort = (instant: string): string => through(instant, formatEventShort);
 
+/** How many days ago a moment was, by the Indian calendar: 0 today, 1 yesterday. Never below 0, for a phone whose clock is behind. */
+export const daysSince = (instant: string, now: number): number => {
+  const day = (ms: number) => Math.floor((ms + IST_OFFSET_MS) / 86_400_000);
+  return Math.max(0, day(now) - day(Date.parse(instant)));
+};
+
 /** From the reveal on, the group's names, photos and cafe are the server's to send. Before it, the app shows a count and nothing else. */
 export function isRevealed(now: Date, revealAt: string): boolean {
   const reveal = Date.parse(revealAt);

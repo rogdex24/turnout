@@ -31,6 +31,8 @@ export interface NewNotice {
   eventId?: string | null;
   /** One per milestone: asking twice for the same key adds nothing. Built from ids and the milestone, never from a name. */
   dedupeKey: string;
+  /** What the notice reports, for the app to show. Facts of the event only. */
+  detail?: unknown;
   now: Date;
 }
 
@@ -46,8 +48,8 @@ export function addNotice(db: Database, notice: NewNotice, t: Tunables = DEFAULT
   const id = ulidAfter(newest.id ?? "", notice.now);
   const result = db
     .query(
-      `INSERT OR IGNORE INTO notice (id, member_id, kind, plan_id, group_id, event_id, dedupe_key, created_at, stale_after)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR IGNORE INTO notice (id, member_id, kind, plan_id, group_id, event_id, dedupe_key, created_at, stale_after, detail)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -59,6 +61,7 @@ export function addNotice(db: Database, notice: NewNotice, t: Tunables = DEFAULT
       notice.dedupeKey,
       notice.now.toISOString(),
       addMinutes(notice.now, t.noticeStaleMinutes[notice.kind]).toISOString(),
+      notice.detail === undefined ? null : JSON.stringify(notice.detail),
     );
   return result.changes === 1 ? id : null;
 }

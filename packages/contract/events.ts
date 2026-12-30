@@ -75,6 +75,13 @@ export const eventDetailSchema = eventSchema.extend({
   newcomer: newcomerSchema,
   /** Members going alone through Turnout, 0 below the public minimum (`app/goingAlone.ts`). Optional so an older server still parses. */
   going_alone_count: z.number().int().nonnegative().optional(),
+  /**
+   * `called_off` on an event that is not happening. Only a caller that asks with `?called_off=1` gets one, so an app that does not read
+   * this field gets a 404 and never shows it as on. Absent on every other event.
+   */
+  status: z.literal("called_off").optional(),
+  /** When a source last printed the event. Null for one added by hand. Optional so an older server still parses. */
+  checked_at: z.string().nullable().optional(),
 });
 
 export const eventListResponseSchema = z.object({

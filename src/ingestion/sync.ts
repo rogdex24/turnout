@@ -11,7 +11,7 @@ import type { ListingRow, Occurrence } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import { decodeEntities } from "../utils/entities.js";
 import type { FetchLike } from "../utils/http.js";
-import { DAY_MS } from "../utils/time.js";
+import { DAY_MS, nextIstMidnight } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { checkSourceHealth, HEALTH_HISTORY_RUNS } from "./health.js";
 import { ABANDONED_RUN_HOURS } from "./schema.js";
@@ -22,6 +22,8 @@ const RAW_PAYLOAD_RETENTION_DAYS = 30;
 /** Items stored per write transaction. Small enough that a batch holds the write lock for well under a second. */
 export const STORE_BATCH_ITEMS = 100;
 const MISSED_RUNS_BEFORE_DELIST = 2;
+/** The slot id of a source that has none of its own: the day of the start. */
+const DAY_SLOT = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface SyncOptions {
   /** Must already be migrated: ingestion does not own the whole schema. */
@@ -240,6 +242,10 @@ function withPlainText(sent: Occurrence): Occurrence {
 /**
  * Upserts one listing per occurrence. A new listing has no event yet; only dedupe links it, so a run that dies between batches
  * shows nothing half-done. A listing seen again keeps its event and comes back to active.
+ *
+ * Where the slot id is only the day of the start, a move to another day would read as a new listing and the event people plan to go to
+ * would vanish. So when a record has one date in this run and had one other date still to come, the listing moves to the new slot. A
+ * source's own slot ids, and records with several dates, are left alone: there another slot is another occasion.
  */
 function storeListings(
   db: Database,
@@ -255,6 +261,10 @@ function storeListings(
   );
   const sourceId = db.prepare("SELECT id FROM source WHERE key = ?");
   const findExisting = db.prepare("SELECT id, src_tickets FROM listing WHERE source_id = ? AND src_event_id = ? AND src_slot_id = ?");
+  const upcomingSlots = db.prepare(
+    "SELECT id FROM listing WHERE source_id = ? AND src_event_id = ? AND state = 'active' AND src_starts_at > ? LIMIT 2",
+  );
+  const moveSlot = db.prepare("UPDATE listing SET src_slot_id = ? WHERE id = ?");
   const upsertListing = db.prepare(`
     INSERT INTO listing (
       id, source_id, src_event_id, src_slot_id, src_slug, src_title, src_description, src_starts_at, src_ends_at, src_time_kind,
@@ -314,10 +324,16 @@ function storeListings(
 
     for (const sent of item.occurrences) {
       const occurrence = withPlainText(sent);
-      const existing = findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as {
-        id: string;
-        src_tickets: string;
-      } | null;
+      const find = () =>
+        findExisting.get(sourceRowId, occurrence.sourceEventId, occurrence.sourceSlotId) as { id: string; src_tickets: string } | null;
+      let existing = find();
+      if (existing === null && item.occurrences.length === 1 && DAY_SLOT.test(occurrence.sourceSlotId)) {
+        const before = upcomingSlots.all(sourceRowId, occurrence.sourceEventId, nowIso) as { id: string }[];
+        if (before.length === 1) {
+          moveSlot.run(occurrence.sourceSlotId, before[0]!.id); // length is 1
+          existing = find();
+        }
+      }
 
       const inferredArea = inferArea(occurrence.venueName, occurrence.address);
       const venueId = resolveVenueId(db, {
@@ -382,6 +398,7 @@ function storeListings(
 /**
  * Listings not seen in this run get one strike; a second consecutive miss delists them. Never deleted. A listing whose event has
  * started gets none: sources drop what is over, so a miss then says nothing, and the event's page, reviews and host need it.
+ * Nor does one whose event was called off: its page needs the listing, and sources drop what is off.
  * Only sources that succeeded this run are reconciled, so a dead adapter cannot delist its peers.
  */
 function reconcileStale(db: Database, runId: string, now: () => Date, succeededSources: string[]): number {
@@ -391,7 +408,8 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
   const stale = db
     .prepare(
       `SELECT l.id, l.missed_runs FROM listing l JOIN source s ON s.id = l.source_id
-       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})`,
+       WHERE l.state = 'active' AND l.last_seen_run_id != ? AND l.src_starts_at > ? AND s.key IN (${placeholders})
+         AND NOT EXISTS (SELECT 1 FROM event e WHERE e.id = l.event_id AND e.state = 'cancelled')`,
     )
     .all(runId, nowIso, ...succeededSources) as { id: string; missed_runs: number }[];
 
@@ -416,7 +434,7 @@ function reconcileStale(db: Database, runId: string, now: () => Date, succeededS
  * when one moves to a new date, when the event is delisted (its source was off and is on again) and when its primary's source is off.
  */
 const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_id IN (
-  SELECT id FROM event WHERE state != 'active' OR starts_at >= ?1 OR ends_at >= ?1
+  SELECT id FROM event WHERE state NOT IN ('active', 'cancelled') OR starts_at >= ?1 OR ends_at >= ?1
   UNION SELECT event_id FROM listing WHERE src_starts_at >= ?1 OR src_ends_at >= ?1
     OR (is_primary = 1 AND source_id IN (SELECT id FROM source WHERE is_enabled = 0))))`;
 
@@ -424,7 +442,10 @@ const TO_RESOLVE_SQL = `${LIVE_LISTING_SQL} AND (l.event_id IS NULL OR l.event_i
  * Resolves the live listings (`TO_RESOLVE_SQL`) to events. Fuzzy dedupe groups the listings that are the same occurrence; each group
  * keeps the event its primary listing already had (or any member's, or a new one), so an event's id survives re-ranking, and the
  * primary listing's claims refresh the event. An event left with no live listing is delisted; a failed or unhealthy source's
- * listings were not reconciled, so they still count and their events stay.
+ * listings were not reconciled, so they still count and their events stay. An event the operator called off keeps its state and its
+ * facts until they undo it, and every listing of it stays with it, so no other source brings it back as a new event. Once its day is
+ * over, a listing that shows a later date is about that date, and gets an event of its own. An event that lost its last listing to
+ * another event keeps a pointer to it (`merged_into`), so the plans people had for it can follow.
  */
 function resolveEvents(db: Database, now: () => Date): void {
   const nowIso = now().toISOString();
@@ -436,7 +457,22 @@ function resolveEvents(db: Database, now: () => Date): void {
        FROM listing l JOIN source s ON s.id = l.source_id WHERE ${TO_RESOLVE_SQL}`,
     )
     .all(cutoff) as (ListingRow & { eventId: string | null })[];
-  const eventOf = new Map(rows.map((row) => [row.id, row.eventId]));
+  const calledOff = new Map(
+    (
+      db.query("SELECT id, starts_at, ends_at FROM event WHERE state = 'cancelled'").all() as {
+        id: string;
+        starts_at: string;
+        ends_at: string | null;
+      }[]
+    )
+      // Its day, or its end when that is later.
+      .map((row) => [row.id, [nextIstMidnight(new Date(row.starts_at)), row.ends_at ?? ""].sort()[1]!] as const),
+  );
+  const movedOn = (row: { eventId: string | null; startsAt: string }) => {
+    const over = row.eventId === null ? undefined : calledOff.get(row.eventId);
+    return over !== undefined && over <= nowIso && row.startsAt >= over;
+  };
+  const eventOf = new Map(rows.map((row) => [row.id, movedOn(row) ? null : row.eventId]));
 
   const insertEvent = db.prepare(
     `INSERT INTO event (id, title, starts_at, time_kind, category, area, is_free, origin, state, created_at, updated_at)
@@ -445,9 +481,9 @@ function resolveEvents(db: Database, now: () => Date): void {
   // The event shows its primary listing, with the tickets chosen below (?6) and the price eventPrice makes of them (?4, ?5). updated_at moves only when something the event holds changed.
   const refreshEvent = db.prepare(
     `UPDATE event SET (title, description, starts_at, time_kind, ends_at, venue_id, category, area, tickets, price_min, is_free,
-                       booking_url, image_url, state, updated_at) =
+                       booking_url, image_url, state, merged_into, updated_at) =
        (SELECT src_title, src_description, src_starts_at, src_time_kind, src_ends_at, venue_id, category, area, ?6, ?4,
-               ?5, src_url, src_image_url, 'active', ?1 FROM listing WHERE id = ?2)
+               ?5, src_url, src_image_url, 'active', NULL, ?1 FROM listing WHERE id = ?2)
      WHERE id = ?3 AND EXISTS (
        SELECT 1 FROM listing l WHERE l.id = ?2 AND (
          event.title IS NOT l.src_title OR event.description IS NOT l.src_description OR event.starts_at IS NOT l.src_starts_at
@@ -477,16 +513,21 @@ function resolveEvents(db: Database, now: () => Date): void {
   ).run(cutoff);
 
   const claimed = new Set<string>();
+  const absorbed = new Map<string, string>();
   for (const [primaryId, memberIds] of groupDuplicates(rows)) {
     const candidates = [primaryId, ...memberIds].map((id) => eventOf.get(id) ?? null);
-    let eventId = candidates.find((id): id is string => id !== null && !claimed.has(id));
+    let eventId =
+      candidates.find((id): id is string => id !== null && calledOff.has(id)) ??
+      candidates.find((id): id is string => id !== null && !claimed.has(id));
     if (!eventId) {
       eventId = ulid(now());
       insertEvent.run(eventId, nowIso, nowIso, primaryId);
     }
     claimed.add(eventId);
+    for (const id of candidates) if (id !== null && id !== eventId) absorbed.set(id, eventId);
     clearPrimary.run(eventId);
     for (const memberId of memberIds) link.run(eventId, memberId === primaryId ? 1 : 0, memberId);
+    if (calledOff.has(eventId)) continue;
     const primary = primaryClaims.get(primaryId) as Record<"src_title" | "src_categories" | "src_tags", string> & {
       src_price_min: number | null;
       src_is_free: number;
@@ -514,6 +555,15 @@ function resolveEvents(db: Database, now: () => Date): void {
      WHERE state = 'active' AND origin = 'source' AND NOT EXISTS (
        SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`,
   ).run(nowIso);
+
+  // One that another group kept is active, so only an event with nothing left is marked. The survivor is never merged itself: an older
+  // pointer at an event that merged in this run is moved along.
+  const setMerged = db.prepare("UPDATE event SET merged_into = ?, updated_at = ? WHERE id = ? AND state = 'delisted'");
+  for (const [from, into] of absorbed) setMerged.run(into, nowIso, from);
+  if (absorbed.size > 0) {
+    db.exec(`UPDATE event SET merged_into = (SELECT n.merged_into FROM event n WHERE n.id = event.merged_into)
+             WHERE merged_into IN (SELECT id FROM event WHERE merged_into IS NOT NULL)`);
+  }
 }
 
 /**

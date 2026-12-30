@@ -88,7 +88,7 @@ test("getEvent returns reasons, the listings and the newest raw payload", async 
   const id = (sourceEventId: string) =>
     (db.prepare("SELECT event_id AS id FROM listing WHERE src_event_id = ?").get(sourceEventId) as { id: string }).id;
 
-  const listed = getEvent(db, id("listed"));
+  const listed = getEvent(db, id("listed"), new Date());
   expect(listed.listed).toBe(true);
   expect(listed.event.categories).toEqual(["Comedy Shows"]);
   expect(listed.rawPayload?.body).toEqual({ id: "listed", note: "raw body" });
@@ -96,7 +96,7 @@ test("getEvent returns reasons, the listings and the newest raw payload", async 
 
   // Two sources listing one occurrence are one event with two listings, the primary first.
   expect(id("dup")).toBe(id("dup-d"));
-  const twin = getEvent(db, id("dup"));
+  const twin = getEvent(db, id("dup"), new Date());
   expect(twin.listed).toBe(true);
   expect(twin.listings.map((l) => [l.source, l.isPrimary, l.status])).toEqual([
     ["luma", 1, "active"],
@@ -108,9 +108,9 @@ test("getEvent returns reasons, the listings and the newest raw payload", async 
   db.prepare(
     "INSERT INTO raw_payload (id, sync_run_id, source, source_event_id, fetched_at, body, content_hash) VALUES ('newer', ?, ?, 'listed', '2999-01-01T00:00:00.000Z', 'not json', 'h')",
   ).run(row.sync_run_id!, row.source!);
-  expect(getEvent(db, id("listed")).rawPayload).toEqual({ fetchedAt: "2999-01-01T00:00:00.000Z", body: "not json" });
+  expect(getEvent(db, id("listed"), new Date()).rawPayload).toEqual({ fetchedAt: "2999-01-01T00:00:00.000Z", body: "not json" });
 
-  expect(status(() => getEvent(db, "missing"))).toBe(404);
+  expect(status(() => getEvent(db, "missing", new Date()))).toBe(404);
   db.close();
 });
 
@@ -200,6 +200,6 @@ test("admin raw payload lookup cannot select another source's matching ID", asyn
   db.query(
     "INSERT INTO raw_payload (id, sync_run_id, source, source_event_id, fetched_at, body, content_hash) VALUES ('collision', ?, 'other', 'listed', '2999-01-01', '{}', 'hash')",
   ).run(run.sync_run_id);
-  expect(getEvent(db, row.id).rawPayload?.body).toEqual({ id: "listed", note: "raw body" });
+  expect(getEvent(db, row.id, new Date()).rawPayload?.body).toEqual({ id: "listed", note: "raw body" });
   db.close();
 });

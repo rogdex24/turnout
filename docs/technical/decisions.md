@@ -1278,3 +1278,37 @@ and `picks/[slug]` in the app.
 - **A link opened during onboarding** is held and opens after it, the same as an event link.
 - **Nothing about a member is stored.** `edition_opened` goes to PostHog after a yes to usage data. We do not count opens of an edition on our server.
 - **Not built:** a push notice.
+
+## 2026-12-28: changed or called off
+
+A member who saved an event, said "I'm coming" or "I'm going alone", or answered "yes, booked" is told when it moves or is called off.
+
+- **What was told is kept per event, not per member** (`event_told`). Everyone with a plan from before a change is told the same thing at
+  the same time. Someone who plans later has seen the event as it is now, so the pass compares the time of the plan with the time of the
+  change. That needs no new data about anyone. Events people already plan for start from today's values, so the first run tells nobody.
+- **A new value is told after 5 minutes, and a second move not before 30 minutes after the first** (`tunables.eventChange`). Dedupe can
+  switch between two listings and back, and an operator can slip. Called off, and on again, wait only the 5 minutes.
+- **Quiet changes.** A start that moves by less than 15 minutes, measured from what was told, so small moves add up. A day that gets a
+  time or loses it. The end, the price. A new venue row for the same place: exact points within 100 m, or a similar name in the same
+  area and not more than 1 km apart. A listing that rolls on to its next date after the start has passed.
+- **Same channel as reminders.** The app has no switch per kind and the server no quiet hours: the phone's own setting for "Plans" is the
+  switch. The push says that an event changed and never which. The page reads what moved from the notices, in the answer of `GET /saves`,
+  so it needs no request of its own.
+- **Only the operator calls an event off.** The state is `cancelled`. Sync leaves it, its listing and its facts alone until the operator
+  undoes it, and another site's listing of it joins it instead of making a new event. An undo before anyone was told is silent. After
+  that, members are told once that it changed, and the page says it is on again.
+- **A call-off is told whatever else hides the event.** A mute or a source that is off keeps an event out of the lists. It does not keep
+  someone from travelling to it, so the push, Saved and the event's own page still say it is called off.
+- **A move to another day keeps the event.** Luma, District and MeraEvents have no slot id, so we use the day of the start. A record with
+  one date, whose only other date was still to come, takes its listing along. Sources with their own slot ids are left alone: to
+  them a new id is another occasion, not a move.
+- **An event that dedupe merges into another points at it** (`event.merged_into`). The ticker tells its members what moved, and moves their
+  plans to the event that stays. "Tell the host" does not go along to another host.
+- **A site that drops a listing has not called the event off.** Saved says it is no longer listed. There is no push and no page.
+- **`GET /api/events/:id` stays a 404 for a called-off event unless the caller sends `?called_off=1`.** An app from before this change
+  would draw it as a normal event with Book. The new app asks, and the answer has `status: "called_off"`. No list, feed, map or search has it.
+- **"I'm coming" and "I'm going alone" are left as they are.** Their lists, counts and hand-overs read `listable_event`, so they close by
+  themselves, and an undo brings them back.
+- **Known limits.** A member whose reminder went out before the event moved gets the change but no second reminder. The line about a move
+  goes with its notice after 30 days. A called-off event that a site moves to a new date stays off until its day is over or the operator undoes it. A listing
+  with one date that shows the next one before the first has begun reads as a move.

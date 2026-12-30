@@ -12,13 +12,14 @@ import {
   ALL_DAYS,
   collapseRuns,
   facetCounts,
+  loadCalledOffEvent,
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
   queryListingEvents,
   readFilters,
 } from "./queries.js";
-import { Detail, type DetailReviews, NotFound } from "./site/Detail.js";
+import { CalledOff, Detail, type DetailReviews, NotFound } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
@@ -201,7 +202,7 @@ function isOver(row: EventCard, now: Date): boolean {
 
 export function detailPage(db: Database, publicId: string, origin: string, now: NowFn, onView?: OnView): Response {
   const row = loadEligibleEvent(db, publicId, now);
-  if (!row) return htmlResponse(notFoundPage(), 404);
+  if (!row) return calledOffPage(db, publicId, origin);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
   const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
     organiserId: string | null;
@@ -222,6 +223,20 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
   const html = renderDetail(row, loadNewcomerDetails(db, row.id), origin, rollups, isOver(row, now()), home);
   onView?.("event", row.id);
   return htmlResponse(html);
+}
+
+/** The page of an event the operator called off. People come to it from a link they were sent, and it is not counted as a view. */
+function calledOffPage(db: Database, publicId: string, origin: string): Response {
+  const row = loadCalledOffEvent(db, publicId);
+  if (!row) return htmlResponse(notFoundPage(), 404);
+  const host = loadNewcomerDetails(db, row.id);
+  return htmlResponse(
+    renderDocument({
+      title: row.title,
+      jsonLd: buildEventJsonLd(row, host, origin, "called_off"),
+      children: <CalledOff row={row} />,
+    }),
+  );
 }
 
 export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, onView?: OnView): Response {
@@ -301,13 +316,13 @@ function renderDetail(
 ): string {
   return renderDocument({
     title: row.title,
-    jsonLd: buildEventJsonLd(row, host, origin, over),
+    jsonLd: buildEventJsonLd(row, host, origin, over ? "over" : "on"),
     children: <Detail row={row} host={host} reviews={reviews} over={over} home={home} />,
   });
 }
 
-/** data-model.md §10.3 schema.org/Event — only for listing-eligible (active canonical) detail pages. */
-function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string, over: boolean): object {
+/** data-model.md §10.3 schema.org/Event, for a listed event or one that was called off. Only one that is still on has offers. */
+function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string, state: "on" | "over" | "called_off"): object {
   const startLocal = row.timeKind === "date-only" ? istCalendarDate(new Date(row.startsAt)) : toIstOffset(row.startsAt);
   const offersUrl = publicSourceUrl(row.sourceUrl);
   const offers: Record<string, unknown> = {
@@ -351,7 +366,7 @@ function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string,
     "@type": "Event",
     name: row.title,
     startDate: startLocal,
-    eventStatus: "https://schema.org/EventScheduled",
+    eventStatus: `https://schema.org/${state === "called_off" ? "EventCancelled" : "EventScheduled"}`,
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     location: place,
     description: row.description ?? row.title,
@@ -364,7 +379,7 @@ function buildEventJsonLd(row: EventCard, host: NewcomerDetails, origin: string,
     price: String(ticket.price),
     availability: `https://schema.org/${ticket.sold_out ? "SoldOut" : "InStock"}`,
   }));
-  if (!over) jsonLd.offers = ticketOffers.length > 0 ? ticketOffers : offers;
+  if (state === "on") jsonLd.offers = ticketOffers.length > 0 ? ticketOffers : offers;
   if (host.organiserName && host.organiserSlug) {
     const sameAs = [host.instagram ? instagramUrl(host.instagram) : null, host.website].filter((link): link is string => link !== null);
     jsonLd.organizer = {

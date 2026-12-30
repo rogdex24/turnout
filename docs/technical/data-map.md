@@ -129,7 +129,8 @@ An in-app notice. The push, if any, carries only the kind and ids: the notice, t
 | `notice.kind` | What happened, from a fixed list | The app picks the screen and the text from it | The member | 30 days |
 | `notice.plan_id` | The plan it is about | The app opens the plan | The member | 30 days |
 | `notice.group_id` | The group it is about | Loss notices name the group and the kind only | The member | 30 days |
-| `notice.event_id` | The event a guide notice is about (a reminder, a new date, a review request, a host reply) | The app opens the event | The member | 30 days |
+| `notice.event_id` | The event a guide notice is about (a reminder, a change, an event called off, a new date, a review request, a host reply) | The app opens the event | The member | 30 days |
+| `notice.detail` | For `event_changed` only: the start and the place the member had before, and whether the event is on again. Facts of the event. Null for every other kind | The event page says what moved. Never in a push | The member | 30 days |
 | `notice.dedupe_key` | One key per milestone | The same milestone never makes a second notice | Server | 30 days |
 | `notice.created_at` | When it was made | Ordering and the stale rule | The member | 30 days |
 | `notice.read_at` | When the app marked it read | Unread badge | The member | 30 days |
@@ -242,7 +243,7 @@ A member's like on a reel, kept as a save.
 
 ### `event_save`
 
-A member's saved event. It drives the reminder before the event.
+A member's saved event. It drives the reminder before the event. With `going_alone`, `rsvp` and a yes in `booking_answer` it also says who to tell when the event moves or is called off.
 
 | Column | What | Why | Who sees it | How long |
 | --- | --- | --- | --- | --- |
@@ -416,11 +417,12 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 | `venue` | Venue name, address, area, the one point the map and "near me" use, and how that point was found | None | Kept |
 | `source` | One row per feed: its key, kind, terms state (`allowed`, `partner`, `restricted`) and whether it is enabled | None | Kept |
 | `listing` | One row per occurrence a source printed, as it printed it (`src_*`), and the event it was resolved to | An organiser's or promoter's name as the source printed it (`src_organiser`), which is public listing text | Kept; a listing that drops off its source before it starts is marked delisted, not deleted |
-| `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, tickets by name and price, booking link, image link, its host and series, and the operator's newcomer note | None | Kept; an event with no live listing left is marked delisted, not deleted |
+| `event` | One row per show occurrence, made from its primary listing: title, times, venue, price, tickets by name and price, booking link, image link, its host and series, the operator's newcomer note, and the event it was merged into | None | Kept; an event with no live listing left is marked delisted, not deleted |
 | `tag`, `event_tag` | The tag vocabulary (facet, slug, label), seeded from `src/catalog/tagVocabulary.ts`, and which tags each event has | None | Kept; an event's tags are replaced each sync |
 | `organiser` | One row per host: name, slug, Instagram handle, website, partner flag and the newcomer details. Public on `/o/<slug>` | A host's public name and handle, as the host publishes them | Kept |
 | `organiser_contact` | How the operator reaches a host: a contact name, phone and email | A host contact's name, phone and email. Never in a public response | Kept until the host asks; a row deletes on its own, and with its organiser |
 | `series` | One row per recurring event: its host, title, rule ("every Saturday, 4 pm"), default venue and state | None | Kept |
+| `event_told` | One row per event that someone plans to go to: the start and venue members were last told, whether it is called off, and a new value not told yet. No member and no count of members | None | Until the event is over |
 | `raw_payload` | The source's page or JSON for each record, so a parse can be replayed | Whatever the public listing held, which can include an organiser's name | 30 days, except the newest copy for each record |
 | `sync_run`, `sync_run_source` | One row per sync and per source: counts, status, error text | None | Kept |
 | `edition`, `edition_item` | The weekly picks and collections: address, title, intro, days, state, and for each event its place and the operator's line | None | Kept until the operator deletes a draft |

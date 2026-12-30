@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { hasColumn } from "../utils/db.js";
 import { HYDERABAD } from "./city.js";
 import { migrate as migrateOrganiser } from "./organiser.js";
 import { GEOCODE_SOURCES, GEOCODE_STATES, PLACED_GEOCODE_STATES } from "./venue.js";
@@ -69,6 +70,8 @@ CREATE TABLE IF NOT EXISTS event (
   series_id TEXT,
   -- Overrides the organiser's newcomer_note for this date.
   newcomer_note TEXT,
+  -- The event dedupe took this one's listings into, set while it is delisted for that reason. Never points at another merged event.
+  merged_into TEXT REFERENCES event(id),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   -- A source that gives only a day gives no time to end at either.
@@ -87,6 +90,8 @@ CREATE INDEX IF NOT EXISTS idx_event_active_series ON event(series_id, starts_at
 
 export function migrate(db: Database): void {
   db.exec(SCHEMA_SQL);
+  // Here and not a numbered step: the gone_event view reads it, and later steps rename tables, which checks every view.
+  if (!hasColumn(db, "event", "merged_into")) db.exec("ALTER TABLE event ADD COLUMN merged_into TEXT REFERENCES event(id)");
   migrateOrganiser(db);
   db.prepare(
     `INSERT INTO city (id, slug, name, timezone, min_lat, max_lat, min_lng, max_lng, centre_lat, centre_lng)

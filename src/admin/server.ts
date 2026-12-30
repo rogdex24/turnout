@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
   addReelAction,
   banAction,
+  callOffEventAction,
   createManualEventAction,
   createMute,
   createOrganiserAction,
@@ -34,6 +35,7 @@ import {
   replyToReviewAction,
   setEventHostAction,
   suspendAction,
+  undoCallOffAction,
   unpublishReelAction,
   updateManualEventAction,
   updateOrganiserAction,
@@ -76,7 +78,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), and through social/operator.ts the accounts, the ban list and reels. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -146,7 +148,7 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["GET", /^\/api\/runs\/([^/]+)$/, (c, _r, _u, [id]) => json(getRun(c.read, id, c.agentRunsDir))],
   ["POST", /^\/api\/runs$/, async (c, r) => json(c.startRun(await readJson(r)), 202)],
   ["GET", /^\/api\/events$/, (c, _r, url) => json(listEvents(c.read, url.searchParams))],
-  ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id))],
+  ["GET", /^\/api\/events\/([^/]+)$/, (c, _r, _u, [id]) => json(getEvent(c.read, id, clock(c)()))],
   ["PUT", /^\/api\/events\/([^/]+)\/host$/, async (c, r, _u, [id]) => json(setEventHostAction(c.write, id, await readJson(r), clock(c)()))],
   ["POST", /^\/api\/events$/, async (c, r) => json(createManualEventAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/events\/([^/]+)$/, async (c, r, _u, [id]) => json(updateManualEventAction(c.write, id, await readJson(r), clock(c)()))],
@@ -199,6 +201,8 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/bans\/lift$/, async (c, r) => json(liftBanAction(c.write, c.banPepper, await readJson(r), clock(c)()))],
   ["GET", /^\/api\/notices$/, (c, _r, url) => json(listFailedNotices(c.read, url.searchParams))],
   ["GET", /^\/api\/coming-alone$/, (c) => json(listComingAlone(c.read, clock(c)()))],
+  ["POST", /^\/api\/events\/([^/]+)\/call-off$/, (c, _r, _u, [id]) => json(callOffEventAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/events\/([^/]+)\/call-off-undo$/, (c, _r, _u, [id]) => json(undoCallOffAction(c.write, id, clock(c)()))],
   ["GET", /^\/api\/rsvps$/, (c) => json(listRsvps(c.read, clock(c)()))],
   ["POST", /^\/api\/rsvps\/([^/]+)\/pass$/, (c, _r, _u, [id]) => json(passRsvpsAction(c.write, id, clock(c)()))],
   ["GET", /^\/api\/numbers$/, (c, _r, url) => json(getNumbers(c.read, url.searchParams, clock(c)(), c.excludedMembers ?? []))],

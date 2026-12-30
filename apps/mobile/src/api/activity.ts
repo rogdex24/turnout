@@ -1,5 +1,6 @@
 import { type QueryClient, queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import {
+  type EventChange,
   type Follow,
   type FollowKind,
   type FollowsResponse,
@@ -75,10 +76,10 @@ export type FollowChange = { follow: Follow; followed: boolean };
 export function withSave(list: SavedEventsResponse | undefined, { event, saved }: SaveChange): SavedEventsResponse | undefined {
   if (list === undefined) return list;
   const rest = list.saves.filter((entry) => entry.eventId !== event.eventId);
-  if (!saved) return { saves: rest };
+  if (!saved) return { ...list, saves: rest, ...(list.gone && { gone: list.gone.filter((entry) => entry.eventId !== event.eventId) }) };
   const at = Date.parse(event.startsAt);
   const index = rest.findIndex((entry) => Date.parse(entry.startsAt) > at);
-  return { saves: index === -1 ? [...rest, event] : [...rest.slice(0, index), event, ...rest.slice(index)] };
+  return { ...list, saves: index === -1 ? [...rest, event] : [...rest.slice(0, index), event, ...rest.slice(index)] };
 }
 
 /** The follows list with one follow added (newest first) or taken out. */
@@ -143,6 +144,11 @@ export function useFollow() {
 /** Whether the event is in the cached saves list. */
 export function isSaved(list: SavedEventsResponse | undefined, eventId: string): boolean {
   return list?.saves.some((entry) => entry.eventId === eventId) ?? false;
+}
+
+/** What moved for this event since the member heard of it, from the cached saves answer. */
+export function changeOf(list: SavedEventsResponse | undefined, eventId: string): EventChange | null {
+  return list?.changes?.find((entry) => entry.eventId === eventId) ?? null;
 }
 
 /** Whether the target is in the cached follows list. */

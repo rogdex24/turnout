@@ -12,12 +12,14 @@ import {
   bookingLink,
   bookingState,
   listFollows,
+  listGoneSaves,
   listSavedEvents,
   recordClick,
   setBookingAnswer,
   setEventSaved,
   setFollow,
 } from "../../social/activity.js";
+import { memberEventChanges } from "../../social/eventChanges.js";
 import { authed } from "../auth.js";
 import type { RequestContext, Route } from "../context.js";
 import { notFound } from "../errors.js";
@@ -58,7 +60,12 @@ export const activityRoutes: Route[] = [
     handler: (context) => {
       const { app, url, now } = context;
       parseQuery(url, activityListQuerySchema);
-      return ok({ saves: listSavedEvents(app.db, authed(context).member.id, now) } satisfies SavedEventsResponse);
+      const { id } = authed(context).member;
+      return ok({
+        saves: listSavedEvents(app.db, id, now),
+        gone: listGoneSaves(app.db, id, now),
+        changes: memberEventChanges(app.db, id, now, app.config.tunables),
+      } satisfies SavedEventsResponse);
     },
   },
   { method: "PUT", pattern: "/organisers/:organiserId/follow", auth: "member", handler: follow("organiser", "organiserId", true) },

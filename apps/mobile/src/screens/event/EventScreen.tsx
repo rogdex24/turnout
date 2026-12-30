@@ -1,20 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { useIsRestoring, useQuery } from "@tanstack/react-query";
 import type { AppViewSource } from "@turnout/contract/app/stats";
 import { hostApp } from "@turnout/contract/hostLink";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { telemetry } from "@/analytics";
-import { isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
+import { changeOf, isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
 import { askBooked } from "@/api/booking";
 import { openInApp, openMap } from "@/api/browser";
 import { useEventCopy } from "@/api/eventCopy";
 import { eventDetailQuery } from "@/api/events";
 import { resumeReads } from "@/api/queryClient";
+import { event as copy } from "@/copy/event";
 import { rsvp } from "@/copy/rsvp";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted, formatEventWhen } from "@/model/eventTime";
 import { withFirstMessage } from "@/model/hostMessage";
+import { daysSince } from "@/model/planTime";
 import { useDeps } from "@/providers/AppProviders";
-import { useApi } from "@/providers/hooks";
+import { useApi, useSessionState } from "@/providers/hooks";
 import { useHeldError } from "@/providers/useHeldError";
 import { useNow } from "@/providers/useNow";
 import { ReviewAction } from "@/screens/review/ReviewAction";
@@ -33,6 +35,8 @@ export interface EventScreenProps {
   eventId: string;
   /** Where the person came from, for the counts. */
   from: AppViewSource;
+  /** A notice said that the event moved or is called off, so what this phone holds of it is old. */
+  changed?: boolean;
   /** False while the page only waits beside a reel: the person has not opened it, so it counts nothing yet. */
   open?: boolean;
   onBack: () => void;
@@ -41,15 +45,23 @@ export interface EventScreenProps {
 }
 
 /** One event on live data: the detail (the top of the page from the list's copy until it is in), the member's saves for the Save button, and the reviews. */
-export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
+export function EventScreen({ eventId, from, changed = false, open = true, onBack, onSeeEvents, onOpenHost }: EventScreenProps) {
   const api = useApi();
   const query = useQuery(eventDetailQuery(api, eventId));
   const saves = useSaves();
   const save = useSaveEvent();
+  const session = useSessionState();
   const { prefs, queryClient, stats } = useDeps();
+  // The notice says there is news, so the page waits for both reads: a note that came late would move Book under the finger, and a copy from
+  // before an event was called off would still offer Book.
+  const [waiting, setWaiting] = useState(changed);
+  // After a cold start nothing is read until the cache on disk and the session are in.
+  const starting = useIsRestoring() || session.status === "loading";
+  if (waiting && !starting && !saves.isFetching && !query.isFetching) setWaiting(false);
   const gone = isApiError(query.error) && query.error.kind === "not_found";
   const listed = useEventCopy(eventId, gone);
   const event = query.data;
+  const calledOff = event?.status === "called_off";
   const shareable = event ?? listed;
   const id = event?.id ?? null;
   // The server's own id, from the list's copy until the detail is in. What a member does and what they said are kept under it, and the
@@ -58,9 +70,10 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
   const saved = memberId !== null && isSaved(saves.data, memberId);
   // Read once a minute, so a page left open drops Book and Save when the event begins.
   const now = useNow(60_000);
+  const started = event ? eventStarted(event, now) : false;
 
   // The top of the funnel: counted once each time the page is opened, when the event is on screen.
-  const viewed = open ? id : null;
+  const viewed = open && !waiting && !calledOff ? id : null;
   const hostId = query.data?.organiser?.id ?? null;
   const countView = useEffectEvent((seen: string) => {
     stats.view("event", seen, from);
@@ -70,7 +83,9 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
     if (viewed !== null) countView(viewed);
   }, [viewed]);
 
-  const read = useHeldError<EventReadState>(event ? { status: "ready", event } : gone ? { status: "not_found" } : pendingRead(query));
+  const read = useHeldError<EventReadState>(
+    event && waiting ? { status: "loading" } : event ? { status: "ready", event } : gone ? { status: "not_found" } : pendingRead(query),
+  );
   const detail: EventDetailState =
     listed && (read.status === "loading" || read.status === "error") ? { status: "listed", event: listed, read } : read;
 
@@ -98,7 +113,9 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
       onOpenHost={onOpenHost}
       onBook={(url) => void leaveFor(url).then((opened) => (opened && id !== null ? askBooked(api, queryClient, id) : undefined))}
       saved={saved}
-      started={event ? eventStarted(event, now) : false}
+      started={started}
+      change={event ? changeOf(saves.data, event.id) : null}
+      checked={event?.checked_at && !started ? copy.checked(daysSince(event.checked_at, now)) : null}
       bookingAnswer={memberId === null ? null : <BookingAnswer eventId={memberId} />}
       rsvpAction={
         event && chat ? (
@@ -130,13 +147,11 @@ export function EventScreen({ eventId, from, open = true, onBack, onSeeEvents, o
           />
         ) : null
       }
-      goingAloneAction={
-        event ? <GoingAloneAction eventId={event.id} count={event.going_alone_count ?? 0} started={eventStarted(event, now)} /> : null
-      }
+      goingAloneAction={event ? <GoingAloneAction eventId={event.id} count={event.going_alone_count ?? 0} started={started} /> : null}
       reviewAction={memberId === null ? null : <ReviewAction eventId={memberId} />}
       reviews={memberId === null ? null : <EventReviews eventId={memberId} eventTitle={event?.title} />}
       seriesFollow={event?.series ? <SeriesFollow seriesId={event.series.id} name={event.title} /> : null}
-      shareAction={shareable ? <ShareEventButton event={shareable} /> : undefined}
+      shareAction={shareable && !calledOff ? <ShareEventButton event={shareable} /> : undefined}
     />
   );
 }

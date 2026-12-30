@@ -9,7 +9,7 @@ import { ulid } from "../utils/ulid.js";
 export const DIRECT_RUN_ID = "00000000-0000-4000-8000-0000000000d1";
 
 export interface PutEvent {
-  /** The event id. Placing the same id again updates the event and its listing. */
+  /** The event id. Placing the same id again updates the event and its listing. One that was called off stays so. */
   id: string;
   /** A source key from the source table. Default communitie. */
   source?: string;
@@ -62,7 +62,8 @@ export function putEvent(db: Database, event: PutEvent): string {
        origin, state, created_at, updated_at, description, tickets)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?15, ?13, ?14, ?14, ?16, ?17)
      ON CONFLICT(id) DO UPDATE SET title = ?2, starts_at = ?3, time_kind = ?4, ends_at = ?5, venue_id = ?6, category = ?7, area = ?8,
-       price_min = ?9, is_free = ?10, booking_url = ?11, image_url = ?12, state = ?13, updated_at = ?14, description = ?16, tickets = ?17`,
+       price_min = ?9, is_free = ?10, booking_url = ?11, image_url = ?12, state = CASE state WHEN 'cancelled' THEN state ELSE ?13 END,
+       updated_at = ?14, description = ?16, tickets = ?17`,
   ).run(
     event.id,
     event.title,

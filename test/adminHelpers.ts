@@ -5,7 +5,7 @@ import { memoryDb } from "./helpers.js";
 
 export function item(
   id: string,
-  o: Partial<{ title: string; categories: string[]; venueName: string | null; startsAt: string }> = {},
+  o: Partial<{ title: string; categories: string[]; venueName: string | null; startsAt: string; slotId: string }> = {},
 ): FetchedItem {
   return {
     id,
@@ -13,7 +13,7 @@ export function item(
     occurrences: [
       {
         sourceEventId: id,
-        sourceSlotId: "s1",
+        sourceSlotId: o.slotId ?? "s1",
         slug: id,
         title: o.title ?? `Event ${id}`,
         description: null,

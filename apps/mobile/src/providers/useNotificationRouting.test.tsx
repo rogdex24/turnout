@@ -106,6 +106,28 @@ describe("useNotificationRouting", () => {
     expect(stale()).toEqual([true, false, false, false]);
   });
 
+  it("reads the event and Saved again when a push says it changed or is off, on arrival and on the tap", async () => {
+    let arrive: (data: unknown) => Promise<unknown> = async () => undefined;
+    const { native, tap } = fakeNative({
+      setForegroundHandler: (decide) => {
+        arrive = decide;
+      },
+    });
+    const app = await open(native);
+    const keys = [queryKeys.eventDetail("e1"), queryKeys.saves(), queryKeys.eventsHome(), queryKeys.reviews("e1")];
+    const fill = () => {
+      for (const key of keys) app.queryClient.setQueryData(key, {});
+    };
+    const stale = () => keys.map((key) => app.queryClient.getQueryState(key)?.isInvalidated);
+    fill();
+    await arrive({ kind: "event_called_off", noticeId: "n1", planId: null, eventId: "e1" });
+    expect(stale()).toEqual([true, true, true, false]);
+    fill();
+    await act(async () => tap({ kind: "event_changed", noticeId: "n2", planId: null, eventId: "e1" }));
+    expect(stale()).toEqual([true, true, true, false]);
+    expect(mockNavigate).toHaveBeenLastCalledWith("/event/e1?from=notice&changed=1");
+  });
+
   it("opens the event as reached from a notice and says which kind was tapped, but nothing for data that is not ours", async () => {
     const { native, tap } = fakeNative();
     await open(native);

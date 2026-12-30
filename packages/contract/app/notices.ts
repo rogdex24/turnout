@@ -18,6 +18,8 @@ export const NOTICE_KINDS = [
   "new_date_from_followed",
   "review_request",
   "host_reply",
+  "event_changed",
+  "event_called_off",
 ] as const;
 export const noticeKindSchema = z.enum(NOTICE_KINDS);
 export type NoticeKind = z.infer<typeof noticeKindSchema>;
@@ -43,6 +45,8 @@ export const NOTICE_PUSH_TEXT: Readonly<Record<NoticeKind, { title: string; body
   new_date_from_followed: { title: "Turnout", body: "A host you follow added a new date." },
   review_request: { title: "Turnout", body: "Did you go? Tell the next person how it was." },
   host_reply: { title: "Turnout", body: "A host replied to your review." },
+  event_changed: { title: "Turnout", body: "An event you plan to go to has changed." },
+  event_called_off: { title: "Turnout", body: "An event you planned to go to is called off." },
 };
 
 /** The Android notification channels the app makes. `plans` is the default for a push that names no channel. */
@@ -67,6 +71,8 @@ export const NOTICE_CHANNEL: Readonly<Record<NoticeKind, PushChannel>> = {
   new_date_from_followed: "plans",
   review_request: "plans",
   host_reply: "plans",
+  event_changed: "plans",
+  event_called_off: "plans",
 };
 
 /** Thread pushes of one plan share a key, so the phone shows them as one entry. Every other push stands alone. */
@@ -88,7 +94,7 @@ export const noticeSchema = z.object({
   kind: noticeKindSchema,
   planId: z.string().nullable(),
   groupId: z.string().nullable(),
-  /** The event a guide notice is about (a reminder, a new date, a review request, a host reply). Optional so an older server still parses. */
+  /** The event a guide notice is about (a reminder, a new date, a review request, a host reply, a change). Optional so an older server still parses. */
   eventId: z.string().nullable().optional(),
   createdAt: z.string(),
   readAt: z.string().nullable(),

@@ -1,4 +1,4 @@
-import type { Follow, SavedEvent } from "@turnout/contract/app/activity";
+import type { Follow, GoneSave, SavedEvent } from "@turnout/contract/app/activity";
 import { BookmarkSimple, Repeat, UsersThree } from "phosphor-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
@@ -23,12 +23,14 @@ import { TicketRow } from "./TicketRow";
 export type SavedState =
   | { status: "loading" }
   | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean }
-  | { status: "ready"; saves: SavedEvent[]; hosts: Follow[]; series: Follow[] };
+  | { status: "ready"; saves: (SavedEvent | GoneSave)[]; hosts: Follow[]; series: Follow[] };
 
 export interface SavedViewProps {
   state: SavedState;
   onOpenEvent: (eventId: string) => void;
   onOpenHost: (hostId: string) => void;
+  /** Takes an event that is not listed any more out of Saved. It has no Save button of its own to do that. */
+  onRemove: (event: SavedEvent) => void;
   onUnfollowSeries: (follow: Follow) => void;
   onFindEvents: () => void;
   onRetry: () => void;
@@ -106,6 +108,31 @@ function EmptyTicket({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** A saved event. One that is not listed any more says why, as far as we know, and has a way out under it. */
+function SavedTicket({ event, onOpen, onRemove }: { event: SavedEvent | GoneSave; onOpen: () => void; onRemove: () => void }) {
+  const status = "status" in event ? event.status : null;
+  return (
+    <>
+      <TicketRow
+        from="saved"
+        eventId={event.eventId}
+        title={event.title}
+        category={event.category ?? ""}
+        line={savedLine(event)}
+        note={status === "called_off" ? copy.calledOff : status === "delisted" ? copy.delisted : undefined}
+        day={istDay(event.startsAt)}
+        onPress={status === "delisted" ? undefined : onOpen}
+        testID={`saved-event-${event.eventId}`}
+      />
+      {status ? (
+        <View className="items-end px-4">
+          <TextButton title={copy.remove} accessibilityLabel={copy.removeLabel(event.title)} onPress={onRemove} />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
 /** A followed series: no page of its own to open, so the row carries Unfollow instead of a caret. */
 function SeriesRow({ follow, onUnfollow }: { follow: Follow; onUnfollow: () => void }) {
   return (
@@ -129,7 +156,7 @@ function SeriesRow({ follow, onUnfollow }: { follow: Follow; onUnfollow: () => v
  * empty, and the series they follow when there are any (a series is followed from its event page). An event taken out on its own page is
  * still here on the way back, and leaves once this page is in front.
  */
-export function SavedView({ state, onOpenEvent, onOpenHost, onUnfollowSeries, onFindEvents, onRetry }: SavedViewProps) {
+export function SavedView({ state, onOpenEvent, onOpenHost, onRemove, onUnfollowSeries, onFindEvents, onRetry }: SavedViewProps) {
   const page = useLitPage();
   const { settled, focused } = page;
   const [shown, setShown] = useState(state);
@@ -170,16 +197,7 @@ export function SavedView({ state, onOpenEvent, onOpenHost, onUnfollowSeries, on
             ) : null}
             {shown.saves.map((event, index) => (
               <Item key={event.eventId} wave={rows} index={index + 1}>
-                <TicketRow
-                  from="saved"
-                  eventId={event.eventId}
-                  title={event.title}
-                  category={event.category ?? ""}
-                  line={savedLine(event)}
-                  day={istDay(event.startsAt)}
-                  onPress={() => onOpenEvent(event.eventId)}
-                  testID={`saved-event-${event.eventId}`}
-                />
+                <SavedTicket event={event} onOpen={() => onOpenEvent(event.eventId)} onRemove={() => onRemove(event)} />
               </Item>
             ))}
           </View>
