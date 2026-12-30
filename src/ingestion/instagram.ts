@@ -204,8 +204,7 @@ const isListed = (db: Database, post: FoundPost, facts: CaptionFacts, now: Date)
 /**
  * Once a person is done with a post, rejects the waiting posts of its host that `isListed` would leave out today, and says how many. The
  * days, the starts and the place are those of the events the person made, so what was left out or corrected in the form takes no other
- * post with it. Each one can be
- * put back.
+ * post with it. Each one can be put back.
  */
 export function rejectListed(db: Database, done: Post, now: Date): number {
   const facts = readPost(done);
