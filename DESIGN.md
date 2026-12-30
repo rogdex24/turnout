@@ -590,7 +590,7 @@ one of the two moves alone. At rest a page is neutral.
 
 - **primary** `#181818` / **primary-dark** `#ede8e1`: the primary action, in ink. The primary button,
   a control that is on (a pill, the List / Map switch, Group by), the focus ring, prices. The app's
-  selected chip is ink too.
+  selected chip is ink too. Hovering a primary button mixes 12% of **on-primary** into it.
 - **signal** `#94400a` / **signal-dark** `#ea6e12`: the one orange, the app's `app-signal`. Links, the
   ring of the selected venue, and what is live: your location and its circle. Never a fill behind
   text, a price, a count or a heading. The bright orange is for dark only: on ivory it fails 4.5.
@@ -604,7 +604,7 @@ one of the two moves alone. At rest a page is neutral.
 - **danger** / **on-danger**: destructive actions and errors only. Never decorative.
 - **line**: decorative hairlines only.
 - **tile-edge** `#87827b` / `#6b665f`: the marker tile border and the edge of a form field; must
-  reach 3:1 on **map**, **bg** and **surface**.
+  reach 3:1 on **map**, **bg** and **surface**. The search pill is a pill and keeps **line**.
 - **badge** / **on-badge**: count badge.
 
 Contrast, WCAG relative luminance. `test/mobileTokens.test.ts` computes every row from this file and fails
@@ -635,7 +635,8 @@ to Tailwind with `@theme inline`. Nothing else names a color.
 | `--primary`, `--primary-foreground` | **primary**, **on-primary** |
 | `--muted`, `--secondary`, `--accent` | **ink** mixed into **surface** at 4% (the hover tint) |
 | `--muted-foreground` | **muted-foreground** |
-| `--border`, `--input` | **line** |
+| `--border` | **line** |
+| `--input` | **tile-edge** |
 | `--ring` | **primary** |
 | `--destructive` | **danger** |
 | `--radius` | `rounded.card` |
@@ -816,7 +817,7 @@ fade, not flat white: the category's `tint-*` mixed into **surface** at 18% (28%
 at the top left, falling to plain **surface** at the bottom right (160°). The tint is the
 same hue as the icon's glyph, so it reads as a soft glow behind it. It is decoration only:
 the icon and the label carry the category, so two tints never need telling apart.
-Clusters and the selected ring stay neutral. States:
+Clusters stay neutral. States:
 default; hover on pointer devices (translate up 2 px); focused (2 px **primary** ring);
 selected (`marker-tile-selected`: 48 px, 3 px **signal** ring outside the edge, label
 chip always shown, raised); loading (shimmer skeleton at 40 px).
@@ -1029,7 +1030,7 @@ with count ≥ 5 exists. See "Images, organisers and ratings".
 
 **Brand lockup** (`src/web/ui/components/brand.tsx`): the app's mark and the site's name (`SITE_NAME` in `src/web/config.ts`,
 the only place it is written), both in **ink**. The mark is one person and one arriving at each side, which make a T (Mobile app,
-Logo), 24 px high and without a tile. The name is at weight 700, letter-spacing -0.02em, `spacing.2` after it.
+Logo), in a 24 px box and without a tile. The name is at weight 700, letter-spacing -0.02em, `spacing.2` after it.
 
 The favicon (`/favicon.svg`; `/favicon.ico` redirects to it) and the touch icon (`/apple-touch-icon.png`) are the app's icon: the
 mark in ivory over the light. `src/utils/brandMark.ts` draws the first from the `app-*` colors in this file, with the 0.3 corner of

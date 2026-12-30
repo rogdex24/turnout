@@ -164,6 +164,43 @@ test.describe("event page icons", () => {
   });
 });
 
+/** The color a token has on this page, as computed styles print it. */
+const token = (page: Page, name: string) =>
+  page.evaluate((n) => {
+    const probe = document.createElement("i");
+    probe.style.color = `var(--${n})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, name);
+
+for (const colorScheme of ["light", "dark"] as const)
+  test.describe(`controls, ${colorScheme}`, () => {
+    test.use({ colorScheme });
+
+    test("a primary button changes under the mouse", async ({ page }) => {
+      await page.goto("/");
+      const apply = page.getByRole("button", { name: "Apply" });
+      const rest = await token(page, "primary");
+      await expect(apply).toHaveCSS("background-color", rest);
+      await apply.hover();
+      await expect(apply).not.toHaveCSS("background-color", rest);
+    });
+
+    test("a filter field has the edge that reaches 3:1, on the listing and on the map", async ({ page }) => {
+      await page.goto("/");
+      const edge = await token(page, "tile-edge");
+      for (const field of await page.locator('.filters select, .filters input:not([type="checkbox"])').all())
+        await expect(field).toHaveCSS("border-top-color", edge);
+      await page.goto("/map");
+      await page.getByRole("button", { name: /^Filters/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Filters" });
+      for (const name of ["Type", "Area", "Activity"])
+        await expect(dialog.getByRole("combobox", { name })).toHaveCSS("border-top-color", edge);
+    });
+  });
+
 test("'Back to listing' and 'Details'-style links compute to the signal color", async ({ page }) => {
   await page.goto("/e/e1");
   const [link, signal] = await page.evaluate(() => {

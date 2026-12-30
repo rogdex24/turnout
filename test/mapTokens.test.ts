@@ -54,6 +54,7 @@ test("the shadcn variables come from roles, light and dark, and Tailwind reads o
     "--primary-foreground: var(--on-primary);",
     "--muted-foreground: var(--color-muted-foreground);",
     "--border: var(--line);",
+    "--input: var(--tile-edge);",
     "--ring: var(--primary);",
     "--destructive: var(--danger);",
     "--radius: var(--rounded-card);",

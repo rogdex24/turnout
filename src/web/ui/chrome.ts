@@ -51,7 +51,7 @@ export function chromeCss(): string {
   border-radius: var(--rounded-full); font: var(--weight-control) var(--font-control); text-decoration: none; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--e1);
   transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 .button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); box-shadow: none; }
-@media ${HOVER} { .button.secondary:hover { background: ${hoverTint}; } .button.primary:hover { background: color-mix(in srgb, var(--ink) 12%, var(--primary)); } }
+@media ${HOVER} { .button.secondary:hover { background: ${hoverTint}; } .button.primary:hover { background: color-mix(in srgb, var(--on-primary) 12%, var(--primary)); } }
 
 `;
 }

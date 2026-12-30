@@ -23,7 +23,7 @@ details.pill.filters { padding: 0; }
 .filters-popover { min-width: calc(var(--spacing-8) * 8); }
 /* A field is a 36 px control (the same as every other); its label (caption plus control plus 4 px above and below) is the 44 px target. */
 .filters-popover label, .pill.filters label { display: grid; gap: var(--spacing-1); padding-block: var(--spacing-1); font: var(--weight-meta) var(--font-meta); }
-.pill.filters select, .filters-popover select { height: var(--control-height); font: var(--weight-body) var(--font-body); padding: 0 var(--spacing-2); border-radius: var(--rounded-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.pill.filters select, .filters-popover select { height: var(--control-height); font: var(--weight-body) var(--font-body); padding: 0 var(--spacing-2); border-radius: var(--rounded-sm); border: 1px solid var(--tile-edge); background: var(--surface); color: var(--ink); }
 .filters-popover .link { min-height: var(--hit); }
 .filters-popover .newcomer { display: flex; flex-wrap: wrap; gap: var(--spacing-2); padding-block: var(--spacing-1); }
 .pill.filters label.check { display: flex; align-items: center; gap: var(--spacing-2); }
