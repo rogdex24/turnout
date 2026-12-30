@@ -217,6 +217,7 @@ describe("an event that dedupe merges into another", () => {
     const moved = () => {
       expect(at(`/e/${id}`)).toEqual([302, `/e/${survivor}`]);
       expect(at(`/e/${id}/?ref=a%20b&to=//evil.example`)).toEqual([302, `/e/${survivor}?ref=a%20b&to=//evil.example`]);
+      expect(at(`/i/${id}`)).toEqual([302, `/i/${survivor}`]);
       expect(at(`/e/${id}.ics?x=1`)).toEqual([302, `/e/${survivor}.ics?x=1`]);
       expect(get(db, `/e/${survivor}`).status).toBe(200);
     };

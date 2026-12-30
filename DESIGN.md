@@ -1185,6 +1185,17 @@ flies up with their name and turns over, and a ring of light opens onto Home onc
 (`src/screens/boot/WelcomeIn.tsx`; a slow network holds it 2.6 s at most). It plays once per sign-in, never over a page a link or a notification opens. The You tab keeps
 the card at its top: it turns to its front each time the tab opens, and a tap spins it.
 
+The invite on the web. `/i/<id>` is the event's page on the site with the card above it (`src/web/site/Invite.tsx`), for a friend who may never have
+heard of us. The card is the app's: the ratio, the bites, the tear line, the engraved lines and the light, in the dark stage colors in both themes,
+at `min(72vw, 280px)`, leaning 2 degrees on its own shadow. It has the site's mark and the site's Inter at 900, because the page is the site's.
+
+- From the top: the mark and "Invite", "This one is for", the name in capitals or "You", who asked, then the event and its time on the stub.
+  It never says "Admit one" and has no seat, number or code, and a line under the button says that it is no entry ticket.
+- The name is as large as its box allows, up to 40% of the card's inner width. Words stay whole. One too long to be read at 7.5% breaks onto two lines.
+- The words on the card stand in a little of the card's own dark, so a bright line behind them takes no letter away.
+- The one moment is the card turning from its back to its front (`turn`). After it the page is still. The page's first button is "Say yes on WhatsApp",
+  in the site's primary, and the event's own way out is secondary there.
+
 Saved, You, the host page and the picks stand under Home's top light (`src/screens/LitPage.tsx`). A saved event and a host's date are tickets on
 their side (`TicketRow`), always with drawn art and never a photo, which would be too small to read: the poster art with the title, a tear line, the day on the stub. The icon of a row sits in a small raised well
 (`src/ui/IconWell.tsx`); a switch that is off and the rows that leave (Sign out, Delete account) have a gray icon. A page under the top
@@ -1598,7 +1609,11 @@ Sending an event. People talk an evening over on WhatsApp before they go. Share 
 - A start at midnight sharp is a listing with no time, as in Getting home, so only the day is written.
 - Both messages are for an event still to come: until it starts, or until its day ends when only the day is known. After that "I'm going"
   may not be true, so Share sends the link at once, with no sheet.
-- The words on the sheet name nobody: they do not guess who gets the message, ask for permission or speak of safety.
+- The words on the sheet name nobody until the person types a name: they do not guess who gets the message, ask for permission or speak of safety.
+- Above the question, and only there, one line takes "Their first name". It is optional and has no autofill and no contacts. With a name the message
+  begins with it and its link opens as their invite (The invite on the web). Under the field stand where the names go and "See the invite".
+  What is not letters gets "Letters only, please.", and Send still sends the plain link. In a message the person has changed, only the link follows the name,
+  and a link they took out stays out. The name goes when the sheet closes.
 - An edit to one message is kept while the other is on, until the sheet closes. An empty message cannot be sent, and a line under the
   field says what to do. On iPhone the sheet goes when the message went, and stays when the person comes back from the share menu
   without sending. Android does not say which it was, so there the sheet stays with the person's words until they close it.
@@ -1630,6 +1645,7 @@ uses those rather than drawing its own. The numbers are `motion`, `pressed` and 
 | `code` | The boxes of the sign-in code | Each digit springs in and lights its box. While the code is checked the digits are dots in a wave | The digit and its light are there; still dots |
 | `focus` | A stage headline | Each line comes out of a blur and a light runs through the letters once | A fade |
 | `tilt` | The invite, the featured ticket | The invite leans with the phone or the finger, and its foil slides. The ticket on Home leans a fifth of that | Only the finger moves it |
+| `turn` | The invite on the web, once as the page opens | It lies face down for 250 ms, then turns to its front in 1,100 ms, easing out. As it lands one band of the light crosses the lines and the name in 900 ms. Only transform and opacity move | The front is there at once, with no light |
 | `roll` | The time to leave, as it is moved by 15 minutes | Each part of the time is a wheel behind a slot one line high. It turns to its next value on the `press` spring: up for later, down for earlier. A part that stays the same is still | The new value is there |
 
 - What is opened every day is calm: a card sinks to 0.97 and leans at most 3 degrees to the finger, a row or a section rises about 30 dp
@@ -1769,6 +1785,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 the invite on the web: `/i/<id>` turns a card over with a friend's first name on it, a field for that name joins "Ask someone along", and `turn` joins the motion table (Mobile app, The invite on the web, Sending an event).
 - 2026-12-30 the passport: a stamp for every evening a person said they went to, its moment on the event page and its page (Mobile app, The passport).
 - 2026-12-30 list your event: a form for hosts on the site, the card with what we read, and a sender's private page (Components, List your event).
 - 2026-12-28 a docked Book also while the page's own is still further down, and a set time to leave stays over a small move (Mobile app, The event page and When will you leave).

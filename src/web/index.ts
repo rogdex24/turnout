@@ -42,7 +42,7 @@ import {
   venuePage,
 } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
-import { mergedPath } from "./queries.js";
+import { mergedId } from "./queries.js";
 import { termsPage } from "./terms.js";
 import type { NowFn, OnView } from "./types.js";
 
@@ -63,7 +63,7 @@ export interface SiteOptions {
   appLinks?: AppLinksConfig;
   /** Told about each event and host page served, so the host can count it. The site itself writes nothing. */
   onView?: OnView;
-  /** PostHog on every page. Unset, no page carries an analytics script. */
+  /** PostHog on every page but an invite. Unset, no page carries an analytics script. */
   analytics?: WebAnalytics;
 }
 
@@ -150,17 +150,20 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/tools\/list_venues$/, ({ db, url, now }) => listVenuesTool(db, url, now)],
   [/^\/tools\/list_areas$/, ({ db, now }) => listAreasTool(db, now)],
 
-  // The page and the calendar file of an event that dedupe merged into another. Its old address was shared, so it leads to the other one.
+  // The page, the invite and the calendar file of an event that dedupe merged into another. Its old address was shared, so it leads to
+  // the other one. A browser carries the names after the # over to the new address.
   [
-    /^\/e\/([^/]+?)(\.ics|)$/,
+    /^\/([ei])\/([^/]+?)(\.ics|)$/,
     ({ db, url, now, params }) => {
-      const moved = mergedPath(db, params[0], now);
+      const [page, id, suffix] = params as [string, string, string];
+      const moved = mergedId(db, id, now);
       if (moved === null) return null;
-      const headers = { location: moved + params[1] + url.search, "access-control-allow-origin": "*" };
+      const headers = { location: `/${page}/${encodeURIComponent(moved)}${suffix}${url.search}`, "access-control-allow-origin": "*" };
       return new Response(null, { status: 302, headers });
     },
   ],
   [/^\/e\/([^/]+)\.ics$/, ({ db, url, now, params }) => eventIcs(db, params[0], url.origin, now)],
+  [/^\/i\/([^/]+)$/, ({ db, url, now, params, options }) => detailPage(db, params[0], url.origin, now, options.onView, true)],
   [/^\/v\/([^/]+)$/, ({ db, url, now, params }) => venuePage(db, url, now, params[0])],
   [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],
   [/^\/picks$/, ({ db, now }) => picksIndex(db, now)],
@@ -194,9 +197,12 @@ function withPlacesLink(response: Response, db: Database): Response {
   return new HTMLRewriter().on("#places-link", { element: (link) => void link.remove() }).transform(response);
 }
 
+/** An invite, and any answer under its path. PostHog reads the whole address in the browser, and there the names are in it. */
+const INVITE = /^\/i(?:\/|$)/;
+
 /** Puts the PostHog snippet at the end of the head of an HTML answer. The one place it is printed, so no page can miss it. */
-function withAnalytics(response: Response, analytics: WebAnalytics | undefined): Response {
-  if (!analytics || !response.headers.get("content-type")?.startsWith("text/html")) return response;
+function withAnalytics(response: Response, path: string, analytics: WebAnalytics | undefined): Response {
+  if (!analytics || INVITE.test(path) || !response.headers.get("content-type")?.startsWith("text/html")) return response;
   const script = `<script>${analyticsJs(analytics)}</script>`;
   return new HTMLRewriter().on("head", { element: (head) => void head.append(script, { html: true }) }).transform(response);
 }
@@ -242,9 +248,9 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
         options,
         params: match.slice(1).map((part) => decodeURIComponent(part!)) as [string, ...string[]],
       });
-      if (response) return pattern === PREVIEW ? response : withAnalytics(withPlacesLink(response, db), options.analytics);
+      if (response) return pattern === PREVIEW ? response : withAnalytics(withPlacesLink(response, db), path, options.analytics);
     }
-    return withAnalytics(withPlacesLink(htmlResponse(notFoundPage(), 404), db), options.analytics);
+    return withAnalytics(withPlacesLink(htmlResponse(notFoundPage(), 404), db), path, options.analytics);
   } catch (error) {
     if (!(error instanceof PublicInputError) && !(error instanceof URIError)) throw error;
     const response = jsonResponse({ error: "invalid_input" }, 400);

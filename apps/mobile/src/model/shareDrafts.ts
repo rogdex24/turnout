@@ -59,13 +59,13 @@ export function shareFacts(event: ApiEvent, url: string, now: number): ShareFact
   };
 }
 
-/** The two written messages, in the words given, or null when the event is no longer to come. */
+/** The two written messages in the words given, with the facts to write one again, or null when the event is no longer to come. */
 export function shareDrafts(
   event: ApiEvent,
   url: string,
   now: number,
   words: Record<WrittenDraft, (facts: ShareFacts) => string>,
-): Record<WrittenDraft, string> | null {
+): (Record<WrittenDraft, string> & { facts: ShareFacts }) | null {
   const facts = shareFacts(event, url, now);
-  return facts && { plan: words.plan(facts), ask: words.ask(facts) };
+  return facts && { plan: words.plan(facts), ask: words.ask(facts), facts };
 }

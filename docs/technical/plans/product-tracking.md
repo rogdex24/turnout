@@ -88,7 +88,7 @@ Not used: feature flags, group analytics (a paid add-on that would still miss pe
 
 ### PostHog on the website
 
-The JS snippet on every page, only when `POSTHOG_WEB_KEY` is set. Page views and clicks, no cookie, no person, no recording. What is typed in the map's search is taken out of the address before it is sent.
+The JS snippet on every page but an invite (`/i/`) and those under `/list-your-event`, only when `POSTHOG_WEB_KEY` is set. Page views and clicks, no cookie, no person, no recording. What is typed in the map's search is taken out of the address before it is sent.
 
 ### What we read
 

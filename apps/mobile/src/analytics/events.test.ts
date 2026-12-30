@@ -84,9 +84,10 @@ describe("safeProps", () => {
   });
 
   it("scrubs a phone number that ends up in a string value", () => {
-    expect(safeProps("event_shared", { event_id: "call +1 555-0142 now", draft: "ask" })).toEqual({
+    expect(safeProps("event_shared", { event_id: "call +1 555-0142 now", draft: "ask", named: true })).toEqual({
       event_id: "call [phone] now",
       draft: "ask",
+      named: true,
     });
   });
 });

@@ -28,7 +28,7 @@ describe("before consent", () => {
   it("builds no client, starts no Sentry and sends nothing", () => {
     const h = harness();
     h.telemetry.start();
-    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan" });
+    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan", named: false });
     expect(h.makeClient).not.toHaveBeenCalled();
     expect(h.makeSentry).not.toHaveBeenCalled();
     expect(h.client.capture).not.toHaveBeenCalled();
@@ -51,8 +51,8 @@ describe("with consent", () => {
     expect(analyticsConsent(h.prefs)).toBe(true);
     expect(h.makeSentry).toHaveBeenCalledTimes(1);
     expect(h.client.on).toHaveBeenCalled();
-    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan" });
-    expect(h.client.capture).toHaveBeenCalledWith("event_shared", { event_id: "abc123", draft: "plan" });
+    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan", named: false });
+    expect(h.client.capture).toHaveBeenCalledWith("event_shared", { event_id: "abc123", draft: "plan", named: false });
   });
 
   it("starts on the next launch from the saved choice", () => {
@@ -149,7 +149,7 @@ describe("with consent", () => {
     expect(analyticsConsent(h.prefs)).toBe(false);
     expect(h.client.off).toHaveBeenCalled();
     expect(h.sentry.stop).toHaveBeenCalled();
-    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan" });
+    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan", named: false });
     expect(h.client.capture).not.toHaveBeenCalled();
   });
 
@@ -261,7 +261,7 @@ describe("without a key", () => {
   it("is a no-op even with consent", () => {
     const h = harness({});
     h.telemetry.setConsent(true);
-    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan" });
+    h.telemetry.track("event_shared", { event_id: "abc123", draft: "plan", named: false });
     expect(h.makeClient).not.toHaveBeenCalled();
     expect(h.makeSentry).not.toHaveBeenCalled();
   });

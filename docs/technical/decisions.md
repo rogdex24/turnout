@@ -1669,3 +1669,21 @@ To review page (`src/app-api/hostPosts.ts`, `src/web/site/ListYourEvent.tsx`, `s
 - **No PostHog** on these pages: it would see the pasted words and the private address.
 
 Left out: fetching the link, posters, marked words, a message to the host, accounts, and a list of what differs from the words.
+
+## 2026-12-30: an invite with a name keeps the names out of our reach
+
+Decision. "Ask someone along" takes an optional first name, and its link becomes `/i/<event>#to=<name>&from=<name>`. The page there is the event's
+page under a card that turns over (`src/web/site/Invite.tsx`, `src/web/site/inviteCard.ts`, `packages/contract/inviteLink.ts`).
+
+- **The names are after the `#`.** A browser never sends that part, so no name reaches our server or its logs. A query would have given us both names, with
+  a notice, a retention rule and a deletion path for each. The cost is that the preview in a chat cannot say the name.
+- **No PostHog under `/i/`**, whatever is at the address, the 404 included: it reads the whole address in the browser (`INVITE` in `src/web/index.ts`).
+- **One rule for a name, printed.** `inviteName` and `readInvite` refer to nothing outside themselves, and the page prints their source, as the theme script does.
+  `readInvite` takes `inviteName` as its second argument, so the rule is written once. Letters and marks of any script, so no digit, web address or emoji shows.
+- **The app does not claim `/i/`.** A friend who has the app would otherwise land on the event with no invite. "See the invite" opens the browser tab too.
+- **The card is CSS, not a picture or a canvas.** The page works without JavaScript and says "You" then. The engraved lines are one SVG mask, about 11 KB before compression, on this page only.
+- **The card has the site's mark**, the crescent, and not the app's T, because the header above it has the crescent.
+- **The file is `inviteCard.ts`**, not `invite.ts`, because a Mac's file system does not tell `Invite.tsx` and `invite.ts` apart when an import has no extension of its own.
+- **`noindex`, and not in robots.txt.** A crawler has to be able to read the page to see the `noindex`.
+
+Left out: a drawn preview, a count of opened invites, a No button, several names, and a word filter.

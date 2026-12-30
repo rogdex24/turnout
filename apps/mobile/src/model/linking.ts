@@ -3,6 +3,7 @@
  * or "/" (Home). Nothing the link says is passed on except an event id or the slug of an edition or a place that has been checked and, for Storybook, a plain story id.
  */
 import { NOTICE_KINDS } from "@turnout/contract/app/notices";
+import { inviteFragment } from "@turnout/contract/inviteLink";
 
 export interface LinkContext {
   /** `go.<host>`, from the build. Null until the domain exists, and then no https link is accepted. */
@@ -115,6 +116,14 @@ function fromAppPath(input: string, ctx: LinkContext): string | null {
  */
 export function eventShareUrl(eventId: string, linkHost: string | null, serverUrl: string): string {
   return linkHost === null || !EVENT_ID_ONLY.test(eventId) ? serverUrl : `https://${linkHost}/e/${eventId}`;
+}
+
+/**
+ * The same link as an invite with a name on it. It opens in the browser on every phone, never in the app, because the page is where the
+ * invite is. The names are after the `#`, which is never sent to our server.
+ */
+export function inviteUrl(eventLink: string, to: string, from: string | null): string {
+  return eventLink.replace("/e/", "/i/") + inviteFragment(to, from);
 }
 
 /** The link a member shares for an edition or a place, by the same rule. */

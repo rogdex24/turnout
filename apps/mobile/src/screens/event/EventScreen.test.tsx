@@ -488,7 +488,7 @@ describe("EventScreen", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(share).toHaveBeenCalledWith({ message: "See you at eight" });
     expect(mockTrack.mock.calls.filter(([name]) => name === "event_shared")).toEqual([
-      ["event_shared", { event_id: "monsoon-theory", draft: "plan" }],
+      ["event_shared", { event_id: "monsoon-theory", draft: "plan", named: false }],
     ]);
     expect(screen.queryByTestId("share-sheet")).toBeNull();
     share.mockRestore();
@@ -500,7 +500,23 @@ describe("EventScreen", () => {
     await fireEvent.press(await screen.findByLabelText(copy.share));
     await fireEvent.press(screen.getByTestId("share-link"));
     expect(share).toHaveBeenCalledWith({ message: LINK_MESSAGE });
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "link" });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "link", named: false });
+    share.mockRestore();
+  });
+
+  it("puts both first names in the link of the question, and counts only that there was one", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.press(screen.getByTestId("share-ask"));
+    await fireEvent.changeText(screen.getByTestId("share-name"), "Priya");
+    await fireEvent.press(screen.getByTestId("share-send"));
+    const from = meFixture().profile.firstName;
+    expect(from).toBeTruthy();
+    expect(share.mock.calls[0]?.[0]).toEqual({
+      message: expect.stringContaining(`Your invite: https://go.example.com/i/monsoon-theory#to=Priya&from=${from}`),
+    });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "ask", named: true });
     share.mockRestore();
   });
 
@@ -525,7 +541,7 @@ describe("EventScreen", () => {
     const os = jest.replaceProperty(Platform, "OS", "android");
     await fireEvent.press(screen.getByTestId("share-send"));
     os.restore();
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "plan" });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "plan", named: false });
     expect(screen.getByTestId("share-message").props.value).toBe("See you at eight");
     expect(screen.getByTestId("share-send")).toBeEnabled();
     share.mockRestore();

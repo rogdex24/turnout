@@ -36,6 +36,7 @@
     "./holidays": "./holidays.ts",
     "./hostLink": "./hostLink.ts",
     "./hostPost": "./hostPost.ts",
+    "./inviteLink": "./inviteLink.ts",
     "./metro": "./metro.ts",
     "./places": "./places.ts",
     "./price": "./price.ts",

@@ -16,6 +16,8 @@ interface DocumentProps {
   share?: { description: string; url: string; image: string | null };
   /** The page's one address, from the root of the site: the host in front of us decides the rest. */
   canonical?: string;
+  /** Keeps the page out of search results. */
+  noindex?: boolean;
   children: ReactNode;
 }
 
@@ -24,7 +26,7 @@ interface DocumentProps {
  * (so a stored choice never flashes) and the theme button's script at the end. No other script, no bundle. The inline blobs
  * are fixed strings from our own code (and the JSON-LD with its `<` escaped), so they go in as raw HTML.
  */
-function Document({ title, jsonLd, share, canonical, children }: DocumentProps) {
+function Document({ title, jsonLd, share, canonical, noindex, children }: DocumentProps) {
   return (
     <html lang="en">
       <head>
@@ -43,6 +45,7 @@ function Document({ title, jsonLd, share, canonical, children }: DocumentProps) 
             <meta name="twitter:card" content={share.image ? "summary_large_image" : "summary"} />
           </>
         ) : null}
+        {noindex ? <meta name="robots" content="noindex" /> : null}
         {canonical ? <link rel="canonical" href={canonical} /> : null}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
         <RawBlock as="script" html={THEME_BOOT_JS} />

@@ -313,11 +313,11 @@ export function loadCalledOffEvent(db: Database, publicId: string): EventCard | 
   return rows.length === 1 ? rows[0]! : null; // length is 1
 }
 
-/** Where the page of an event that was merged into another has moved to, or null. Only to a page that is there, so it never leads on. */
-export function mergedPath(db: Database, publicId: string, now: NowFn): string | null {
+/** The id of the event that this one was merged into, or null. Only to a page that is there, so it never leads on. */
+export function mergedId(db: Database, publicId: string, now: NowFn): string | null {
   const id = mergedInto(db, publicId);
   if (id === null || !(loadEligibleEvent(db, id, now) ?? loadCalledOffEvent(db, id))) return null;
-  return `/e/${encodeURIComponent(id)}`;
+  return id;
 }
 
 /** Booking pages people know by another name than their address. */
