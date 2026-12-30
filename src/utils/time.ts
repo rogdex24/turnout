@@ -116,3 +116,11 @@ export function formatIstDate(iso: string): string {
     new Date(iso),
   );
 }
+
+const IST_DAY = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", day: "numeric", month: "long" });
+
+/** "Saturday 2 January", from the parts for the same reason as `formatIst`. */
+export function formatIstDay(iso: string): string {
+  const part = Object.fromEntries(IST_DAY.formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
+  return `${part.weekday} ${part.day} ${part.month}`;
+}

@@ -20,10 +20,10 @@ export const readFrontMatter = readDesignFront;
 
 /**
  * The mobile app's tokens are for packages/design-tokens, not this page: `app-*` colors and components, and the
- * type styles `app-*`, `display`, `title-large` and `display-*` (DESIGN.md, Mobile app).
+ * type styles `app-*`, `title-large` and `display-*` (DESIGN.md, Mobile app).
  */
 const isAppVar = (line: string) => line.startsWith("--color-app-");
-const isAppType = (name: string) => /^(app-|display|title-large$)/.test(name);
+const isAppType = (name: string) => /^(app-|display-|title-large$)/.test(name);
 
 function exportCssVars(): string[] {
   const run = Bun.spawnSync([process.execPath, CLI_URL.pathname, "export", "--format", "css-vars", DESIGN_URL.pathname]);

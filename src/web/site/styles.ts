@@ -14,17 +14,54 @@ body.site { margin: 0; background: var(--bg); color: var(--ink); font: var(--wei
 .site-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); padding: var(--spacing-3) 0 var(--spacing-4); }
 .site-head .grow { flex: 1; }
 h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0 var(--spacing-1); text-wrap: balance; }
+.front h1 { font: var(--weight-display) var(--font-display); letter-spacing: -.01em; }
 .lede { margin: 0 0 var(--spacing-4); color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); }
-.filters { display: grid; gap: var(--spacing-3); margin: 0 0 var(--spacing-3); padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
-.filter-row { display: flex; flex-wrap: wrap; gap: var(--spacing-3) var(--spacing-4); align-items: flex-end; }
-.filters label { display: grid; gap: var(--spacing-1); font: var(--weight-meta) var(--font-meta); color: var(--muted-foreground); }
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-8) * 4.5), 1fr)); align-items: end; gap: var(--spacing-3) var(--spacing-4); margin: 0 0 var(--spacing-3); padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
+.filters label { display: grid; min-width: 0; gap: var(--spacing-1); font: var(--weight-meta) var(--font-meta); color: var(--muted-foreground); }
 .filters label.check { display: flex; align-items: center; gap: var(--spacing-2); color: var(--ink); min-height: var(--control-height); }
-.filters select, .filters input:not([type="checkbox"]) { height: var(--control-height); min-width: calc(var(--spacing-8) * 4); padding: 0 var(--spacing-3); border: 1px solid var(--tile-edge); border-radius: var(--rounded-sm); background: var(--surface); color: var(--ink); font: var(--weight-body) var(--font-body); }
-.filters input[type="number"] { min-width: calc(var(--spacing-8) * 3); }
+.filters select, .filters input:not([type="checkbox"]) { height: var(--control-height); width: 100%; min-width: 0; padding: 0 var(--spacing-3); border: 1px solid var(--tile-edge); border-radius: var(--rounded-sm); background: var(--surface); color: var(--ink); font: var(--weight-body) var(--font-body); }
 .filters input[type="checkbox"] { width: var(--spacing-4); height: var(--spacing-4); accent-color: var(--primary); }
 .filters select:focus-visible, .filters input:focus-visible, .filters button:focus-visible { outline: var(--ring-focus) solid var(--primary); outline-offset: var(--ring-offset); }
-.filters .actions { align-items: center; }
-.quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); margin: 0 0 var(--spacing-4); }
+.filters .actions { grid-column: 1 / -1; margin: 0; }
+.choices { display: grid; gap: var(--spacing-2); margin: 0 0 var(--spacing-5); }
+.choices + :is(.on, .band) { margin-top: calc(var(--spacing-2) * -1); }
+/* The row is as high as the pills' touch area, because what scrolls also clips. */
+.quick { display: flex; align-items: center; gap: var(--spacing-2); min-width: 0; min-height: var(--hit); margin: 0 calc(var(--spacing-4) * -1); padding: 0 var(--spacing-4); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--spacing-8); scrollbar-width: none; }
+.choices .pill { flex: none; padding: 0 var(--spacing-3); }
+.quick .pill:focus-visible { outline-offset: calc(var(--ring-offset) * -1); }
+.quick .pill[aria-current="page"] { scroll-initial-target: nearest; }
+.more summary { list-style: none; user-select: none; }
+.more summary::-webkit-details-marker { display: none; }
+.more .filters { margin: var(--spacing-2) 0 0; }
+/* Where the browser lets the form leave its summary, Filters stands at the end of the row and the form under the whole of it. */
+@supports selector(::details-content) {
+  .choices { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--spacing-2); }
+  .quick { margin-right: 0; padding-right: 0; }
+  .more { display: contents; }
+  .more::details-content { grid-column: 1 / -1; min-width: 0; }
+}
+.on { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); margin: 0 0 var(--spacing-5); }
+.on .pill { background: none; box-shadow: none; }
+.band { display: flex; align-items: center; gap: var(--spacing-3); margin: 0 0 var(--spacing-5); text-decoration: none; }
+.band .meta { font-variant-numeric: tabular-nums; }
+.band:focus-visible { outline: var(--ring-focus) solid var(--primary); outline-offset: var(--ring-offset); }
+.band > span { display: grid; flex: 1; min-width: 0; }
+.day { display: grid; gap: var(--spacing-2); padding-bottom: var(--spacing-6); }
+.day h2 { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--spacing-2); margin: 0; font: var(--weight-title) var(--font-title); }
+.card.event { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-3); padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4); }
+.event > div { display: grid; align-content: center; gap: var(--spacing-1); }
+.event h3 { margin: 0; font: var(--weight-title) var(--font-body); }
+.event h3 a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-decoration: none; touch-action: manipulation; }
+/* The link covers the card, the picture too. */
+.event h3 a::after { content: ""; position: absolute; z-index: 1; inset: 0; border-radius: var(--rounded-card); }
+.event h3 a:focus-visible { outline: var(--ring-focus) solid var(--primary); outline-offset: var(--ring-offset); border-radius: var(--rounded-xs); }
+.event .at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picture { position: relative; align-self: center; display: grid; place-items: center; overflow: hidden; width: var(--event-picture-size); height: var(--event-picture-size); border-radius: var(--rounded-sm); background: var(--ph-2); }
+.picture .i { opacity: .85; }
+/* Sized by its limits and not by a width: a picture that fails then leaves no broken mark over the icon, with no script to take it away. */
+.picture img { position: absolute; inset: 0; min-width: 100%; max-width: 100%; min-height: 100%; max-height: 100%; object-fit: cover; }
+.nothing { display: grid; justify-items: start; gap: var(--spacing-4); padding: var(--spacing-4) 0; }
+.nothing p { margin: 0; }
 .listing { display: grid; gap: var(--spacing-2); padding-bottom: var(--spacing-4); }
 .card { padding: var(--spacing-3) var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); transition: background-color var(--motion-fast) var(--ease-out); }
 @media (hover: hover) { .card:hover { background: ${hoverTint}; } }
@@ -89,7 +126,9 @@ dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
 dl.sent { grid-template-columns: 1fr; gap: var(--spacing-4); overflow-wrap: anywhere; }
 .foot { padding-top: var(--spacing-6); padding-bottom: var(--spacing-6); color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); }
 .pill, .button, .link, .card h2 a { touch-action: manipulation; }
-@media (max-width: ${LAYOUT.phoneBelow - 1}px) { .filters select, .filters input:not([type="checkbox"]) { width: 100%; } .filters label { flex: 1 1 100%; } }
+@media (max-width: ${LAYOUT.phoneBelow - 1}px) {
+  /* The last pill in sight fades out, so the row reads as one that goes on. */
+  @supports selector(::details-content) { .quick { padding-right: var(--spacing-6); mask-image: linear-gradient(to left, transparent, black var(--spacing-6)); } } }
 @media (prefers-reduced-motion: reduce) { .card, .pill, .button, .view-switch a { transition: none; } }
 `;
 }

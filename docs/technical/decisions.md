@@ -1706,3 +1706,20 @@ most people see of us, and an orange invite on a green page looked like two comp
 - **The calendar's name** was `hydsocial-<feed>-30d` in a subscriber's calendar and is now the site's name and the feed.
 
 Left out: the app's display face (the site does not serve it), a web manifest, and a new icon.
+
+## 2026-12-30: the website opens on events
+
+Decision. The listing pages show events first, by day and with pictures. The filters are behind one control. The design is in `DESIGN.md`, Listing.
+
+- **No script.** The form is a `<details>`, and each filter that is on is a link to the address without it. `listingHref` in `src/web/viewLinks.ts`
+  writes every such address from the filters, so the quick choices, the links and "Clear filters" cannot disagree.
+- **Filters stay when a quick choice is tapped.** The links used to drop them without a word. Someone who looks at comedy and taps Tonight wants comedy tonight.
+- **Its own grouping by day**, `src/web/site/days.ts`. The map's `groupEvents` takes venues with a distance and builds its own rows.
+- **A list ordered by distance has no days.** Only an address with `lat` and `lng` gives one. Its rows say their date.
+- **A picture that fails shows the icon, with no script.** Chrome draws its broken mark in an image that has a width. The picture is sized by its
+  least and largest width, and then nothing is drawn. So there is no `width` or `height` on it. The box around it has a fixed size and nothing moves.
+- **`/today`, `/tonight`, `/this-weekend` and `/free` always answer 200**, with `noindex` while empty, because our own row links to them. The pages of an
+  area, a kind and a venue keep the 404: only the sitemap links to those, and it leaves out the empty ones.
+- **Weight.** A page with 150 events went from 99 KB of HTML to 154 KB, and from 10.6 KB to 12.7 KB compressed. The pictures are not in that.
+
+Left out: search on the listing, more than 200 cards, and a count beside each day.

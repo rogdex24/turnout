@@ -1,4 +1,5 @@
 import { type Edition, editionTitle } from "@turnout/contract/editions";
+import { Mark } from "@web/ui/components/brand";
 import { ArrowRight } from "lucide-react";
 import { formatIstDate, startOfDayIst } from "../../utils/time.js";
 import type { PublicEdition } from "../editions.js";
@@ -72,6 +73,20 @@ export function PicksPage({ page }: { page: PublicEdition }) {
       )}
       <All />
     </>
+  );
+}
+
+/** The way to the current picks from the front page. */
+export function PicksBand({ page }: { page: PublicEdition }) {
+  return (
+    <a className="card band" href={`/picks/${page.edition.slug}`}>
+      <Mark className="i" size={24} />
+      <span>
+        <strong>{editionName(page)}</strong>
+        <span className="meta">{`${editionDates(page)}. Picked by hand.`}</span>
+      </span>
+      <ArrowRight className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+    </a>
   );
 }
 

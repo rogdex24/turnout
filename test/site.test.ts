@@ -692,8 +692,6 @@ test("sitemap never links an /in/{area} or /in/{area}/c/{category} page that wou
 
   const areaPage = siteResponse(db, new Request("http://localhost/in/kompally"), now);
   expect(areaPage.status).toBe(404);
-  expect(siteResponse(db, new Request("http://localhost/free"), now).status).toBe(404);
-  expect(siteResponse(db, new Request("http://localhost/this-weekend"), now).status).toBe(404);
   db.close();
 });
 
@@ -875,7 +873,7 @@ test("programmatic /this-weekend and /in/{area} stubs render or 404 empty", asyn
 
   const area = siteResponse(db, new Request("http://localhost/in/gachibowli"), now);
   expect(area.status).toBe(200);
-  expect(await area.text()).toContain("Events in gachibowli");
+  expect(await area.text()).toContain("Events in Gachibowli");
 
   const hyd = siteResponse(db, new Request("http://localhost/hyderabad/gachibowli/this-weekend"), now);
   expect(hyd.status).toBe(200);
@@ -885,14 +883,10 @@ test("programmatic /this-weekend and /in/{area} stubs render or 404 empty", asyn
   db.close();
 });
 
-test("programmatic /today and /tonight use Asia/Kolkata day bounds; empty → 404", async () => {
+test("programmatic /today and /tonight use Asia/Kolkata day bounds", async () => {
   const db = memoryDb();
   await runSync({ db, fetchedBySource: communitieItems([event()]) });
-  // Fixture: 2026-09-12 19:00 IST. On Tue 8 Sep those pages are empty.
-  const tue = () => new Date("2026-09-08T12:00:00Z");
-  expect(siteResponse(db, new Request("http://localhost/today"), tue).status).toBe(404);
-  expect(siteResponse(db, new Request("http://localhost/tonight"), tue).status).toBe(404);
-
+  // Fixture: 2026-09-12 19:00 IST.
   // On Sat 12 Sep 10:00 IST (= 04:30Z): /today includes 19:00; /tonight (from 17:00) also includes it.
   const satMorning = () => new Date("2026-09-12T04:30:00Z");
   const today = siteResponse(db, new Request("http://localhost/today"), satMorning);
@@ -1196,11 +1190,12 @@ test("the filter form offers every filter, with counts, and only values that hav
   });
   const body = await siteResponse(db, new Request("http://localhost/"), NOW).text();
 
-  for (const field of ['name="category"', 'name="source"', 'name="area"', 'name="from"', 'name="to"', 'name="free"', 'name="max_price"']) {
+  for (const field of ['name="category"', 'name="area"', 'name="from"', 'name="to"', 'name="free"', 'name="max_price"']) {
     expect(body).toContain(field);
   }
   expect(body).toContain("Comedy (2)");
-  expect(body).toContain("District (2)");
+  // Nobody picks an event by the site it came from.
+  expect(body).not.toContain('name="source"');
   // Nothing is filed under music, so offering it would be a dead end.
   expect(body).not.toContain(">Music (");
   db.close();
