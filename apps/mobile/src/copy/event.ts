@@ -1,4 +1,5 @@
 import type { SkillLevel, TypicalSize } from "@turnout/contract/events";
+import type { ShareFacts } from "@/model/shareDrafts";
 
 /** Every user-facing string lives under src/copy. The event page. */
 export const event = {
@@ -13,6 +14,30 @@ export const event = {
   savedLabel: "Saved. Tap to remove it from Saved",
   share: "Share this event",
   shareMessage: (title: string, when: string, url: string) => `${title}, ${when}. ${url}`,
+  /** The messages behind Share. Each is one whole template, so another language can order the facts its own way. */
+  send: {
+    draft: { plan: "Send the plan", ask: "Ask someone along", link: "Just the link" },
+    choose: "What to send",
+    hint: "Change anything you like. We don't see or keep it.",
+    message: "Your message",
+    empty: "Write something first, or send just the link.",
+    action: "Send",
+    plan: ({ title, when, place, map, host, ends, station, url }: ShareFacts) =>
+      [
+        `I'm going to ${title}`,
+        when,
+        place,
+        map && `Map: ${map}`,
+        host && `Hosted by ${host}`,
+        ends && `Ends ${ends}`,
+        station && `Nearest station: ${station}`,
+        url,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ask: ({ title, when, venue, url }: ShareFacts) =>
+      `I'm thinking of going to ${title} on ${[when, venue].filter(Boolean).join(", ")}. Want to come? No stress if not.\n${url}`,
+  },
   from: "From",
   ticketLabel: "Ticket",
   host: (name: string) => `Hosted by ${name}`,

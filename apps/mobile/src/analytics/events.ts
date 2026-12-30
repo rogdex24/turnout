@@ -1,6 +1,7 @@
 import type { NoticeKind } from "@turnout/contract/app/notices";
 import type { AppViewSource } from "@turnout/contract/app/stats";
 import type { OnboardingStep } from "../model/gates";
+import type { ShareDraft } from "../model/shareDrafts";
 import { scrubText } from "./scrub";
 
 /**
@@ -20,8 +21,8 @@ export interface EventProps {
   going_alone_set: { event_id: string; going: boolean; tell_host: boolean };
   /** "I'm coming" to an event with no booking page, or taken back (`coming` false), with whether the host may have the details. */
   coming_set: { event_id: string; coming: boolean; shared: boolean };
-  /** The share sheet was completed (Android always reports completed). */
-  event_shared: { event_id: string };
+  /** The share sheet was completed (Android always reports completed). `draft` is which message it began as, never its words. */
+  event_shared: { event_id: string; draft: ShareDraft };
   host_shared: { host_id: string };
   /** One finished search. `results` counts exact matches, `opened` is whether a result was opened. */
   searched: { text: string; results: number; opened: boolean };
@@ -62,7 +63,7 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   review_posted: ["event_id", "rating"],
   going_alone_set: ["event_id", "going", "tell_host"],
   coming_set: ["event_id", "coming", "shared"],
-  event_shared: ["event_id"],
+  event_shared: ["event_id", "draft"],
   host_shared: ["host_id"],
   searched: ["text", "results", "opened"],
   reel_viewed: ["reel_id", "event_id", "host_id", "position", "seconds", "started", "exit"],

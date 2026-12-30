@@ -26,6 +26,8 @@ export interface FieldProps extends Omit<TextInputProps, "style"> {
   suffix?: ReactNode;
   /** Keep the input on one line at every text size, for a short value such as a phone number. */
   singleLine?: boolean;
+  /** For the height of a long multiline field. */
+  inputStyle?: TextInputProps["style"];
   /** The text input itself, for a screen that moves focus to it. */
   inputRef?: Ref<FieldInput>;
   className?: string;
@@ -40,6 +42,7 @@ export function Field({
   prefix,
   suffix,
   singleLine = false,
+  inputStyle,
   inputRef,
   className,
   onFocus,
@@ -75,6 +78,7 @@ export function Field({
           {...scalingFor("title")}
           {...(wraps ? { multiline: true, submitBehavior: "blurAndSubmit" as const } : null)}
           className="flex-1 py-2 font-sans text-title text-ink"
+          style={inputStyle}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
