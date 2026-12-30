@@ -4,6 +4,7 @@ import { approvePostAction, rejectPostAction } from "../src/admin/posts.js";
 import { sweepRows } from "../src/app-api/housekeeping.js";
 import { hostPostResponse } from "../src/app-api/index.js";
 import { isSent, postsByHost } from "../src/ingestion/posts.js";
+import { istCalendarDate } from "../src/utils/time.js";
 import { hostPostPage, siteResponse } from "../src/web/index.js";
 import { freshIp, testApp } from "./appHelpers.js";
 
@@ -50,7 +51,7 @@ async function site() {
     answer(PATH, { method: "POST", body: new URLSearchParams(fields), headers }, ip);
   const read = (change: Record<string, string> = {}, ip?: string) => post({ ...FORM, do: "read", ...change }, ip);
   const send = (change: Record<string, string> = {}, ip?: string) =>
-    post({ ...FORM, do: "send", runs_it: "yes", code: crypto.randomUUID(), ...change }, ip);
+    post({ ...FORM, do: "send", runs_it: "yes", code: crypto.randomUUID(), read_on: istCalendarDate(t.clock()), ...change }, ip);
   /** Sends one and answers its post and the address of its private page. */
   const sent = async (change: Record<string, string> = {}) => {
     const { status, headers } = await send(change);
@@ -109,7 +110,19 @@ describe("the form", () => {
       "The Quiet Walk Wed, 28 Oct, 7:00 AM · Fern Park We could not find the price. Add it to your words. Check the day. We count from today.",
     );
     expect(await said("The Quiet Walk\n📅 3 October\n⏰ 7 AM\n📍 Fern Park\nFree entry")).toBe(
+      "The Quiet Walk Sat, 3 Oct · Fern Park · Free That day is over. If you mean one still to come, add the year.",
+    );
+    // More than 200 days ahead, so the reader takes it for the one that has been.
+    expect(await said("The Quiet Walk\n📅 7 June\n⏰ 7 AM\n📍 Fern Park\nFree entry")).toContain("add the year.");
+    expect(await said("The Quiet Walk\n📅 7 June 2027\n⏰ 7 AM\n📍 Fern Park\nFree entry")).toBe(
+      "The Quiet Walk Mon, 7 Jun, 7:00 AM · Fern Park · Free",
+    );
+    expect(await said("The Quiet Walk\n📅 3 October 2026\n⏰ 7 AM\n📍 Fern Park\nFree entry")).toBe(
       "The Quiet Walk Sat, 3 Oct · Fern Park · Free That day is over.",
+    );
+    // The time is in the words, so only the day is asked for.
+    expect(await said("The Quiet Walk\nEvery Saturday, 7 AM\n📍 Fern Park\nFree entry")).toBe(
+      "The Quiet Walk Fern Park · Free We could not find the day. Add it to your words. Write the day as a date, like 17 October.",
     );
     // It began two and a half hours ago.
     expect(await said("The Quiet Walk\n📅 27 October\n⏰ 9 AM\n📍 Fern Park\nFree entry")).toContain(
@@ -119,7 +132,9 @@ describe("the form", () => {
       "The Quiet Walk Sat, 7 Nov, 7:00 AM Sat, 14 Nov, 7:00 AM Fern Park · Free",
     );
     const telugu = await said("కథల సాయంత్రం\nఅందరూ రండి");
-    expect(telugu).toContain("We could not find the day, the time, the place and the price. Add them to your words.");
+    expect(telugu).toContain(
+      "We could not find the day, the place and the price. Add them to your words. Write the day as a date, like 17 October.",
+    );
     expect(telugu).toContain("Our reader knows English only. Add one line in English, or just send it.");
   });
 
@@ -187,6 +202,22 @@ describe("the form", () => {
 });
 
 describe("sending", () => {
+  test("after midnight a day that counts from today is shown again before it is stored", async () => {
+    const { read, send, clock, db } = await site();
+    const tomorrow = "The Quiet Walk\nJoin us tomorrow at 7 AM\n📍 Fern Park\nFree entry";
+    const readOn = (html: string) => /name="read_on" value="([^"]+)"/.exec(html)?.[1] as string;
+    const first = readOn((await read({ words: tomorrow })).html);
+    clock.advance(24 * 60 * 60 * 1000);
+    const late = await send({ words: tomorrow, read_on: first });
+    expect(late.status).toBe(422);
+    expect(late.html).toContain("It is a new day since we read this");
+    expect(card(late.html)).toContain("Thu, 29 Oct, 7:00 AM");
+    expect(count(db)).toBe(0);
+    expect((await send({ words: tomorrow, read_on: readOn(late.html) })).status).toBe(303);
+    // A printed date is the same day whenever it is sent.
+    expect((await send({ read_on: first })).status).toBe(303);
+  });
+
   test("stores the words and the answers, tells the operator, and leads to the private page", async () => {
     const { sent, send, db, alerts, clock } = await site();
     const code = crypto.randomUUID();
@@ -238,6 +269,7 @@ describe("sending", () => {
     expect(refused.status).toBe(429);
     expect(refused.html).toContain("Too many posts just now. Please try again later, or write to us.");
     expect(refused.html).toContain(WORDS);
+    expect(/<div class="card summary".*?<\/div>/s.exec(refused.html)?.[0]).toContain('href="mailto:');
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     for (let i = 0; i < 90; i += 1) expect((await byAddress.read()).status).toBe(200);
     expect((await byAddress.read()).status).toBe(429);
@@ -313,6 +345,12 @@ describe("the private page", () => {
     expect(listed.html).not.toContain(FORM.comes_alone);
 
     db.query("UPDATE post SET state = 'approved', decided_at = created_at").run();
+    clock.set(new Date("2026-11-07T15:00:00.000Z")); // the evening of the event
+    expect((await answer(page)).html).toContain("Your event is listed");
+    // It stays in listable_event for its own page, and has nothing left to share here.
+    clock.set(new Date("2026-11-09T00:00:00.000Z"));
+    expect((await answer(page)).html).toContain("This event isn't listed now");
+    clock.set(new Date("2026-11-07T15:00:00.000Z"));
     db.query("UPDATE event SET state = 'delisted'").run();
     expect((await answer(page)).html).toContain("This event isn't listed now");
   });

@@ -303,18 +303,20 @@ export function listYourEventPage(
   now: NowFn,
   grievance: GrievanceBlock | null,
 ): string {
+  const email = grievance?.email ?? TAKEDOWN_EMAIL;
   if (view.page === "form")
     return renderDocument({
       title: "List your event",
       canonical: HOST_POST_PATH,
       share: { description: "Paste your post and we read the details. Free, and no account.", url: origin + HOST_POST_PATH, image: null },
-      children: <ListYourEvent view={view} />,
+      children: <ListYourEvent view={view} email={email} />,
     });
-  const events = view.eventIds.flatMap((id) => loadEligibleEvent(db, id, now) ?? []);
+  // A past event stays in `listable_event` for its own page. Here it has nothing left to share.
+  const events = view.eventIds.flatMap((id) => loadEligibleEvent(db, id, now) ?? []).filter((event) => !isOver(event, now()));
   const address = `${origin}${HOST_POST_PATH}/${view.code}`;
   return renderDocument({
     title: "The event you sent",
-    children: <SentEvent view={view} events={events} address={address} email={grievance?.email ?? TAKEDOWN_EMAIL} />,
+    children: <SentEvent view={view} events={events} address={address} email={email} />,
   });
 }
 

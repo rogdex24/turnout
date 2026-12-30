@@ -72,8 +72,8 @@ dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
 .summary { margin: var(--spacing-4) 0 0; }
 .summary ul { margin: var(--spacing-1) 0 0; padding-left: var(--spacing-4); }
 .trap { position: absolute; left: -9999px; }
-.read { padding: var(--spacing-4); }
-.read h3 { margin: 0 0 var(--spacing-1); font: var(--weight-title) var(--font-body); overflow-wrap: anywhere; }
+.read { padding: var(--spacing-4); overflow-wrap: anywhere; }
+.read h3 { margin: 0 0 var(--spacing-1); font: var(--weight-title) var(--font-body); }
 .read ul { display: grid; gap: var(--spacing-1); margin: var(--spacing-1) 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
 .read .note { font: var(--weight-control) var(--font-control); }
 .read * + .note { margin-top: var(--spacing-2); }

@@ -30,6 +30,7 @@ const EMPTY: FormView = {
   read: null,
   errors: {},
   problem: null,
+  isFull: false,
 };
 
 const PROBLEMS = {
@@ -37,6 +38,7 @@ const PROBLEMS = {
   tooBig: `That is too much text. Paste the words of one post, up to ${HOST_POST_LIMITS.words.toLocaleString("en-IN")} characters.`,
   form: "Something in the form was not right. Press Read my post and look again.",
   limit: "Too many posts just now. Please try again later, or write to us.",
+  newDay: "It is a new day since we read this, so the day may have moved. Check it below and send again.",
   failed: "We could not do that just now. Nothing was lost. Please try again in a minute.",
 } as const;
 
@@ -44,13 +46,15 @@ const INDIAN_SCRIPT = /[\p{Script=Telugu}\p{Script=Devanagari}\p{Script=Arabic}]
 
 /** What the operator will be shown, in the few facts a host can put right. The reader's own warnings are written for the operator. */
 function readForHost(words: string, now: Date): HostPostRead {
+  const readOn = istCalendarDate(now);
   // From the start of the day, so an evening that began an hour ago reads as over and not as one with no time.
-  const { title, dates, passed, venue, address, price } = readCaption(words, startOfDayIst(istCalendarDate(now)));
+  const { title, dates, passed, venue, address, price } = readCaption(words, startOfDayIst(readOn));
   return {
+    readOn,
     title: title?.value ?? null,
     dates: [
-      ...[...new Set(passed)].map((day) => ({ day, startsAt: null, isOver: true })),
-      ...dates.map(({ day, startsAt }) => ({ day, startsAt, isOver: isOver({ day, startsAt }, now) })),
+      ...new Map(passed.map(({ day, hasYear }) => [day, { day, startsAt: null, isOver: true, needsYear: !hasYear }])).values(),
+      ...dates.map(({ day, startsAt }) => ({ day, startsAt, isOver: isOver({ day, startsAt }, now), needsYear: false })),
     ].sort((a, b) => a.day.localeCompare(b.day)),
     place: [venue?.value, address?.value].filter(Boolean).join(", ") || null,
     price: price?.value ?? null,
@@ -171,17 +175,32 @@ async function take(
       app.now(),
     );
   const refused = (seconds: number) => {
-    const response = render({ ...held, problem: PROBLEMS.limit }, 429);
+    const response = render({ ...held, problem: PROBLEMS.limit, isFull: true }, 429);
     response.headers.set("retry-after", retryAfter(seconds)["retry-after"] as string); // it sets this one header
     return response;
   };
 
+  /** Puts the card in `held`, or answers that there is no room for one more read. */
+  const read = (): Response | null => {
+    const room = hasRoom("host-read", rate.hostReadPerIpHour, rate.hostReadPerHour);
+    if (!room.ok) return refused(room.retryAfterSeconds);
+    held.code ??= crypto.randomUUID();
+    held.read = readForHost(held.values.words, app.now());
+    return null;
+  };
+
   const parsed = hostPostSchema.safeParse(fields);
   if (parsed.success && parsed.data.do === "send") {
-    const { code, words, link, host, find_us, comes_alone } = parsed.data;
+    const { code, read_on, words, link, host, find_us, comes_alone } = parsed.data;
     const there = new Response(null, { status: 303, headers: { location: `${HOST_POST_PATH}/${code}` } });
     if (sentByCode(app.db, code) !== null) return there;
     if (countWaitingSent(app.db) >= hostPostsWaiting) return refused(60 * 60);
+    // "Tomorrow" was one day on the card and is another now. The host has checked the first.
+    if (read_on !== istCalendarDate(app.now())) {
+      const full = read();
+      if (full) return full;
+      if (held.read?.countsFromToday) return render({ ...held, problem: PROBLEMS.newDay }, 422);
+    }
     const room = hasRoom("host-send", rate.hostSendPerIpDay, rate.hostSendPerDay);
     if (!room.ok) return refused(room.retryAfterSeconds);
     const post = { code, url: link, host, caption: words, findUs: find_us || null, comesAlone: comes_alone || null };
@@ -195,10 +214,8 @@ async function take(
   // After a send with a fault the card stays, because the tick and the button to send are part of it.
   const canRead = wrong === null || (fields.do === "send" && wrong.problem === null && wrong.errors.words === undefined);
   if (canRead) {
-    const room = hasRoom("host-read", rate.hostReadPerIpHour, rate.hostReadPerHour);
-    if (!room.ok) return refused(room.retryAfterSeconds);
-    held.code ??= crypto.randomUUID();
-    held.read = readForHost(held.values.words, app.now());
+    const full = read();
+    if (full) return full;
   }
   return render({ ...held, ...wrong }, wrong === null ? 200 : 422);
 }

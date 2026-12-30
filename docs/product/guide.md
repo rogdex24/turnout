@@ -82,6 +82,7 @@ Many hosts announce only on Instagram. The admin's To review page turns such a p
 A host can also send a post without us. `/list-your-event` on the site takes the words, a link and the host's name, shows what we read in them, and puts the post here with the badge "Sent from the website". There is a link to it in the footer of every page.
 
 - Anyone can send one, under any name. Open the link and check that the words and the host match before you add it. Rejecting it, or leaving it, never keeps out the host's real post.
+- The Link field starts from a link in their words, then from the link they sent. When they sent only an Instagram post and a plain name, it starts empty, because a name can be a stranger's account.
 - What they say about finding them starts the field in the form, and what happens when someone comes alone is on the card. Put that one on the host's page once you trust it.
 - They get no message from us. Their private page says that it waits, shows the event once it is listed, or says that we did not add it.
 - At most 100 wait at a time. One that we did not add is deleted after 60 days.

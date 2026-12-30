@@ -61,12 +61,15 @@ function ReadCard({ read }: { read: HostPostRead }) {
   const missing = [
     title === null && "the name",
     dates.length === 0 && "the day",
-    (dates.length === 0 || dates.some((date) => date.startsAt === null && !date.isOver)) && "the time",
+    // A time is read only beside a day, so with no day we cannot say that it is missing.
+    dates.some((date) => date.startsAt === null && !date.isOver) && "the time",
     place === null && "the place",
     price === null && "the price",
   ].filter((fact) => fact !== false);
   const one = dates.length === 1 ? dates[0] : undefined;
   const when = ({ day, startsAt }: (typeof dates)[number]) => (startsAt === null ? formatIstDate(startOfDayIst(day)) : formatIst(startsAt));
+  const over = ({ needsYear }: (typeof dates)[number]) =>
+    needsYear ? "That day is over. If you mean one still to come, add the year." : "That day is over.";
   const facts: [string, ReactNode][] = [];
   if (one) facts.push(["m-date", when(one)]);
   if (place !== null) facts.push(["", place]);
@@ -79,7 +82,7 @@ function ReadCard({ read }: { read: HostPostRead }) {
           {dates.map((date) => (
             <li key={date.day}>
               <span className="m-date">{when(date)}</span>
-              {date.isOver ? " · That day is over." : null}
+              {date.isOver ? ` · ${over(date)}` : null}
             </li>
           ))}
         </ul>
@@ -94,9 +97,12 @@ function ReadCard({ read }: { read: HostPostRead }) {
           ))}
         </p>
       ) : null}
-      {one?.isOver ? <p className="note">That day is over.</p> : null}
+      {one?.isOver ? <p className="note">{over(one)}</p> : null}
       {missing.length > 0 ? (
-        <p className="note">{`We could not find ${joined(missing)}. Add ${missing.length > 1 ? "them" : "it"} to your words.`}</p>
+        <p className="note">
+          {`We could not find ${joined(missing)}. Add ${missing.length > 1 ? "them" : "it"} to your words.`}
+          {dates.length === 0 ? " Write the day as a date, like 17 October." : null}
+        </p>
       ) : null}
       {read.countsFromToday ? <p className="note">Check the day. We count from today.</p> : null}
       {read.hasIndianScript && missing.length > 0 ? (
@@ -119,13 +125,20 @@ const WhatWeList = () => (
 );
 
 /** The fault at the top of the page, which takes the focus so that nobody has to look for it. */
-function Summary({ view }: { view: FormView }) {
+function Summary({ view, email }: { view: FormView; email: string }) {
   const faults = Object.entries(view.errors);
   if (view.problem === null && faults.length === 0) return null;
   return (
     // biome-ignore lint/a11y/noAutofocus: the page was drawn again because of this, and there is no script to move the focus
     <div className="card summary" role="alert" tabIndex={-1} autoFocus>
       {view.problem === null ? <p>Not sent yet. Please look at this:</p> : <p>{view.problem}</p>}
+      {view.isFull ? (
+        <p>
+          <a className="link" href={`mailto:${email}`}>
+            {email}
+          </a>
+        </p>
+      ) : null}
       {faults.length > 0 ? (
         <ul>
           {faults.map(([name, message]) => (
@@ -140,7 +153,7 @@ function Summary({ view }: { view: FormView }) {
 }
 
 /** /list-your-event: a host pastes a post, sees what we read in it, and sends it. One form and no script. */
-export function ListYourEvent({ view }: { view: FormView }) {
+export function ListYourEvent({ view, email }: { view: FormView; email: string }) {
   const { read, values, errors } = view;
   const hasFault = view.problem !== null || Object.keys(errors).length > 0;
   return (
@@ -151,9 +164,10 @@ export function ListYourEvent({ view }: { view: FormView }) {
         Running something in Hyderabad that people can come to on their own? Paste your post and we'll read the details. It's free, and you
         need no account.
       </p>
-      <Summary view={view} />
+      <Summary view={view} email={email} />
       <form className="ask" action={HOST_POST_PATH} method="post">
         {view.code === null ? null : <input type="hidden" name="code" value={view.code} />}
+        {read === null ? null : <input type="hidden" name="read_on" value={read.readOn} />}
         {read === null ? null : (
           <section className="answer" aria-labelledby="read-heading">
             {/* biome-ignore lint/a11y/noAutofocus: this is what they asked for, and there is no script to move the focus */}

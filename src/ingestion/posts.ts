@@ -74,12 +74,12 @@ export const waitingPosts = (db: Database) =>
   db
     .query(
       `${POST} WHERE state = 'waiting' AND NOT (
-         instr(url, ?) = 1
+         instr(url, ?) = 1 AND instr(url, ?) = 0
          AND EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NOT NULL)
          AND NOT EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NULL)
        ) ORDER BY id`,
     )
-    .all(adUrl("")) as Post[];
+    .all(adUrl(""), SENT) as Post[];
 
 export const decidedPosts = (db: Database, limit: number) =>
   db.query(`${POST} WHERE state <> 'waiting' ORDER BY decided_at DESC, id DESC LIMIT ?`).all(limit) as Post[];
@@ -121,6 +121,9 @@ const SENT = "#sent-";
 
 /** Whether a host sent it from the website, or somebody who says so. The address says it, as it does for an ad. */
 export const isSent = ({ url }: Pick<Post, "url">) => url.includes(SENT);
+
+/** The page a post links to. For everything a person opens or copies, because the mark holds the code of the sender's private page. */
+export const linkOf = ({ url }: Pick<Post, "url">) => url.replace(/#sent-.*$/, "");
 
 export interface SentPost {
   /** The address of the sender's private page. */
@@ -164,7 +167,7 @@ export function sentWith(db: Database, postId: string): SentWith | null {
 export function sentByCode(db: Database, code: string): (Post & SentWith) | null {
   const row = db.query(`${SENT_WITH} WHERE code = ?`).get(code) as (SentWith & { postId: string }) | null;
   const post = row && postById(db, row.postId);
-  return post && row ? { ...post, url: post.url.slice(0, post.url.indexOf(SENT)), findUs: row.findUs, comesAlone: row.comesAlone } : null;
+  return post && row ? { ...post, url: linkOf(post), findUs: row.findUs, comesAlone: row.comesAlone } : null;
 }
 
 export const countWaitingSent = (db: Database): number =>
@@ -190,8 +193,8 @@ export function deleteUnusedSent(db: Database, cutoff: string): void {
 
 export const adUrl = (id: string) => `https://www.facebook.com/ads/library/?id=${id}`;
 
-/** Whether it came from an ad (`ads.ts`). The address says so, so no column has to. */
-export const isAd = ({ url }: Pick<Post, "url">) => url.startsWith(adUrl(""));
+/** Whether it came from an ad (`ads.ts`). The address says so, so no column has to. A host can send a link to an ad, and that is a sent post. */
+export const isAd = (post: Pick<Post, "url">) => post.url.startsWith(adUrl("")) && !isSent(post);
 
 const AD_LINK = /\nLink: (https:\/\/\S+)$/;
 

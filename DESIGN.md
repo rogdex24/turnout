@@ -996,12 +996,13 @@ label in `control` and **ink**, its hint in `meta`, and the input under both: `b
 - What we read is the page's one moment. It is the listing `card`: the name, then the day, the place and the price with the same weights and
   colors as in the list, so a host sees how the event will look. Several days stand one to a line. It stands above the form and takes the focus. It
   arrives once: the card fades in and rises `spacing.2` (8) over `base`, and what is in it follows, line by line, `fast` apart. Reduced motion shows
-  it at once. What is missing, and "That day is over.", stand under the facts in `control` and **ink**, never in red, after a **line** hairline.
+  it at once. What is missing, what to write instead, and "That day is over.", stand under the facts in `control` and **ink**, never in red, after a **line** hairline.
 - Under it one tick, then "Read again" (secondary) and "Send for review" (primary). The button under the fields is then "Read again" too, and
   secondary, so the page has one primary button at a time.
 - A fault is a line in `control` and **danger** between the hint and the input, and a card at the top that lists each fault as a link to its field and takes the focus.
+  When a limit is reached, that card has our email as a `link`.
 - A sender's private page (`/list-your-event/<code>`) says one thing in `heading` and one line under it: it waits, it is listed (the listing `card` of each
-  event), it is not listed now, or we did not add it. While it waits it shows its own address, to copy, and what was sent as a facts list in one column.
+  event that is not over), it is not listed now, or we did not add it. While it waits it shows its own address, to copy, and what was sent as a facts list in one column.
 - The footer of every page has "List your event, free". A host's page ends with "Is this you?" and the `link` "Send your next date".
 
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the

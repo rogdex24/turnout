@@ -24,6 +24,8 @@ const read = z.strictObject({
   do: z.literal("read"),
   /** Made by the server on the first read. The same code sent twice is one post. */
   code: z.uuid().optional(),
+  /** The India day the card was read on, so a send after midnight can tell that "tomorrow" has moved. */
+  read_on: z.iso.date().optional(),
   words: upTo("words").min(1, "Paste the words of your post."),
   link: upTo("link").regex(PUBLIC_PAGE, "Paste the whole link, starting with https://"),
   host: upTo("host").min(1, "Write the host's name or Instagram name."),
@@ -39,6 +41,7 @@ export const hostPostSchema = z.discriminatedUnion("do", [
   read.extend({
     do: z.literal("send"),
     code: z.uuid(),
+    read_on: z.iso.date(),
     runs_it: z.literal("yes", "Tick this if you run the event, or if the host asked you to send it."),
   }),
 ]);
@@ -47,9 +50,11 @@ export const hostPostSchema = z.discriminatedUnion("do", [
 export type HostPostValues = Record<HostPostField, string> & { runs_it: boolean };
 
 export interface HostPostRead {
+  /** The India day we counted from. */
+  readOn: string;
   title: string | null;
-  /** `startsAt` is null when we found no time. */
-  dates: { day: string; startsAt: string | null; isOver: boolean }[];
+  /** `startsAt` is null when we found no time. `needsYear` is a day that is over and has no year in the words, so a later one may be meant. */
+  dates: { day: string; startsAt: string | null; isOver: boolean; needsYear: boolean }[];
   place: string | null;
   /** Rupees for one person, and 0 is free. */
   price: number | null;
@@ -68,6 +73,8 @@ export type HostPostView =
       errors: Partial<Record<HostPostField | "runs_it", string>>;
       /** Why nothing was read or sent, when no field is to blame. */
       problem: string | null;
+      /** A limit is reached, so writing to us is the other way in. */
+      isFull: boolean;
     }
   | {
       page: "private";

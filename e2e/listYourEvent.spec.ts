@@ -48,10 +48,11 @@ for (const [size, viewport] of [
 
         const admin = await browser.newPage({ javaScriptEnabled: true });
         await admin.goto(`${adminUrl}/review-queue`);
-        // By its address: the card of another test's post names this event as one that may be the same.
-        const code = page.url().split("/").at(-1);
-        const post = admin.getByRole("listitem").filter({ has: admin.locator(`a[href$="#sent-${code}"]`) });
+        // By its own facts: the card of another test's post names this event as one that may be the same.
+        const post = admin.getByRole("listitem").filter({ has: admin.locator("dl dd", { hasText: title }) });
         await expect(post).toContainText("Anyone can send this");
+        // The code of the private page is in nothing the operator can copy.
+        expect(await admin.content()).not.toContain(page.url().split("/").at(-1));
         await post.getByRole("button", { name: "Check and add" }).click();
         const dialog = admin.getByRole("dialog");
         await expect(dialog.getByLabel("How to find the host at this event")).toHaveValue("The long table by the lamp");

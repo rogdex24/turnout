@@ -22,11 +22,16 @@ export interface CaptionDate {
   from: Words[];
 }
 
+interface Passed {
+  day: string;
+  hasYear: boolean;
+}
+
 export interface CaptionFacts {
   title: (Words & { value: string }) | null;
   dates: CaptionDate[];
-  /** Printed days left out of `dates` because they had passed on the day of posting. */
-  passed: string[];
+  /** Printed days left out of `dates` because they had passed on the day of posting. With no year in the words, a later one may be meant. */
+  passed: Passed[];
   venue: (Words & { value: string }) | null;
   /** The rest of the line that names the place: a street, an area. */
   address: (Words & { value: string }) | null;
@@ -166,7 +171,7 @@ interface Found {
 /** What the reading of the days leaves behind, besides the days. */
 interface Notes {
   warnings: Set<string>;
-  passed: string[];
+  passed: Passed[];
   /** Lines with a date that was left out, whose time may belong to it. */
   unread: Set<number>;
   /** Days that may be the event's, each with its line. `until` as in `CaptionFacts.doubt`. */
@@ -402,7 +407,7 @@ function readDates(
   posted: string,
   isAd: boolean,
   warnings: Set<string>,
-): { dates: Found[]; passed: string[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
+): { dates: Found[]; passed: Passed[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
   const notes: Notes = { warnings, passed: [], unread: new Set(), doubts: [] };
   const { unread, doubts } = notes;
   const marked = plain.map((line) => DATE_MARK.test(line));
@@ -520,7 +525,7 @@ function datesIn(
         warnings.add(`"${whole.trim()}" had passed when this was posted.`);
         // With no year it is the coming one that was read, and the one that has just passed that was meant.
         const meant = day < posted ? day : realDay(Number(day.slice(0, 4)) - 1, month, number);
-        if (meant !== null) passed.push(meant);
+        if (meant !== null) passed.push({ day: meant, hasYear: typed !== undefined });
         unread.add(segment);
         continue;
       }
