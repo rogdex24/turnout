@@ -15,7 +15,7 @@ function ComboboxInput({ className, ...props }: ComboboxPrimitive.Input.Props) {
     <div className="relative flex items-center" data-slot="combobox-input-wrap">
       <ComboboxPrimitive.Input
         data-slot="combobox-input"
-        className={cn("h-control w-full rounded-sm border border-border bg-card px-3 pr-9 text-foreground outline-none", className)}
+        className={cn("h-control w-full rounded-sm border border-input bg-card px-3 pr-9 text-foreground outline-none", className)}
         {...props}
       />
       <ComboboxPrimitive.Trigger

@@ -17,7 +17,7 @@ import {
   whatsOnThisWeekendTool,
 } from "./api.js";
 import { type AppLinksConfig, aasaResponse, assetlinksResponse } from "./appLinks.js";
-import { faviconResponse } from "./brand.js";
+import { faviconResponse, touchIconResponse } from "./brand.js";
 import { deleteAccountPage } from "./deleteAccount.js";
 import { categoryOrAreaIcsFeed, eventIcs, eventsIcsFeed, llmsTxt, robotsTxt, sitemapXml, textResponse } from "./feeds.js";
 import { fontResponse } from "./fonts.js";
@@ -108,6 +108,8 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/favicon\.svg$/, exactPath("/favicon.svg", () => faviconResponse())],
   // Browsers ask for /favicon.ico before reading the page head; point them at the SVG.
   [/^\/favicon\.ico$/, () => new Response(null, { status: 301, headers: { location: "/favicon.svg" } })],
+
+  [/^\/apple-touch-icon\.png$/, exactPath("/apple-touch-icon.png", () => touchIconResponse())],
 
   [/^\/llms\.txt$/, exactPath("/llms.txt", ({ url }) => textResponse(llmsTxt(url.origin), "text/plain; charset=utf-8"))],
   [/^\/robots\.txt$/, exactPath("/robots.txt", ({ url }) => textResponse(robotsTxt(url.origin), "text/plain; charset=utf-8"))],

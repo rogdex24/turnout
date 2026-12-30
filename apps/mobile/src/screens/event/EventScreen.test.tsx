@@ -683,8 +683,10 @@ describe("Try again while the read waits for the network", () => {
   it("asks the server at once, with the button busy", async () => {
     const app = await open({ [DETAIL]: new Error("no network") });
     // The first failure waits a second for its retry, and only then for the network.
-    await waitFor(() => expect(screen.getByText(common.errorOffline)).toBeOnTheScreen(), { timeout: 4000 });
-    expect(app.queryClient.getQueryState(queryKeys.eventDetail("monsoon-theory"))?.fetchStatus).toBe("paused");
+    await waitFor(() => expect(app.queryClient.getQueryState(queryKeys.eventDetail("monsoon-theory"))?.fetchStatus).toBe("paused"), {
+      timeout: 4000,
+    });
+    expect(await screen.findByText(common.errorOffline)).toBeOnTheScreen();
     const read = held(json(200, eventDetailFixture()));
     app.transport.set(DETAIL, read.reply);
     await fireEvent.press(screen.getByText(common.retry));

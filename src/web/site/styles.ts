@@ -19,7 +19,7 @@ h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0
 .filter-row { display: flex; flex-wrap: wrap; gap: var(--spacing-3) var(--spacing-4); align-items: flex-end; }
 .filters label { display: grid; gap: var(--spacing-1); font: var(--weight-meta) var(--font-meta); color: var(--muted-foreground); }
 .filters label.check { display: flex; align-items: center; gap: var(--spacing-2); color: var(--ink); min-height: var(--control-height); }
-.filters select, .filters input:not([type="checkbox"]) { height: var(--control-height); min-width: calc(var(--spacing-8) * 4); padding: 0 var(--spacing-3); border: 1px solid var(--line); border-radius: var(--rounded-sm); background: var(--surface); color: var(--ink); font: var(--weight-body) var(--font-body); }
+.filters select, .filters input:not([type="checkbox"]) { height: var(--control-height); min-width: calc(var(--spacing-8) * 4); padding: 0 var(--spacing-3); border: 1px solid var(--tile-edge); border-radius: var(--rounded-sm); background: var(--surface); color: var(--ink); font: var(--weight-body) var(--font-body); }
 .filters input[type="number"] { min-width: calc(var(--spacing-8) * 3); }
 .filters input[type="checkbox"] { width: var(--spacing-4); height: var(--spacing-4); accent-color: var(--primary); }
 .filters select:focus-visible, .filters input:focus-visible, .filters button:focus-visible { outline: var(--ring-focus) solid var(--primary); outline-offset: var(--ring-offset); }

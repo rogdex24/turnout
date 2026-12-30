@@ -27,7 +27,7 @@ test("no hex color literal in src/web/map, src/web/ui, the map components or the
   }
   // The generated block is where hex values live, and it carries every color in DESIGN.md.
   const generated = designTokensCss();
-  expect(generated).toContain("--color-primary: #1f6f5c");
+  expect(generated).toContain("--color-primary: #181818");
   expect(generated).toContain("--color-map-dark: #0c0c0c");
   const rest = mapCss().replace(generated, "");
   expect(HEX.test(rest)).toBe(false);
@@ -54,6 +54,7 @@ test("the shadcn variables come from roles, light and dark, and Tailwind reads o
     "--primary-foreground: var(--on-primary);",
     "--muted-foreground: var(--color-muted-foreground);",
     "--border: var(--line);",
+    "--input: var(--tile-edge);",
     "--ring: var(--primary);",
     "--destructive: var(--danger);",
     "--radius: var(--rounded-card);",

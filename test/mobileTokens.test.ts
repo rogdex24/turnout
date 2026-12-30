@@ -50,9 +50,7 @@ describe("generated files", () => {
     expect(Object.keys(colors.light)).toEqual(Object.keys(colors.dark));
   });
 
-  test("the web and /map roles are untouched and the /map CSS carries no app token", () => {
-    expect(front.colors.primary).toBe("#1f6f5c");
-    expect(front.colors["primary-dark"]).toBe("#6fcfb0");
+  test("the /map CSS carries no app token", () => {
     const css = designTokensCss();
     expect(css).not.toMatch(/app-|--font-display|--font-title-large/);
   });
@@ -123,6 +121,46 @@ describe("app contrast (DESIGN.md, Mobile app)", () => {
   test("the contrast helper agrees with the known ratio of black on white", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 1);
   });
+});
+
+describe("the site's colors (DESIGN.md, Colors)", () => {
+  const TWINS = {
+    primary: "primary",
+    "on-primary": "on-primary",
+    signal: "signal",
+    bg: "bg",
+    surface: "surface",
+    ink: "ink",
+    "muted-foreground": "muted",
+    line: "line",
+    "tile-edge": "outline",
+    badge: "primary",
+    "on-badge": "on-primary",
+  };
+
+  for (const twin of ["", "-dark"]) {
+    const color = (name: string) => front.colors[`${name}${twin}`]!;
+
+    test(`they are the app's own values${twin}`, () => {
+      for (const [name, app] of Object.entries(TWINS)) expect([name, color(name)]).toEqual([name, color(`app-${app}`)]);
+      expect(color("surface-glass")).toBe(`${color("surface")}ee`);
+    });
+
+    test(`text is 4.5:1${twin}`, () => {
+      const pairs = ["ink", "muted-foreground", "signal", "danger"].flatMap((text) => ["bg", "surface"].map((under) => [text, under]));
+      for (const [text, under] of [...pairs, ["on-primary", "primary"], ["on-badge", "badge"], ["on-danger", "danger"]] as [
+        string,
+        string,
+      ][])
+        expect([text, under, contrast(color(text), color(under)) >= 4.5]).toEqual([text, under, true]);
+    });
+
+    test(`the focus ring, the selected venue and the edges are 3:1${twin}`, () => {
+      const pairs = ["primary", "tile-edge"].flatMap((edge) => ["bg", "surface", "map"].map((under) => [edge, under]));
+      for (const [edge, under] of [...pairs, ["signal", "map"]] as [string, string][])
+        expect([edge, under, contrast(color(edge), color(under)) >= 3]).toEqual([edge, under, true]);
+    });
+  }
 });
 
 describe("type scale", () => {

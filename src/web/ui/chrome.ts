@@ -16,10 +16,8 @@ export function chromeCss(): string {
 .brand { display: inline-flex; align-items: center; gap: var(--spacing-2); text-decoration: none; color: inherit; }
 .brand-mark { flex: none; display: block; }
 .brand-word { font-weight: 700; letter-spacing: -0.02em; line-height: 1; }
-.brand-tonight { color: var(--primary); font-weight: 500; margin-left: 0.2em; }
-.brand-link { display: inline-flex; align-items: center; height: var(--control-height); padding: 0 var(--spacing-3) 0 var(--spacing-1); border: 1px solid var(--line); border-radius: var(--rounded-full);
+.brand-link { display: inline-flex; align-items: center; height: var(--control-height); padding: 0 var(--spacing-3); border: 1px solid var(--line); border-radius: var(--rounded-full);
   background: var(--surface); box-shadow: var(--e1); color: var(--ink); text-decoration: none; font: var(--weight-body) var(--font-body); }
-.brand-link .brand-mark { width: 28px; height: 28px; }
 .view-switch { display: inline-flex; align-items: center; height: var(--view-switch-height); padding: var(--spacing-1); gap: 0; border: 1px solid var(--line); border-radius: var(--rounded-full); background: var(--surface); box-shadow: var(--e1); }
 .view-switch a { position: relative; display: inline-flex; align-items: center; height: 100%; padding: 0 var(--spacing-3); border-radius: var(--rounded-full); color: var(--muted-foreground); text-decoration: none; font: var(--weight-control) var(--font-control);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out); }
@@ -27,7 +25,7 @@ export function chromeCss(): string {
 .view-switch a[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
 @media ${HOVER} { .view-switch a:not([aria-current="page"]):hover { color: var(--ink); } }
 .theme-toggle { color: var(--ink); }
-.link { color: var(--primary); font: var(--weight-control) var(--font-control); text-decoration: none; display: inline-flex; align-items: center; gap: var(--spacing-2); min-height: var(--hit); }
+.link { color: var(--signal); font: var(--weight-control) var(--font-control); text-decoration: none; display: inline-flex; align-items: center; gap: var(--spacing-2); min-height: var(--hit); }
 .link:hover { text-decoration: underline; }
 
 .pill { position: relative; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--rounded-full);
@@ -53,7 +51,7 @@ export function chromeCss(): string {
   border-radius: var(--rounded-full); font: var(--weight-control) var(--font-control); text-decoration: none; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: var(--e1);
   transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 .button.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); box-shadow: none; }
-@media ${HOVER} { .button.secondary:hover { background: ${hoverTint}; } .button.primary:hover { background: color-mix(in srgb, var(--ink) 12%, var(--primary)); } }
+@media ${HOVER} { .button.secondary:hover { background: ${hoverTint}; } .button.primary:hover { background: color-mix(in srgb, var(--on-primary) 12%, var(--primary)); } }
 
 `;
 }

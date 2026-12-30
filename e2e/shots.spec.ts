@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { SITE_NAME } from "../src/web/config";
 import { expect, test } from "./fixtures";
 
 /**
@@ -88,7 +89,7 @@ const shots: Shot[] = [
     state: "focus",
     sizes: ["desktop"],
     run: async (page) => {
-      await page.getByRole("link", { name: "Hyd Tonight" }).focus();
+      await page.getByRole("link", { name: SITE_NAME }).focus();
       for (let i = 0; i < 3; i += 1) await page.keyboard.press("Tab");
     },
   },

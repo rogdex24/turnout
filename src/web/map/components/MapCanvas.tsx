@@ -116,7 +116,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     style.layers.push({ id: "venues-hit", type: "circle", source: SOURCE, paint: { "circle-radius": 0 } });
     // Near me radius (DESIGN.md, Distance slider): a faint fill and dashed edge under the place labels.
     const accent = getComputedStyle(document.documentElement)
-      .getPropertyValue(theme === "dark" ? "--color-primary-dark" : "--color-primary")
+      .getPropertyValue(theme === "dark" ? "--color-signal-dark" : "--color-signal")
       .trim();
     style.sources[RADIUS] = { type: "geojson", data: radiusData(location) };
     const firstLabel = style.layers.findIndex((layer) => layer.type === "symbol");

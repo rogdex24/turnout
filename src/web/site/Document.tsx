@@ -48,6 +48,7 @@ function Document({ title, jsonLd, share, canonical, noindex, children }: Docume
         {noindex ? <meta name="robots" content="noindex" /> : null}
         {canonical ? <link rel="canonical" href={canonical} /> : null}
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <RawBlock as="script" html={THEME_BOOT_JS} />
         {jsonLd ? <RawBlock as="script" type="application/ld+json" html={JSON.stringify(jsonLd).replace(/</g, "\\u003c")} /> : null}
         <link rel="preload" href={INTER_URL} as="font" type="font/woff2" crossOrigin="" />

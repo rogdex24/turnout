@@ -88,7 +88,7 @@ Separately from PostHog, our own database counts everyone who opens an event, a 
 
 ## P2. 2026-10-10: the name
 
-[`open-questions.md`](open-questions.md) Q1 recorded `Hyd Tonight` on 2026-10-10. On 2026-12-10 the working name became **Turnout**, which the app, the store listing and the packages already use. It is still a working name: confirm it before the first ad. The repository keeps `hydsocial` internally, and every user-visible string goes through one constant.
+[`open-questions.md`](open-questions.md) Q1 recorded `Hyd Tonight` on 2026-10-10. On 2026-12-10 the working name became **Turnout**, which the app, the store listing and the packages already use. It is still a working name: confirm it before the first ad. The repository keeps `hydsocial` internally, and every user-visible string goes through one constant. The site shows the name since 2026-12-30: until then it was still Hyd Tonight.
 
 ## P1. 2026-09-08: an aggregator first, complete over curated
 

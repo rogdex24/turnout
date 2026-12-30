@@ -1682,8 +1682,27 @@ page under a card that turns over (`src/web/site/Invite.tsx`, `src/web/site/invi
   `readInvite` takes `inviteName` as its second argument, so the rule is written once. Letters and marks of any script, so no digit, web address or emoji shows.
 - **The app does not claim `/i/`.** A friend who has the app would otherwise land on the event with no invite. "See the invite" opens the browser tab too.
 - **The card is CSS, not a picture or a canvas.** The page works without JavaScript and says "You" then. The engraved lines are one SVG mask, about 11 KB before compression, on this page only.
-- **The card has the site's mark**, the crescent, and not the app's T, because the header above it has the crescent.
+- **The card has the site's mark**, the crescent, and not the app's T, because the header above it has the crescent. Both are the T since the entry below.
 - **The file is `inviteCard.ts`**, not `invite.ts`, because a Mac's file system does not tell `Invite.tsx` and `invite.ts` apart when an import has no extension of its own.
 - **`noindex`, and not in robots.txt.** A crawler has to be able to read the page to see the `noindex`.
 
 Left out: a drawn preview, a count of opened invites, a No button, several names, and a word filter.
+
+## 2026-12-30: the site wears the app's look
+
+Decision. The public site and the map take the app's name, mark and colors. An invite, a host's form and the picks are now the first thing
+most people see of us, and an orange invite on a green page looked like two companies.
+
+- **One name.** `SITE_NAME` in `src/web/config.ts` is the only place the site's name is written, and `test/brand.test.ts` fails on a second one in
+  `src/web`. The privacy notice and the terms are the exception: they are the app's own words, with a version, shared through the contract, and a
+  new name there is a new version. The repository, the admin, the calendar entries' ids and the takedown address keep `hydsocial`.
+- **One mark.** `src/utils/markShape.ts` repeats the app's geometry, because `src` and `apps/mobile` may not import each other, and a test holds
+  the two together. The admin's favicon is the same file, so it changed too. Nothing else in the admin did.
+- **One new token, `signal`.** `primary` was both the button and the link. The app has ink for the first and orange for the second, so no single value
+  would do. Links, the selected venue's ring, the location dot and its circle moved to `signal`. Everything else kept its token.
+- **A control that is on is ink, not orange.** That is the app's selected chip. The map always has three of them on screen, and in
+  orange the page would never be at rest. The focus ring is ink for the same reason, and it is the stronger contrast.
+- **The basemap is unchanged.** Its land beside the ivory does not look green, in light or dark.
+- **The calendar's name** was `hydsocial-<feed>-30d` in a subscriber's calendar and is now the site's name and the feed.
+
+Left out: the app's display face (the site does not serve it), a web manifest, and a new icon.

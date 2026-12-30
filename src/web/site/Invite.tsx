@@ -1,3 +1,4 @@
+import { Mark } from "@web/ui/components/brand";
 import { RawBlock } from "@web/ui/rawBlock";
 import type { ReactNode } from "react";
 import { INVITE_JS, inviteCss } from "./inviteCard.js";
@@ -31,7 +32,7 @@ export function Invite({ title, when, url }: { title: string; when: string; url:
             body={
               <>
                 <div className="invite-top">
-                  <span className="invite-mark" />
+                  <Mark className="invite-mark" />
                   <span>Invite</span>
                 </div>
                 <div>
@@ -54,7 +55,7 @@ export function Invite({ title, when, url }: { title: string; when: string; url:
           />
           <Face
             back
-            body={<span className="invite-mark" />}
+            body={<Mark className="invite-mark" />}
             stub={
               <>
                 <span>Hyderabad</span>

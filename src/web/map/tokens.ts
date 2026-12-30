@@ -95,7 +95,7 @@ function shadcnVars(): string[] {
     "--destructive: var(--danger);",
     "--destructive-foreground: var(--on-danger);",
     "--border: var(--line);",
-    "--input: var(--line);",
+    "--input: var(--tile-edge);",
     "--ring: var(--primary);",
     "--radius: var(--rounded-card);",
   ];

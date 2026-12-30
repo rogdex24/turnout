@@ -80,7 +80,7 @@ test("the listing and event pages run one script, the theme toggle's, and load n
 test("the pages use the shared tokens and the shared chrome, and no color of their own (S7.1)", async () => {
   const { db, get } = await pages();
   const html = await get("/");
-  expect(html).toContain("--color-primary: #1f6f5c"); // the generated DESIGN.md block
+  expect(html).toContain("--color-primary: #181818"); // the generated DESIGN.md block
   expect(html).toContain(".view-switch");
   expect(html).toContain(".brand-link");
   const css = /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;

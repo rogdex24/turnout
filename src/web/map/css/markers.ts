@@ -11,7 +11,7 @@ export const markersCss = (): string => `/* Markers. MapLibre positions .mk; the
   border: var(--marker-tile-border-width) solid var(--tile-edge); border-radius: var(--rounded-tile); box-shadow: var(--e2); transition: transform var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
 .tile::before { content: ""; position: absolute; inset: calc((var(--hit) - var(--marker-tile-size)) / -2); }
 @media ${HOVER} { .tile:not(.ghost):hover { transform: translateY(-2px); } }
-.tile.sel { width: var(--marker-tile-selected-size); height: var(--marker-tile-selected-size); box-shadow: 0 0 0 var(--ring-selected) var(--primary), var(--e2); }
+.tile.sel { width: var(--marker-tile-selected-size); height: var(--marker-tile-selected-size); box-shadow: 0 0 0 var(--ring-selected) var(--signal), var(--e2); }
 .tile.skel-tile { position: absolute; overflow: hidden; width: var(--marker-tile-size); height: var(--marker-tile-size); border-radius: var(--rounded-tile); }
 .badge { position: absolute; top: calc(var(--badge-offset) * -1); right: calc(var(--badge-offset) * -1); min-width: var(--badge-min); height: var(--count-badge-height); padding: 0 var(--badge-pad);
   border-radius: var(--rounded-full); background: var(--badge); color: var(--on-badge); font: var(--weight-badge) var(--font-badge); font-variant-numeric: tabular-nums; display: grid; place-items: center; }
@@ -30,9 +30,9 @@ export const markersCss = (): string => `/* Markers. MapLibre positions .mk; the
 .cluster .tile.ghost { position: absolute; inset: 0; transform: translate(calc(var(--i) * var(--stack-offset)), calc(var(--i) * var(--stack-offset) * -1)); }
 .cluster .badge { right: calc(var(--badge-offset) * -1 - var(--stack-offset) * 2); top: calc(var(--badge-offset) * -1 - var(--stack-offset) * 2); }
 .cluster .label.caption { left: 50%; top: calc(100% + var(--spacing-1)); transform: translateX(-50%); }
-.me { position: relative; width: var(--location-dot-size); height: var(--location-dot-size); border-radius: var(--rounded-full); background: var(--primary);
+.me { position: relative; width: var(--location-dot-size); height: var(--location-dot-size); border-radius: var(--rounded-full); background: var(--signal);
   border: 3px solid var(--surface); box-shadow: var(--e2); pointer-events: none; box-sizing: border-box; z-index: 2; }
-.me::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; background: var(--primary); opacity: .35; animation: me-pulse 2s ease-out infinite; }
+.me::after { content: ""; position: absolute; inset: -3px; border-radius: inherit; background: var(--signal); opacity: .35; animation: me-pulse 2s ease-out infinite; }
 @keyframes me-pulse { to { transform: scale(2.5); opacity: 0; } }
 .toast { position: absolute; left: 50%; bottom: calc(var(--spacing-8) * 2); transform: translateX(-50%); z-index: 6; background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--rounded-full); padding: var(--spacing-2) var(--spacing-4); box-shadow: var(--e2); font: var(--weight-control) var(--font-control); }

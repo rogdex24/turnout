@@ -1,19 +1,24 @@
 /**
- * The Hyd Tonight mark: a venue tile (64 unit grid, radius 19, the same 0.3 ratio as the
- * map's marker tile) holding a crescent moon. Only the geometry lives here. The two colors
- * come from DESIGN.md (`ink`, `primary-dark`) through readDesignFront, so the public
- * favicon, the header lockup and the admin favicon share one source.
+ * The mark on its tile, as the app's icon has it (apps/mobile/scripts/build-icons.ts): the T in ivory over the one light, on the 0.3
+ * corner of the map's marker tile. The colors are the app's in DESIGN.md, so the public favicon, the admin's and the app cannot drift.
  */
 import { readDesignFront } from "./design.js";
 import { MARK } from "./markShape.js";
 
 export function markSvg(attrs = ""): string {
-  const { ink, "primary-dark": moon } = readDesignFront().colors;
+  const { colors } = readDesignFront();
+  const { size, head, heads, body } = MARK;
+  const stops = [
+    ["0", "light-hot"],
+    [".3", "light-mid"],
+    [".72", "light-deep"],
+    ["1", "stage"],
+  ];
   return (
-    `<svg ${attrs} viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">` +
-    `<rect width="64" height="64" rx="${MARK.radius}" fill="${ink}"/>` +
-    `<mask id="hyd-crescent"><rect width="64" height="64" fill="#fff"/><circle cx="${MARK.cut.cx}" cy="${MARK.cut.cy}" r="${MARK.cut.r}" fill="#000"/></mask>` +
-    `<circle cx="${MARK.moon.cx}" cy="${MARK.moon.cy}" r="${MARK.moon.r}" fill="${moon}" mask="url(#hyd-crescent)"/>` +
-    `</svg>`
+    `<svg ${attrs} viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">` +
+    `<radialGradient id="light" cx=".5" cy="1.04" r="1.08">${stops.map(([at, name]) => `<stop offset="${at}" stop-color="${colors[`app-${name}`]}"/>`).join("")}</radialGradient>` +
+    `<rect width="${size}" height="${size}" rx="${size * 0.3}" fill="url(#light)"/>` +
+    `<g fill="${colors["app-on-photo"]}" transform="translate(0 -8)">${heads.map((x) => `<circle cx="${x}" cy="${head.y}" r="${head.r}"/>`).join("")}` +
+    `<rect x="${body.x}" y="${body.y}" width="${body.width}" height="${body.height}" rx="${body.r}"/></g></svg>`
   );
 }
