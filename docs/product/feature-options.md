@@ -62,10 +62,14 @@ Kept, in the order we build them:
 5. **Changed or called off.** Built 2026-12-28. A notice when the time or place of an event someone plans to go to moves or it is called off, and a line on its page and in Saved. Evidence: [reviews of BookMyShow in the App Store](https://itunes.apple.com/in/rss/customerreviews/page=1/id=405894842/sortby=mostrecent/json) tell of people arriving to find nobody there. They are single complaints, not a rate.
 6. **What the evening is like, and how to find us.** Food, alcohol, whether you must take part, and what to look for at the door, all from the host. Evidence: [some Hyderabad hosts choose a setting without alcohol](https://www.siasat.com/hyderabad-weekends-are-changing-and-its-not-about-cafes-anymore-3470395/) while others meet in bars. It shows nothing until hosts are entered.
 7. **Places.** About 20 checked places to visit alone, each leading to what is on nearby. Evidence: solo visitors to [one US gallery enjoyed it about as much as those with company](https://today.umd.edu/dont-say-no-solo-aa35d090-f9f6-4561-b094-23115a7d3efe). We found no measured demand in Hyderabad.
+8. **When will you leave?** Built 2026-12-28, from the reserve ([`guide.md`](guide.md), When will you leave). Someone with a plan agrees a time to leave, and the phone says when it has come. The evidence is mixed and none of it is about going out:
+   - For: asking people to write down a date and a time for a free flu shot [raised the share who came by 4.2 points](https://doi.org/10.1073/pnas.1103170108) (Milkman and others, 2011). Asking for the date alone had no clear effect. So we ask for a time on the clock.
+   - Against: [planning prompts did not raise gym visits](https://doi.org/10.1016/j.jhealeco.2018.09.002) (Carrera and others, 2018), a habit that repeats.
+   - So neither the app nor the listing claims that it helps anybody go, and we do not read a rise in attendance as proof. It has to earn its place as a plain reminder. "Leave-by time" above, which works the time out from the traffic, is another feature and is not built.
 
 Dropped, with the reason:
 
-- "How will you get there?" and "When will you leave?": the evidence is about voting and the gym, and it adds a question after every save. First in reserve.
+- "How will you get there?": the evidence is about voting and the gym, and Getting home and Directions answer the useful half of it.
 - Your first three, give it three, near work or home every week: they need weekly events with real hosts, and we have none yet.
 - First-timers' date: needs the same hosts. An operator can try it in the newcomer note.
 - Ask for a small job: needs hosts who agree, and hands over names a second time.

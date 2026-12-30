@@ -7,9 +7,11 @@ Checked 2026-12-24 against `apps/mobile/app.config.ts` for the guide app. Pinned
 | Permission | Why | Asked by a screen |
 | --- | --- | --- |
 | `INTERNET` | Talk to the Turnout server | Not a runtime permission |
-| `POST_NOTIFICATIONS` (Android 13+), notifications (iOS) | Reminders before a saved event, new dates from a followed host, review requests and host replies | Yes, on the You tab, Notifications ("Turn on notifications"). Optional |
+| `POST_NOTIFICATIONS` (Android 13+), notifications (iOS) | Reminders before a saved event, new dates from a followed host, review requests, host replies, and the time to leave that a person sets on an event | Yes, on the You tab, Notifications ("Turn on notifications"), and after "Remind me then" on an event. Optional |
 | `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` (Android), location while using the app (iOS) | "Near me" on Home, and to see which areas people use Turnout in | Yes, in onboarding after our own question, and later from Near me on Home or Location on the You tab. Optional |
 | `VIBRATE` | Notification and tap feedback | Not a runtime permission |
+
+The reminder to leave is scheduled by the phone with an inexact alarm. The app does not ask for `SCHEDULE_EXACT_ALARM` or `USE_EXACT_ALARM`, and "Add to calendar" opens a link, so it needs no calendar permission.
 
 ## Location
 

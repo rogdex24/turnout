@@ -9,6 +9,7 @@ import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { configQuery } from "@/api/config";
 import { linkIsHeld } from "@/api/pendingLink";
+import { nativePush } from "@/api/pushNative";
 import { configuredVariant } from "@/api/variant";
 import { settings } from "@/copy/settings";
 import { isApiError } from "@/model/apiError";
@@ -23,6 +24,7 @@ import { StepContext } from "@/providers/step";
 import { TelemetryRoot } from "@/providers/TelemetryRoot";
 import { useBoot } from "@/providers/useBoot";
 import { useLinkGate } from "@/providers/useHeldLink";
+import { useLeaveReminders } from "@/providers/useLeaveReminders";
 import { Opening } from "@/screens/boot/Opening";
 import { StartFailed } from "@/screens/boot/StartFailed";
 import { UpdateRequired } from "@/screens/boot/UpdateRequired";
@@ -140,6 +142,7 @@ function Routes() {
   const step = gate.kind === "ready" ? gate.step : held;
   const { userId } = useSessionState();
   useLinkGate(step, userId);
+  useLeaveReminders(nativePush);
 
   useEffect(() => {
     // The onboarding lets it go itself, once its first screen is up.

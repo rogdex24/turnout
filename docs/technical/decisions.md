@@ -1384,3 +1384,26 @@ Why the product has them is P6 in `docs/product/decisions.md`. How they are buil
 - **The site's footer links to `/places` from 6 published places** (`PLACES_MIN`), the app's own rule. `siteResponse` takes the link out of the page below that,
   because most pages have no database at hand.
 - **The page is the event page's own parts** (`Hero`, `TopBar`, `PageLight`, `Section`), with the photo cropped to fill the stage. An event's poster is still shown whole.
+
+## 2026-12-28: when will you leave
+
+What it does is in `docs/product/guide.md`, and the evidence in `docs/product/feature-options.md`. How it is built:
+
+- **The phone keeps the time and gives the reminder.** The server never learns either. That is one table and one push kind less, it works with no signal, and the
+  notice and the store forms stay true as they are: data that never leaves the phone is not collected. It is lost with the phone or a sign-out.
+- **An inexact alarm.** Without `SCHEDULE_EXACT_ALARM`, `expo-notifications` calls `setAndAllowWhileIdle`. Android says such an alarm
+  [never comes early and comes within an hour](https://developer.android.com/develop/background-work/services/alarms), and later still under battery saver or Doze.
+  The exact permission is for alarm clocks and calendars and is reviewed by Play, so we take the hour. An iPhone keeps the minute.
+- **One sync makes the phone agree with what is known.** It compares the stored times with the newest copy among the event page, Saved and Home, and with the plan, then cancels
+  and schedules the difference. It can run at any moment and any number of times. A failed read changes nothing.
+- **A moved start keeps the old entry without a reminder,** so the page can say that the start changed. Called off, gone, begun or no plan deletes it.
+- **An event page is asked for again** at each start and return while a time is set, one read for each event.
+- **The reminder is shaped like the server's `event_reminder`,** with its own `noticeId`, so a tap goes through the routing there is. That tap is not counted: `notification_opened` would
+  say when someone leaves. The page it opens counts one view as any opened event does, with the source `saved`. As `notice` it would stand out, and it would add to a host's
+  notice numbers for a notice we never sent.
+- **A merged event keeps its time.** The server answers the old id with the event it was merged into, and the sync moves the time there. The server moves the plans within about
+  30 seconds of the merge. If the phone reads Saved in between, the time is dropped.
+- **The event page is two parts,** down to the ticket and after it. The scroll view's `maintainVisibleContentPosition` holds the part the finger last touched, so a card that comes in above
+  "I'm going alone" does not push it away. The phone does it in the same frame as the change. A correction from `onLayout` would show the jump first. Not tried on a phone in this change.
+- **Permission is asked at most once from the card,** on "Remind me then". After that the way is the phone's settings, as on the Notifications page. Both use `usePushPermission`.
+- **The calendar is a link.** Google's form needs an end, so an event without one gets an hour there. The iPhone opens `/e/<slug>.ics`, the file the site has. Neither was tried on a phone in this change.

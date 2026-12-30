@@ -17,8 +17,10 @@ interface EventPageLight {
   scroll: SharedValue<number>;
   /** The scroll has come to the end of the page. */
   ended: SharedValue<boolean>;
-  /** What scrolls. Places on the page are measured from its top. */
+  /** What scrolls, or the part of it these sections stand in. Their places are measured from its top. */
   content: RefObject<ComponentRef<typeof View> | null>;
+  /** Where that part begins in what scrolls, null until it is laid out. Left out where `content` is the whole of it. */
+  origin?: SharedValue<number | null>;
   /** Sends a ripple of the light over the whole page, from where the finger last touched it. */
   wash: () => void;
 }
@@ -56,7 +58,7 @@ const DOWN_MS = 90;
 const WAITING = 0.5;
 
 function Arriving({ children, className, testID, page }: SectionProps & { page: EventPageLight }) {
-  const { scroll, ended } = page;
+  const { scroll, ended, origin } = page;
   const still = useReducedMotion();
   const { height } = useWindowDimensions();
   const top = useSharedValue<number | null>(null);
@@ -65,10 +67,14 @@ function Arriving({ children, className, testID, page }: SectionProps & { page: 
   const onLayout = usePlace(view, (at) => top.set(at));
   useAnimatedReaction(
     // At the end of the page all is seen: the last line may stand below the mark with no scroll left to bring it up.
-    () => top.get() !== null && (ended.get() || (top.get() ?? 0) < scroll.get() + height * 0.94),
+    () => {
+      const from = origin ? origin.get() : 0;
+      const at = top.get();
+      return at !== null && from !== null && (ended.get() || from + at < scroll.get() + height * 0.94);
+    },
     (seen, before) => {
       if (!seen || before || arrive.get() > 0) return;
-      const down = Math.max(0, Math.min(1, ((top.get() ?? 0) - scroll.get()) / height));
+      const down = Math.max(0, Math.min(1, ((origin?.get() ?? 0) + (top.get() ?? 0) - scroll.get()) / height));
       const timing = { duration: ARRIVE_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never };
       arrive.set(withDelay(still ? 0 : down * DOWN_MS, withTiming(1, timing), ReduceMotion.Never));
     },

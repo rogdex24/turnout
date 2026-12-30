@@ -303,6 +303,14 @@ export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): E
   return meant.length === 1 ? meant[0]! : null; // length is 1
 }
 
+/** The event that dedupe merged this one into, or null. The app keeps an event's id for weeks, and the plans for it move there too. */
+export function mergedInto(db: Database, eventId: string): string | null {
+  const row = db.query("SELECT merged_into AS id FROM event WHERE id = ? AND state = 'delisted'").get(eventId) as {
+    id: string | null;
+  } | null;
+  return row?.id ?? null;
+}
+
 /** The event with this id or slug that the operator called off. For its own page only: it is in no list. */
 export function loadCalledOffEvent(db: Database, publicId: string): EventCard | null {
   const rows = db

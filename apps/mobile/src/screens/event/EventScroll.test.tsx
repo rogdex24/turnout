@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, View } from "react-native";
 import { eventDetailFixture } from "@/api/eventFixtures";
 import { EventView, type EventViewProps } from "./EventView";
@@ -51,7 +51,10 @@ async function layOut(places: Record<string, [top: number, height: number]>) {
     const [top, height] = places[this.props.testID ?? ""] ?? [0, 0];
     on(0, top + LOWERED, 100, height);
   });
-  for (const part of Object.keys(places)) await fireEvent(screen.getByTestId(part, { includeHiddenElements: true }), "layout", {});
+  for (const part of Object.keys(places))
+    await fireEvent(screen.getByTestId(part, { includeHiddenElements: true }), "layout", {
+      nativeEvent: { layout: { x: 0, y: places[part]?.[0], width: 100, height: places[part]?.[1] } },
+    });
 }
 
 const props = (over: Partial<EventViewProps> = {}): EventViewProps => ({
@@ -94,13 +97,24 @@ it("docks Book at the end of a page that is only just long enough to scroll it a
 
 it("shows the source credit at the end of a page with no Book button, though it stands under the mark", async () => {
   await render(<EventView {...props({ started: true })} />);
-  await layOut({ "event-credit": [2000, 44] });
+  await layOut({ "event-rest": [1500, 600], "event-credit": [500, 44] });
   await scrollTo(600, WINDOW + 740);
   await screen.rerender(<EventView {...props({ started: true })} />);
   expect(opacityOf("event-credit")).toBeLessThan(0.6);
   await scrollTo(740, WINDOW + 740);
   await screen.rerender(<EventView {...props({ started: true })} />);
   expect(opacityOf("event-credit")).toBe(1);
+});
+
+it("holds the part the finger is on while the other changes its height, with when to leave above the line between them", async () => {
+  await render(<EventView {...props({ leaveTime: <View testID="leave-slot" />, goingAloneAction: <View testID="alone-slot" /> })} />);
+  const held = () => screen.getByTestId("event-scroll").props.maintainVisibleContentPosition;
+  const touch = (part: string, slot: string) => fireEvent(within(screen.getByTestId(part)).getByTestId(slot), "touchStartCapture");
+  expect(held()).toEqual({ minIndexForVisible: 0 });
+  await touch("event-rest", "alone-slot");
+  expect(held()).toEqual({ minIndexForVisible: 1 });
+  await touch("event-top", "leave-slot");
+  expect(held()).toEqual({ minIndexForVisible: 0 });
 });
 
 it("opens the ripple where the finger last came down", async () => {

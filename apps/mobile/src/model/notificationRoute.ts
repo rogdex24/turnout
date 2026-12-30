@@ -7,6 +7,12 @@ import { z } from "zod";
  */
 const HOME = "/";
 
+/**
+ * The `noticeId` of a reminder to leave, which this phone gives by itself. No event of ours says that it was
+ * tapped, because that would tell when someone leaves. The page it opens counts as any look at a saved event, never as one from a notice.
+ */
+export const LEAVE_NOTICE = "leave-time";
+
 /** The contract's payload shape without its `strict`: the push service adds fields of its own, which are dropped and never read. */
 const readablePayload = z.object(pushPayloadSchema.shape);
 
@@ -31,10 +37,14 @@ const EVENT_ROUTES: Partial<Record<NoticeKind, (eventId: string) => string>> = {
 };
 
 /** The screen a tapped push opens. A guide kind without a usable event id opens Home. */
-export function routeForNotice({ kind, eventId }: Pick<PushPayload, "kind" | "eventId">): string {
+export function routeForNotice({
+  kind,
+  eventId,
+  noticeId,
+}: Pick<PushPayload, "kind" | "eventId"> & Partial<Pick<PushPayload, "noticeId">>): string {
   const route = EVENT_ROUTES[kind];
   if (route === undefined || eventId == null || !EVENT_ID.test(eventId)) return HOME;
-  return route(eventId);
+  return noticeId === LEAVE_NOTICE ? `/event/${eventId}?from=saved` : route(eventId);
 }
 
 /** The route for push data that failed to parse (a kind this build does not know, or a payload that is not ours). */

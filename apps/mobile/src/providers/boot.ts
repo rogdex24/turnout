@@ -5,7 +5,7 @@ import { clearImageCache } from "../api/imageCache";
 import { openCacheStore, openInstallMark, openPrefs } from "../api/mmkvStore";
 import { nativeNetwork } from "../api/networkNative";
 import { clearPickedFiles } from "../api/pickedFiles";
-import { clearDeliveredNotifications } from "../api/pushNative";
+import { clearNotifications } from "../api/pushNative";
 import { forgetSecretsFromAnOldInstall, secureStore } from "../api/secureStorage";
 import { createStubWhatsAppOtp } from "../api/whatsappOtp";
 import { createWhatsAppOtp } from "../api/whatsappOtpNative";
@@ -38,7 +38,7 @@ async function start(): Promise<AppDeps> {
     network: nativeNetwork,
     clearImages: clearImageCache,
     clearPickedFiles,
-    clearNotifications: clearDeliveredNotifications,
+    clearNotifications,
     stopTelemetry: () => telemetry(prefs).signOut(),
     // The e2e build runs against a fake sender with no WhatsApp on the device, so it takes the stub and the codes come from the test route.
     whatsappOtp: Constants.expoConfig?.extra?.variant === "e2e" ? createStubWhatsAppOtp({ installed: true }) : createWhatsAppOtp(),

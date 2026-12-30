@@ -1,6 +1,13 @@
 import { createApiClient } from "./client";
 import { createConnectivity } from "./connectivity";
-import { type PushNative, type PushPermission, registerDevice, removeDeviceOnSignOut, resolveTapRoute } from "./notifications";
+import {
+  type PushNative,
+  type PushPermission,
+  pushPermission,
+  registerDevice,
+  removeDeviceOnSignOut,
+  resolveTapRoute,
+} from "./notifications";
 import { memoryKv, PREF_KEYS } from "./prefs";
 import { clearTestClients, json, type RouteReply, routedTransport } from "./testing";
 
@@ -53,6 +60,13 @@ function fakeNative(over: FakeOptions = {}) {
 
 const granted: PushPermission = { status: "granted", canAskAgain: true };
 const base = { pushEnabled: { android: true, ios: false }, userId: "member-1", mayAsk: true };
+
+it("reads a phone that can still be asked as not asked yet, whatever Expo calls it", () => {
+  // What Android 13 and up answers before anyone has asked: Expo's status is "denied", and it can ask.
+  expect(pushPermission({ granted: false, canAskAgain: true }).status).toBe("undetermined");
+  expect(pushPermission({ granted: false, canAskAgain: false }).status).toBe("denied");
+  expect(pushPermission({ granted: true, canAskAgain: true }).status).toBe("granted");
+});
 
 describe("registerDevice", () => {
   it("sends the token and the platform and keeps the device id", async () => {

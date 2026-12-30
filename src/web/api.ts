@@ -19,6 +19,7 @@ import {
   loadEligibleEvent,
   loadNewcomerDetails,
   loadPublicOrganiser,
+  mergedInto,
   ordersByDistance,
   parseCategories,
   queryEventPage,
@@ -159,10 +160,11 @@ export function eventsApiList(db: Database, url: URL, now: NowFn): Response {
   return filters.lat === null ? jsonResponse(body) : personal(body);
 }
 
-/** One listed event. With `calledOff` also one that was called off, which says so: only a caller that knows `status` may ask for it. */
+/** One listed event. The id of one that was merged into another answers with that other, under its own id. With `calledOff` also one that was called off, which says so: only a caller that knows `status` may ask for it. */
 export function eventsApiDetail(db: Database, publicId: string, origin: string, now: NowFn, calledOff = false): Response {
-  const listed = loadEligibleEvent(db, publicId, now);
-  const row = listed ?? (calledOff ? loadCalledOffEvent(db, publicId) : null);
+  const id = mergedInto(db, publicId) ?? publicId;
+  const listed = loadEligibleEvent(db, id, now);
+  const row = listed ?? (calledOff ? loadCalledOffEvent(db, id) : null);
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }

@@ -26,6 +26,7 @@ import { EventReviews } from "./EventReviews";
 import { type EventDetailState, type EventReadState, EventView } from "./EventView";
 import { GettingHome } from "./GettingHome";
 import { GoingAloneAction } from "./GoingAloneAction";
+import { LeaveTime } from "./LeaveTime";
 import { RsvpAction } from "./RsvpAction";
 import { SeriesFollow } from "./SeriesFollow";
 import { ShareEventButton } from "./ShareEventButton";
@@ -138,6 +139,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
         telemetry(prefs).track("event_saved", { event_id: event.id, saved: next });
         save.mutate({ event: savedFromEvent(event, new Date().toISOString()), saved: next }, { onError: () => moments.error() });
       }}
+      leaveTime={event && open && !gone ? <LeaveTime event={event} /> : null}
       gettingHome={
         event ? (
           <GettingHome
