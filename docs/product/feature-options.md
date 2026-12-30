@@ -66,6 +66,10 @@ Kept, in the order we build them:
    - For: asking people to write down a date and a time for a free flu shot [raised the share who came by 4.2 points](https://doi.org/10.1073/pnas.1103170108) (Milkman and others, 2011). Asking for the date alone had no clear effect. So we ask for a time on the clock.
    - Against: [planning prompts did not raise gym visits](https://doi.org/10.1016/j.jhealeco.2018.09.002) (Carrera and others, 2018), a habit that repeats.
    - So neither the app nor the listing claims that it helps anybody go, and we do not read a rise in attendance as proof. It has to earn its place as a plain reminder. "Leave-by time" above, which works the time out from the traffic, is another feature and is not built.
+9. **Staying in the city for the holiday.** Built 2026-12-28 ([`guide.md`](guide.md), Staying for a holiday break). What is on in Hyderabad on the days of a long break. The evidence is weak:
+   - The state's bus company [ran 6,431 extra services for Sankranti 2026](https://telanganatoday.com/opinion-when-hyderabad-goes-home-the-citys-two-address-lives). It shows that many leave. It says nothing about those who stay.
+   - Nobody has measured how many stay, or whether they want to go out. So the app makes no claim about them.
+   - Supply is thin. The snapshot of 24 December has 7 listings on 14 to 17 January 2027. One is a trade listing, which we do not count. Of the other 6, two are a greeting and an advertisement for a stream, and a third gives no sign of what it is.
 
 Dropped, with the reason:
 

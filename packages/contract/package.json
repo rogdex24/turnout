@@ -32,6 +32,7 @@
     "./events": "./events.ts",
     "./geo": "./geo.ts",
     "./gettingHome": "./gettingHome.ts",
+    "./holidays": "./holidays.ts",
     "./hostLink": "./hostLink.ts",
     "./metro": "./metro.ts",
     "./places": "./places.ts",

@@ -1447,3 +1447,24 @@ What it does is in `docs/product/guide.md`, and the evidence in `docs/product/fe
   "I'm going alone" does not push it away. The phone does it in the same frame as the change. A correction from `onLayout` would show the jump first. Not tried on a phone in this change.
 - **Permission is asked at most once from the card,** on "Remind me then". After that the way is the phone's settings, as on the Notifications page. Both use `usePushPermission`.
 - **The calendar is a link.** Google's form needs an end, so an event without one gets an hour there. The iPhone opens `/e/<slug>.ics`, the file the site has. Neither was tried on a phone in this change.
+
+## 2026-12-28: a holiday break is a filter and a card, on the phone only
+
+What it does is in `docs/product/guide.md`, and the evidence in `docs/product/feature-options.md`. No route, table, notice or web page.
+
+- **The breaks are a checked-in list,** `packages/contract/holidays.ts`, next to the other dated fact, `LAST_TRAIN`. The source is the Telangana list for 2027. The page that prints it has
+  wrong weekdays, so a test works out every run of three days off from the dates and compares. The feature goes quiet by itself after the last break, as the last train's time does.
+- **Optional holidays count,** which matters for Dasara only: without 8 October the break would be two days. **Bakrid does not,** although 15 to 17 May fits. Its day is known about ten days
+  before, we would name the break 21 days before, and a shift of one day leaves no break.
+- **The break is a value of `when`,** its slug, so counting, the empty list and "Back to" work as they do for a day. A choice holds for the day it was made on, so one of a break that
+  is over falls back to Home's own choice at midnight, as a past day does. Nothing is stored.
+- **The card looks past an area and a price that Home remembers,** like the prompts. It asks about Hyderabad, and a tap lists the whole city, so the count on the card is the count of the list.
+- **A collection wins whatever time Home opens on.** From 14 days before the break a collection with a day in it has its card on this weekend and the next 7 days too, where other collections wait
+  for their days. Otherwise the holiday card would hide the picks a person made for those days. It needs no 3 events, and it shows under an empty list, as the holiday card does. Any shared day is enough.
+- **The card is left out when its events are the list already,** as on a Saturday inside a break from Friday to Sunday. It compares the events, not the filters, because the two have other names for the same days.
+- **The card says "listed", not "on",** because the event page then says to check that the event is on.
+- **The card is held by its slug** (`useHeld`), so an event that starts or a list that is read again does not move the rows. Its count and days are always those of now. It goes at once when nothing is left of the break.
+- **"Check with the host" needs a way there:** a WhatsApp or Instagram booking link, or the host's Instagram on their page. Every other event says to check the listing.
+- **No new usage event.** A tap sets a filter, which `filters_used` counts already by the name `when`, after a yes to usage data. It does not say which card or break it was.
+- **The city has no disc.** The disc of `LitBadge` has the fill of the slip and cannot be seen on it. The size and the title's lines at 360 and 390 dp were checked in a browser drawing with the app's font and icon.
+- **Not seen on a phone in this change.** The Storybook stories are `screens-home--holiday-break`, `screens-home--sheet-holiday` and `screens-event--holiday-break`.

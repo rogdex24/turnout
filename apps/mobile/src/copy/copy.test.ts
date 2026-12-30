@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { event } from "./event";
+import { holiday } from "./holiday";
 import { leave } from "./leave";
 
 /**
@@ -66,6 +67,15 @@ test("a reminder to leave says the facts and never that somebody goes alone, wit
     expect(body({ ...facts, venue: null })).toMatch(/^You said 7:15 PM, for the 8:00 PM start\. /);
     expect(body({ ...facts, venue: null })).not.toMatch(/alone|promise|late|miss|should|research|more likely/i);
   }
+});
+
+test("a holiday break is spoken of with no pity, no count of people and no promise that an event is on", () => {
+  const text = fs.readFileSync(path.join(dir, "holiday.ts"), "utf8").split("export const")[1];
+  expect(text).not.toMatch(/alone|lonely|left behind|people|everyone|others|confirmed|safe/i);
+  expect(holiday.body(6, "Thu 14 to Sun 17 Jan")).toBe("6 events listed, Thu 14 to Sun 17 Jan.");
+  expect(holiday.body(1, "Sun 17 Jan")).toBe("1 event listed, Sun 17 Jan.");
+  expect(holiday.during("Sankranti", true)).toBe("This is during the Sankranti break. Check with the host that it is on.");
+  expect(holiday.during("Sankranti", false)).toBe("This is during the Sankranti break. Check the listing before you go.");
 });
 
 test("the copy lint can fail", () => {

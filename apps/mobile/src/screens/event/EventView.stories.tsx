@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-native";
 import { eventDetailFixture, TICKETS_BY_WHO, TICKETS_IN_A_RANGE } from "@/api/eventFixtures";
 import { event as copy } from "@/copy/event";
+import { holiday } from "@/copy/holiday";
 import { eventReviewsFixture } from "@/model/reviewFixtures";
 import { ReviewActionView } from "@/screens/review/ReviewAction";
 import { Matrix } from "@/ui/storybook/Matrix";
@@ -46,6 +47,10 @@ const NO_REVIEWS = eventReviewsFixture({
 export const Loading: Story = { render: framed({ detail: { status: "loading" } }) };
 export const Ready: Story = { render: ready() };
 export const Saved: Story = { render: ready(eventDetailFixture(), { saved: true }) };
+/** On one of the days of a holiday break. */
+export const HolidayBreak: Story = {
+  render: ready(eventDetailFixture({ starts_at_local: "2027-01-15T20:00:00+05:30" }), { holiday: holiday.during("Sankranti", false) }),
+};
 /** Back from the booking page. */
 export const AskBooked: Story = {
   render: ready(eventDetailFixture(), { bookingAnswer: <BookingAnswerView state="ask" onAnswer={noop} /> }),

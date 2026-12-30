@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { IsFocusedContext } from "expo-router/build/react-navigation/core/useIsFocused";
 import { type ReactNode, useEffect, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { editionFixture } from "@/api/editionFixtures";
-import { EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
+import { collectionFixture, editionFixture } from "@/api/editionFixtures";
+import { BEFORE_BREAK_EVENTS, BREAK_EVENTS, BREAK_NOW, EVENTS, eventFixture, eventPage, FIXTURE_NOW } from "@/api/eventFixtures";
 import { homeEventsQuery } from "@/api/events";
 import { queryKeys } from "@/api/keys";
 import { PLACES } from "@/api/placeFixtures";
@@ -518,6 +518,106 @@ describe("the picks", () => {
     await screen.findByTestId(PICKS);
     await pick("price-low");
     expect(card()).toBeNull();
+  });
+});
+
+describe("a holiday break", () => {
+  const HOLIDAY = "home-holiday";
+  const EVENTS_THEN = { "GET /api/events": json(200, eventPage(BREAK_EVENTS)) };
+  const card = () => screen.queryByTestId(HOLIDAY);
+  beforeEach(() => {
+    later = BREAK_NOW - FIXTURE_NOW;
+  });
+
+  it("has a card with what is on, and a tap lists just that", async () => {
+    await open({
+      "GET /api/events": json(200, eventPage(BEFORE_BREAK_EVENTS)),
+    });
+    expect(await screen.findByTestId(HOLIDAY)).toHaveProp(
+      "accessibilityLabel",
+      "In Hyderabad for Sankranti? 5 events listed, Thu 14 to Sun 17 Jan. Shows them.",
+    );
+    await press(HOLIDAY);
+    await settle();
+    expect(control()).toContain("sankranti break, anywhere. 5 events");
+    expect(card()).toBeNull();
+    expect(screen.queryByTestId("event-card-sooner")).toBeNull();
+    await press("home-reset");
+    await settle();
+    expect(control()).toContain("any date, anywhere. 6 events");
+    expect(card()).toBeOnTheScreen();
+  });
+
+  it("is one choice in the sheet, which comes a week before the card", async () => {
+    later -= 5 * 24 * 60 * 60_000;
+    await open(EVENTS_THEN);
+    await screen.findByTestId(CARD);
+    expect(card()).toBeNull();
+    await press("home-filters");
+    expect(screen.getByTestId("when-holiday")).toHaveProp("accessibilityLabel", "Sankranti, 14 to 17 Jan, 5 events");
+    await press("when-holiday");
+    expect(checked("when-holiday")).toBe(true);
+    expect(checked("when-any")).toBe(false);
+    await show();
+    expect(control()).toContain("sankranti break, anywhere. 5 events");
+  });
+
+  it("is nowhere on Home when none is near", async () => {
+    later = 0;
+    await open();
+    await screen.findByTestId(CARD);
+    expect(card()).toBeNull();
+    await press("home-filters");
+    expect(screen.queryByTestId("when-holiday")).toBeNull();
+  });
+
+  it("leaves its place to a collection of those days, also while Home opens on this weekend", async () => {
+    const weekend = Array.from({ length: 10 }, (_, n) => eventFixture({ id: `now-${n}`, starts_at_local: "2027-01-03T19:00:00+05:30" }));
+    const kites = collectionFixture({
+      first_day: "2027-01-14",
+      last_day: "2027-01-17",
+      items: BREAK_EVENTS.map((event) => ({ event, line: "A made-up line." })),
+    });
+    await open({
+      "GET /api/events": json(200, eventPage([...weekend, ...BREAK_EVENTS])),
+      "GET /api/editions/current": json(200, { editions: [kites] }),
+    });
+    expect(await screen.findByTestId("edition-festival-of-lamps")).toBeOnTheScreen();
+    expect(control()).toContain("this weekend, anywhere. 10 events");
+    expect(card()).toBeNull();
+  });
+
+  it("does not come into a list that is on screen, and is there after a pull", async () => {
+    const few = BEFORE_BREAK_EVENTS.slice(0, 3);
+    const app = await open({ "GET /api/events": json(200, eventPage(few)) });
+    await screen.findByTestId(CARD);
+    await settle(1_500);
+    await settle(450);
+    await act(async () => void app.queryClient.setQueryData(homeEventsQuery(app.deps.api).queryKey, BEFORE_BREAK_EVENTS));
+    await settle();
+    expect(control()).toContain("6 events");
+    expect(card()).toBeNull();
+    app.transport.set("GET /api/events", json(200, eventPage(BEFORE_BREAK_EVENTS)));
+    await act(async () => pull().onRefresh());
+    await waitFor(() => expect(pull().refreshing).toBe(false));
+    expect(card()).toBeOnTheScreen();
+  });
+
+  it("goes with the day it was chosen on, so a break that is over leaves no filter behind", async () => {
+    later = Date.parse("2027-01-17T09:00:00+05:30") - FIXTURE_NOW;
+    const every = jest.spyOn(global, "setInterval");
+    const next = eventFixture({ id: "next", starts_at_local: "2027-01-20T19:00:00+05:30" });
+    await open({ "GET /api/events": json(200, eventPage([...BREAK_EVENTS, next])) });
+    await screen.findByTestId("event-card-next");
+    await press("home-filters");
+    expect(screen.getByTestId("when-holiday")).toHaveProp("accessibilityLabel", "Sankranti, 17 Jan, 2 events");
+    await press("when-holiday");
+    await show();
+    later += 24 * 60 * 60_000;
+    const [tick] = every.mock.calls.find(([, ms]) => ms === 60_000) ?? [];
+    await act(async () => tick?.());
+    expect(control()).toContain("any date, anywhere. 1 event");
+    every.mockRestore();
   });
 });
 

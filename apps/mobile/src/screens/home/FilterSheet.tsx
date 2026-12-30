@@ -1,3 +1,4 @@
+import { breakDays, comingBreak } from "@turnout/contract/holidays";
 import { motion, sizes, springs } from "@turnout/design-tokens";
 import { CaretRight, Check, MapPinLine, type Icon as PhosphorIcon } from "phosphor-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -7,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { filterCopy as copy, fieldWords, isDay, kindLabel, whenWords } from "@/copy/filters";
 import { home } from "@/copy/home";
 import { areaLabel } from "@/model/eventList";
-import { formatEventDay } from "@/model/eventTime";
+import { formatDayRange, formatEventDay } from "@/model/eventTime";
 import {
   ACTIVITIES,
   areasIn,
@@ -94,6 +95,8 @@ export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onL
   };
 
   const main = () => {
+    const holiday = comingBreak(now);
+    const days = holiday && breakDays(holiday, now);
     const noPrice = draft.price === "any" ? 0 : unknown(events, draft, "price", now);
     return (
       <>
@@ -108,6 +111,16 @@ export function FilterSheet({ events, now, filters, fresh, near, onFindNear, onL
               testID={`when-${when}`}
             />
           ))}
+          {holiday && days ? (
+            <Choice
+              label={holiday.name}
+              sub={formatDayRange(days.from, days.to, false)}
+              count={count({ when: holiday.slug })}
+              on={draft.when === holiday.slug}
+              onPress={() => change({ when: holiday.slug })}
+              testID="when-holiday"
+            />
+          ) : null}
           <Choice
             label={isDay(draft.when) ? formatEventDay(draft.when) : copy.pickDay}
             count={isDay(draft.when) ? total : null}

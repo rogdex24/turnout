@@ -81,6 +81,7 @@ const ADVERTISEMENTS: RegExp[] = [
   /\bconsultant\b.*\bis available (in|at)\b/i,
   /\bstreaming (from |on )?[a-z]{3,9} \d{1,2} on\b/i,
   /^cctv( cameras?)?$/i,
+  /\blet your home (shine|sparkle|glow)\b/i,
 ];
 
 export function isAdvertisement(title: string): boolean {

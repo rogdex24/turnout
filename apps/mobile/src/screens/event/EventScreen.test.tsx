@@ -12,6 +12,7 @@ import { booking as bookingCopy } from "@/copy/booking";
 import { common } from "@/copy/common";
 import { event as copy } from "@/copy/event";
 import { goingAlone as goingAloneCopy } from "@/copy/goingAlone";
+import { holiday } from "@/copy/holiday";
 import { leave as leaveCopy } from "@/copy/leave";
 import { review as reviewCopy } from "@/copy/review";
 import { rsvp as rsvpCopy } from "@/copy/rsvp";
@@ -157,6 +158,52 @@ describe("EventScreen", () => {
     await waitFor(() =>
       expect(openTab).toHaveBeenCalledWith(expect.stringContaining("https://www.google.com/maps/search/?api=1&query=17.44%2C78.38")),
     );
+  });
+
+  describe("on a day of a holiday break", () => {
+    const on = (over: Parameters<typeof eventDetailFixture>[0] = {}) => ({
+      [DETAIL]: json(200, eventDetailFixture({ starts_at: null, starts_at_local: "2027-01-15T20:00:00+05:30", ...over })),
+    });
+    const at = (local: string) => now.mockReturnValue(Date.parse(`${local}:00+05:30`));
+    const line = () => screen.queryByTestId("event-holiday");
+
+    it("says so, and to check the listing when there is no way to the host", async () => {
+      at("2026-12-25T09:00");
+      await open(on());
+      await screen.findByTestId("event-ticket");
+      expect(screen.getByText(holiday.during("Sankranti", false))).toBeOnTheScreen();
+    });
+
+    it("says to check with the host when the app has a way there", async () => {
+      at("2027-01-15T09:00");
+      const organiser = {
+        id: "org-monsoon",
+        slug: "monsoon-collective",
+        name: "Monsoon Collective",
+        instagram: "made_up_name",
+        website: null,
+      };
+      await open(on({ organiser }));
+      await screen.findByTestId("event-ticket");
+      expect(screen.getByText(holiday.during("Sankranti", true))).toBeOnTheScreen();
+    });
+
+    it("says nothing earlier than 21 days before, on another day, once the event has begun or when it is off", async () => {
+      const cases: [string, Parameters<typeof on>[0], string][] = [
+        ["2026-12-23T09:00", {}, "event-ticket"],
+        ["2027-01-10T09:00", { starts_at_local: "2027-01-18T20:00:00+05:30" }, "event-ticket"],
+        ["2027-01-15T20:30", {}, "event-ticket"],
+        ["2027-01-10T09:00", { status: "called_off" }, "event-called-off"],
+      ];
+      for (const [local, over, shown] of cases) {
+        at(local);
+        await open(on(over));
+        await screen.findByTestId(shown);
+        expect(line()).toBeNull();
+        await screen.unmount();
+        clearTestClients();
+      }
+    });
   });
 
   describe("with no booking page", () => {

@@ -49,6 +49,13 @@ export function formatEventDay(value: string): string {
   return `${weekday} ${t.day} ${MONTHS[t.month - 1]}`;
 }
 
+/** "Thu 14 to Sun 17 Jan", "Sat 31 Jul to Mon 2 Aug", or one day alone. `weekdays` false: "14 to 17 Jan". */
+export function formatDayRange(first: string, last: string, weekdays = true): string {
+  const [from = "", to = ""] = [first, last].map((day) => formatEventDay(day).slice(weekdays ? 0 : 4));
+  if (first === last) return to;
+  return `${first.slice(0, 7) === last.slice(0, 7) ? from.slice(0, -4) : from} to ${to}`;
+}
+
 /** "7:00 PM", or null for a show that only has a date. */
 export function formatEventTime(value: string): string | null {
   const t = parseLocal(value);

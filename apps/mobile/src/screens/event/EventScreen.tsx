@@ -1,5 +1,6 @@
 import { useIsRestoring, useQuery } from "@tanstack/react-query";
 import type { AppViewSource } from "@turnout/contract/app/stats";
+import { breakOn } from "@turnout/contract/holidays";
 import { hostApp } from "@turnout/contract/hostLink";
 import { useEffect, useEffectEvent, useState } from "react";
 import { telemetry } from "@/analytics";
@@ -10,6 +11,7 @@ import { useEventCopy } from "@/api/eventCopy";
 import { eventDetailQuery } from "@/api/events";
 import { resumeReads } from "@/api/queryClient";
 import { event as copy } from "@/copy/event";
+import { holiday as holidayCopy } from "@/copy/holiday";
 import { rsvp } from "@/copy/rsvp";
 import { isApiError, pendingRead } from "@/model/apiError";
 import { eventStarted, formatEventWhen } from "@/model/eventTime";
@@ -99,6 +101,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
     return openInApp(url);
   };
   const chat = hostApp(event?.ticket_url);
+  const holiday = event ? breakOn(event.starts_at_local.slice(0, 10), now) : null;
 
   return (
     <EventView
@@ -117,6 +120,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
       started={started}
       today={event ? isEventDay(event, now) : false}
       change={event ? changeOf(saves.data, event.id) : null}
+      holiday={holiday && holidayCopy.during(holiday.name, chat !== null || Boolean(event?.organiser?.instagram))}
       checked={event?.checked_at && !started ? copy.checked(daysSince(event.checked_at, now)) : null}
       bookingAnswer={memberId === null ? null : <BookingAnswer eventId={memberId} />}
       rsvpAction={
