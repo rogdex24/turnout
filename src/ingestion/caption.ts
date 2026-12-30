@@ -274,7 +274,15 @@ export function readCaption(caption: string, postedAt: string, isAd = false): Ca
       }
     return rest;
   });
-  const clocksOf = (index: number) => readClocks(undated[index] ?? "", segments[index]?.start ?? 0);
+  /** Read once per line: every date of a line asks for its clocks, and one line can hold thousands of dates. */
+  const clocksRead = new Map<number, Clock[] | null>();
+  const clocksOf = (index: number): Clock[] | null => {
+    const held = clocksRead.get(index);
+    if (held !== undefined) return held;
+    const clocks = readClocks(undated[index] ?? "", segments[index]?.start ?? 0);
+    clocksRead.set(index, clocks);
+    return clocks;
+  };
   /** A line that is a time and nothing else, or that is marked as one. */
   const isClock = (index: number) =>
     !isDate.has(index) && (TIME_MARK.test(plain[index] ?? "") || /^[^\p{L}\p{N}]*$/u.test((plain[index] ?? "").replace(TIME, "")));

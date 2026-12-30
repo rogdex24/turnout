@@ -499,3 +499,12 @@ test("a line padded by a stranger does not hold up the page", () => {
   // About 20 ms. Before, the first line alone did not end in two minutes.
   expect(performance.now() - from).toBeLessThan(2000);
 });
+
+test("a line full of dates and times is read in one pass over its times", () => {
+  for (const words of ["5 pm 3 jan 5 ", "1/"]) {
+    const from = performance.now();
+    read(words.repeat(10_000).slice(0, 10_000));
+    // Under half a second each. Before, the first took over 8 seconds, because every date read the times of its line again.
+    expect(performance.now() - from).toBeLessThan(2000);
+  }
+});
