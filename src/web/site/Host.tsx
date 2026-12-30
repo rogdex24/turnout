@@ -1,5 +1,6 @@
 import type { ReviewRollup } from "@turnout/contract/app/reviews";
 import { ALCOHOL_LABELS, type Alcohol, FOOD_LABELS, type Food, TAKING_PART_LABELS, type TakingPart } from "@turnout/contract/events";
+import { HOST_POST_PATH } from "@turnout/contract/hostPost";
 import { withReferral } from "@turnout/contract/referral";
 import { ArrowLeft } from "lucide-react";
 import { SKILL_LEVEL_LABELS, type SkillLevel, TYPICAL_SIZE_LABELS, type TypicalSize } from "../../catalog/organiser.js";
@@ -136,6 +137,12 @@ export function OrganiserPage({
           <p className="empty">No upcoming dates posted yet.</p>
         )}
       </section>
+      <p>
+        Is this you?{" "}
+        <a className="link" href={HOST_POST_PATH}>
+          Send your next date
+        </a>
+      </p>
     </>
   );
 }

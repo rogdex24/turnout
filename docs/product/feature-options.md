@@ -70,6 +70,7 @@ Kept, in the order we build them:
    - The state's bus company [ran 6,431 extra services for Sankranti 2026](https://telanganatoday.com/opinion-when-hyderabad-goes-home-the-citys-two-address-lives). It shows that many leave. It says nothing about those who stay.
    - Nobody has measured how many stay, or whether they want to go out. So the app makes no claim about them.
    - Supply is thin. The snapshot of 24 December has 7 listings on 14 to 17 January 2027. One is a trade listing, which we do not count. Of the other 6, two are a greeting and an advertisement for a stream, and a third gives no sign of what it is.
+10. **List your event.** Built 2026-12-30 ([`guide.md`](guide.md), Events from hosts' posts). A host pastes their post on the site and a person checks it. Evidence: [hyderabad2go.in](https://hyderabad2go.in/submit-event) and [hyderabadhome.com](https://hyderabadhome.com/submit-your-event/) list for free after a review, and both ask for an email and a phone number. We ask for neither. Nothing we found shows that such a page brings events in.
 
 Dropped, with the reason:
 

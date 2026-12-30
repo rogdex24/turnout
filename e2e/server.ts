@@ -3,16 +3,19 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { HOST_POST_PATH } from "@turnout/contract/hostPost";
 import { seedPlaces } from "../scripts/seed-staging.js";
 import { startAdmin } from "../src/admin/start.js";
+import { createAppContext, hostPostResponse } from "../src/app-api/index.js";
 import { createEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
 import { diskStore } from "../src/utils/objectStore.js";
+import { openDb } from "../src/utils/openDb.js";
 import { istCalendarDate } from "../src/utils/time.js";
 import { appLinksFromEnv } from "../src/web/appLinks.js";
-import { siteResponse } from "../src/web/index.js";
+import { hostPostPage, siteResponse } from "../src/web/index.js";
 import { buildMapAssets } from "../src/web/map/assets.js";
 import { PLACE_PHOTO_PATH, placePhotoResponse } from "../src/web/placePhoto.js";
 
@@ -132,14 +135,20 @@ if (import.meta.main) {
   filled.close();
   await buildMapAssets();
   const db = new Database(file, { readonly: true, strict: true });
+  // The one writer beside the admin: what a host sends from the site.
+  const writer = openDb(file);
+  const app = await createAppContext({ db: writer, env: { TURNOUT_ENV: "test" }, now: () => NOW, store });
   // A go host and a contact address, so the event page shows its "Go with a group" link and the fallback page its testing line.
   const options = { appLinks: appLinksFromEnv({ APP_LINKS_HOST: GO_HOST }), supportEmail: "support@example.test" };
   const server = Bun.serve({
     port: Number(process.env.E2E_PORT),
-    fetch: (request) =>
-      new URL(request.url).pathname.startsWith(PLACE_PHOTO_PATH)
-        ? placePhotoResponse(store, request)
-        : siteResponse(db, request, () => NOW, options),
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith(PLACE_PHOTO_PATH)) return placePhotoResponse(store, request);
+      if (pathname.startsWith(HOST_POST_PATH))
+        return hostPostResponse(app, request, "127.0.0.1", (view, status) => hostPostPage(db, request, view, status, () => NOW, null));
+      return siteResponse(db, request, () => NOW, options);
+    },
   });
   // The admin console on the same file, for the theme and screenshot specs.
   const admin = startAdmin({ dbPath: file, port: Number(process.env.E2E_ADMIN_PORT), env: { FILES_DIR: path.join(dir, "files") } });
@@ -147,6 +156,7 @@ if (import.meta.main) {
     server.stop(true);
     admin.server.stop(true);
     db.close();
+    writer.close();
     fs.rmSync(dir, { recursive: true, force: true });
     process.exit(0);
   };

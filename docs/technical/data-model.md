@@ -266,6 +266,10 @@ not waiting, `CHECK`) and `created_at`. What we read out of the caption is never
 `caption.ts` works it out on each read. `post_event` (`post_id`, `event_id` unique) says which
 events a person made from a post, because one post can announce several dates.
 
+`post_sent` (`post_id`, `code` unique, `find_us`, `comes_alone`) is what a host added when they
+sent the post from `/list-your-event`. `code` is the address of their private page. The post's
+`url` ends in `#sent-<code>`, so it never takes the place of the real post.
+
 ### `instagram_account`
 `src/ingestion/instagram.ts` owns it: the hosts' accounts whose posts are read once a day. `name`
 (primary key, lower case, `CHECK`), `added_at`, `last_read_at` (the last read that worked) and

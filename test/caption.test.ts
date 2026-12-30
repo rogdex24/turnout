@@ -53,6 +53,13 @@ test("a regular post gives every fact with its words, in styled letters too", ()
 });
 
 describe("the day", () => {
+  test("a printed day that has passed is told apart from no day, in the year it was meant", () => {
+    expect(read("Clay evening\n📅 20 December").passed).toEqual([{ day: "2026-12-20", hasYear: false }]);
+    expect(read("Clay evening\n📅 3 October 2026 and 3 January").passed).toEqual([{ day: "2026-10-03", hasYear: true }]);
+    expect(read("Clay evening\n📅 3 January").passed).toEqual([]);
+    expect(read("Clay evening").passed).toEqual([]);
+  });
+
   test.each([
     ["3rd January", "2027-01-03"],
     ["January 3rd", "2027-01-03"],
@@ -498,4 +505,13 @@ test("a line padded by a stranger does not hold up the page", () => {
   for (const line of lines) read(line.replace("~", gap));
   // About 20 ms. Before, the first line alone did not end in two minutes.
   expect(performance.now() - from).toBeLessThan(2000);
+});
+
+test("a line full of dates and times is read in one pass over its times", () => {
+  for (const words of ["5 pm 3 jan 5 ", "1/"]) {
+    const from = performance.now();
+    read(words.repeat(10_000).slice(0, 10_000));
+    // Under half a second each. Before, the first took over 8 seconds, because every date read the times of its line again.
+    expect(performance.now() - from).toBeLessThan(2000);
+  }
 });

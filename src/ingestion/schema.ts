@@ -151,6 +151,14 @@ CREATE TABLE IF NOT EXISTS post_event (
   PRIMARY KEY (post_id, event_id)
 ) STRICT;
 
+-- What a host added when they sent a post from the website. The post row holds their words. The code is the address of their private page.
+CREATE TABLE IF NOT EXISTS post_sent (
+  post_id TEXT PRIMARY KEY REFERENCES post(id),
+  code TEXT NOT NULL UNIQUE,
+  find_us TEXT,
+  comes_alone TEXT
+) STRICT;
+
 -- The Instagram accounts whose posts we read (instagram.ts). last_read_at is the last read that worked. last_failure is why the
 -- newest try did not, in our own words, and null once one works. Removing an account deletes its row and leaves its posts.
 CREATE TABLE IF NOT EXISTS instagram_account (

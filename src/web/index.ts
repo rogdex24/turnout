@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import type { HostPostView } from "@turnout/contract/hostPost";
 import { PLACES_MIN } from "@turnout/contract/places";
 import { publishedPlaces } from "../catalog/cityPlace.js";
 import { analyticsJs, type WebAnalytics } from "./analytics.js";
@@ -29,6 +30,7 @@ import { mapPage } from "./map/server.js";
 import {
   detailPage,
   listingPage,
+  listYourEventPage,
   matchProgrammaticRoute,
   notFoundPage,
   organiserPage,
@@ -199,11 +201,32 @@ function withAnalytics(response: Response, analytics: WebAnalytics | undefined):
   return new HTMLRewriter().on("head", { element: (head) => void head.append(script, { html: true }) }).transform(response);
 }
 
+/** The proxy ends TLS, so a page it served over https reaches us as http, and every address we print would say so. */
+function publicUrl(request: Request): URL {
+  const url = new URL(request.url);
+  if (request.headers.get("x-forwarded-proto") === "https") url.protocol = "https:";
+  return url;
+}
+
+/**
+ * /list-your-event and a sender's private page. The host reads the form and stores what was sent, because the site writes nothing, and
+ * asks for the page here. Never with PostHog, which must not see pasted words or a private address.
+ */
+export function hostPostPage(
+  db: Database,
+  request: Request,
+  view: HostPostView,
+  status: number,
+  now: NowFn,
+  grievance: GrievanceBlock | null,
+): Response {
+  const html = view.page === "missing" ? notFoundPage() : listYourEventPage(db, view, publicUrl(request).origin, now, grievance);
+  return withPlacesLink(htmlResponse(html, status), db);
+}
+
 export function siteResponse(db: Database, request: Request, now: NowFn = () => new Date(), options: SiteOptions = {}): Response {
   try {
-    const url = new URL(request.url);
-    // The proxy ends TLS, so a page it served over https reaches us as http, and every address we print would say so.
-    if (request.headers.get("x-forwarded-proto") === "https") url.protocol = "https:";
+    const url = publicUrl(request);
     // Validate encoding even on a path that no route matches.
     decodeURIComponent(url.pathname);
     decodeURIComponent(url.search);

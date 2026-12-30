@@ -1,11 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { type GettingHome, gettingHome } from "@turnout/contract/gettingHome";
+import { HOST_POST_PATH, type HostPostView } from "@turnout/contract/hostPost";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
 import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { photoUrl } from "./api.js";
+import { TAKEDOWN_EMAIL } from "./config.js";
 import { currentEditions, loadEdition } from "./editions.js";
 import { htmlResponse } from "./html.js";
 import { placePhotoPath } from "./placePhoto.js";
@@ -26,8 +28,10 @@ import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./si
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
+import { ListYourEvent, SentEvent } from "./site/ListYourEvent.js";
 import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js";
 import { PlacePage, PlacesPage } from "./site/Places.js";
+import type { GrievanceBlock } from "./site/Privacy.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 
@@ -289,6 +293,31 @@ export function picksIndex(db: Database, now: NowFn): Response {
   const [current] = currentEditions(db, now);
   if (current) return new Response(null, { status: 302, headers: { location: `/picks/${current.edition.slug}` } });
   return htmlResponse(renderDocument({ title: "Picks", children: <NoPicks /> }));
+}
+
+/** /list-your-event, and the private page of what a host sent, with the cards of what came of it. */
+export function listYourEventPage(
+  db: Database,
+  view: Exclude<HostPostView, { page: "missing" }>,
+  origin: string,
+  now: NowFn,
+  grievance: GrievanceBlock | null,
+): string {
+  const email = grievance?.email ?? TAKEDOWN_EMAIL;
+  if (view.page === "form")
+    return renderDocument({
+      title: "List your event",
+      canonical: HOST_POST_PATH,
+      share: { description: "Paste your post and we read the details. Free, and no account.", url: origin + HOST_POST_PATH, image: null },
+      children: <ListYourEvent view={view} email={email} />,
+    });
+  // A past event stays in `listable_event` for its own page. Here it has nothing left to share.
+  const events = view.eventIds.flatMap((id) => loadEligibleEvent(db, id, now) ?? []).filter((event) => !isOver(event, now()));
+  const address = `${origin}${HOST_POST_PATH}/${view.code}`;
+  return renderDocument({
+    title: "The event you sent",
+    children: <SentEvent view={view} events={events} address={address} email={email} />,
+  });
 }
 
 /** /places: every published place. With none it says so. */

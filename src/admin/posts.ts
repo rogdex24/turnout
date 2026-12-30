@@ -1,5 +1,6 @@
 /** The To review page: a host's post is pasted, its facts are read, and a person approves, edits or rejects them. Nothing is public before that. */
 import type { Database } from "bun:sqlite";
+import { hostApp } from "@turnout/contract/hostLink";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
 import { classify } from "../catalog/category.js";
@@ -20,12 +21,15 @@ import {
   adLink,
   decidedPosts,
   isAd,
+  isSent,
+  linkOf,
   linkPostEvent,
   type Post,
   type PostState,
   postById,
   postEvents,
   readPost,
+  sentWith,
   setPostState,
   waitingPosts,
 } from "../ingestion/posts.js";
@@ -90,24 +94,38 @@ function knownHost(db: Database, typed: string): string {
 const isInstagramName = (db: Database, host: string): boolean =>
   db.query("SELECT 1 FROM ad_host WHERE instagram = ?1 UNION ALL SELECT 1 FROM instagram_account WHERE name = ?1").get(host) !== null;
 
+/**
+ * Where the form's link starts when the words of the post hold none. A sender's own link is it, unless it is only the post. The account of the
+ * host is it when we know that the name is one: a plain name that somebody typed on the website can be a stranger's account.
+ */
+function startLink(db: Database, post: Post): string {
+  const link = linkOf(post);
+  if (isSent(post) && (hostApp(link) !== "instagram" || normalizeHandle("instagram", link) !== null)) return link;
+  const isAccount = isSent(post)
+    ? /^@|instagram\.com\//i.test(post.host) || isInstagramName(db, post.host)
+    : link.startsWith("https://www.instagram.com/") || (isAd(post) && isInstagramName(db, post.host));
+  const handle = isAccount ? normalizeHandle("instagram", post.host) : null;
+  return handle === null ? "" : `https://www.instagram.com/${handle}/`;
+}
+
 function waitingView(db: Database, post: Post, now: Date) {
   const { dates, ...facts } = readPost(post);
   const events = postEvents(db, post.id);
   const own = new Set(events.map((event) => event.id));
   const addedDays = new Set(events.map((event) => istCalendarDate(new Date(event.startsAt))));
-  const hasInstagram = post.url.startsWith("https://www.instagram.com/") || (isAd(post) && isInstagramName(db, post.host));
-  const handle = hasInstagram ? normalizeHandle("instagram", post.host) : null;
   return {
     id: post.id,
-    url: post.url,
+    url: linkOf(post),
     isAd: isAd(post),
+    /** What the sender added, when it came from the website. */
+    sent: sentWith(db, post.id),
     host: post.host,
     postedAt: post.postedAt,
     caption: post.caption,
     facts,
     /** What the form starts from besides the facts. */
     hostName: knownHost(db, post.host),
-    link: facts.link?.value ?? adLink(post) ?? (handle === null ? "" : `https://www.instagram.com/${handle}/`),
+    link: facts.link?.value ?? adLink(post) ?? startLink(db, post),
     category: classify([], facts.title?.value ?? "", [], facts.venue?.value ?? null),
     dates: dates.map((date) => ({
       ...date,
@@ -131,7 +149,7 @@ export function listPosts(db: Database, now: Date) {
     waiting: waiting.sort((a, b) => place(a).localeCompare(place(b)) || a.id.localeCompare(b.id)),
     decided: decidedPosts(db, DECIDED_SHOWN).map((post) => ({
       id: post.id,
-      url: post.url,
+      url: linkOf(post),
       isAd: isAd(post),
       host: post.host,
       state: post.state,

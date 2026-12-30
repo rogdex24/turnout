@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { listPosts } from "../src/admin/posts.js";
 import { apiResponse } from "../src/admin/server.js";
 import { updateOrganiser } from "../src/catalog/organiser.js";
-import { addPost, canonicalPostUrl } from "../src/ingestion/posts.js";
+import { addPost, canonicalPostUrl, sendPost } from "../src/ingestion/posts.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { item } from "./adminHelpers.js";
 import { memoryDb } from "./helpers.js";
@@ -240,6 +240,55 @@ describe("the host's other posts about an event that was added", () => {
     expect(events(db)).toBe(1);
     expect(await status(db, `/api/posts/${same}/reopen`)).toBe(200);
     expect(await waits(db)).toEqual([same]);
+  });
+
+  test("one that somebody sent on the website stays, and shows what came with it", async () => {
+    const db = memoryDb();
+    const id = await pasted(db);
+    const code = crypto.randomUUID();
+    const answers = { findUs: "The long table", comesAlone: "We say hello" };
+    expect(sendPost(db, { code, url: POST.url, host: POST.host, caption: CAPTION, ...answers }, NOW)).toBe(true);
+    expect(await status(db, `/api/posts/${id}/approve`, EVENT)).toBeLessThan(300);
+    const { waiting } = await list(db);
+    expect(waiting).toMatchObject([{ url: `https://www.instagram.com/p/Abc_1-x/`, sent: answers }]);
+    // The code opens the sender's private page, and what the operator copies from the card can end up public.
+    expect(JSON.stringify(waiting)).not.toContain(code);
+  });
+
+  test("a sent post starts its link from the sender's own, and never from a guessed account", async () => {
+    const db = memoryDb();
+    const linkFor = async (url: string, host: string, caption = CAPTION) => {
+      const code = crypto.randomUUID();
+      sendPost(db, { code, url, host, caption, findUs: null, comesAlone: null }, NOW);
+      const answer = await list(db);
+      expect(JSON.stringify(answer)).not.toContain(code);
+      const post = answer.waiting[0]!; // it was just sent
+      expect(await status(db, `/api/posts/${post.id}/reject`)).toBeLessThan(300);
+      expect(JSON.stringify(await list(db))).not.toContain(code);
+      return post.link;
+    };
+    const page = "https://tickets.example.com/clay";
+    expect(await linkFor(page, "Quiet Clay")).toBe(page);
+    expect(await linkFor(page, "@quiet.clay", `${CAPTION}\nBook: https://tickets.example.com/words`)).toBe(
+      "https://tickets.example.com/words",
+    );
+    expect(await linkFor("https://www.instagram.com/quiet.clay/", "Clay")).toBe("https://www.instagram.com/quiet.clay/");
+    expect(await linkFor(POST.url, "Clay")).toBe("");
+    expect(await linkFor("https://www.instagram.com/share/p/Abc/", "Clay")).toBe("");
+    expect(await linkFor(POST.url, "@quiet.clay")).toBe("https://www.instagram.com/quiet.clay/");
+    expect(await linkFor(POST.url, "instagram.com/quiet.clay")).toBe("https://www.instagram.com/quiet.clay/");
+  });
+
+  test("a sent link to an ad is not an ad, so a host turned down in ads cannot hide it", async () => {
+    const db = memoryDb();
+    db.query(
+      "INSERT INTO ad_host (page_id, name, instagram, ad_url, words, found_at, rejected_at) VALUES ('1', 'Quiet Clay', NULL, 'https://example.com/', '', ?1, ?1)",
+    ).run(NOW.toISOString());
+    const words = "Clay evening\n📅 Tomorrow, 5 PM\n📍 Moss Room\nLink: https://tickets.example.com/clay";
+    const ad = "https://www.facebook.com/ads/library/?id=123";
+    sendPost(db, { code: crypto.randomUUID(), url: ad, host: "Quiet Clay", caption: words, findUs: null, comesAlone: null }, NOW);
+    const { waiting } = await list(db);
+    expect(waiting).toMatchObject([{ url: ad, isAd: false, caption: words, dates: [{ day: "2026-12-29" }] }]);
   });
 
   test("one that says anything else stays", async () => {

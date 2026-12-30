@@ -24,7 +24,7 @@ function briefly(app: AppContext, write: () => void): void {
 }
 
 /** Whether a person's browser made this request: it names itself, is not a known bot, and is not loading a page ahead of a click. */
-function isPerson(request: Request): boolean {
+export function isPerson(request: Request): boolean {
   const userAgent = request.headers.get("user-agent");
   if (!userAgent || isbot(userAgent)) return false;
   return !["sec-purpose", "purpose"].some((name) => request.headers.get(name)?.toLowerCase().includes("prefetch"));
@@ -39,7 +39,7 @@ export function isVisit(request: Request): boolean {
   return request.method === "GET" && is("sec-fetch-mode", "navigate") && is("sec-fetch-dest", "document") && isPerson(request);
 }
 
-const visitorIp = (app: AppContext, request: Request, peerIp: string | null): string =>
+export const visitorIp = (app: AppContext, request: Request, peerIp: string | null): string =>
   clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies);
 
 /** Counting that fails is a wrong number nobody sees, so it goes to the log and to the operator (once an hour). */
@@ -52,7 +52,7 @@ function reportFailure(app: AppContext, method: string, route: string, error: un
 }
 
 /** The address the daily limit counts by. One IPv6 customer has a whole /64 to pick addresses from, so that is one. */
-function limitAddress(ip: string): string {
+export function limitAddress(ip: string): string {
   if (!ip.includes(":") || ip.includes(".")) return ip;
   const [head, tail] = ip.split("::").map((side) => side.split(":").filter(Boolean)) as [string[], string[]?];
   const groups = tail === undefined ? head : [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail];
@@ -92,7 +92,7 @@ export function countSiteView(app: AppContext, request: Request, peerIp: string 
 }
 
 /** Whether our own page sent this. A browser too old for `Sec-Fetch-Site` still sends `Origin` on a POST. */
-function sameOrigin(request: Request): boolean {
+export function sameOrigin(request: Request): boolean {
   const site = request.headers.get("sec-fetch-site");
   if (site !== null) return site === "same-origin";
   const origin = request.headers.get("origin");

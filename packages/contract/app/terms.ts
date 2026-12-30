@@ -3,7 +3,7 @@
  * the site's `/terms` page and `docs/product/terms.md`, which `test/termsPage.test.ts` keeps in step. Change the text and the version
  * together. Unlike the privacy notice, a new version does not ask for a new agreement; the app and the site show the new text.
  */
-export const TERMS_VERSION = "2026-12-13";
+export const TERMS_VERSION = "2026-12-30";
 
 export interface TermsSection {
   readonly heading: string;
@@ -64,6 +64,7 @@ export const TERMS_SECTIONS: readonly TermsSection[] = [
     heading: "Other people's content",
     paragraphs: [
       "Event posters, names and descriptions belong to their hosts. Reels are shown through Instagram's own embed and belong to the people who posted them. If you think something on Turnout uses your content without permission, write to the grievance officer and we will look at it.",
+      "If you send us an event, you confirm that you run it or that the host asked you to, and you let us show its details. We may shorten it, decline it or take it down.",
     ],
   },
   {
