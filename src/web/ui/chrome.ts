@@ -32,10 +32,10 @@ export function chromeCss(): string {
   height: var(--pill-height); padding: 0 var(--pill-padding); display: inline-flex; align-items: center; gap: var(--spacing-2);
   font: var(--weight-control) var(--font-control); text-decoration: none; box-shadow: var(--e1); cursor: pointer; white-space: nowrap;
   transition: background-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out); }
-@media ${HOVER} { .pill:hover:not(.on):not([aria-current="true"]):not(:disabled) { background: ${hoverTint}; } }
-.pill:active:not(.on):not([aria-current="true"]) { background: ${pressTint}; }
+@media ${HOVER} { .pill:hover:not(.on):not([aria-current]):not(:disabled) { background: ${hoverTint}; } }
+.pill:active:not(.on):not([aria-current]) { background: ${pressTint}; }
 .pill:disabled { opacity: .5; cursor: default; }
-.pill.on, .pill[aria-current="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.pill.on, .pill[aria-current] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 .pill[hidden], .theme-toggle svg[hidden] { display: none; }
 /* A 36 px control gets a 44 px touch area (DESIGN.md, Components: hit-area). */
 /* The pill has a 1 px border and the pseudo-element is placed inside it, so reach one pixel further each way. */

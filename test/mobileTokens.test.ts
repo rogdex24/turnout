@@ -52,7 +52,7 @@ describe("generated files", () => {
 
   test("the /map CSS carries no app token", () => {
     const css = designTokensCss();
-    expect(css).not.toMatch(/app-|--font-display|--font-title-large/);
+    expect(css).not.toMatch(/app-|--font-display-|--font-title-large/);
   });
 
   test("the app has no red: no app component uses the danger roles", () => {

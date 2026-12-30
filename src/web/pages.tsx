@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { type GettingHome, gettingHome } from "@turnout/contract/gettingHome";
 import { HOST_POST_PATH, type HostPostView } from "@turnout/contract/hostPost";
-import { AREAS } from "../catalog/area.js";
-import { CATEGORIES } from "../catalog/category.js";
+import type { ReactNode } from "react";
+import { AREAS, areaLabel } from "../catalog/area.js";
+import { CATEGORIES, categoryLabel } from "../catalog/category.js";
 import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
-import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
+import { DAY_MS, formatIstDay, istCalendarDate, startOfDayIst, toIstOffset } from "../utils/time.js";
 import { photoUrl } from "./api.js";
 import { TAKEDOWN_EMAIL } from "./config.js";
 import { currentEditions, loadEdition } from "./editions.js";
@@ -16,6 +17,7 @@ import { readTickets } from "./price.js";
 import {
   ALL_DAYS,
   collapseRuns,
+  emptyFilters,
   facetCounts,
   loadCalledOffEvent,
   loadEligibleEvent,
@@ -23,18 +25,20 @@ import {
   loadPublicOrganiser,
   queryListingEvents,
   readFilters,
+  stillToCome,
 } from "./queries.js";
 import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Invite } from "./site/Invite.js";
-import { Listing } from "./site/Listing.js";
+import { Listing, type NextList } from "./site/Listing.js";
 import { ListYourEvent, SentEvent } from "./site/ListYourEvent.js";
-import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js";
+import { editionName, editionSummary, NoPicks, PicksBand, PicksPage } from "./site/Picks.js";
 import { PlacePage, PlacesPage } from "./site/Places.js";
 import type { GrievanceBlock } from "./site/Privacy.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
+import type { EventCard, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
+import { listingHref, quickDates, quickDatesOf } from "./viewLinks.js";
 
 /** A chat shows about 80 characters under a link, so a longer line ends after a whole word. */
 const shareLine = (text: string): string => (text.length <= 80 ? text : `${text.slice(0, 80).replace(/[\s·]+\S*$/, "")}…`);
@@ -43,10 +47,29 @@ export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
 }
 
+/** The filters in a listing's address. The form has a To of its own, so one before From is a To that was forgotten: From's one day is meant. */
+function readForm(url: URL): ListingFilters {
+  const read = new URL(url);
+  const from = read.searchParams.get("from");
+  const to = read.searchParams.get("to");
+  if (from && to && to < from) read.searchParams.set("to", from);
+  return readFilters(read);
+}
+
+/** The days the reader chose, in words, or null while the list covers its own. Without an end it runs as many days as the page does. */
+function chosenDays({ from, to }: ListingFilters, now: Date, days: "seven" | "30"): string | null {
+  if (to) return "on the days you chose";
+  return from && from > istCalendarDate(now) ? `for ${days} days from ${formatIstDay(startOfDayIst(from))}` : null;
+}
+
 export function listingPage(db: Database, url: URL, now: NowFn): Response {
-  const filters = readFilters(url);
-  const rows = queryListingEvents(db, filters, now, 200, 7);
-  return htmlResponse(renderListing(rows, filters, facetCounts(db, filters, now, 7), now));
+  const filters = readForm(url);
+  const [current] = currentEditions(db, now);
+  return listingResponse(db, filters, now, 7, {
+    heading: "What’s on",
+    lede: `Hyderabad events ${chosenDays(filters, now(), "seven") ?? "for the next seven days"}.`,
+    picks: current ? <PicksBand page={current} /> : undefined,
+  });
 }
 
 interface ProgrammaticRoute {
@@ -60,6 +83,12 @@ interface ProgrammaticRoute {
   lede: string;
 }
 
+const WEEK = "In the next seven days.";
+const WEEKEND = "Friday to Sunday, across the city.";
+/** The last area and the last kind are both "other", which is no name for a page. */
+const inArea = (area: string): string => (area === "other" ? "elsewhere in Hyderabad" : `in ${areaLabel(area)}`);
+const kindWords = (category: string): string => (category === "other" ? "Other events" : categoryLabel(category));
+
 export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
   const areaSet = new Set<string>(AREAS as unknown as string[]);
   const catSet = new Set<string>(CATEGORIES as unknown as string[]);
@@ -72,7 +101,7 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       weekend: true,
       dayMode: null,
       title: "This weekend in Hyderabad",
-      lede: "Friday–Sunday events across the city.",
+      lede: WEEKEND,
     };
   }
   if (path === "/today") {
@@ -83,7 +112,7 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       weekend: false,
       dayMode: "today",
       title: "Today in Hyderabad",
-      lede: "Events starting today (Asia/Kolkata).",
+      lede: "Everything still to come today.",
     };
   }
   if (path === "/tonight") {
@@ -94,7 +123,7 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       weekend: false,
       dayMode: "tonight",
       title: "Tonight in Hyderabad",
-      lede: "Events from 5pm IST through end of day.",
+      lede: "From 5 pm tonight.",
     };
   }
   if (path === "/free") {
@@ -105,7 +134,7 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       weekend: false,
       dayMode: null,
       title: "Free events in Hyderabad",
-      lede: "No-ticket / free listings for the next seven days.",
+      lede: "Free to join, in the next seven days.",
     };
   }
 
@@ -118,8 +147,8 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       free: false,
       weekend: true,
       dayMode: null,
-      title: `This weekend in ${area}`,
-      lede: `Friday–Sunday events in ${area}.`,
+      title: `This weekend ${inArea(area)}`,
+      lede: WEEKEND,
     };
   }
   m = path.match(/^\/(?:in|hyderabad)\/([^/]+)$/);
@@ -131,8 +160,8 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       free: false,
       weekend: false,
       dayMode: null,
-      title: `Events in ${area}`,
-      lede: `Upcoming events in ${area} for the next seven days.`,
+      title: `Events ${inArea(area)}`,
+      lede: WEEK,
     };
   }
   m = path.match(/^\/c\/([^/]+)\/this-weekend$/);
@@ -144,8 +173,8 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       free: false,
       weekend: true,
       dayMode: null,
-      title: `${category} this weekend`,
-      lede: `Friday–Sunday ${category} in Hyderabad.`,
+      title: `${kindWords(category)} this weekend`,
+      lede: WEEKEND,
     };
   }
   m = path.match(/^\/c\/([^/]+)$/);
@@ -157,8 +186,8 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       free: false,
       weekend: false,
       dayMode: null,
-      title: `${category} in Hyderabad`,
-      lede: `${category} events for the next seven days.`,
+      title: `${kindWords(category)} in Hyderabad`,
+      lede: WEEK,
     };
   }
   m = path.match(/^\/(?:in|hyderabad)\/([^/]+)\/c\/([^/]+)$/);
@@ -171,38 +200,33 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       free: false,
       weekend: false,
       dayMode: null,
-      title: `${category} in ${area}`,
-      lede: `${category} events in ${area} for the next seven days.`,
+      title: `${kindWords(category)} ${inArea(area)}`,
+      lede: WEEK,
     };
   }
   return null;
 }
 
 export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog: ProgrammaticRoute): Response {
-  const filters = readFilters(url);
+  const filters = readForm(url);
+  // The form on Tonight comes back here to keep the evening. With days filled in, those are what the reader asks for.
+  if (prog.dayMode === "tonight" && (filters.from || filters.to)) return listingPage(db, url, now);
   filters.area = prog.area ?? filters.area;
   filters.category = prog.category ?? filters.category;
   if (prog.free) filters.free = true;
   let defaultDays = 7;
-  if (prog.weekend) {
-    const { from, to } = weekendRangeIst(now());
-    filters.from = from;
-    filters.to = to;
-    defaultDays = 0;
-  } else if (prog.dayMode === "today") {
-    const day = istCalendarDate(now());
-    filters.from = day;
-    filters.to = day;
-    defaultDays = 0;
-  } else if (prog.dayMode === "tonight") {
-    const { fromIso, toIso } = tonightBoundsIst(now());
-    filters.fromIso = fromIso;
-    filters.toIso = toIso;
+  const quick = prog.weekend ? "weekend" : prog.dayMode;
+  if (quick) {
+    Object.assign(filters, quickDates(quick, now()));
     defaultDays = 0;
   }
-  const rows = queryListingEvents(db, filters, now, 200, defaultDays);
-  if (rows.length === 0) return htmlResponse(notFoundPage(), 404);
-  return htmlResponse(renderListing(rows, filters, facetCounts(db, filters, now, defaultDays), now, prog.title, prog.lede));
+  let lede: string | null = prog.lede;
+  if (prog.weekend && filters.area) lede = "Friday to Sunday.";
+  const chosen = quick ? null : chosenDays(filters, now(), "seven");
+  if (chosen) lede = `Events ${chosen}.`;
+  // The pages of a kind or an area are for a search, and one with nothing on it is not there. The rest are in the row of quick choices.
+  const missing = prog.area !== null || prog.category !== null;
+  return listingResponse(db, filters, now, defaultDays, { heading: prog.title, lede, whenEmpty: missing ? "missing" : "noindex" });
 }
 
 /** Past the end its source gave, or a day past the start of one with no end, since some run late into the night. */
@@ -385,27 +409,73 @@ export function venuePage(db: Database, url: URL, now: NowFn, slug: string): Res
   const nameKey = slug.replace(/-/g, " ");
   const venue = db.prepare("SELECT id, name FROM venue WHERE name_key = ?").get(nameKey) as { id: string; name: string } | null | undefined;
   if (!venue) return htmlResponse(notFoundPage(), 404);
-  const filters = readFilters(url);
+  const filters = readForm(url);
   filters.venueId = venue.id;
-  const rows = queryListingEvents(db, filters, now, 200, 30);
-  if (rows.length === 0) return htmlResponse(notFoundPage(), 404);
-  return htmlResponse(
-    renderListing(rows, filters, facetCounts(db, filters, now, 30), now, `Events at ${venue.name}`, `Upcoming events at ${venue.name}.`),
-  );
+  const at = `/v/${encodeURIComponent(slug)}`;
+  const chosen = chosenDays(filters, now(), "30");
+  return listingResponse(db, filters, now, 30, {
+    heading: `Events at ${venue.name}`,
+    lede: chosen ? `Events ${chosen}.` : "In the next 30 days.",
+    at,
+    // Its own form can ask for something it does not have, and that is an answer, not a missing page.
+    whenEmpty: listingHref(filters, now(), at) === at ? "missing" : "noindex",
+  });
 }
 
-function renderListing(
-  rows: EventCard[],
+/** The nearest list that has something in it, for a page whose own days have nothing. */
+function nextList(db: Database, filters: ListingFilters, now: NowFn): NextList | null {
+  const own = quickDatesOf(filters, now());
+  for (const [choice, label] of [
+    ["weekend", "this weekend"],
+    ["week", "the next 7 days"],
+  ] as const) {
+    const other = { ...emptyFilters(), ...quickDates(choice, now()) };
+    if (choice !== own && queryListingEvents(db, stillToCome(other, now()), now, 1, 0).length > 0)
+      return { label, href: listingHref(other, now()) };
+  }
+  return null;
+}
+
+/** The most events one page lists. */
+const LISTING_ROWS = 200;
+
+interface ListingPage {
+  heading: string;
+  lede: string | null;
+  at?: string;
+  picks?: ReactNode;
+  /** What a page with no events is: not there, or there and kept out of search results. Unset, a page like any other. */
+  whenEmpty?: "missing" | "noindex";
+}
+
+function listingResponse(
+  db: Database,
   filters: ListingFilters,
-  facets: FacetCounts,
   now: NowFn,
-  heading = "What’s on",
-  lede = "Hyderabad events for the next seven days.",
-): string {
-  return renderDocument({
-    title: heading,
-    children: <Listing entries={collapseRuns(rows, now())} filters={filters} facets={facets} now={now()} heading={heading} lede={lede} />,
-  });
+  defaultDays: number,
+  { whenEmpty, ...page }: ListingPage,
+): Response {
+  const ahead = stillToCome(filters, now());
+  const rows = queryListingEvents(db, ahead, now, LISTING_ROWS, defaultDays);
+  const empty = rows.length === 0;
+  if (empty && whenEmpty === "missing") return htmlResponse(notFoundPage(), 404);
+  return htmlResponse(
+    renderDocument({
+      title: page.heading,
+      noindex: empty && whenEmpty === "noindex",
+      children: (
+        <Listing
+          {...page}
+          entries={collapseRuns(rows, now())}
+          capped={rows.length === LISTING_ROWS}
+          filters={filters}
+          facets={facetCounts(db, ahead, now, defaultDays)}
+          now={now()}
+          next={empty ? nextList(db, filters, now) : null}
+        />
+      ),
+    }),
+  );
 }
 
 function renderDetail(

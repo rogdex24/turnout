@@ -403,6 +403,9 @@ components:
   event-thumbnail:
     rounded: "{rounded.tile}"
     size: 56px
+  event-picture:
+    rounded: "{rounded.sm}"
+    size: 88px
   organiser-avatar:
     rounded: "{rounded.full}"
     size: 40px
@@ -665,6 +668,7 @@ Times, prices, distances, counts and badges use tabular figures
 
 | Token | Use |
 |---|---|
+| display 28/34/600 | the heading of a listing page, with -0.01em between letters. The app's own style, shared |
 | heading 20/26/600 | venue name in the card |
 | title 18/24/600 | event title in an expanded row |
 | body 16/24/400 | sheet and card body; search input (16 px stops iOS zoom on focus) |
@@ -986,6 +990,34 @@ Getting home) and a `link` "Metro timings" to the metro's page. No picture. It s
 **What the evening is like** (event page `/e/<id>` and host page `/o/<slug>`): rows of the facts list after Skill level, "Food", "Drinks" and
 "Taking part", in the app's own words (Mobile app, What the evening is like). The event page also has "How to find them", first of the
 newcomer rows, until the event is over. Only what the host has answered shows.
+
+**Listing** (`/`, `/today`, `/tonight`, `/this-weekend`, `/free`, and the pages of an area, a kind and a venue): it opens on events, never on a
+form. No script. From the top: the header, the heading in `display`, one `lede` line, the row of quick choices, the picks band, what is on in
+words, then the days. On a phone the first event is on the first screen.
+- Quick choices: Today, Tonight, This weekend, Next 7 days and Free, as `pill` links in one row, with `spacing.3` at their sides so that all of them and Filters fit on a wide screen. On a phone the row scrolls sideways by itself,
+  its last pill in sight fades out over `spacing.6`, and the one that is on is in sight where the browser knows `scroll-initial-target`.
+  The one that is on carries `aria-current="page"`. Choosing one keeps the filters.
+- Filters is the last control of the row, a `<details>` whose summary is a pill: "Filters", or "Filters (2)". It is closed on every page load. Open, the
+  form stands under the whole row and pushes the list down, in equal columns at least 144 px wide: two on a phone, three on a wide screen. In a browser without `::details-content` it has a line of its own.
+  There is no field for the source. An address with one keeps it, and it shows as on.
+- The form comes back to the page it is on where that page is more than its fields say: Tonight, which has no field and leaves From and To empty,
+  and a venue. Days filled in on Tonight win over the evening. A To before From is taken as From's one day.
+- From without To covers as many days as the page does, from that day, and the line under the heading says so ("for seven days from Monday 4 January").
+- Only what is still to come is listed, on every one of these pages. An event of today with no known time stays until the day is over,
+  but not on Tonight, which needs a time.
+- What is on stands above the events: the number of events ("First 200 events" when there are more than a page lists, and then also with no filter on), then each filter in words ("Comedy", "In Madhapur", "Free") as a pill without fill or
+  shadow, with an X. A tap takes that one off. Dates that are a quick choice are not repeated there.
+  Free is, because its chip is how it comes off.
+- Days: "Tonight" or "Today", "Tomorrow", then "Saturday 2 January", in `title`, with the date beside the first two in `meta`. Today is "Tonight"
+  when everything left in it starts from 5 pm. `spacing.6` stands between days and `spacing.2` between cards.
+- A card is a `card` with `spacing.2` of padding and `spacing.4` at the left. The title is `body` at 600 on at most two lines, then the time and the
+  venue on one line, then price, kind and more dates. The day is in the heading. What is not known is left out. The link of the title covers the whole card.
+- The picture (`event-picture`, 88 px, radius 16 - 8 = 8) stands at the right, cropped to fill, over the category's icon at 40 px on placeholder
+  step 2. With no picture, or one that fails, the icon is what shows. One quiet step for all, because a page has up to 200 of them. The
+  first four load at once and the rest as they come near.
+- The picks band is one `card` with the mark in ink, the edition's title and "Picked by hand", and an arrow. Only on `/`, and only while nothing is chosen.
+- Nothing on: one line ("Nothing is listed for tonight.") and one secondary button to the next list that has something ("See this weekend").
+  With filters it is "No events match these filters." and "Clear filters".
 
 **Picks page** (`/picks/<slug>`): a few events someone chose, each with their line. The header, the title in `heading`, the dates and
 "Picked by hand" in `lede`, the intro in body when there is one, then a numbered list. Each pick is the listing `card`: its number and
@@ -1796,6 +1828,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 the listing opens on events: quick choices and Filters in one row, days, a card with a picture, the picks band and what an empty page says (Components, Listing). `display` is now the site's too.
 - 2026-12-30 the site wears the app's look: its neutrals, one orange (`signal`), its mark and one name (Colors, Brand lockup).
 - 2026-12-30 the invite on the web: `/i/<id>` turns a card over with a friend's first name on it, a field for that name joins "Ask someone along", and `turn` joins the motion table (Mobile app, The invite on the web, Sending an event).
 - 2026-12-30 the passport: a stamp for every evening a person said they went to, its moment on the event page and its page (Mobile app, The passport).

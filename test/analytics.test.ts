@@ -36,8 +36,19 @@ test("every page carries the script with a key, and is otherwise the page it is 
   const get = (path: string, analytics?: WebAnalytics) =>
     siteResponse(db, new Request(`http://localhost${path}`), () => new Date(AT), { analytics });
   const script = `<script>${analyticsJs(ON)}</script>`;
-  const pages = ["/", "/in/gachibowli", "/v/phoenix-arena", "/o/dice-club", "/e/e1", "/map", "/privacy", "/terms", "/delete-account"];
-  for (const path of [...pages, "/today", "/v/none", "/o/none", "/e/none", "/none"]) {
+  const pages = [
+    "/",
+    "/today",
+    "/in/gachibowli",
+    "/v/phoenix-arena",
+    "/o/dice-club",
+    "/e/e1",
+    "/map",
+    "/privacy",
+    "/terms",
+    "/delete-account",
+  ];
+  for (const path of [...pages, "/v/none", "/o/none", "/e/none", "/none"]) {
     const plain = get(path);
     expect([path, plain.status]).toEqual([path, pages.includes(path) ? 200 : 404]);
     const without = await plain.text();

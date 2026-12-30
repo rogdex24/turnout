@@ -54,6 +54,7 @@ test("the header is the map's: brand, List / Map and a theme button that cycles 
 
 test("filters round-trip: listing to map and back keeps category, area and free", async ({ page }) => {
   await page.goto("/");
+  await page.locator("summary", { hasText: "Filters" }).click();
   await page.getByLabel("Event type").selectOption("comedy");
   await page.getByLabel("Free only").check();
   await page.getByRole("button", { name: "Apply" }).click();
@@ -77,8 +78,69 @@ test("filters round-trip: listing to map and back keeps category, area and free"
   await page.getByRole("link", { name: "Free", exact: true }).click();
   await page.getByRole("navigation", { name: "View" }).getByRole("link", { name: "List" }).click();
   await expect(page).toHaveURL(/\/\?category=comedy&free=true$/);
+  await page.locator("summary", { hasText: "Filters" }).click();
   await expect(page.getByLabel("Event type")).toHaveValue("comedy");
   await expect(page.getByLabel("Free only")).toBeChecked();
+});
+
+test.describe("the front page on a phone, with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+
+  test("opens on events, and filters are set, read and taken off one at a time", async ({ page }) => {
+    await page.goto("/");
+    const title = (await page.locator(".event h3").first().boundingBox())!;
+    expect(title.y + title.height).toBeLessThan(844);
+    await expect(page.getByLabel("Event type")).toBeHidden();
+    // Filters stands at the end of the row of quick choices, and opens under it.
+    const summary = page.locator("summary", { hasText: "Filters" });
+    const row = (await page.getByRole("link", { name: "Today", exact: true }).boundingBox())!;
+    const before = (await summary.boundingBox())!;
+    expect(before.y).toBe(row.y);
+    await summary.click();
+    expect(await summary.boundingBox()).toEqual(before);
+
+    await page.getByLabel("Event type").selectOption("comedy");
+    await page.getByLabel("Free only").check();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(summary).toHaveText("Filters (2)");
+    await expect(page.getByLabel("Event type")).toBeHidden();
+    await expect(page.locator(".on .meta")).toHaveText(/^\d+ events?$/);
+    await page.getByRole("link", { name: "Remove Free" }).click();
+    await expect(page).toHaveURL(/\/\?category=comedy$/);
+    await expect(summary).toHaveText("Filters (1)");
+    await expect(page.getByRole("link", { name: "Remove Comedy" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Remove Free" })).toHaveCount(0);
+  });
+
+  test("Tonight stays Tonight when a filter is applied", async ({ page }) => {
+    await page.goto("/tonight");
+    await page.locator("summary", { hasText: "Filters" }).click();
+    await page.getByLabel("Free only").check();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page).toHaveURL(/\/tonight\?.*free=true/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tonight in Hyderabad");
+    await expect(page.locator('.quick [aria-current="page"]')).toHaveText(["Tonight", "Free"]);
+  });
+
+  test("a tap anywhere on a card opens the event", async ({ page }) => {
+    await page.goto("/");
+    const picture = (await page.locator(".event .picture").first().boundingBox())!;
+    await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height / 2);
+    await expect(page).toHaveURL(/\/e\//);
+  });
+
+  test("the choice that is on is in sight, and the page does not scroll sideways at 320", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const path of ["/", "/this-weekend", "/free", "/?category=comedy&area=other&free=true&max_price=500&source=communitie"]) {
+      await page.goto(path);
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect([path, await overflow()]).toEqual([path, 0]);
+      await page.locator("summary", { hasText: "Filters" }).click();
+      expect([path, await overflow()]).toEqual([path, 0]);
+    }
+    await page.goto("/free");
+    await expect(page.locator('.quick [aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  });
 });
 
 test("the event page offers the source, the calendar and the map, and the map opens on that event", async ({ page }) => {
@@ -93,8 +155,10 @@ test("the event page offers the source, the calendar and the map, and the map op
 
 test("every control on the listing has a visible focus ring", async ({ page }) => {
   await page.goto("/");
+  await page.locator("summary", { hasText: "Filters" }).click();
+  await page.locator("h1").click(); // back to the top of the page
   const seen = new Set<string>();
-  for (let i = 0; i < 24; i += 1) {
+  for (let i = 0; i < 32; i += 1) {
     await page.keyboard.press("Tab");
     const r = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
@@ -111,7 +175,11 @@ test("every control on the listing has a visible focus ring", async ({ page }) =
     seen.add(r.name);
     expect(r, `focus ring on ${r.name}`).toMatchObject({ style: "solid", width: 2 });
   }
-  expect(seen.size).toBeGreaterThan(8);
+  for (const name of ["A Today", "A Free", "SUMMARY Filters", "SELECT category", "BUTTON Apply", "A Jazz night"])
+    expect(
+      [...seen].some((one) => one.startsWith(name)),
+      `${name} in ${[...seen].join(", ")}`,
+    ).toBe(true);
 });
 
 test("listing times are tabular (S8 item 11)", async ({ page }) => {
@@ -181,6 +249,7 @@ for (const colorScheme of ["light", "dark"] as const)
 
     test("a primary button changes under the mouse", async ({ page }) => {
       await page.goto("/");
+      await page.locator("summary", { hasText: "Filters" }).click();
       const apply = page.getByRole("button", { name: "Apply" });
       const rest = await token(page, "primary");
       await expect(apply).toHaveCSS("background-color", rest);
