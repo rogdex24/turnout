@@ -1058,7 +1058,8 @@ listing rows and the event page) draws it through the one `CategoryIcon` compone
 Measured on a full sync (2026-10-10): adapters keep image URLs for 4 of 8 sources:
 BookMyShow `bannerUrl`, Communitie `portraitImageUrl` / `landscapeImageUrl` /
 `previewImageUrl`, District `imageUrl` (vertical cover), MeraEvents `coverImageUrl`.
-AllEvents, Luma, Townscript and Growezy keep none. Organiser names: only Communitie
+AllEvents, Luma, Townscript and Growezy keep none. Since December 2026 AllEvents and Lamakaan
+keep theirs too; a third of Lamakaan's events have none. Organiser names: only Communitie
 `hostName`, on 5 of 54 events. Ratings: none from any source.
 
 Event images:

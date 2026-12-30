@@ -10,14 +10,15 @@ import type { NowFn } from "../types.js";
 import type { MapCollection, MapFeature, Trust } from "./types.js";
 
 /** What "View on" names. An event added by hand has no site behind it, so it names the app its link opens. */
-function sourceName(row: Pick<Row, "source" | "sourceUrl">): string {
+function sourceName(row: Pick<Row, "linkSource" | "sourceUrl">): string {
   const app = hostApp(row.sourceUrl);
-  return app === null ? row.source : HOST_APP_NAMES[app];
+  return app === null ? row.linkSource : HOST_APP_NAMES[app];
 }
 
 interface Row {
   id: string;
   source: string;
+  linkSource: string;
   sourceEventId: string;
   publicId: string;
   title: string;
@@ -56,7 +57,7 @@ export function mapWindow(from: string | null, to: string | null, now: NowFn): {
 export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn): MapCollection {
   const rows = db
     .prepare(
-      `SELECT e.id, e.source, e.source_event_id AS sourceEventId,
+      `SELECT e.id, e.source, e.link_source AS linkSource, e.source_event_id AS sourceEventId,
               e.id AS publicId,
               e.title, e.starts_at AS startsAt, e.time_kind AS timeKind, e.category, e.price_min AS priceMin, e.is_free AS isFree, e.tickets,
               e.booking_url AS sourceUrl, e.image_url AS imageUrl, o.name AS organiser,

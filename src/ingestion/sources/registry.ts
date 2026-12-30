@@ -3,9 +3,10 @@ import { agentSource } from "../agent/agentSource.js";
 import { HARNESSES } from "../agent/harness.js";
 import * as allEvents from "./allEvents.js";
 import * as bookmyshow from "./bookmyshow.js";
-import { type FetchAllOptions, fetchAllEvents as fetchCommunitie, normalizeEvent } from "./communitie.js";
+import { fetchAllEvents as fetchCommunitie, normalizeEvent } from "./communitie.js";
 import * as district from "./district.js";
 import * as growezy from "./growezy.js";
+import * as lamakaan from "./lamakaan.js";
 import * as luma from "./luma.js";
 import * as meraEvents from "./meraEvents.js";
 import type { FetchContext, FetchedItem, SourceAdapter } from "./types.js";
@@ -13,13 +14,13 @@ import type { FetchContext, FetchedItem, SourceAdapter } from "./types.js";
 /** Wraps a source module's (fetchAllEvents, explode) pair as an adapter. */
 function adapter<T extends { id: string }>(
   name: string,
-  fetchAll: (options: FetchAllOptions) => Promise<T[]>,
+  fetchAll: (options: Pick<FetchContext, "fetchImpl" | "sleepMs" | "now">) => Promise<T[]>,
   explode: (raw: T, at: Date) => Occurrence[],
 ): SourceAdapter {
   return {
     name,
     async fetch({ fetchImpl, sleepMs, now }: FetchContext): Promise<FetchedItem[]> {
-      const rawEvents = await fetchAll({ fetchImpl, sleepMs });
+      const rawEvents = await fetchAll({ fetchImpl, sleepMs, now });
       const at = now?.() ?? new Date();
       return rawEvents.map((raw) => ({ id: raw.id, raw, occurrences: explode(raw, at) }));
     },
@@ -43,6 +44,7 @@ export const SOURCE_ADAPTERS: SourceAdapter[] = [
   adapter(meraEvents.SOURCE_NAME, meraEvents.fetchAllEvents, one(meraEvents.toOccurrence)),
   adapter(bookmyshow.SOURCE_NAME, bookmyshow.fetchAllEvents, bookmyshow.toOccurrences),
   adapter(growezy.SOURCE_NAME, growezy.fetchAllEvents, growezy.toOccurrences),
+  adapter(lamakaan.SOURCE_NAME, lamakaan.fetchAllEvents, one(lamakaan.toOccurrence)),
   // Opt-in: run only when named, e.g. --sources agent:grok.
   ...Object.values(HARNESSES).map((harness) => agentSource(harness)),
 ];

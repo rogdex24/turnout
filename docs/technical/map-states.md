@@ -18,7 +18,7 @@ that opens expanded; implies its venue), `state` (preview only).
 | 5 | Cluster | Up to 3 stacked tiles, "+N" badge, caption "N events"; tap zooms in | Same, 44 px hit area | `/map` at default zoom; zoom out |
 | 6 | Approximate venue | No marker on the map; listed in the panel with "~ Gachibowli, exact spot not confirmed" | Same | `?venue=<venue id>` of an approximate venue, or its row in the list |
 | 7 | Expanded event | One row open: 16:9 cover, title, meta, organiser block, "View on <source>", "Add to calendar", "Details" | Same inside the sheet at half or full | `?event=<publicId>`, or tap a row |
-| 8 | With image | Thumbnail (56 px) in the row, cover in the expanded view; vertical posters contained over a blurred copy | Same | An event whose `image_url` is set (AllEvents, BookMyShow, Communitie, District, MeraEvents) |
+| 8 | With image | Thumbnail (56 px) in the row, cover in the expanded view; vertical posters contained over a blurred copy | Same | An event whose `image_url` is set (AllEvents, BookMyShow, Communitie, District, Lamakaan, MeraEvents) |
 | 9 | Without image | Neutral tint from the event id hash with the category glyph at 40% | Same | An event from Luma, Townscript or Growezy; or an image that fails to load |
 | 10 | With organiser | Avatar (initials on a tint), name, trust line "N events this month · on M sources" | Same | An expanded event with a host (`event.organiser_id`) |
 | 11 | Without organiser | The block shows the venue instead, with the trust line for the venue | Same | Any expanded event without a host |

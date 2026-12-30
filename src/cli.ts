@@ -160,7 +160,7 @@ async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
   if (command === undefined || !COMMANDS.includes(command)) {
     console.error(
-      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy] [--run-id <uuid>] [--no-ticker]",
+      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy,lamakaan] [--run-id <uuid>] [--no-ticker]",
     );
     console.error(`       mute list | mute add <${MUTE_FIELDS.join("|")}> <value> [--note <text>] | mute remove <field> <value>`);
     console.error(`       places-import [file, ${PLACES_FILE} when left out]`);
