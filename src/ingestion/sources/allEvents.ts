@@ -6,6 +6,7 @@ import { DAY_MS, IST_OFFSET_MS } from "../../utils/time.js";
 import {
   asRecord,
   cleanTitle,
+  httpsCover,
   isAdvertisement,
   isIstMidnight,
   isSourceUrl,
@@ -123,6 +124,8 @@ export interface AllEventsRawEvent {
   address: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** The poster. Null when the page has none. */
+  imageUrl: string | null;
   /** Raw scraped text, e.g. "Sat, 19 Sep • 06:00 PM"; null when the card had none. */
   startsAtText: string | null;
   /** Raw scraped text: "Free", "INR 499", "INR 1.0k", or null when unknown. */
@@ -140,6 +143,7 @@ interface JsonLdEvent {
   "@type"?: string;
   name?: string;
   url?: string;
+  image?: unknown;
   location?: {
     name?: string;
     address?: { streetAddress?: string };
@@ -186,6 +190,18 @@ function extractFacts(html: string): Map<string, ListFacts> {
     // not JSON any more
   }
   return facts;
+}
+
+/**
+ * The poster's own address. The page links to a resized AVIF copy whose last part is that address in base64. WhatsApp shows no AVIF in
+ * the preview of a link, so we take the JPEG it was made from, and the copy only when that cannot be read.
+ */
+function posterOf(image: unknown): string | null {
+  const copy = httpsCover(image);
+  if (!copy) return null;
+  const encoded = copy.match(/\/([\w-]+)\.avif$/)?.[1] ?? "";
+  const original = httpsCover(Buffer.from(encoded, "base64url").toString());
+  return original && /^https:\/\/[\w-]+\.allevents\.in\/[^\s"'<>]+$/.test(original) ? original : copy;
 }
 
 function idFromUrl(url: string | undefined): string | null {
@@ -236,6 +252,7 @@ export function parseListingPage(html: string): AllEventsRawEvent[] {
       latitude: Number.isFinite(latitude) ? latitude : null,
       longitude: Number.isFinite(longitude) ? longitude : null,
       startsAtText: cardBlock ? extractDateText(cardBlock) : null,
+      imageUrl: posterOf(raw.image),
       priceText: cardBlock ? extractPriceText(cardBlock) : null,
       ...(facts.get(id) ?? NO_FACTS),
     });
@@ -381,6 +398,7 @@ export function toOccurrence(raw: AllEventsRawEvent, now: Date = new Date()): Oc
     priceMin,
     isFree,
     sourceUrl: raw.sourceUrl,
+    imageUrl: raw.imageUrl,
     organiser: raw.organiserName,
   };
 }

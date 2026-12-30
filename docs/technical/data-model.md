@@ -405,6 +405,10 @@ end is stored only when all of these hold. Otherwise it is null.
 in `LABEL_KINDS` is the kind of an event whose title and venue say nothing. Labels
 are not stored in `src_categories` or `src_tags`, so no tag comes from one.
 
+The poster comes from the page's JSON-LD. It links to a resized AVIF copy whose last
+part is the original's address in base64. We store the original, a JPEG, because
+link previews do not show AVIF. When that part cannot be read we store the copy.
+
 ## 7. Pipeline
 
 Stages, in order. Each stage is a pure function over the previous stage's output
