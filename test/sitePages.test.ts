@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import { attachEvent, createSeries, resolveOrganiserId } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
+import { addMuteRule } from "../src/curation/mute.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import { runSync } from "../src/ingestion/sync.js";
@@ -97,7 +99,7 @@ test("the event page offers the source, the calendar and the map, and keeps its 
   expect(html).toContain(`href="/map?event=${id}"`);
   expect(html).toContain(`href="/e/${id}.ics"`);
   expect(html).toContain('<script type="application/ld+json">');
-  expect(html).toContain("<dt>Where</dt><dd>Gachibowli Arena<br/>Gachibowli, Hyderabad</dd>");
+  expect(html).toContain('<p>Sat, 12 Sept, 7:00 PM</p><p>Gachibowli Arena</p><p class="meta">Gachibowli, Hyderabad</p><p>Free');
   db.close();
 });
 
@@ -110,7 +112,7 @@ test("the string templates are gone (S7.2)", () => {
   expect(fs.readFileSync("src/web/brand.ts", "utf8")).not.toContain("brandLockup");
 });
 
-test("the event page's Category line is the category icon from the sprite and the word", async () => {
+test("the kind of event stands beside its price as the category icon from the sprite and the word", async () => {
   const db = memoryDb();
   await runSync({
     db,
@@ -119,7 +121,7 @@ test("the event page's Category line is the category icon from the sprite and th
   const get = async (path: string) => siteResponse(db, new Request(`http://localhost${path}`), NOW).text();
   const id = /\/e\/([^"]+)"/.exec(await get("/"))![1]!;
   expect(await get(`/e/${id}`)).toMatch(
-    /<dd><span class="m-cat"><svg class="i cat-icon"[^>]*aria-hidden="true"[^>]*><use href="\/assets\/icons\/categories\.[0-9a-f]+\.svg#music"><\/use><\/svg>Music<\/span><\/dd>/,
+    /<span class="m-cat"><svg class="i cat-icon"[^>]*aria-hidden="true"[^>]*><use href="\/assets\/icons\/categories\.[0-9a-f]+\.svg#music"><\/use><\/svg>Music<\/span>/,
   );
   db.close();
 });
@@ -229,6 +231,116 @@ describe("what a chat shows for a link", () => {
     expect(await all({ "x-forwarded-proto": "https" })).toEqual(Array(3).fill("https://localhost/e/e1"));
     expect(await all()).toEqual(Array(3).fill("http://localhost/e/e1"));
     expect(await all({ "x-forwarded-proto": "http" })).toEqual(Array(3).fill("http://localhost/e/e1"));
+  });
+
+  describe("the event page", () => {
+    const main = (html: string) => /class="button primary source"[^>]*><span>([^<]*)</.exec(html)?.[1];
+
+    test("the main button says what happens, by the name people know the site by", async () => {
+      const booking = (source: string, url: string) => site({ source, url }).get("/e/e1");
+      for (const [source, url, words] of [
+        ["luma", "https://lu.ma/quiz", "Book on Luma"],
+        ["allevents", "https://allevents.in/quiz", "Book on AllEvents"],
+        ["agent:grok", "https://www.dice.example/quiz", "Book on dice.example"],
+        ["manual", "https://www.dice.example/quiz", "Book on dice.example"],
+        ["manual", "https://forms.gle/abc", "Book on Google Forms"],
+        ["manual", "https://wa.me/message/ABC", "Message the host on WhatsApp"],
+        ["manual", "https://instagram.com/dice", "Message the host on Instagram"],
+      ] as const) {
+        const html = await booking(source, url);
+        expect(main(html)).toBe(words);
+        expect(html).toContain('href="/go/e1" rel="nofollow noopener noreferrer"');
+      }
+      const none = await booking("manual", "");
+      expect(none).not.toMatch(/button primary|\/go\/|Manual/);
+      expect(none).toContain("Add to calendar");
+    });
+
+    test("an event that is over has no Book and no calendar, only a quiet link to where it was listed", async () => {
+      const html = await site({ startsAt: "2026-09-05T13:30:00.000Z", source: "luma" }).get("/e/e1");
+      expect(html).not.toMatch(/class="button|Book on|\.ics/);
+      expect(html).toContain('<a class="link" href="/go/e1" rel="nofollow noopener noreferrer">See where it was listed, on Luma</a>');
+    });
+
+    test("the picture comes with its credit, and without one there is neither", async () => {
+      const html = await site({ imageUrl: PHOTO, source: "luma" }).get("/e/e1");
+      expect(html).toMatch(new RegExp(`<img src="${PHOTO}" alt=""[^>]*referrerPolicy="no-referrer"`));
+      expect(html).toContain("Listing and photo from Luma");
+      expect(await site({ imageUrl: PHOTO, url: "https://wa.me/message/ABC" }).get("/e/e1")).toContain(
+        "Details from the host&#x27;s WhatsApp",
+      );
+      expect(await site({ source: "luma" }).get("/e/e1")).not.toMatch(/<figure|photo from/);
+    });
+
+    test("what is not known is said once or left out", async () => {
+      const html = await site({ organiser: null, timeKind: "date-only" }).get("/e/e1");
+      expect(html).toContain("Price not listed");
+      for (const gone of ["What to expect", "Getting home", "About</h2>", "Tickets</h2>", "eviews", "More from", "Also that"])
+        expect(html).not.toContain(gone);
+    });
+
+    test("a missed last train is in view, and the rest is behind one line", async () => {
+      const { db, get } = site({ endsAt: "2026-09-12T18:45:00.000Z" });
+      db.run("UPDATE venue SET lat = 17.4472, lng = 78.4005, geocode_state = 'manual'");
+      const [seen, folded] = (await get("/e/e1")).split('<div class="facts">')[1]!.split("<details>") as [string, string];
+      expect(seen).toContain("Madhapur metro, Blue Line.");
+      expect(seen).toContain("Count on the metro having stopped by then, and plan a ride home.");
+      expect(folded).toContain("The last trains leave the end stations");
+      expect(folded).toContain("Metro timings");
+    });
+  });
+
+  describe("what else is on, under an event", () => {
+    const day = (date: string, time = "19:00") => new Date(`${date}T${time}:00+05:30`).toISOString();
+    /** The heading and the titles under it. */
+    const more = (html: string) => {
+      const [, heading, rows] = /<h2 id="more"[^>]*>([^<]*)<\/h2>([\s\S]*?)<\/section>/.exec(html) ?? [];
+      return heading && [heading, ...[...rows!.matchAll(/<h3><a href="\/e\/([^"]+)"/g)].map((m) => m[1])];
+    };
+
+    test("the host's next dates, one of each series or run, three at most and none that is over, muted or off", async () => {
+      const { db, get } = site(
+        {},
+        { startsAt: day("2026-09-07") },
+        { startsAt: day("2026-09-20"), title: "Weekly games" },
+        { startsAt: day("2026-09-27"), title: "Weekly games" },
+        { startsAt: day("2026-09-14"), title: "Hidden night" },
+        { startsAt: day("2026-09-15") },
+        { startsAt: day("2026-09-16"), state: "delisted" },
+        { startsAt: day("2026-09-17"), sourceEventId: "run", slotId: "1" },
+        { startsAt: day("2026-09-18"), sourceEventId: "run", slotId: "2" },
+        { startsAt: day("2026-09-30") },
+        { startsAt: day("2026-10-01") },
+        { startsAt: day("2026-09-13"), organiser: "Another Club" },
+      );
+      const organiserId = resolveOrganiserId(db, "Dice Club", AT)!;
+      const seriesId = createSeries(db, { organiserId, title: "Games", ruleText: null, defaultVenueId: null }, AT);
+      for (const id of ["e3", "e4"]) attachEvent(db, id, { organiserId, seriesId, newcomerNote: null }, AT);
+      addMuteRule(db, "title", "hidden night");
+      db.query("UPDATE event SET state = 'cancelled' WHERE id = 'e6'").run();
+      expect(more(await get("/e/e1"))).toEqual(["More from Dice Club", "e8", "e3", "e10"]);
+      // The page of one that is over leads on too.
+      expect(more(await get("/e/e2"))).toEqual(["More from Dice Club", "e1", "e8", "e3"]);
+      expect(more(await get("/e/e11"))).toEqual(["More from Dice Club", "e1", "e8", "e3"]);
+    });
+
+    test("without a host's, that evening's in the same area or of the same kind", async () => {
+      const alone = { organiser: null, area: "gachibowli", category: "comedy" };
+      const { get } = site(
+        alone,
+        { ...alone, area: "madhapur", startsAt: day("2026-09-12", "17:00") },
+        { ...alone, startsAt: day("2026-09-12", "21:00") },
+        { ...alone, area: "madhapur", category: "music" },
+        { ...alone, startsAt: day("2026-09-12", "11:00") },
+        { ...alone, startsAt: day("2026-09-13") },
+        { ...alone, startsAt: day("2026-09-14"), area: "other", category: "other" },
+        { ...alone, startsAt: day("2026-09-14"), area: "other", category: "other" },
+      );
+      expect(more(await get("/e/e1"))).toEqual(["Also that evening", "e3", "e2"]);
+      expect(more(await get("/e/e5"))).toEqual(["Also that day", "e1", "e3", "e2"]);
+      // "Other" is nothing two events have in common.
+      expect(more(await get("/e/e7"))).toBeUndefined();
+    });
   });
 
   describe("an invite, /i/<id>", () => {

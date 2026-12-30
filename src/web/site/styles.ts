@@ -13,8 +13,8 @@ body.site { margin: 0; background: var(--bg); color: var(--ink); font: var(--wei
 .page { max-width: calc(var(--spacing-8) * 20); margin: 0 auto; padding: 0 var(--spacing-4); }
 .site-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-2); padding: var(--spacing-3) 0 var(--spacing-4); }
 .site-head .grow { flex: 1; }
-h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0 var(--spacing-1); text-wrap: balance; }
-.front h1 { font: var(--weight-display) var(--font-display); letter-spacing: -.01em; }
+h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0 var(--spacing-1); text-wrap: balance; overflow-wrap: anywhere; }
+.front h1, .headline { font: var(--weight-display) var(--font-display); letter-spacing: -.01em; }
 .lede { margin: 0 0 var(--spacing-4); color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); }
 .filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--spacing-8) * 4.5), 1fr)); align-items: end; gap: var(--spacing-3) var(--spacing-4); margin: 0 0 var(--spacing-3); padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
 .filters label { display: grid; min-width: 0; gap: var(--spacing-1); font: var(--weight-meta) var(--font-meta); color: var(--muted-foreground); }
@@ -59,7 +59,7 @@ h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0
 .picture { position: relative; align-self: center; display: grid; place-items: center; overflow: hidden; width: var(--event-picture-size); height: var(--event-picture-size); border-radius: var(--rounded-sm); background: var(--ph-2); }
 .picture .i { opacity: .85; }
 /* Sized by its limits and not by a width: a picture that fails then leaves no broken mark over the icon, with no script to take it away. */
-.picture img { position: absolute; inset: 0; min-width: 100%; max-width: 100%; min-height: 100%; max-height: 100%; object-fit: cover; }
+.picture img, .cover img { position: absolute; inset: 0; min-width: 100%; max-width: 100%; min-height: 100%; max-height: 100%; object-fit: cover; }
 .nothing { display: grid; justify-items: start; gap: var(--spacing-4); padding: var(--spacing-4) 0; }
 .nothing p { margin: 0; }
 .listing { display: grid; gap: var(--spacing-2); padding-bottom: var(--spacing-4); }
@@ -81,12 +81,35 @@ h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0
 .pick-number { color: var(--muted-foreground); font-weight: var(--weight-control); }
 .empty { color: var(--muted-foreground); }
 .back { margin: 0 0 var(--spacing-2); }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--spacing-2) var(--spacing-4); margin: var(--spacing-4) 0; padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--spacing-2) var(--spacing-4); }
+dl, .facts { margin: var(--spacing-4) 0; padding: var(--spacing-4); background: var(--surface); border-radius: var(--rounded-card); box-shadow: var(--e1), 0 0 0 1px var(--line); }
 dt { color: var(--muted-foreground); font: var(--weight-meta) var(--font-meta); padding-top: var(--spacing-1); }
 dd { margin: 0; font-variant-numeric: tabular-nums; }
-dd ul.tickets { display: grid; gap: var(--spacing-1); margin: var(--spacing-1) 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
 dd p { margin: 0 0 var(--spacing-1); max-width: 65ch; }
-.description { white-space: pre-line; max-width: 65ch; }
+.description { white-space: pre-line; max-width: 65ch; overflow-wrap: anywhere; }
+.cover { margin: 0 0 var(--spacing-4); }
+.cover div { position: relative; overflow: hidden; width: 100%; aspect-ratio: 3 / 2; margin-bottom: var(--spacing-1); border-radius: var(--rounded-card); background: var(--ph-2); }
+/* A laptop is wide and low: at its full height the picture would push the button out of the first screen. */
+@media (min-width: ${LAYOUT.phoneBelow}px) { .cover div { max-height: 40vh; } }
+.essentials { display: grid; gap: var(--spacing-1); margin: var(--spacing-3) 0 var(--spacing-4); overflow-wrap: anywhere; }
+.essentials p { margin: 0; font-variant-numeric: tabular-nums; }
+/* On the baseline of the price beside it, which is larger. */
+.essentials .m-cat { display: inline; }
+.essentials .cat-icon { display: inline-block; margin-right: var(--spacing-1); vertical-align: text-bottom; }
+.essentials > p:not(.meta) { font: var(--weight-title) var(--font-title); }
+.way { min-width: 0; }
+.way .button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tickets { display: grid; gap: var(--spacing-2); list-style: none; }
+.tickets li { display: flex; justify-content: space-between; gap: var(--spacing-4); font-variant-numeric: tabular-nums; }
+.tickets span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.tickets span:last-child { flex: none; font-weight: var(--weight-control); }
+.section-heading + :is(dl, .facts, .description) { margin-top: 0; }
+.facts p { margin: 0; max-width: 65ch; }
+.facts p + p { margin-top: var(--spacing-2); }
+.facts details, .facts > .link { margin-bottom: calc(var(--spacing-3) * -1); }
+.facts summary { cursor: pointer; list-style: none; }
+.facts summary::-webkit-details-marker { display: none; }
+.facts [open] summary .i { transform: scaleY(-1); }
 .section-heading { margin: var(--spacing-6) 0 var(--spacing-2); font: var(--weight-title) var(--font-body); }
 .card .lede { margin: var(--spacing-1) 0 0; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--spacing-2); align-items: center; margin: var(--spacing-4) 0; }
@@ -129,6 +152,17 @@ dl.sent { grid-template-columns: 1fr; gap: var(--spacing-4); overflow-wrap: anyw
 @media (max-width: ${LAYOUT.phoneBelow - 1}px) {
   /* The last pill in sight fades out, so the row reads as one that goes on. */
   @supports selector(::details-content) { .quick { padding-right: var(--spacing-6); mask-image: linear-gradient(to left, transparent, black var(--spacing-6)); } } }
+/* Once the main button has left the top of a phone's screen, the same link stands at the foot. Its place in the page stays, so nothing moves. */
+@media (max-width: ${LAYOUT.phoneBelow - 1}px) {
+  .way { flex: 1 0 100%; }
+  .way .button { width: 100%; }
+  .going > .button { flex: 1; padding: 0 var(--spacing-2); white-space: nowrap; }
+  @supports (animation-timeline: view()) {
+  .docks { height: var(--button-primary-height); view-timeline: --way; }
+  .docks > div { animation: dock step-end both; animation-timeline: --way; animation-range: exit 0% exit 100%; }
+  html:has(.docks) { scroll-padding-bottom: calc(var(--button-primary-height) + var(--spacing-8)); }
+  .site:has(.docks) .foot { padding-bottom: calc(var(--button-primary-height) + var(--spacing-8) + var(--spacing-6)); } } }
+@keyframes dock { to { position: fixed; z-index: 2; right: 0; bottom: 0; left: 0; padding: var(--spacing-3) var(--spacing-4); background: var(--bg); box-shadow: 0 0 0 1px var(--line); } }
 @media (prefers-reduced-motion: reduce) { .card, .pill, .button, .view-switch a { transition: none; } }
 `;
 }

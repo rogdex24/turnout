@@ -3,6 +3,14 @@
 import { LAYOUT } from "../layout.js";
 import type { MapEvent, Trust } from "../types.js";
 
+/** A source as people write it. An address such as "tickets.example.in" stays as it is. */
+export function siteName(source: string): string {
+  if (source.includes(".")) return source;
+  return SITE_NAMES[source] ?? source.charAt(0).toUpperCase() + source.slice(1);
+}
+
+const SITE_NAMES: Readonly<Record<string, string>> = { allevents: "AllEvents", meraevents: "MeraEvents" };
+
 export function humanize(slug: string): string {
   return slug.replace(/[-_]/g, " ").replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }

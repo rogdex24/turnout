@@ -310,9 +310,10 @@ describe("what the public sees", () => {
   test("its own page says so, and it is in no list, feed, search, map or sitemap", async () => {
     const { db, id } = await calledOff();
     const page = await get(db, `/e/${id}`).text();
-    expect(page).toContain("Called off. This event is not happening.");
+    // The first of the large lines, before the day somebody could take as still on.
+    expect(page).toContain('<div class="essentials"><p>Called off. This event is not happening.</p>');
     expect(page).toContain("https://schema.org/EventCancelled");
-    for (const gone of ['"offers"', "/go/", ".ics", "/map?event", "View source", "Getting home", "Member reviews"])
+    for (const gone of ['"offers"', "/go/", ".ics", "/map?event", "Book on", "Getting home", "Member reviews"])
       expect(page).not.toContain(gone);
     for (const path of [
       "/",

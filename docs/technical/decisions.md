@@ -1727,3 +1727,22 @@ Decision. The listing pages show events first, by day and with pictures. The fil
 - **Weight.** A page with 150 events went from 99 KB of HTML to 154 KB, and from 10.6 KB to 12.7 KB compressed. The pictures are not in that.
 
 Left out: search on the listing, more than 200 cards, and a count beside each day.
+
+## 2026-12-30: the website's event page leads with the picture and says what its button does
+
+Decision. An invite, a shared link, the list and the map all end on `/e/<id>`. It was a table with "View source" on its main button. It now has the
+app's order and words. The design is in `DESIGN.md`, Event page.
+
+- **"Book on" for every page that is not WhatsApp or Instagram**, as in the app, with the name `linkName` gives the credit. `siteName` in
+  `src/web/map/model/format.ts` writes it, for the map too, so both say "AllEvents". An event that an agent found is named by its page's
+  address, because "agent:grok" means nothing to a reader. The API gives that name as well.
+- **One link that moves, not two.** The bar at the foot of a phone's screen is the button itself. A `view()` timeline on its place in the page
+  switches `position` when that place has left the screen. A second, hidden link would have to be kept from screen readers and the keyboard.
+  Checked in Chromium. Where a browser has no scroll timelines the button stays where it is.
+- **What else is on** is `loadMoreEvents` in `src/web/queries.ts`: one query for the host's dates on `idx_event_active_organiser`, and only when that is
+  empty a second one for the same evening on `idx_event_active_starts_at`. With 5,000 events either takes under a millisecond.
+- **Member reviews stand above what else is on**, because they are about this event.
+- **A missed last train is never folded away.** The lines about a ride stay in view whatever the rest does (`test/sitePages.test.ts`).
+- **The end time is still only in Getting home.** The page never had it elsewhere.
+
+Left out: sign-in, saving, a map in the page, and any script.

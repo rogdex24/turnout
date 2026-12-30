@@ -29,6 +29,7 @@ export interface EventCard {
   /** The source's own picture, as it gave it. */
   imageUrl: string | null;
   description: string | null;
+  seriesId: string | null;
   organiserId: string | null;
   organiserName: string | null;
   /** Comma-separated tag ids, in no order; `eventTagIds` orders them. */

@@ -138,7 +138,7 @@ test("Expand, Collapse and the popover fields opt out of the double-tap delay, a
 
   // The plain event page.
   await page.goto("/e/e1");
-  expect(await tall(page.getByRole("link", { name: "Back to listing" }))).toBeGreaterThanOrEqual(44);
+  expect(await tall(page.getByRole("link", { name: "All events" }))).toBeGreaterThanOrEqual(44);
   for (const sel of ["a.link", "a.button"]) for (const l of await page.locator(sel).all()) expect(await touch(l)).toBe("manipulation");
 });
 

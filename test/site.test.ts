@@ -86,7 +86,7 @@ test("the detail page links out to the source through the click redirect", async
 
   expect(response.status).toBe(200);
   expect(body).toContain("Comedy in Gachibowli");
-  expect(body).toContain("View source");
+  expect(body).toContain("Book on Communitie");
   expect(body).toMatch(/href="\/go\/[0-9a-z]{26}"/);
   expect(body).toContain("https://events.communitie.in/events/comedy-in-gachibowli");
 });
@@ -1434,7 +1434,7 @@ test("detail pages show the classified category even when source labels are empt
   await runSync({ db, fetchedBySource: { district: [fetchedItem("no-labels", { title: "Standup Night", categories: [] })] } });
   const id = (db.query("SELECT id FROM event").get() as { id: string }).id;
   const html = await siteResponse(db, new Request(`http://localhost/e/${id}`), NOW).text();
-  expect(html).toMatch(/<dt>Category<\/dt><dd><span class="m-cat"><svg [^>]*><use href="[^"]+#comedy"><\/use><\/svg>Comedy<\/span><\/dd>/);
+  expect(html).toMatch(/<span class="m-cat"><svg [^>]*><use href="[^"]+#comedy"><\/use><\/svg>Comedy<\/span>/);
   const sitemap = await siteResponse(db, new Request("http://localhost/sitemap.xml"), NOW).text();
   expect(sitemap).toContain("http://localhost/c/comedy</loc>");
   db.close();

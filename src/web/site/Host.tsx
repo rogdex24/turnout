@@ -2,11 +2,10 @@ import type { ReviewRollup } from "@turnout/contract/app/reviews";
 import { ALCOHOL_LABELS, type Alcohol, FOOD_LABELS, type Food, TAKING_PART_LABELS, type TakingPart } from "@turnout/contract/events";
 import { HOST_POST_PATH } from "@turnout/contract/hostPost";
 import { withReferral } from "@turnout/contract/referral";
-import { ArrowLeft } from "lucide-react";
 import { SKILL_LEVEL_LABELS, type SkillLevel, TYPICAL_SIZE_LABELS, type TypicalSize } from "../../catalog/organiser.js";
 import { parseCategories } from "../queries.js";
 import type { ListingEntry, NewcomerDetails, OrganiserPageRow } from "../types.js";
-import { Header } from "./Header.js";
+import { AllEvents, Header } from "./Header.js";
 import { Card } from "./Listing.js";
 import { rollupLine } from "./rating.js";
 
@@ -14,6 +13,11 @@ type Facts = Pick<
   NewcomerDetails,
   "newcomerNote" | "skillLevel" | "whatToBring" | "typicalSize" | "languages" | "food" | "alcohol" | "takingPart"
 > & { findUs?: string | null };
+
+/** Whether `NewcomerFacts` has a row. An empty <dl> would still draw its card. */
+export const hasNewcomerFacts = ({ languages, ...f }: Facts): boolean =>
+  parseCategories(languages).length > 0 ||
+  [f.newcomerNote, f.findUs, f.skillLevel, f.food, f.alcohol, f.takingPart, f.whatToBring, f.typicalSize].some(Boolean);
 
 /** The newcomer details as rows of a page's <dl>. Nothing renders for a field the host has not filled. */
 export function NewcomerFacts({ facts }: { facts: Facts }) {
@@ -92,16 +96,11 @@ export function OrganiserPage({
   rating?: ReviewRollup;
 }) {
   const o = organiser;
-  // An empty <dl> would still draw its card.
-  const said = [o.newcomerNote, o.skillLevel, o.whatToBring, o.typicalSize, o.food, o.alcohol, o.takingPart, o.instagram, o.website];
-  const hasFacts = said.some(Boolean) || o.languages !== "[]";
+  const hasFacts = hasNewcomerFacts(o) || o.instagram !== null || o.website !== null;
   return (
     <>
       <Header />
-      <a className="link back" href="/">
-        <ArrowLeft className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-        Back to listing
-      </a>
+      <AllEvents />
       <h1>{organiser.name}</h1>
       <p className="lede">{`Upcoming events hosted by ${organiser.name}.`}</p>
       {rating && rollupLine(rating) ? <p className="lede">{`Member reviews: ${rollupLine(rating)}`}</p> : null}

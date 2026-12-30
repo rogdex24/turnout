@@ -146,11 +146,73 @@ test.describe("the front page on a phone, with JavaScript off", () => {
 test("the event page offers the source, the calendar and the map, and the map opens on that event", async ({ page }) => {
   await page.goto("/e/e1");
   await expect(page.getByRole("heading", { level: 1, name: "Jazz night" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /View source/ })).toHaveAttribute("href", "/go/e1");
+  await expect(page.getByRole("link", { name: "Book on Communitie" })).toHaveAttribute("href", "/go/e1");
   await expect(page.getByRole("link", { name: "Add to calendar" })).toHaveAttribute("href", "/e/e1.ics");
   await page.getByRole("link", { name: "Show on the map" }).click();
   await expect(page).toHaveURL(/\/map\?event=e1$/);
   await expect(page.locator("li.row.open")).toBeVisible();
+});
+
+for (const height of [720, 800])
+  test(`the way in is in the first screen of a laptop ${height} high, under the picture and a title of two lines`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height });
+    await page.goto("/e/e1");
+    await page.locator("h1").evaluate((h1) => {
+      h1.textContent = "Jazz night with a quintet that plays until late in the old hall";
+    });
+    expect((await page.locator("h1").boundingBox())!.height).toBeGreaterThan(60);
+    await expect(page.locator(".cover img")).toBeInViewport({ ratio: 1 });
+    // Lower, and still as wide as the page's column.
+    expect((await page.locator(".cover img").boundingBox())!.width).toBe((await page.locator("dl, .facts").first().boundingBox())!.width);
+    await expect(page.getByRole("link", { name: "Book on Communitie" })).toBeInViewport({ ratio: 1 });
+  });
+
+test.describe("the event page on a phone, with JavaScript off", () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+
+  test("the first screen has what decides it and the way in, and the way in stays in reach", async ({ page }) => {
+    await page.goto("/e/e1");
+    await page.locator("h1").evaluate((h1) => {
+      h1.textContent = "Jazz night with a quintet that plays until late";
+    });
+    const book = page.getByRole("link", { name: "Book on Communitie" });
+    const high = (await page.locator("h1").boundingBox())!.height;
+    expect(high).toBeGreaterThan(60); // two lines
+    for (const part of [page.locator(".cover img"), page.locator("h1"), ...(await page.locator(".essentials > p").all()), book])
+      await expect(part).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".essentials")).toContainText(/Sun, 11 Oct.*Near Hall.*₹499/);
+    const width = (await book.boundingBox())!.width;
+    await page.setViewportSize({ width: 390, height: 500 }); // the fixture's page is short
+    await page.mouse.wheel(0, 5000);
+    // The same one link, at the foot, over nothing: the page ends that much lower.
+    await expect(book).toHaveCount(1);
+    await expect(book).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await book.boundingBox())!.y).toBeGreaterThan(420);
+    expect((await book.boundingBox())!.width).toBe(width);
+    const foot = (await page.getByRole("link", { name: /^List your event/ }).boundingBox())!;
+    expect(foot.y + foot.height).toBeLessThan((await book.boundingBox())!.y);
+  });
+
+  test("with no link, the calendar and the map still share one full line", async ({ page }) => {
+    await page.goto("/e/e1");
+    await page.locator(".way").evaluate((way) => way.remove());
+    const calendar = (await page.getByRole("link", { name: "Add to calendar" }).boundingBox())!;
+    const map = (await page.getByRole("link", { name: "Show on the map" }).boundingBox())!;
+    expect(map.y).toBe(calendar.y);
+    expect([calendar.x, Math.round(map.x + map.width)]).toEqual([16, 374]);
+  });
+
+  test("nothing scrolls sideways at 320", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    for (const path of ["/e/e1", "/e/e2", "/e/none"]) {
+      await page.goto(path);
+      const long = "\u0c38\u0c02\u0c15\u0c4d\u0c30\u0c3e\u0c02\u0c24\u0c3f".repeat(9);
+      await page.locator("h1").evaluate((h1, text) => {
+        h1.textContent = text;
+      }, long);
+      expect([path, await page.evaluate(() => document.documentElement.scrollWidth)]).toEqual([path, 320]);
+    }
+  });
 });
 
 test("every control on the listing has a visible focus ring", async ({ page }) => {
@@ -211,9 +273,9 @@ export const glyphRgb = (el: Element): number[] => {
 test.describe("event page icons", () => {
   test("the music Category line draws the sprite icon, tinted toward ink in light mode", async ({ page }) => {
     await page.goto("/e/e1"); // Jazz night, music
-    const icon = page.locator("dd svg.cat-icon use");
+    const icon = page.locator(".essentials svg.cat-icon use");
     await expect(icon).toHaveAttribute("href", /\/assets\/icons\/categories\.[0-9a-f]+\.svg#music$/);
-    const [r, g, b] = await page.locator("dd svg.cat-icon").evaluate(glyphRgb);
+    const [r, g, b] = await page.locator(".essentials svg.cat-icon").evaluate(glyphRgb);
     // tint-music #4f7cff mixed with ink #181818 at 30%: still blue-led, darker than the tint.
     expect(b!).toBeGreaterThan(r!);
     expect(b!).toBeLessThan(0xff * 0.85);
@@ -223,7 +285,7 @@ test.describe("event page icons", () => {
     test.use({ colorScheme: "dark" });
     test("the glyph is lifted toward white", async ({ page }) => {
       await page.goto("/e/e1");
-      const [r, g, b] = await page.locator("dd svg.cat-icon").evaluate(glyphRgb);
+      const [r, g, b] = await page.locator(".essentials svg.cat-icon").evaluate(glyphRgb);
       // #4f7cff at 80% with white at 20% is (114, 150, 255).
       expect(Math.abs(r! - 114)).toBeLessThan(3);
       expect(Math.abs(g! - 150)).toBeLessThan(3);
@@ -270,7 +332,7 @@ for (const colorScheme of ["light", "dark"] as const)
     });
   });
 
-test("'Back to listing' and 'Details'-style links compute to the signal color", async ({ page }) => {
+test("'All events' and 'Details'-style links compute to the signal color", async ({ page }) => {
   await page.goto("/e/e1");
   const [link, signal] = await page.evaluate(() => {
     const probe = document.createElement("i");

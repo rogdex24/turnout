@@ -107,7 +107,7 @@ describe("an event added by hand", () => {
       const event = await detail(db, id);
       expect(event).toMatchObject({ ticket_url: link, source: { name, url: link } });
       const page = await get(`/e/${id}`).text();
-      expect(page).toContain("View source");
+      expect(page).toContain(`Book on ${name === "luma" ? "Luma" : name}`);
       expect(page).not.toContain("Message the host");
       expect(JSON.stringify(await get("/api/map").json())).toContain(`"source":"${name}"`);
       expect(setRsvp(db, member, id, { share: false }, NOW)).toEqual({ ok: false, error: "has_booking_page" });

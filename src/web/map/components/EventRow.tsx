@@ -1,7 +1,7 @@
 import { CalendarPlus, ExternalLink, MapPin, X } from "lucide-react";
 import type { ReactElement } from "react";
 import { DEFAULT_FILTERS, type MapFilters } from "../model/filters.js";
-import { formatClock, formatDate, hashStep, humanize, initials, kmText, plural, trustLine } from "../model/format.js";
+import { formatClock, formatDate, hashStep, humanize, initials, kmText, plural, siteName, trustLine } from "../model/format.js";
 import { at, type Selection, selectedEvent } from "../model/selection.js";
 import type { MapCollection, MapEvent, MapFeature } from "../types.js";
 import { CategoryTag } from "./CategoryIcon.js";
@@ -110,8 +110,7 @@ export function EventRow({
   const venueId = feature.properties.venueId;
   const more = event.moreDates > 0 ? ` · +${plural(event.moreDates, "more date")}` : "";
   const region = `ex-${event.publicId}`;
-  // An address such as "tickets.example.in" stays as it is.
-  const source = event.source.includes(".") ? event.source : event.source.charAt(0).toUpperCase() + event.source.slice(1);
+  const source = siteName(event.source);
   return (
     <li className={open ? "row open" : "row"}>
       <NavLink

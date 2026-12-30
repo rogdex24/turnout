@@ -954,8 +954,8 @@ Date and price have the same weight and tone, and nothing in the line is orange.
 
 **Tickets and prices** (the listing's cards, `/e/<id>` and the map's rows): the rule is `ticketPrices` in `packages/contract/price.ts`,
 the same as in the app (Mobile app, Tickets and prices). A range says "From ₹799". When no amount holds for everyone, the line says
-"Prices differ" or "See tickets" and no amount, and "Sold out" when nothing is left. The event page lists the tickets under its price, one to a line in body text `spacing.1` (4) apart, in the source's words and
-order, with "(sold out)" after one that is gone.
+"Prices differ" or "See tickets" and no amount, and "Sold out" when nothing is left. The event page lists the tickets under "Tickets", one to a line in body text `spacing.2` (8) apart, in the source's words and
+order, the price at the right, with "sold out" after one that is gone.
 
 **Expanded event** (one open at a time): the row becomes a card (radius `card`, **surface**, 1 px
 **line**, e1) and its own thumbnail and lines go away, so the cover is the only image. Top to
@@ -973,19 +973,39 @@ in `card-meta`. A 36 px round close button (an X on **surface-glass**, e1, with 
 with the Users glyph, and under it, `spacing.2` (8) down, one `lede` line: "Meet 3 to 5 others with tickets at a cafe nearby, an
 hour before." It links to `https://go.<host>/e/<id>/go?src=web`, so a phone with the app opens the app and any other browser
 lands on the fallback page below. The block renders only on an event that group rules accept now (see `groupEligibility`) and
-only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. "View source" stays
-the one primary button.
+only when the go host is set; an ineligible event, a free show or a started one shows nothing in its place. The way in
+("Book on Luma") stays the one primary button.
 
-**Past event** (event page `/e/<id>`): the page stays, for its reviews. A `lede` line under the title says "This event is over."
-The page offers no ticket: its JSON-LD has no `offers`. "Show on the map" goes too, because the map starts from today. "View source"
-stays as the credit to the source, and a tap on it is not counted as a booking.
+**Event page** (`/e/<id>`): the app's event page in the site's simpler form, where a stranger decides to go or not. One picture, three facts, one
+button, then calm detail. No script and no light. From the top:
+- "All events", a `link`. On an invite it stands at the end, because the invite and its button come first and the picture follows them.
+- The picture, 3 to 2, `rounded.card`, cropped to fill, over placeholder step 2, which is all that shows when it fails. From 720 px up it is at most 40% of the
+  window's height (40vh) and keeps its width, so the button is in the first screen of a laptop too. Under it, in `meta`, the app's credit: "Listing and photo from Luma", or "Details from the host's WhatsApp". With no picture the page starts with the title.
+- The title in `display`. Then the day and time, the venue with its area, and the price, each one line in `title` and **ink**. The street address stands under the
+  venue in `meta`, and the kind of event beside the price. A price nobody gave is "Price not listed" in `meta`.
+- The way in: the one primary button says what happens, "Book on Luma" or "Message the host on WhatsApp". The name is the credit's, written as the
+  site writes itself. Then "Add to calendar" and "Show on the map", secondary. Under 720 px the first fills the width and the two share the next line, which is
+  the only one when there is no link.
+- Under 720 px, once that button has left the top of the screen, it stands at the foot over **bg** with a **line** hairline. It is the same link, moved by a scroll-driven
+  rule, so a screen reader meets it once, and the page ends that much lower. A browser without `animation-timeline` leaves it where it is. An invite has none.
+- "Tickets", then "What to expect" (the host, how it repeats and the newcomer rows, as a facts list), "Getting home", "About" with its line breaks,
+  "Member reviews", and what else is on. Each has a heading, and none shows with nothing in it.
+- What else is on: up to three rows of the listing, "More from <host>" with the host's next dates, or else "Also that evening" ("Also that day" for one that starts before
+  5 pm) with events in the same area or of the same kind. One row for each series, and only what is still to come.
 
-**Called off** (event page `/e/<id>`): a `lede` line under the title says "Called off. This event is not happening." The page keeps the
-date and the place. "View source", the price, the calendar, the map, getting home and the reviews are gone. Its JSON-LD says
-`EventCancelled` and has no `offers`. No red, as everywhere.
+**Past event** (event page `/e/<id>`): the page stays, for its reviews. "This event is over." is the first of the lines under the
+title, in `title` and **ink** like the day after it, because the day has no year. The page offers no ticket: its JSON-LD has no `offers`.
+There is no button. A `link` "See where it was listed, on Luma" is the credit to the source, and a tap on it is not counted as a booking.
 
-**Getting home** (event page `/e/<id>`): a row of the facts list, between Where and Price, with the app's own words as text (Mobile app,
-Getting home) and a `link` "Metro timings" to the metro's page. No picture. It shows for an evening event to come, and not otherwise.
+**Called off** (event page `/e/<id>`): "Called off. This event is not happening." is the first of the lines under the title, in `title` and
+**ink**, so nobody reads the day before it. The page keeps the date and the place, and has one secondary button, "See all events".
+Everything else is gone. Its JSON-LD says `EventCancelled` and has no `offers`. No red, as everywhere.
+
+**Not found** (any address with nothing behind it): "This page isn't here" in `display`, one line in body, and "See all events".
+
+**Getting home** (event page `/e/<id>`): the app's own words as text (Mobile app, Getting home), for an evening event to come and not otherwise. No picture.
+The station's line is in view. The last trains, the end and the `link` "Metro timings" are behind "Last trains and timings", a `<details>`. A line that says a
+ride is needed, because the trains have stopped or no station is near, is never behind it. With no station there is little to say, and all of it is in view.
 
 **What the evening is like** (event page `/e/<id>` and host page `/o/<slug>`): rows of the facts list after Skill level, "Food", "Drinks" and
 "Taking part", in the app's own words (Mobile app, What the evening is like). The event page also has "How to find them", first of the
@@ -1828,6 +1848,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-30 the event page on the site: the picture, three facts and one button that says what happens, then what to expect, getting home and what else is on (Components, Event page).
 - 2026-12-30 the listing opens on events: quick choices and Filters in one row, days, a card with a picture, the picks band and what an empty page says (Components, Listing). `display` is now the site's too.
 - 2026-12-30 the site wears the app's look: its neutrals, one orange (`signal`), its mark and one name (Colors, Brand lockup).
 - 2026-12-30 the invite on the web: `/i/<id>` turns a card over with a friend's first name on it, a field for that name joins "Ask someone along", and `turn` joins the motion table (Mobile app, The invite on the web, Sending an event).
