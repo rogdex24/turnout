@@ -112,6 +112,16 @@ test.describe("the front page on a phone, with JavaScript off", () => {
     await expect(page.getByRole("link", { name: "Remove Free" })).toHaveCount(0);
   });
 
+  test("Tonight stays Tonight when a filter is applied", async ({ page }) => {
+    await page.goto("/tonight");
+    await page.locator("summary", { hasText: "Filters" }).click();
+    await page.getByLabel("Free only").check();
+    await page.getByRole("button", { name: "Apply" }).click();
+    await expect(page).toHaveURL(/\/tonight\?.*free=true/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tonight in Hyderabad");
+    await expect(page.locator('.quick [aria-current="page"]')).toHaveText(["Tonight", "Free"]);
+  });
+
   test("a tap anywhere on a card opens the event", async ({ page }) => {
     await page.goto("/");
     const picture = (await page.locator(".event .picture").first().boundingBox())!;

@@ -155,8 +155,6 @@ describe("what is on", () => {
       expect(html).toContain(`href="${href}"`);
     // Dates that are a quick choice are not written a second time.
     expect(chips(await read(db, "/this-weekend?category=comedy"))).toEqual({ Comedy: "/this-weekend" });
-    // Tonight has no field, so the form starts from its day and not from the whole week.
-    expect(await read(db, "/tonight")).toContain('name="from" value="2026-12-30"');
   });
 
   test("an address keeps what the form has no field for", () => {
@@ -170,6 +168,98 @@ describe("what is on", () => {
       Free: "/v/hall-madhapur?category=comedy",
     });
   });
+});
+
+describe("the days the form asks for", () => {
+  const seeded = () => {
+    const db = memoryDb();
+    list(db, "early", { startsAt: ist("2026-12-30T17:00") });
+    list(db, "tonight", { startsAt: ist("2026-12-30T20:00"), category: "music" });
+    list(db, "near", { startsAt: ist("2027-01-04T19:00") });
+    list(db, "far", { startsAt: ist("2027-01-20T19:00"), area: "kondapur" });
+    list(db, "last", { startsAt: ist("2027-01-26T23:00"), isFree: true });
+    list(db, "past-it", { startsAt: ist("2027-01-27T00:30") });
+    return db;
+  };
+  const form = (html: string) => /<form [^>]*action="([^"]*)"/.exec(html)?.[1];
+
+  test("From alone runs as many days from there as the page does, in the list, its counts and the API", async () => {
+    const db = seeded();
+    const html = await read(db, "/?from=2027-01-20&to=");
+    expect(shown(html)).toEqual(["far", "last"]);
+    expect(html).toContain("Comedy (2)");
+    const api = (await answer(db, "/api/events?from=2027-01-20").json()) as { events: { id: string }[] };
+    expect(api.events.map(({ id }) => id)).toEqual(["far", "last"]);
+    // A From gone by still means the week from now.
+    expect(shown(await read(db, "/?from=2026-12-01"))).toEqual(["early", "tonight", "near"]);
+  });
+
+  test("a To before From is From's one day", async () => {
+    const db = seeded();
+    const html = await read(db, "/?from=2027-01-04&to=2026-12-30");
+    expect(shown(html)).toEqual(["near"]);
+    expect(Object.keys(chips(html))).toEqual(["Mon, 4 Jan"]);
+    for (const path of ["/c/comedy", "/v/hall-madhapur"])
+      expect([path, answer(db, `${path}?from=2027-01-04&to=2026-12-30`).status]).toEqual([path, 200]);
+  });
+
+  test("Tonight keeps the evening when a filter is applied, and gives way to days filled in", async () => {
+    const db = seeded();
+    const html = await read(db, "/tonight");
+    expect(form(html)).toBe("/tonight");
+    expect(html).toContain('name="from" value=""');
+    const music = await read(db, "/tonight?category=music&from=&to=");
+    expect([shown(music), current(music)]).toEqual([["tonight"], ["Tonight"]]);
+    const days = await read(db, "/tonight?category=&from=2027-01-04&to=2027-01-20");
+    expect(shown(days)).toEqual(["near", "far"]);
+    expect(days).toContain("<h1>What’s on</h1>");
+    expect([current(days), form(days)]).toEqual([[], "/"]);
+  });
+
+  test("a venue's form stays at the venue, counts its events, and has an answer when nothing matches", async () => {
+    const db = seeded();
+    const html = await read(db, "/v/hall-madhapur");
+    expect(form(html)).toBe("/v/hall-madhapur");
+    expect(html).toContain("Comedy (4)");
+    expect(html).not.toContain("Kondapur (");
+    expect(shown(await read(db, "/v/hall-madhapur?free=true"))).toEqual(["last"]);
+    const none = answer(db, "/v/hall-madhapur?category=film&from=");
+    expect(none.status).toBe(200);
+    const text = await none.text();
+    expect(text).toContain("No events match these filters.");
+    expect(text).toContain('content="noindex"');
+  });
+});
+
+test("a list holds only what is still to come, and the sitemap agrees", async () => {
+  const db = memoryDb();
+  list(db, "morning", { startsAt: ist("2027-01-03T09:00") });
+  list(db, "undated", { startsAt: ist("2027-01-03T00:00"), timeKind: "date-only" });
+  list(db, "evening", { startsAt: ist("2027-01-03T18:00"), area: "kondapur" });
+  list(db, "late", { startsAt: ist("2027-01-03T22:00"), area: "kondapur" });
+  const at = (local: string) => new Date(ist(`2027-01-03T${local}`));
+  for (const path of ["/today", "/this-weekend", "/?from=2027-01-03&to=2027-01-09"])
+    expect([path, shown(await read(db, path, at("21:00")))]).toEqual([path, ["undated", "late"]]);
+  expect(shown(await read(db, "/tonight", at("21:00")))).toEqual(["late"]);
+  expect(await read(db, "/today", at("21:00"))).toContain("Comedy (2)");
+  const sitemap = await read(db, "/sitemap.xml", at("23:00"));
+  expect(sitemap).toContain("/today<");
+  expect(sitemap).not.toContain("/tonight<");
+  expect(sitemap).not.toContain("/in/kondapur/this-weekend<");
+});
+
+test("a list that is cut says so, with or without a filter", async () => {
+  const db = memoryDb();
+  for (let i = 0; i < 201; i += 1)
+    list(db, `n${i}`, {
+      startsAt: new Date(Date.parse(ist("2026-12-31T09:00")) + i * 60_000).toISOString(),
+      category: i ? "comedy" : "music",
+    });
+  const count = async (path: string) => /<span class="meta">([^<]*events?)<\/span>/.exec(await read(db, path))?.[1];
+  expect(await count("/")).toBe("First 200 events");
+  expect(await count("/?category=comedy")).toBe("First 200 events");
+  expect(await count("/?category=music")).toBe("1 event");
+  expect(await count("/?category=comedy&to=2026-12-30")).toBeUndefined();
 });
 
 describe("nothing on", () => {
@@ -200,6 +290,11 @@ describe("nothing on", () => {
       "See the next 7 days",
     ]);
     expect(await read(db, "/this-weekend")).not.toContain(NOINDEX);
+    // Sunday evening with only a morning event: the weekend's list has nothing either, so no page leads to it.
+    const morning = memoryDb();
+    list(morning, "over", { startsAt: ist("2027-01-03T10:00"), isFree: true });
+    for (const path of ["/", "/today", "/tonight", "/free"])
+      expect([path, wayOn(await read(morning, path, new Date(ist("2027-01-03T20:00"))))?.[1]]).toEqual([path, undefined]);
     // With nothing anywhere there is no way on to offer.
     expect(wayOn(await read(memoryDb(), "/tonight"))).toEqual(["Nothing is listed for tonight.", undefined, undefined] as never);
     expect(await read(memoryDb(), "/")).not.toContain(NOINDEX);
@@ -229,7 +324,11 @@ test("the headings and the lines under them are plain words, and true of the lis
   expect(await top("/")).toEqual(["What’s on", "Hyderabad events for the next seven days."]);
   expect(await top("/?from=2027-01-01&to=2027-02-01")).toEqual(["What’s on", "Hyderabad events on the days you chose."]);
   expect(await top("/c/comedy")).toEqual(["Comedy in Hyderabad", "In the next seven days."]);
-  expect((await top("/c/comedy?from=2027-01-01"))?.[1]).toBeUndefined();
+  expect((await top("/?from=2027-01-04"))?.[1]).toBe("Hyderabad events for seven days from Monday 4 January.");
+  expect((await top("/?from=2026-12-01"))?.[1]).toBe("Hyderabad events for the next seven days.");
+  expect((await top("/c/comedy?from=2027-01-01"))?.[1]).toBe("Events for seven days from Friday 1 January.");
+  expect((await top("/v/hall-madhapur?from=2027-01-01"))?.[1]).toBe("Events for 30 days from Friday 1 January.");
+  expect((await top("/v/hall-madhapur?to=2027-01-01"))?.[1]).toBe("Events on the days you chose.");
   expect(await top("/c/other")).toEqual(["Other events in Hyderabad", "In the next seven days."]);
   expect((await top("/in/other"))?.[0]).toBe("Events elsewhere in Hyderabad");
   expect((await top("/in/madhapur/c/comedy"))?.[0]).toBe("Comedy in Madhapur");

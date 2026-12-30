@@ -6,7 +6,7 @@ import { AREAS, areaLabel } from "../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../catalog/category.js";
 import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
-import { DAY_MS, istCalendarDate, toIstOffset } from "../utils/time.js";
+import { DAY_MS, formatIstDay, istCalendarDate, startOfDayIst, toIstOffset } from "../utils/time.js";
 import { photoUrl } from "./api.js";
 import { TAKEDOWN_EMAIL } from "./config.js";
 import { currentEditions, loadEdition } from "./editions.js";
@@ -25,6 +25,7 @@ import {
   loadPublicOrganiser,
   queryListingEvents,
   readFilters,
+  stillToCome,
 } from "./queries.js";
 import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
@@ -46,13 +47,27 @@ export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
 }
 
+/** The filters in a listing's address. The form has a To of its own, so one before From is a To that was forgotten: From's one day is meant. */
+function readForm(url: URL): ListingFilters {
+  const read = new URL(url);
+  const from = read.searchParams.get("from");
+  const to = read.searchParams.get("to");
+  if (from && to && to < from) read.searchParams.set("to", from);
+  return readFilters(read);
+}
+
+/** The days the reader chose, in words, or null while the list covers its own. Without an end it runs as many days as the page does. */
+function chosenDays({ from, to }: ListingFilters, now: Date, days: "seven" | "30"): string | null {
+  if (to) return "on the days you chose";
+  return from && from > istCalendarDate(now) ? `for ${days} days from ${formatIstDay(startOfDayIst(from))}` : null;
+}
+
 export function listingPage(db: Database, url: URL, now: NowFn): Response {
-  const filters = readFilters(url);
+  const filters = readForm(url);
   const [current] = currentEditions(db, now);
   return listingResponse(db, filters, now, 7, {
     heading: "What’s on",
-    // The lines say seven days only while that is what the list covers.
-    lede: filters.from || filters.to ? "Hyderabad events on the days you chose." : "Hyderabad events for the next seven days.",
+    lede: `Hyderabad events ${chosenDays(filters, now(), "seven") ?? "for the next seven days"}.`,
     picks: current ? <PicksBand page={current} /> : undefined,
   });
 }
@@ -97,7 +112,7 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
       weekend: false,
       dayMode: "today",
       title: "Today in Hyderabad",
-      lede: "Everything that starts today.",
+      lede: "Everything still to come today.",
     };
   }
   if (path === "/tonight") {
@@ -193,7 +208,9 @@ export function matchProgrammaticRoute(path: string): ProgrammaticRoute | null {
 }
 
 export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog: ProgrammaticRoute): Response {
-  const filters = readFilters(url);
+  const filters = readForm(url);
+  // The form on Tonight comes back here to keep the evening. With days filled in, those are what the reader asks for.
+  if (prog.dayMode === "tonight" && (filters.from || filters.to)) return listingPage(db, url, now);
   filters.area = prog.area ?? filters.area;
   filters.category = prog.category ?? filters.category;
   if (prog.free) filters.free = true;
@@ -205,7 +222,8 @@ export function programmaticListingPage(db: Database, url: URL, now: NowFn, prog
   }
   let lede: string | null = prog.lede;
   if (prog.weekend && filters.area) lede = "Friday to Sunday.";
-  if (defaultDays === 7 && (filters.from || filters.to)) lede = null; // the reader's own days
+  const chosen = quick ? null : chosenDays(filters, now(), "seven");
+  if (chosen) lede = `Events ${chosen}.`;
   // The pages of a kind or an area are for a search, and one with nothing on it is not there. The rest are in the row of quick choices.
   const missing = prog.area !== null || prog.category !== null;
   return listingResponse(db, filters, now, defaultDays, { heading: prog.title, lede, whenEmpty: missing ? "missing" : "noindex" });
@@ -391,13 +409,16 @@ export function venuePage(db: Database, url: URL, now: NowFn, slug: string): Res
   const nameKey = slug.replace(/-/g, " ");
   const venue = db.prepare("SELECT id, name FROM venue WHERE name_key = ?").get(nameKey) as { id: string; name: string } | null | undefined;
   if (!venue) return htmlResponse(notFoundPage(), 404);
-  const filters = readFilters(url);
+  const filters = readForm(url);
   filters.venueId = venue.id;
+  const at = `/v/${encodeURIComponent(slug)}`;
+  const chosen = chosenDays(filters, now(), "30");
   return listingResponse(db, filters, now, 30, {
     heading: `Events at ${venue.name}`,
-    lede: filters.from || filters.to ? null : "In the next 30 days.",
-    at: `/v/${encodeURIComponent(slug)}`,
-    whenEmpty: "missing",
+    lede: chosen ? `Events ${chosen}.` : "In the next 30 days.",
+    at,
+    // Its own form can ask for something it does not have, and that is an answer, not a missing page.
+    whenEmpty: listingHref(filters, now(), at) === at ? "missing" : "noindex",
   });
 }
 
@@ -409,10 +430,14 @@ function nextList(db: Database, filters: ListingFilters, now: NowFn): NextList |
     ["week", "the next 7 days"],
   ] as const) {
     const other = { ...emptyFilters(), ...quickDates(choice, now()) };
-    if (choice !== own && queryListingEvents(db, other, now, 1, 0).length > 0) return { label, href: listingHref(other, now()) };
+    if (choice !== own && queryListingEvents(db, stillToCome(other, now()), now, 1, 0).length > 0)
+      return { label, href: listingHref(other, now()) };
   }
   return null;
 }
+
+/** The most events one page lists. */
+const LISTING_ROWS = 200;
 
 interface ListingPage {
   heading: string;
@@ -430,7 +455,8 @@ function listingResponse(
   defaultDays: number,
   { whenEmpty, ...page }: ListingPage,
 ): Response {
-  const rows = queryListingEvents(db, filters, now, 200, defaultDays);
+  const ahead = stillToCome(filters, now());
+  const rows = queryListingEvents(db, ahead, now, LISTING_ROWS, defaultDays);
   const empty = rows.length === 0;
   if (empty && whenEmpty === "missing") return htmlResponse(notFoundPage(), 404);
   return htmlResponse(
@@ -441,8 +467,9 @@ function listingResponse(
         <Listing
           {...page}
           entries={collapseRuns(rows, now())}
+          capped={rows.length === LISTING_ROWS}
           filters={filters}
-          facets={facetCounts(db, filters, now, defaultDays)}
+          facets={facetCounts(db, ahead, now, defaultDays)}
           now={now()}
           next={empty ? nextList(db, filters, now) : null}
         />

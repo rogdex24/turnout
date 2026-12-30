@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AREAS, areaLabel } from "../../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../../catalog/category.js";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "../../catalog/tagVocabulary.js";
-import { formatIst, formatIstDate, istCalendarDate, startOfDayIst } from "../../utils/time.js";
+import { formatIst, formatIstDate, startOfDayIst } from "../../utils/time.js";
 import { photoUrl } from "../api.js";
 import { CategoryIcon, CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
@@ -140,23 +140,22 @@ function Filters({
   facets,
   on,
   clear,
-  now,
+  action,
 }: {
   filters: ListingFilters;
   facets: FacetCounts;
   on: number;
   clear: string;
-  now: Date;
+  /** The page the form comes back to. */
+  action: string;
 }) {
-  // Tonight has no field of its own, so the form starts from its day.
-  const tonight = filters.fromIso ? istCalendarDate(now) : "";
   return (
     <details className="more">
       <summary className="pill">
         <SlidersHorizontal className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
         {on ? `Filters (${on})` : "Filters"}
       </summary>
-      <form action="/" method="get" className="filters">
+      <form action={action} method="get" className="filters">
         <Select
           name="category"
           label="Event type"
@@ -169,10 +168,10 @@ function Filters({
         <Select name="area" label="Area" values={AREAS} selected={filters.area} counts={facets.area} all="All areas" />
         <TagSelects filters={filters} facets={facets} />
         <label>
-          From <input type="date" name="from" defaultValue={filters.from ?? tonight} />
+          From <input type="date" name="from" defaultValue={filters.from ?? ""} />
         </label>
         <label>
-          To <input type="date" name="to" defaultValue={filters.to ?? tonight} />
+          To <input type="date" name="to" defaultValue={filters.to ?? ""} />
         </label>
         <label>
           Under ₹
@@ -315,6 +314,7 @@ const NOTHING: Record<QuickDates, string> = {
 /** The listing and the programmatic pages (area, category, today, weekend, venue): the same page with a different heading. */
 export function Listing({
   entries,
+  capped,
   filters,
   facets,
   now,
@@ -325,6 +325,8 @@ export function Listing({
   next,
 }: {
   entries: ListingEntry[];
+  /** There are more than one page lists. */
+  capped: boolean;
   filters: ListingFilters;
   facets: FacetCounts;
   now: Date;
@@ -345,6 +347,9 @@ export function Listing({
   const clear = listingHref({ ...emptyFilters(), ...(quick ? quickDates(quick, now) : NO_DATES) }, now, at);
   // /free is a page about free events, not a list someone narrowed.
   const freePage = filters.free && on.length === 1 && !quick && !asked;
+  // Tonight has no field of its own, so its form comes back to it. A venue's stays at the venue.
+  const action = at ?? (quick === "tonight" ? "/tonight" : "/");
+  const count = plural(entries.length, "event");
   return (
     <div className="front">
       <Header view={{ current: "list", list: listHref(shared), map: mapHref(shared) }} />
@@ -352,12 +357,12 @@ export function Listing({
       {lede ? <p className="lede">{lede}</p> : null}
       <div className="choices">
         <QuickChoices filters={filters} quick={quick} now={now} />
-        <Filters filters={filters} facets={facets} on={on.length} clear={clear} now={now} />
+        <Filters filters={filters} facets={facets} on={on.length} clear={clear} action={action} />
       </div>
       {on.length === 0 && !quick && !asked ? picks : null}
-      {on.length ? (
+      {on.length || capped ? (
         <p className="on">
-          {entries.length ? <span className="meta">{plural(entries.length, "event")}</span> : null}
+          {entries.length ? <span className="meta">{capped ? `First ${count}` : count}</span> : null}
           {on.map(({ words, without }) => (
             <a key={words} className="pill" href={listingHref(without, now, at)}>
               <span className="sr-only">Remove </span>

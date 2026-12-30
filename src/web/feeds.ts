@@ -14,7 +14,7 @@ import { istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from 
 import { SITE_NAME } from "./config.js";
 import { currentEditions } from "./editions.js";
 import { escapeHtml } from "./html.js";
-import { emptyFilters, loadEligibleEvent, queryListingEvents, readFilters } from "./queries.js";
+import { emptyFilters, loadEligibleEvent, queryListingEvents, readFilters, stillToCome } from "./queries.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, NowFn } from "./types.js";
 
@@ -246,7 +246,7 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
   const weekendFilters = emptyFilters();
   weekendFilters.from = weekendFrom;
   weekendFilters.to = weekendTo;
-  const weekendRows = queryListingEvents(db, weekendFilters, now, 500, 0);
+  const weekendRows = queryListingEvents(db, stillToCome(weekendFilters, now()), now, 500, 0);
   if (weekendRows.length > 0) {
     urls.push(`${base}/this-weekend`);
   }
@@ -256,14 +256,14 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
   const todayFilters = emptyFilters();
   todayFilters.from = today;
   todayFilters.to = today;
-  if (queryListingEvents(db, todayFilters, now, 1, 0).length > 0) {
+  if (queryListingEvents(db, stillToCome(todayFilters, now()), now, 1, 0).length > 0) {
     urls.push(`${base}/today`);
   }
   const tonightFilters = emptyFilters();
   const tb = tonightBoundsIst(now());
   tonightFilters.fromIso = tb.fromIso;
   tonightFilters.toIso = tb.toIso;
-  if (queryListingEvents(db, tonightFilters, now, 1, 0).length > 0) {
+  if (queryListingEvents(db, stillToCome(tonightFilters, now()), now, 1, 0).length > 0) {
     urls.push(`${base}/tonight`);
   }
 

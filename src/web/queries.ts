@@ -130,14 +130,23 @@ export function dayFrom(date: string, now: Date): string {
   return startOfDayIst(date > today ? date : today);
 }
 
-/** The date range a listing covers, from explicit bounds or the default window. */
+/** The same filters from this moment on, for a list that shows only what is still to come. Today's events with no time stay in a list by day. */
+export function stillToCome(filters: ListingFilters, now: Date): ListingFilters {
+  const { from, fromIso } = filters;
+  const at = now.toISOString();
+  return { ...filters, from: from && from > istCalendarDate(now) ? from : null, fromIso: fromIso && fromIso < at ? at : fromIso };
+}
+
+/** The date range a listing covers, from explicit bounds or the default window, which runs from the first day when that is still to come. */
 function listingWindow(filters: ListingFilters, now: NowFn, defaultDays: number): { fromIso: string; toIso: string } {
   const start = now();
+  const fromIso = filters.fromIso ?? (filters.from ? dayFrom(filters.from, start) : start.toISOString());
+  const days = Math.max(defaultDays, 0) * 24 * 60 * 60 * 1000;
   return {
-    fromIso: filters.fromIso ?? (filters.from ? dayFrom(filters.from, start) : start.toISOString()),
+    fromIso,
     toIso:
       filters.toIso ??
-      (filters.to ? endOfDayIst(filters.to) : new Date(start.getTime() + Math.max(defaultDays, 0) * 24 * 60 * 60 * 1000).toISOString()),
+      (filters.to ? endOfDayIst(filters.to) : new Date(Math.max(start.getTime(), Date.parse(fromIso)) + days).toISOString()),
   };
 }
 
@@ -270,8 +279,10 @@ export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCu
 
 export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, defaultDays: number): FacetCounts {
   const { fromIso, toIso } = listingWindow(filters, now, defaultDays);
-  const inWindow = "(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?";
+  // A venue is the page, not a filter on it, so its form counts its own events.
+  const inWindow = `(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?${filters.venueId ? " AND venue_id = ?" : ""}`;
   const windowParams = [fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso];
+  if (filters.venueId) windowParams.push(filters.venueId);
   const countBy = (column: "category" | "source" | "area" | "tag_id"): Map<string, number> => {
     // Tags are many per event, so they are counted through event_tag; the other facets are one column of the event.
     const from = column === "tag_id" ? "listable_event JOIN event_tag ON event_tag.event_id = listable_event.id" : "listable_event";

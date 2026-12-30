@@ -1000,8 +1000,14 @@ words, then the days. On a phone the first event is on the first screen.
 - Filters is the last control of the row, a `<details>` whose summary is a pill: "Filters", or "Filters (2)". It is closed on every page load. Open, the
   form stands under the whole row and pushes the list down, in equal columns at least 144 px wide: two on a phone, three on a wide screen. In a browser without `::details-content` it has a line of its own.
   There is no field for the source. An address with one keeps it, and it shows as on.
-- What is on stands above the events: the number of events, then each filter in words ("Comedy", "In Madhapur", "Free") as a pill without fill or
-  shadow, with an X. A tap takes that one off. A quick choice is not repeated there.
+- The form comes back to the page it is on where that page is more than its fields say: Tonight, which has no field and leaves From and To empty,
+  and a venue. Days filled in on Tonight win over the evening. A To before From is taken as From's one day.
+- From without To covers as many days as the page does, from that day, and the line under the heading says so ("for seven days from Monday 4 January").
+- Only what is still to come is listed, on every one of these pages. An event of today with no known time stays until the day is over,
+  but not on Tonight, which needs a time.
+- What is on stands above the events: the number of events ("First 200 events" when there are more than a page lists, and then also with no filter on), then each filter in words ("Comedy", "In Madhapur", "Free") as a pill without fill or
+  shadow, with an X. A tap takes that one off. Dates that are a quick choice are not repeated there.
+  Free is, because its chip is how it comes off.
 - Days: "Tonight" or "Today", "Tomorrow", then "Saturday 2 January", in `title`, with the date beside the first two in `meta`. Today is "Tonight"
   when everything left in it starts from 5 pm. `spacing.6` stands between days and `spacing.2` between cards.
 - A card is a `card` with `spacing.2` of padding and `spacing.4` at the left. The title is `body` at 600 on at most two lines, then the time and the
