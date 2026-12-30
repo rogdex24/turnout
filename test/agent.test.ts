@@ -254,6 +254,21 @@ describe("verify helpers", () => {
     expect(on("2026-10-20", "Fri, 2 Oct 2026 20:00")).toBe(false);
   });
 
+  test("dateOnPage does not take last year's date for this year's", () => {
+    for (const page of [
+      "Sat, 10 Oct 2025, 7 PM",
+      "10th of October, 2025 7 PM",
+      "Oct 10, 2025 7:00 PM",
+      "2025-10-10 19:00",
+      "10/10/2025 7 PM",
+    ]) {
+      expect(on("2026-10-10T19:00", page)).toBe(false);
+      expect(on("2026-10-10T19:00", page.replace("2025", "2026"))).toBe(true);
+    }
+    expect(on("2026-10-10T20:15", "10 Oct, 20:15")).toBe(true);
+    expect(on("2026-10-10T19:00", "10 Oct 2025, 7 PM. Back on 10 Oct 2026, 7 PM")).toBe(true);
+  });
+
   test("normalizeUrl ignores fragments, tracking params and trailing slashes", () => {
     expect(normalizeUrl("https://A.example/x/?utm_source=a#top")).toBe(normalizeUrl("https://a.example/x"));
   });

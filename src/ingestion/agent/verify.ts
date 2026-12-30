@@ -67,6 +67,9 @@ export function makePageLoader(fetchImpl: FetchLike, sleepMs: number): PageLoade
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 /** Day, month and time must all fall within this many characters of the day number. */
 const DATE_WINDOW_CHARS = 60;
+/** The year of a date: just before it ("2026-10-10"), or soon after its day number ("10th of October, 2026"). Not the hour of "20:15". */
+const YEAR_BEFORE = /(?<!\d)(20\d\d)[-/.](?:\d{1,2}[-/.])?$/;
+const YEAR_AFTER = /^.{1,25}?(?<!\d)(20\d\d)(?![\d:])/;
 
 function timePattern(hour: number, minute: number): RegExp {
   const mm = String(minute).padStart(2, "0");
@@ -83,15 +86,17 @@ function timePattern(hour: number, minute: number): RegExp {
  * ("Sat, 10 Oct, 2026 at 07:00 pm IST" for "Sat, 10 Oct 2026 • 7:00 PM (IST)")
  * passes: the day number, the month (name, 3-letter form, or d/m or m/d digits)
  * and, for a timed start, the time (7:00 PM, 7 pm, 19:00) must all fall within
- * DATE_WINDOW_CHARS of each other. Text must come from normalizeText.
- * Misses: the year, and day/month order for numeric dates (10/11 passes for both
+ * DATE_WINDOW_CHARS of each other. A year printed with the date must be the same
+ * one, so last year's page does not vouch for this year's event. Text must come
+ * from normalizeText.
+ * Misses: a date printed with no year or a two-digit one, and day/month order for numeric dates (10/11 passes for both
  * 10 Nov and 11 Oct). A page that lists many dates can satisfy all three parts
  * from different events if they sit close together.
  */
 export function dateOnPage(startsLocal: string, pageText: string): boolean {
-  const [, month, day, hour, minute] = startsLocal
-    .match(/^\d{4}-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/)!
-    .map((part) => (part === undefined ? NaN : Number(part))) as [number, number, number, number, number];
+  const [, year, month, day, hour, minute] = startsLocal
+    .match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/)!
+    .map((part) => (part === undefined ? NaN : Number(part))) as [number, number, number, number, number, number];
   const name = MONTHS[month - 1]!;
   const names = new RegExp(`\\b(?:${name}|${name.slice(0, 3)}${name === "september" ? "|sept" : ""})\\b`);
   const dayAt = new RegExp(`(?<!\\d)0?${day}(?:st|nd|rd|th)?(?![\\d:])`, "g");
@@ -102,6 +107,8 @@ export function dateOnPage(startsLocal: string, pageText: string): boolean {
 
   const starts = [...pageText.matchAll(dayAt), ...pageText.matchAll(numericAt)].map((match) => match.index!);
   return starts.some((at) => {
+    const printed = YEAR_BEFORE.exec(pageText.slice(0, at)) ?? YEAR_AFTER.exec(pageText.slice(at));
+    if (printed && Number(printed[1]) !== year) return false;
     const near = pageText.slice(Math.max(0, at - DATE_WINDOW_CHARS), at + DATE_WINDOW_CHARS);
     return (names.test(near) || numericNear.test(near)) && (time === null || time.test(near));
   });
