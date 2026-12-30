@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { FIND_US_MAX } from "@turnout/contract/events";
 import { hasColumn } from "../utils/db.js";
 import { HYDERABAD } from "./city.js";
 import { migrate as migrateOrganiser } from "./organiser.js";
@@ -70,6 +71,8 @@ CREATE TABLE IF NOT EXISTS event (
   series_id TEXT,
   -- Overrides the organiser's newcomer_note for this date.
   newcomer_note TEXT,
+  -- Overrides the organiser's find_us for this date. Sync clears it when the event moves to another place.
+  find_us TEXT CHECK (find_us IS NULL OR length(find_us) BETWEEN 1 AND ${FIND_US_MAX}),
   -- The event dedupe took this one's listings into, set while it is delisted for that reason. Never points at another merged event.
   merged_into TEXT REFERENCES event(id),
   created_at TEXT NOT NULL,

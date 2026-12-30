@@ -1,4 +1,5 @@
 import type { ReviewRollup } from "@turnout/contract/app/reviews";
+import { ALCOHOL_LABELS, type Alcohol, FOOD_LABELS, type Food, TAKING_PART_LABELS, type TakingPart } from "@turnout/contract/events";
 import { withReferral } from "@turnout/contract/referral";
 import { ArrowLeft } from "lucide-react";
 import { SKILL_LEVEL_LABELS, type SkillLevel, TYPICAL_SIZE_LABELS, type TypicalSize } from "../../catalog/organiser.js";
@@ -8,7 +9,10 @@ import { Header } from "./Header.js";
 import { Card } from "./Listing.js";
 import { rollupLine } from "./rating.js";
 
-type Facts = Pick<NewcomerDetails, "newcomerNote" | "skillLevel" | "whatToBring" | "typicalSize" | "languages">;
+type Facts = Pick<
+  NewcomerDetails,
+  "newcomerNote" | "skillLevel" | "whatToBring" | "typicalSize" | "languages" | "food" | "alcohol" | "takingPart"
+> & { findUs?: string | null };
 
 /** The newcomer details as rows of a page's <dl>. Nothing renders for a field the host has not filled. */
 export function NewcomerFacts({ facts }: { facts: Facts }) {
@@ -21,10 +25,34 @@ export function NewcomerFacts({ facts }: { facts: Facts }) {
           <dd className="description">{facts.newcomerNote}</dd>
         </>
       ) : null}
+      {facts.findUs ? (
+        <>
+          <dt>How to find them</dt>
+          <dd>{facts.findUs}</dd>
+        </>
+      ) : null}
       {facts.skillLevel ? (
         <>
           <dt>Skill level</dt>
           <dd>{SKILL_LEVEL_LABELS[facts.skillLevel as SkillLevel] ?? facts.skillLevel}</dd>
+        </>
+      ) : null}
+      {facts.food ? (
+        <>
+          <dt>Food</dt>
+          <dd>{FOOD_LABELS[facts.food as Food]}</dd>
+        </>
+      ) : null}
+      {facts.alcohol ? (
+        <>
+          <dt>Drinks</dt>
+          <dd>{ALCOHOL_LABELS[facts.alcohol as Alcohol]}</dd>
+        </>
+      ) : null}
+      {facts.takingPart ? (
+        <>
+          <dt>Taking part</dt>
+          <dd>{TAKING_PART_LABELS[facts.takingPart as TakingPart]}</dd>
         </>
       ) : null}
       {facts.whatToBring ? (
@@ -64,7 +92,8 @@ export function OrganiserPage({
 }) {
   const o = organiser;
   // An empty <dl> would still draw its card.
-  const hasFacts = o.newcomerNote || o.skillLevel || o.whatToBring || o.typicalSize || o.instagram || o.website || o.languages !== "[]";
+  const said = [o.newcomerNote, o.skillLevel, o.whatToBring, o.typicalSize, o.food, o.alcohol, o.takingPart, o.instagram, o.website];
+  const hasFacts = said.some(Boolean) || o.languages !== "[]";
   return (
     <>
       <Header />

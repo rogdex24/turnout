@@ -1,5 +1,7 @@
 import { dehydrate, MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { PersistedClient } from "@tanstack/react-query-persist-client";
+import { ApiError } from "../model/apiError";
+import { eventDetailFixture } from "./eventFixtures";
 import { queryKeys } from "./keys";
 import { CACHE_STORE_KEY, cacheBuster, createCachePersister, dehydrateOptions, trimForDisk } from "./persister";
 import { memoryKv } from "./prefs";
@@ -16,7 +18,7 @@ describe("dehydrate allowlist", () => {
     const client = testQueryClient();
     client.setQueryData(queryKeys.me(), { id: "u1" });
     client.setQueryData(queryKeys.follows(), ["Bandra"]);
-    client.setQueryData(queryKeys.eventDetail("abc"), { title: "x" });
+    client.setQueryData(queryKeys.organiser("abc"), { name: "x" });
     client.setQueryData(["after", "g1"], { answers: "a private answer" });
     client.setQueryData(["thread", "g1"], { messages: [] });
     const keys = snapshot(client).clientState.queries.map((query) => query.queryKey[0]);
@@ -59,6 +61,49 @@ describe("events list on disk", () => {
     client.setQueryData(queryKeys.follows(), ["a", "b"]);
     const trimmed = trimForDisk(snapshot(client));
     expect(trimmed.clientState.queries[0]?.state.data).toEqual(["a", "b"]);
+  });
+});
+
+describe("event pages on disk", () => {
+  const NOW = Date.parse("2026-10-30T20:00:00+05:30");
+  const page = (client: QueryClient, id: string, starts_at_local: string) =>
+    client.setQueryData(queryKeys.eventDetail(id), eventDetailFixture({ id, starts_at_local }));
+  const kept = (client: QueryClient) => trimForDisk(snapshot(client), NOW).clientState.queries.map((query) => query.queryKey[2]);
+
+  it("keeps tonight's page and last night's, and drops the ones that are over", () => {
+    const client = testQueryClient();
+    page(client, "long-over", "2026-10-28T20:00:00+05:30");
+    page(client, "last-night", "2026-10-29T23:30:00+05:30");
+    page(client, "tonight", "2026-10-30T20:00:00+05:30");
+    page(client, "a-day-with-no-time", "2026-11-02");
+    client.setQueryData(queryKeys.follows(), []);
+    expect(kept(client)).toEqual(["last-night", "tonight", "a-day-with-no-time", undefined]);
+  });
+
+  it("keeps an event of several days until it is over", () => {
+    const client = testQueryClient();
+    const days = (id: string, ends_at: string) =>
+      client.setQueryData(queryKeys.eventDetail(id), eventDetailFixture({ id, starts_at_local: "2026-10-27T10:00:00+05:30", ends_at }));
+    days("still-on", "2026-10-31T14:00:00.000Z");
+    days("over", "2026-10-28T14:00:00.000Z");
+    expect(kept(client)).toEqual(["still-on"]);
+  });
+
+  it("drops a page the server has since said is gone", async () => {
+    const client = testQueryClient();
+    page(client, "tonight", "2026-10-30T20:00:00+05:30");
+    const queryKey = queryKeys.eventDetail("tonight");
+    const gone = () => Promise.reject(new ApiError("not_found", 404, "not_found"));
+    await client.fetchQuery({ queryKey, queryFn: gone, retry: false, staleTime: 0 }).catch(() => {});
+    expect(kept(client)).toEqual([]);
+  });
+
+  it("keeps the soonest when many were opened", () => {
+    const client = testQueryClient();
+    for (let n = 0; n < 60; n += 1) page(client, `later-${n}`, "2026-12-01T20:00:00+05:30");
+    page(client, "tonight", "2026-10-30T20:00:00+05:30");
+    expect(kept(client)).toHaveLength(50);
+    expect(kept(client)).toContain("tonight");
   });
 });
 

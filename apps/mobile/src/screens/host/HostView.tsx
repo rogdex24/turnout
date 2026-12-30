@@ -70,6 +70,9 @@ export function newcomerLines(newcomer: EventNewcomer): string[] {
   return [
     ...(newcomer.skill_level ? [copy.skill[newcomer.skill_level]] : []),
     ...(newcomer.typical_size ? [copy.size[newcomer.typical_size]] : []),
+    ...(newcomer.food ? [copy.food[newcomer.food]] : []),
+    ...(newcomer.alcohol ? [copy.alcohol[newcomer.alcohol]] : []),
+    ...(newcomer.taking_part ? [copy.takingPart[newcomer.taking_part]] : []),
     ...(newcomer.what_to_bring ? [copy.bring(newcomer.what_to_bring)] : []),
     ...(newcomer.languages.length ? [copy.languages(newcomer.languages.join(", "))] : []),
   ];

@@ -118,7 +118,7 @@ export function Detail({
             </dd>
           </>
         ) : null}
-        <NewcomerFacts facts={host} />
+        <NewcomerFacts facts={over ? { ...host, findUs: null } : host} />
       </dl>
       {row.description ? <p className="description">{row.description}</p> : null}
       <p className="actions">

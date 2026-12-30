@@ -32,6 +32,7 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
   const [host, setHost] = useState(text(event.host));
   const [link, setLink] = useState(text(event.booking_url));
   const [description, setDescription] = useState(text(event.description));
+  const [findUs, setFindUs] = useState(text(event.find_us));
   const [down, setDown] = useState(event.state === "delisted");
   return (
     <EditDialog
@@ -53,6 +54,7 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
         host,
         link,
         description,
+        findUs,
         ...(editing && { state: down ? "delisted" : "active" }),
       })}
     >
@@ -104,6 +106,9 @@ export function ManualEventDialog({ event = {}, saved }: { event?: Record<string
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
+      </Field>
+      <Field label="How to find the host at this event, in one line. Everyone can see it. Blank uses the host's own line, if it is about this place">
+        <Input value={findUs} maxLength={120} onChange={(e) => setFindUs(e.target.value)} placeholder="The long table by the yellow lamp" />
       </Field>
       {editing && (
         <div className="flex items-center gap-2 text-xs">

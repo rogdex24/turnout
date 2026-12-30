@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { BASELINE_APPLICATION_ID, migrate, STEPS, schemaVersion } from "../src/migrate.js";
 import { addNotice } from "../src/social/notices.js";
@@ -207,6 +208,68 @@ test("step 3 lets a notice say that an event moved, and keeps the notices and th
     )
     .all();
   expect(indexes).toHaveLength(6);
+  migrate(db);
+  db.close();
+});
+
+test("step 4 lets a host say what the evening is like and how to find them, and keeps the hosts and events", () => {
+  const db = openDb(":memory:");
+  migrate(db);
+  const at = "2026-12-01T00:00:00.000Z";
+  putEvent(db, { id: "old", title: "Old", startsAt: "2026-12-31T13:30:00.000Z", venueId: null, organiser: "Board Room Club", at });
+  db.exec(
+    "UPDATE organiser SET newcomer_note = 'Ask at the door.', skill_level = 'beginner'; UPDATE event SET newcomer_note = 'Tonight only.'",
+  );
+  // As version 3 left the file.
+  const views = ["event_summary", "listable_event", "gone_event"].map((name) => viewSql(db, name)!); // all exist after migrate
+  db.exec("DROP VIEW gone_event; DROP VIEW listable_event; DROP VIEW event_summary; ALTER TABLE event DROP COLUMN find_us");
+  for (const column of ["find_us_venue_id", "find_us_checked_at", "find_us", "taking_part", "alcohol", "food"]) {
+    db.exec(`ALTER TABLE organiser DROP COLUMN ${column}`);
+  }
+  for (const sql of views) db.exec(sql);
+  db.exec("PRAGMA user_version = 3");
+  migrate(db);
+  expect(schemaVersion(db)).toBe(STEPS.length);
+  expect(
+    db
+      .query(
+        "SELECT name, newcomer_note, skill_level, food, alcohol, taking_part, find_us, find_us_checked_at, find_us_venue_id FROM organiser",
+      )
+      .all(),
+  ).toEqual([
+    {
+      name: "Board Room Club",
+      newcomer_note: "Ask at the door.",
+      skill_level: "beginner",
+      food: null,
+      alcohol: null,
+      taking_part: null,
+      find_us: null,
+      find_us_checked_at: null,
+      find_us_venue_id: null,
+    },
+  ]);
+  expect(db.query("SELECT id, newcomer_note, find_us FROM event_summary").all()).toEqual([
+    { id: "old", newcomer_note: "Tonight only.", find_us: null },
+  ]);
+  // The same rules as a fresh file has.
+  for (const bad of [
+    "organiser SET food = 'some'",
+    "organiser SET alcohol = 'maybe'",
+    "organiser SET taking_part = 'no'",
+    "organiser SET find_us = 'The long table'",
+    `organiser SET find_us_checked_at = '${at}'`,
+    `organiser SET find_us = 'A line about no place', find_us_checked_at = '${at}'`,
+    `organiser SET find_us = '${"x".repeat(121)}', find_us_checked_at = '${at}'`,
+    "event SET find_us = ''",
+  ]) {
+    expect(() => db.exec(`UPDATE ${bad}`)).toThrow("CHECK");
+  }
+  const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+  db.query(
+    "UPDATE organiser SET food = 'veg_only', alcohol = 'none', taking_part = 'watch_ok', find_us = 'x', find_us_checked_at = ?, find_us_venue_id = ?",
+  ).run(at, venueId);
+  expect(() => db.exec("UPDATE organiser SET find_us_venue_id = 'nowhere'")).toThrow("FOREIGN KEY");
   migrate(db);
   db.close();
 });

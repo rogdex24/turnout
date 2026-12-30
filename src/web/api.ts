@@ -25,7 +25,7 @@ import {
 } from "./queries.js";
 import { SEARCH_LIMIT, searchEvents } from "./search.js";
 import { publicSourceUrl } from "./source-url.js";
-import type { EventCard, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
+import type { EventCard, NowFn, OrganiserPageRow } from "./types.js";
 
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body, null, 2), {
@@ -164,7 +164,7 @@ export function eventsApiDetail(db: Database, publicId: string, origin: string, 
   if (!row) {
     return jsonResponse({ error: "not_found" }, 404);
   }
-  const details = loadNewcomerDetails(db, row.id);
+  const details = loadNewcomerDetails(db, row.id, now());
   return jsonResponse({
     ...toApiEvent(row, origin, true),
     ...(listed ? { checked_at: lastChecked(db, row.id) } : { status: "called_off" }),
@@ -179,7 +179,7 @@ export function eventsApiDetail(db: Database, publicId: string, origin: string, 
             website: details.website,
           },
     series: details.seriesId === null ? null : { id: details.seriesId, repeats: details.repeats },
-    newcomer: toNewcomer(details),
+    newcomer: { ...toNewcomer(details), find_us: details.findUs },
     going_alone_count: goingAloneCount(db, row.id),
   });
 }
@@ -213,7 +213,7 @@ export function organiserApiDetail(db: Database, id: string, origin: string): Re
   return jsonResponse(body);
 }
 
-type NewcomerFacts = Pick<NewcomerDetails | OrganiserPageRow, "newcomerNote" | "skillLevel" | "whatToBring" | "typicalSize" | "languages">;
+type NewcomerFacts = Omit<OrganiserPageRow, "id" | "name" | "slug" | "instagram" | "website">;
 
 function toNewcomer(facts: NewcomerFacts): EventNewcomer {
   return {
@@ -223,6 +223,9 @@ function toNewcomer(facts: NewcomerFacts): EventNewcomer {
     what_to_bring: facts.whatToBring,
     typical_size: facts.typicalSize as EventNewcomer["typical_size"],
     languages: parseCategories(facts.languages),
+    food: facts.food as EventNewcomer["food"],
+    alcohol: facts.alcohol as EventNewcomer["alcohol"],
+    taking_part: facts.takingPart as EventNewcomer["taking_part"],
   };
 }
 

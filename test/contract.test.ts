@@ -54,7 +54,7 @@ import {
 } from "@turnout/contract/app/plans";
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
 import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, newcomerScore } from "@turnout/contract/app/reviews";
-import { eventDetailSchema, eventSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { eventDetailSchema, eventSchema, newcomerSchema, organiserDetailSchema } from "@turnout/contract/events";
 import { withReferral } from "@turnout/contract/referral";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
 
@@ -548,4 +548,10 @@ describe("app contract: saves, follows and clicks", () => {
     expect(followsResponseSchema.safeParse({ follows: [{ kind: "series", id: "s", followedAt: "t" }] }).success).toBe(false);
     expect(savedEventsResponseSchema.safeParse({ saves: [], next: null }).success).toBe(true);
   });
+});
+
+test("the newcomer block of a server from before food, drinks and finding the host still parses", () => {
+  const old = { note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] };
+  expect(newcomerSchema.parse(old)).toEqual(old);
+  expect(newcomerSchema.safeParse({ ...old, food: "pure_veg" }).success).toBe(false);
 });

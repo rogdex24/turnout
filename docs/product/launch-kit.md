@@ -125,7 +125,7 @@ Your <event or series> is listed here: <host page link>. It's free, and every li
 
 A couple of things I'd love your help with:
 
-1. Your newcomer details. A few lines on what happens when someone arrives alone: who greets them, whether they're paired up, the skill level, what to bring. People decide to come based on this. Reply here and I'll add them.
+1. Your newcomer details. A few lines on what happens when someone arrives alone: who greets them, whether they're paired up, the skill level, what to bring. And four small things: is the food vegetarian, is alcohol served, can someone just watch, and how do people find you at the door? People decide to come based on this. Reply here and I'll add them.
 
 2. Names before the event. Members can tell us they're coming alone and choose to share their first name with you. From 24 hours before your event, I can send you those first names (no phone numbers, nothing else) so someone can say hello at the door. Would you like that? Who on your team should get them?
 
@@ -136,5 +136,7 @@ If anything on your page is wrong, or you'd rather not be listed, tell me and I'
 
 Thanks, <name>
 ```
+
+If a host answers only some of it, send the short list of questions later: Hosts in the admin, Edit, "Copy questions for the host". Leave a question they skipped as "Not asked yet", and never fill one in from the event's title or photos. The line on how to find them needs the place it is about; if they also meet somewhere else, give that date a line of its own. When "Ask again" shows beside a host, ask if their line on how to find them is still right, then press "Still right" or write the new one.
 
 What not to say to hosts: that members are checked or vetted, a number of members we do not have, or that Turnout will bring a certain number of people.

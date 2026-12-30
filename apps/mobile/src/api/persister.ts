@@ -1,7 +1,12 @@
 import type { DehydrateOptions } from "@tanstack/react-query";
 import type { PersistedClient, Persister } from "@tanstack/react-query-persist-client";
-import { isPersistedKey, keyStartsWith } from "./keys";
+import type { ApiEventDetail } from "@turnout/contract/events";
+import { isApiError } from "../model/apiError";
+import { istDate } from "../model/eventList";
+import { isPersistedKey, keyStartsWith, queryKeys } from "./keys";
 import type { KeyValueStore } from "./prefs";
+
+const DAY_MS = 86_400_000;
 
 export const CACHE_STORE_KEY = "turnout-query-cache";
 
@@ -19,9 +24,32 @@ export const dehydrateOptions: DehydrateOptions = {
   shouldDehydrateMutation: () => false,
 };
 
-/** The events list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. */
-export function trimForDisk(client: PersistedClient): PersistedClient {
-  const queries = client.clientState.queries.map(asLastGoodAnswer).map((query) => {
+/** Event pages kept on disk, soonest first: about 150 KB. */
+const PAGES_ON_DISK = 50;
+
+/**
+ * The event pages worth keeping: not over since yesterday, so a late night still has its page, and the soonest when there are many. Never one
+ * the server has since said is gone, or the next start would show it as on.
+ */
+function pagesToKeep(queries: DehydratedQuery[], now: number): Set<DehydratedQuery> {
+  const start = (query: DehydratedQuery) => (query.state.data as ApiEventDetail).starts_at_local;
+  const recent = (query: DehydratedQuery) => {
+    const { ends_at } = query.state.data as ApiEventDetail;
+    return start(query) >= istDate(now - DAY_MS) || (ends_at !== null && Date.parse(ends_at) >= now - DAY_MS);
+  };
+  const gone = ({ state }: DehydratedQuery) => isApiError(state.error) && state.error.kind === "not_found";
+  const pages = queries.filter((query) => keyStartsWith(query.queryKey, queryKeys.eventDetails()) && recent(query) && !gone(query));
+  return new Set(pages.sort((a, b) => (start(a) < start(b) ? -1 : 1)).slice(0, PAGES_ON_DISK));
+}
+
+/**
+ * The events list is an infinite query; only its first page goes to disk, so an offline start does not replay a long scroll. Of the event
+ * pages only those in `pagesToKeep` go.
+ */
+export function trimForDisk(client: PersistedClient, now = Date.now()): PersistedClient {
+  const pages = pagesToKeep(client.clientState.queries, now);
+  const kept = client.clientState.queries.filter((query) => !keyStartsWith(query.queryKey, queryKeys.eventDetails()) || pages.has(query));
+  const queries = kept.map(asLastGoodAnswer).map((query) => {
     if (!keyStartsWith(query.queryKey, ["events", "list"])) return query;
     const data = query.state.data as { pages?: unknown[]; pageParams?: unknown[] } | undefined;
     if (!data?.pages) return query;

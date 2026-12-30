@@ -9,7 +9,7 @@
  * client signs in again). It prints the settings the server needs to accept these numbers: `TEST_PHONE_ALLOWLIST` and
  * `FAKE_UNDELIVERABLE_PHONES`. Real people never share a number with the seed because 555-01xx numbers are not assigned.
  *
- * The guide data gives every guide screen something to show: two hosts with newcomer details and a weekly series each, tagged
+ * The guide data gives every guide screen something to show: three hosts with a weekly series each, who have answered all, some and none of the newcomer questions, tagged
  * upcoming events across areas, one event without a host, a published weekly edition of picks with made-up lines, and for Chitra (the `ready` member) a past event she went to and can
  * review, a saved event and a followed host.
  *
@@ -21,7 +21,7 @@ import { deflateSync } from "node:zlib";
 import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { Gender, GroupPref } from "@turnout/contract/profile";
 import { allEditions, createEdition, deleteEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
-import { attachEvent, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
+import { attachEvent, confirmFindUs, resolveOrganiserId, updateOrganiser } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
@@ -214,8 +214,12 @@ export const SEED_GUIDE_IDS = {
   quiz: "seed-event-quiz",
 } as const;
 
-export const SEED_ORGANISER_SLUGS = { games: "seed-board-room-club", run: "seed-lakeside-run-club" } as const;
-export const SEED_SERIES_IDS = { games: "seed-series-games", run: "seed-series-run" } as const;
+export const SEED_ORGANISER_SLUGS = {
+  games: "seed-board-room-club",
+  run: "seed-lakeside-run-club",
+  quiz: "seed-rooftop-quiz-club",
+} as const;
+export const SEED_SERIES_IDS = { games: "seed-series-games", run: "seed-series-run", quiz: "seed-series-quiz" } as const;
 
 interface GuideVenue {
   name: string;
@@ -242,6 +246,8 @@ const GUIDE_EVENTS: readonly {
   /** The host's Instagram, for an event with no booking page. Left out, the event has a page. */
   url?: string;
   description?: string;
+  /** How to find the host on this date, over the host's own line. */
+  findUs?: string;
 }[] = [
   {
     id: SEED_GUIDE_IDS.gamesSoon,
@@ -260,6 +266,7 @@ const GUIDE_EVENTS: readonly {
     category: "community",
     priceMin: 300,
     organiser: "games",
+    findUs: "This week we are upstairs, at the round table.",
   },
   {
     id: SEED_GUIDE_IDS.gamesPast,
@@ -306,7 +313,7 @@ const GUIDE_EVENTS: readonly {
     venue: "jubilee",
     category: "community",
     priceMin: 200,
-    organiser: null,
+    organiser: "quiz",
   },
 ];
 
@@ -322,6 +329,10 @@ const GUIDE_HOSTS = {
       whatToBring: "Nothing. Every game is taught at the table.",
       typicalSize: "small",
       languages: ["English", "Telugu"],
+      food: "veg_available",
+      alcohol: "none",
+      takingPart: "watch_ok",
+      findUs: { line: "The long table by the yellow lamp. Ask for board games.", at: "madhapur" },
     },
   },
   run: {
@@ -335,7 +346,14 @@ const GUIDE_HOSTS = {
       whatToBring: "Running shoes and water.",
       typicalSize: "medium",
       languages: ["English", "Hindi"],
+      food: "none",
+      takingPart: "everyone_joins",
     },
+  },
+  quiz: {
+    name: "Seed Rooftop Quiz Club",
+    series: { id: SEED_SERIES_IDS.quiz, title: "Rooftop quiz", ruleText: "Every other week" },
+    fields: { languages: [] },
   },
 } as const;
 
@@ -356,7 +374,10 @@ function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
     Object.entries(GUIDE_HOSTS).map(([key, host]) => {
       // Invariant: the name gives a slug, so resolveOrganiserId always returns an id.
       const id = resolveOrganiserId(db, host.name, at) as string;
-      updateOrganiser(db, id, { ...host.fields, languages: [...host.fields.languages] }, at);
+      const findUs = "findUs" in host.fields ? { line: host.fields.findUs.line, venueId: venueIds[host.fields.findUs.at] } : null;
+      updateOrganiser(db, id, { ...host.fields, languages: [...host.fields.languages], findUs }, at);
+      // A line an earlier run wrote may be too old to show.
+      confirmFindUs(db, id, at);
       db.query(
         `INSERT INTO series (id, organiser_id, title, rule_text, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, rule_text = excluded.rule_text, state = 'active'`,
@@ -383,7 +404,7 @@ function seedGuide(db: Database, now: Date, chitra: string, jai: string): void {
     });
     if (event.organiser !== null) {
       const host = hosts[event.organiser];
-      attachEvent(db, event.id, { organiserId: host.id, seriesId: host.seriesId, newcomerNote: null }, at);
+      attachEvent(db, event.id, { organiserId: host.id, seriesId: host.seriesId, newcomerNote: null, findUs: event.findUs ?? null }, at);
     }
   }
 

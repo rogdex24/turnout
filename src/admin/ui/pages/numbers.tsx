@@ -1,8 +1,7 @@
-import { useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { Bar, DayChart, number, PEOPLE_RULE, RangePicker, Section, Tiles, useRangeQuery } from "@/components/numbers";
 import { ErrorAlert, PageHeader } from "@/components/page";
-import { Button } from "@/components/ui/button";
+import { WhatsAppMessage } from "@/components/whatsapp-message";
 import { useApi } from "../api";
 import { areaName, dayName, istTime } from "../lib/format";
 import { Link } from "../router";
@@ -158,30 +157,6 @@ const countedColumns = (first: string, names: Record<string, string>, times: str
   { header: "People", cell: (row) => number(row.people), className: RIGHT },
   { header: times, cell: (row) => number(row.times), className: RIGHT },
 ];
-
-/** The message to the host, as it will be pasted. The text stays on the page, so it can be read first and copied by hand. */
-function WhatsAppMessage({ text }: { text: string }) {
-  const [state, setState] = useState<"ready" | "copied" | "failed">("ready");
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setState("copied");
-    } catch {
-      // No clipboard outside https and localhost.
-      setState("failed");
-    }
-  };
-  return (
-    <div className="max-w-md">
-      <pre className="bg-muted mb-2 rounded-lg p-3 font-sans text-sm whitespace-pre-wrap">{text}</pre>
-      <Button onClick={() => void copy()}>{state === "copied" ? "Copied" : "Copy for WhatsApp"}</Button>
-      <p role="status" className="text-muted-foreground mt-1 text-xs">
-        {state === "copied" && "The message is on your clipboard."}
-        {state === "failed" && "The browser refused. Select the text above and copy it."}
-      </p>
-    </div>
-  );
-}
 
 /** What Turnout did for one host, and the message to send them. */
 export function HostNumbersPage({ id }: { id: string }) {

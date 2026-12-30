@@ -65,7 +65,7 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
 ];
 
 /**
- * Only these are written to disk, so an offline start shows the events, the picks, the person's saves and follows, and their own account. The
+ * Only these are written to disk, so an offline start shows the events, the pages opened of those to come, the picks, the person's saves and follows, and their own account. The
  * cache is emptied at sign-out. A key that is not listed is never persisted; a new one is added here by the task that builds its screen.
  */
 export const PERSISTED_PREFIXES: readonly QueryKey[] = [
@@ -73,6 +73,8 @@ export const PERSISTED_PREFIXES: readonly QueryKey[] = [
   ["config"],
   ["events", "home"],
   ["events", "list"],
+  // How to find the host is read at the door, where there may be no signal. `trimForDisk` keeps only the ones still to come.
+  ["events", "detail"],
   ["editions"],
   ["saves"],
   ["follows"],

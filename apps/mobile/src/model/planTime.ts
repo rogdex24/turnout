@@ -30,6 +30,20 @@ export const daysSince = (instant: string, now: number): number => {
   return Math.max(0, day(now) - day(Date.parse(instant)));
 };
 
+/**
+ * The day of the event in India, when someone may be standing at the door: from midnight of the start's day until the end. With no end
+ * to go by, or one that is before the start, it is the start's day, and 3 hours from a start late at night.
+ */
+export function isEventDay(event: { starts_at_local: string; ends_at: string | null }, now: number): boolean {
+  const today = toIstLocal(new Date(now).toISOString())?.slice(0, 10) ?? "";
+  const day = event.starts_at_local.slice(0, 10);
+  const start = Date.parse(event.starts_at_local);
+  const end = event.ends_at === null ? Number.NaN : Date.parse(event.ends_at);
+  if (end > start) return today >= day && now < end;
+  // A day with no time reads as midnight UTC, still well inside the day.
+  return today === day || (now >= start && now < start + 3 * 60 * 60_000);
+}
+
 /** From the reveal on, the group's names, photos and cafe are the server's to send. Before it, the app shows a count and nothing else. */
 export function isRevealed(now: Date, revealAt: string): boolean {
   const reveal = Date.parse(revealAt);

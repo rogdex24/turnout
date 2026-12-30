@@ -9,11 +9,15 @@ import {
   CaretLeft,
   CaretRight,
   Compass,
+  ForkKnife,
+  HandWaving,
+  MapPin,
   Repeat,
   Stairs,
   Translate,
   Users,
   UsersThree,
+  Wine,
 } from "phosphor-react-native";
 import { type ComponentRef, type ReactNode, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -68,6 +72,8 @@ export interface EventViewProps {
   onToggleSave: () => void;
   /** The event has begun: Book and Save are left out, the review action stays. */
   started: boolean;
+  /** It is the day of the event, and it is not over: how to find the host goes to the top. */
+  today?: boolean;
   /** What moved since the person heard of the event, or null. */
   change?: EventChange | null;
   /** "Checked today": when the source last printed the event, or null. */
@@ -113,10 +119,31 @@ function TagChips({ tags }: { tags: readonly string[] }) {
   );
 }
 
-/** The newcomer details, one line each. Nothing at all when the host has written none. */
-function GoingAlone({ newcomer }: { newcomer: EventNewcomer }) {
+/** The day of the event: the host's own line on how to find them, lit, because the person may be standing at the door. */
+function FindThem({ line }: { line: string }) {
+  return (
+    <Section testID="event-find-them">
+      <LitCard on className="flex-row items-center gap-3 p-4">
+        <LitBadge icon={MapPin} />
+        <View className="flex-1 gap-0.5">
+          <Text variant="label" className="text-muted" accessibilityRole="header">
+            {copy.goingAlone.findThem}
+          </Text>
+          <Text variant="title">{line}</Text>
+        </View>
+      </LitCard>
+    </Section>
+  );
+}
+
+/** The newcomer details, one line each. Nothing at all when the host has written none. `findUs` is null when it stands elsewhere. */
+function GoingAlone({ newcomer, findUs }: { newcomer: EventNewcomer; findUs: string | null }) {
   const g = copy.goingAlone;
   const lines = [
+    findUs ? { key: "find", icon: MapPin, label: g.findThem, value: findUs } : null,
+    newcomer.food ? { key: "food", icon: ForkKnife, label: g.food, value: g.foods[newcomer.food] } : null,
+    newcomer.alcohol ? { key: "alcohol", icon: Wine, label: g.drinks, value: g.alcohols[newcomer.alcohol] } : null,
+    newcomer.taking_part ? { key: "part", icon: HandWaving, label: g.takingPart, value: g.takingParts[newcomer.taking_part] } : null,
     newcomer.skill_level ? { key: "skill", icon: Stairs, label: g.skill, value: g.skillLevel[newcomer.skill_level] } : null,
     newcomer.what_to_bring ? { key: "bring", icon: Backpack, label: g.bring, value: newcomer.what_to_bring } : null,
     newcomer.typical_size ? { key: "size", icon: Users, label: g.size, value: g.typicalSize[newcomer.typical_size] } : null,
@@ -344,6 +371,7 @@ type DetailsProps = Pick<
   | "change"
   | "checked"
   | "started"
+  | "today"
   | "seriesFollow"
   | "rsvpAction"
   | "gettingHome"
@@ -397,6 +425,7 @@ function CalledOff({ event, onOpenLink }: { event: ApiEventDetail; onOpenLink: (
 }
 
 function Details({ event, ticket, ...props }: DetailsProps) {
+  const findUs = event.newcomer.find_us ?? null;
   return (
     <>
       {props.change && !props.started ? <Changed change={props.change} /> : null}
@@ -419,9 +448,11 @@ function Details({ event, ticket, ...props }: DetailsProps) {
           </Text>
         </Section>
       ) : null}
+      {props.today && findUs ? <FindThem line={findUs} /> : null}
       {ticket}
       {props.gettingHome}
-      <GoingAlone newcomer={event.newcomer} />
+      {/* Once the event is over there is nobody to find. */}
+      <GoingAlone newcomer={event.newcomer} findUs={props.today || props.started ? null : findUs} />
       {props.goingAloneAction}
       {props.reviewAction}
       {props.reviews}
@@ -439,7 +470,7 @@ function Details({ event, ticket, ...props }: DetailsProps) {
   );
 }
 
-/** The event page: poster, date band, host, tags, ticket stub with Book (or "I'm coming") and Save, getting home, the going-alone notes, reviews and the credit. */
+/** The event page: poster, date band, host, tags, how to find the host on the day, ticket stub with Book (or "I'm coming") and Save, getting home, the going-alone notes, reviews and the credit. */
 export function EventView(props: EventViewProps) {
   const { detail } = props;
   const [first] = useState(detail.status);

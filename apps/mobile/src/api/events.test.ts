@@ -120,6 +120,12 @@ describe("eventDetailQuery", () => {
     expect(new URL(net.calls[0]?.url ?? "").pathname).toBe("/api/events/monsoon-theory");
   });
 
+  it("keeps a page opened by its slug under the event's id too, where Saved looks for it", async () => {
+    const { api, queryClient } = setup({ "GET /api/events/the-monsoon-theory": json(200, eventDetailFixture()) });
+    const event = await queryClient.fetchQuery(eventDetailQuery(api, "the-monsoon-theory"));
+    expect(queryClient.getQueryData(queryKeys.eventDetail("monsoon-theory"))).toEqual(event);
+  });
+
   it("encodes an id that is not path-safe", async () => {
     const { net, api, queryClient } = setup({ "GET /api/events/a%2Fb": json(404, { error: "not_found" }) });
     queryClient.setQueryDefaults(queryKeys.eventDetail("a/b"), { retry: false });

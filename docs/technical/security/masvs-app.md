@@ -59,7 +59,7 @@ Everything the app keeps on the phone, where, and what removes it:
 
 What is in the encrypted query cache is decided by an allowlist, `PERSISTED_PREFIXES` in `src/api/keys.ts`: the person's
 own profile (`me`, which holds the last four digits of the phone and never the full number), `config`, `areas`, the
-first page of the shows list, the person's own plans, the group (cafe and members' first names and photo links) and the
+first page of the shows list, the pages opened of events to come (at most 50, so how to find the host opens with no signal), the person's own plans, the group (cafe and members' first names and photo links) and the
 newest messages of a thread (clipped by `clipForDisk`). A key that is not on the list is never written. The after-show
 screen, the blocked list and the member view of a show are not persisted. Paused replayable mutations (`checkin`,
 `thread-send`, `feedback`, `report`) are written with their variables so a restart can send them again; that means a

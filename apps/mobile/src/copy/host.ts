@@ -1,4 +1,4 @@
-import type { SkillLevel, TypicalSize } from "@turnout/contract/events";
+import { ALCOHOL_LABELS, FOOD_LABELS, type SkillLevel, TAKING_PART_LABELS, type TypicalSize } from "@turnout/contract/events";
 
 /** Every user-facing string lives under src/copy. The host page and the "Going alone" facts it shares with the event page. */
 export const host = {
@@ -27,6 +27,9 @@ export const host = {
     medium: "Usually a medium-sized group",
     large: "Usually a big crowd",
   } satisfies Record<TypicalSize, string>,
+  food: FOOD_LABELS,
+  alcohol: ALCOHOL_LABELS,
+  takingPart: TAKING_PART_LABELS,
   bring: (what: string) => `Bring: ${what}`,
   languages: (list: string) => `In ${list}`,
   upcoming: "Upcoming dates",

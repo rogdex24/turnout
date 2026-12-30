@@ -7,22 +7,38 @@ import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { REVIEW_BODY_MAX } from "@turnout/contract/app/reviews";
+import {
+  ALCOHOL_LABELS,
+  ALCOHOLS,
+  type Alcohol,
+  FIND_US_MAX,
+  FOOD_LABELS,
+  FOODS,
+  type Food,
+  TAKING_PART_LABELS,
+  TAKING_PARTS,
+  type TakingPart,
+} from "@turnout/contract/events";
 import { hostApp } from "@turnout/contract/hostLink";
 import { normalizeHandle } from "@turnout/contract/profile";
+import { scrubTyped } from "@turnout/contract/scrub";
 import { z } from "zod";
 import { inferArea } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
 import { hasRealVenue, MANUAL_SOURCE } from "../catalog/listability.js";
 import {
   attachEvent,
+  confirmFindUs,
   createOrganiser,
   createSeries,
+  findUsFreshSince,
   organiserSlug,
   resolveOrganiserId,
   SERIES_STATES,
   SKILL_LEVEL_LABELS,
   SKILL_LEVELS,
   type SkillLevel,
+  setEventFindUs,
   setSeriesState,
   TYPICAL_SIZE_LABELS,
   TYPICAL_SIZES,
@@ -560,6 +576,13 @@ interface OrganiserRow {
   whatToBring: string | null;
   typicalSize: TypicalSize | null;
   languages: string;
+  food: Food | null;
+  alcohol: Alcohol | null;
+  takingPart: TakingPart | null;
+  findUs: string | null;
+  findUsVenueId: string | null;
+  /** 1 when the line is too old to show members, so the operator has to ask the host again. */
+  findUsStale: number;
   updatedAt: string;
   upcomingEvents: number;
 }
@@ -581,11 +604,13 @@ export function listOrganisers(db: Database, now: Date) {
     .prepare(
       `SELECT o.id, o.name, o.slug, o.instagram, o.website, o.is_partner AS isPartner, o.newcomer_note AS newcomerNote,
               o.skill_level AS skillLevel, o.what_to_bring AS whatToBring, o.typical_size AS typicalSize, o.languages,
-              o.updated_at AS updatedAt,
-              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active' AND e.starts_at >= ?) AS upcomingEvents
+              o.food, o.alcohol, o.taking_part AS takingPart, o.find_us AS findUs,
+              o.find_us_venue_id AS findUsVenueId,
+              o.find_us IS NOT NULL AND o.find_us_checked_at < ?2 AS findUsStale, o.updated_at AS updatedAt,
+              (SELECT COUNT(*) FROM event e WHERE e.organiser_id = o.id AND e.state = 'active' AND e.starts_at >= ?1) AS upcomingEvents
        FROM organiser o ORDER BY o.name COLLATE NOCASE, o.id`,
     )
-    .all(today) as OrganiserRow[];
+    .all(today, findUsFreshSince(now)) as OrganiserRow[];
   const series = db
     .prepare(
       `SELECT s.id, s.organiser_id AS organiserId, s.title, s.rule_text AS ruleText, s.default_venue_id AS defaultVenueId, s.state,
@@ -593,11 +618,29 @@ export function listOrganisers(db: Database, now: Date) {
        FROM series s ORDER BY s.title COLLATE NOCASE, s.id`,
     )
     .all(today) as SeriesRow[];
+  // Where each host's events have been: the places their line on how to find them can be about.
+  const places = db
+    .prepare(
+      `SELECT e.organiser_id AS organiserId, v.id AS value, v.name AS label FROM event e JOIN venue v ON v.id = e.venue_id
+       WHERE e.organiser_id IS NOT NULL
+       UNION SELECT o.id, v.id, v.name FROM organiser o JOIN venue v ON v.id = o.find_us_venue_id
+       ORDER BY label, value`,
+    )
+    .all() as { organiserId: string; value: string; label: string }[];
   return {
-    organisers: organisers.map((row) => ({ ...row, isPartner: row.isPartner === 1, languages: parseList(row.languages).map(String) })),
+    organisers: organisers.map((row) => ({
+      ...row,
+      places: places.filter((place) => place.organiserId === row.id),
+      isPartner: row.isPartner === 1,
+      findUsStale: row.findUsStale === 1,
+      languages: parseList(row.languages).map(String),
+    })),
     series,
     skillLevels: SKILL_LEVELS.map((value) => ({ value, label: SKILL_LEVEL_LABELS[value] })),
     typicalSizes: TYPICAL_SIZES.map((value) => ({ value, label: TYPICAL_SIZE_LABELS[value] })),
+    foods: FOODS.map((value) => ({ value, label: FOOD_LABELS[value] })),
+    alcohols: ALCOHOLS.map((value) => ({ value, label: ALCOHOL_LABELS[value] })),
+    takingParts: TAKING_PARTS.map((value) => ({ value, label: TAKING_PART_LABELS[value] })),
     seriesStates: SERIES_STATES,
   };
 }
@@ -610,6 +653,14 @@ const clearable = (max: number) =>
     .max(max)
     .nullable()
     .transform((value) => value || null);
+
+/** One public line on how to find the host at the door. */
+const findUsLine = clearable(FIND_US_MAX)
+  .transform((value) => value?.replace(/\s+/g, " ") ?? null)
+  .refine(
+    (value) => value === null || scrubTyped(value) === value,
+    "everyone can read this line, so leave out phone numbers and email addresses",
+  );
 
 const organiserFields = {
   name: z.string().trim().min(1).max(120),
@@ -631,6 +682,11 @@ const organiserFields = {
   whatToBring: clearable(300),
   typicalSize: z.enum(TYPICAL_SIZES).nullable(),
   languages: z.array(z.string().trim().min(1).max(40)).max(10),
+  food: z.enum(FOODS).nullable(),
+  alcohol: z.enum(ALCOHOLS).nullable(),
+  takingPart: z.enum(TAKING_PARTS).nullable(),
+  /** The line and the venue it is about. An event anywhere else does not show it. */
+  findUs: z.strictObject({ line: findUsLine.pipe(z.string("write the line")), venueId: z.string().trim().min(1).max(100) }).nullable(),
 };
 
 const organiserUpdate = z.strictObject(organiserFields).partial();
@@ -645,17 +701,30 @@ const organiserCreate = z.strictObject({
     .optional(),
 });
 
+function knownPlace(db: Database, findUs: { venueId: string } | null | undefined) {
+  if (findUs && !db.query("SELECT 1 FROM venue WHERE id = ?").get(findUs.venueId)) throw new HttpError(404, "no such venue");
+}
+
 export function createOrganiserAction(db: Database, body: unknown, now: Date) {
   const { slug, ...fields } = parseBody(organiserCreate, body);
   const chosen = slug ?? organiserSlug(fields.name);
   if (!chosen) throw bad("that name gives no slug; set one");
+  knownPlace(db, fields.findUs);
   const id = createOrganiser(db, chosen, fields, now.toISOString());
   if (id === null) throw new HttpError(409, `the slug ${chosen} is taken`);
   return { id, slug: chosen };
 }
 
 export function updateOrganiserAction(db: Database, id: string, body: unknown, now: Date) {
-  if (!updateOrganiser(db, id, parseBody(organiserUpdate, body), now.toISOString())) throw new HttpError(404, "no such organiser");
+  const fields = parseBody(organiserUpdate, body);
+  knownPlace(db, fields.findUs);
+  if (!updateOrganiser(db, id, fields, now.toISOString())) throw new HttpError(404, "no such organiser");
+  return { id };
+}
+
+/** The host was asked again and their line is still right, so members see it for another 60 days. */
+export function confirmFindUsAction(db: Database, id: string, now: Date) {
+  if (!confirmFindUs(db, id, now.toISOString())) throw new HttpError(404, "no such organiser, or it has no line");
   return { id };
 }
 
@@ -684,7 +753,13 @@ export function updateSeriesAction(db: Database, id: string, body: unknown, now:
   return { id };
 }
 
-const eventHost = z.strictObject({ organiserId: clearable(100), seriesId: clearable(100), newcomerNote: clearable(1000) });
+const eventHost = z.strictObject({
+  organiserId: clearable(100),
+  seriesId: clearable(100),
+  newcomerNote: clearable(1000),
+  /** Left out, the event keeps the line it has. */
+  findUs: findUsLine.optional(),
+});
 
 const HOST_ERRORS = {
   no_event: new HttpError(404, "no such event"),
@@ -692,7 +767,7 @@ const HOST_ERRORS = {
   no_series: new HttpError(409, "no such series for that organiser"),
 } as const;
 
-/** Sets an event's host, series and newcomer note in one write. Null clears each. */
+/** Sets an event's host, series, newcomer note and findUs line in one write. Null clears each. */
 export function setEventHostAction(db: Database, eventId: string, body: unknown, now: Date) {
   const result = attachEvent(db, eventId, parseBody(eventHost, body), now.toISOString());
   if (!result.ok) throw HOST_ERRORS[result.error];
@@ -737,6 +812,8 @@ const manualEventBody = z
     host: z.string().trim().min(1).max(120),
     link: z.string().trim().min(1).max(500),
     description: clearable(5000),
+    /** Left out, the event keeps the line it has. */
+    findUs: findUsLine.optional(),
     /** Delisted takes the event down. It can be put back. */
     state: z.enum(["active", "delisted"]).default("active"),
   })
@@ -807,6 +884,7 @@ function writeManualEvent(db: Database, id: string, event: z.infer<typeof manual
       if (held !== null && held.organiserId !== organiserId) {
         attachEvent(db, id, { organiserId, seriesId: null, newcomerNote: held.newcomerNote }, at);
       }
+      if (event.findUs !== undefined) setEventFindUs(db, id, event.findUs, at);
       const instagram = hostApp(link) === "instagram" ? normalizeHandle("instagram", link) : null;
       const host = db.query("SELECT o.id, o.instagram FROM event e JOIN organiser o ON o.id = e.organiser_id WHERE e.id = ?").get(id) as {
         id: string;

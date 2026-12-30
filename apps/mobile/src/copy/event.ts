@@ -1,4 +1,4 @@
-import type { SkillLevel, TypicalSize } from "@turnout/contract/events";
+import { ALCOHOL_LABELS, FOOD_LABELS, type SkillLevel, TAKING_PART_LABELS, type TypicalSize } from "@turnout/contract/events";
 import type { ShareFacts } from "@/model/shareDrafts";
 
 /** Every user-facing string lives under src/copy. The event page. */
@@ -68,6 +68,14 @@ export const event = {
       medium: "A medium-sized crowd",
       large: "A big crowd",
     } satisfies Record<TypicalSize, string>,
+    findThem: "How to find them",
+    food: "Food",
+    drinks: "Drinks",
+    takingPart: "Taking part",
+    /** The site says the same words, so they are in the contract. */
+    foods: FOOD_LABELS,
+    alcohols: ALCOHOL_LABELS,
+    takingParts: TAKING_PART_LABELS,
   },
   /** The photo is the source's too, so it is named with it. */
   creditPrefix: (photo: boolean) => (photo ? "Listing and photo from" : "Listing from"),

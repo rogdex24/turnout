@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { eventDetailSchema, eventListResponseSchema, organiserDetailSchema } from "@turnout/contract/events";
-import { createOrganiserAction, setEventHostAction, updateOrganiserAction } from "../src/admin/api.js";
+import { confirmFindUsAction, createOrganiserAction, listOrganisers, setEventHostAction, updateOrganiserAction } from "../src/admin/api.js";
+import { NONE } from "../src/admin/ui/lib/choice.js";
+import { hostQuestions } from "../src/admin/ui/lib/host-questions.js";
 import { attachEvent, createSeries, organiserSlug, resolveOrganiserId } from "../src/catalog/organiser.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import type { FetchedItem } from "../src/ingestion/sources/types.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { siteResponse } from "../src/web/index.js";
+import { loadNewcomerDetails } from "../src/web/queries.js";
 import { indianMobile } from "./appHelpers.js";
 import { memoryDb } from "./helpers.js";
 
@@ -287,7 +290,7 @@ function guideWorld() {
   for (const id of ["e1", "e2"]) attachEvent(db, id, { organiserId: host, seriesId: series, newcomerNote: null }, AT);
   db.query("INSERT INTO event_tag (event_id, tag_id) VALUES ('e1', 'skill:beginner'), ('e1', 'activity:board-games')").run();
   const get = (path: string) => siteResponse(db, new Request(`http://localhost${path}`), NOW);
-  return { db, host, series, get };
+  return { db, host, series, get, venueId: venueId! }; // a named venue always resolves
 }
 
 test("/api/events items name their host, and filter by host and by date range", async () => {
@@ -319,10 +322,24 @@ test("/api/events/:id adds the host's links, the series and the newcomer block",
     what_to_bring: null,
     typical_size: "small",
     languages: ["English", "Telugu"],
+    food: null,
+    alcohol: null,
+    taking_part: null,
+    find_us: null,
   });
   const bare = eventDetailSchema.parse(await (await get("/api/events/e5")).json());
   expect(bare).toMatchObject({ organiser: null, series: null, tags: ["activity:open-mic"] });
-  expect(bare.newcomer).toEqual({ note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] });
+  expect(bare.newcomer).toEqual({
+    note: null,
+    skill_level: null,
+    what_to_bring: null,
+    typical_size: null,
+    languages: [],
+    food: null,
+    alcohol: null,
+    taking_part: null,
+    find_us: null,
+  });
   db.close();
 });
 
@@ -341,5 +358,151 @@ test("/api/organisers/:id is a listed host's page as JSON, with its active serie
   putEvent(db, { id: "e9", title: "Hidden", startsAt: STARTS, venueId: null, organiser: "Ghost Host", at: AT });
   expect((await get(`/api/organisers/${resolveOrganiserId(db, "Ghost Host", AT)}`)).status).toBe(404);
   expect((await get("/api/organisers/nobody")).status).toBe(404);
+  db.close();
+});
+
+const LINE = "The long table by the yellow lamp. Ask for board games.";
+const DAY = 86_400_000;
+
+test("food, drinks and taking part reach the event and the host's page, as JSON and as text, and only what was answered shows", async () => {
+  const { db, host, get, venueId } = guideWorld();
+  updateOrganiserAction(db, host, { food: "veg_only", alcohol: "none", takingPart: "watch_ok", findUs: { line: LINE, venueId } }, NOW());
+  const event = eventDetailSchema.parse(await (await get("/api/events/e1")).json()).newcomer;
+  expect(event).toMatchObject({ food: "veg_only", alcohol: "none", taking_part: "watch_ok", find_us: LINE });
+  const page = organiserDetailSchema.parse(await (await get(`/api/organisers/${host}`)).json()).newcomer;
+  expect(page).toMatchObject({ food: "veg_only", alcohol: "none", taking_part: "watch_ok" });
+  expect(page).not.toHaveProperty("find_us");
+
+  const [eventHtml, hostHtml] = await Promise.all(["/e/e1", "/o/board-room-club"].map(async (path) => (await get(path)).text()));
+  for (const html of [eventHtml, hostHtml]) {
+    for (const words of ["Vegetarian only", "No alcohol", "You can just watch"]) expect(html).toContain(words);
+  }
+  expect(eventHtml).toContain(LINE);
+  expect(hostHtml).not.toContain(LINE);
+  const bare = await (await get("/e/e4")).text();
+  for (const label of ["Food", "Drinks", "Taking part", "How to find them"]) expect(bare).not.toContain(`<dt>${label}</dt>`);
+  db.close();
+});
+
+test("the event's own line wins over its host's, ends with the event, and goes when a sync moves the event to another venue", async () => {
+  const { db, host, get, venueId } = guideWorld();
+  const line = async (id: string) => eventDetailSchema.parse(await (await get(`/api/events/${id}`)).json()).newcomer.find_us;
+  updateOrganiserAction(db, host, { findUs: { line: LINE, venueId } }, NOW());
+  const attach = { organiserId: host, seriesId: null, newcomerNote: null };
+  setEventHostAction(db, "e1", { ...attach, findUs: " Upstairs,\n next to the bar " }, NOW());
+  expect([await line("e1"), await line("e2")]).toEqual(["Upstairs, next to the bar", LINE]);
+  // A caller that does not send the line leaves it.
+  setEventHostAction(db, "e1", attach, NOW());
+  expect(await line("e1")).toBe("Upstairs, next to the bar");
+  const later = await siteResponse(db, new Request("http://localhost/e/e1"), () => new Date("2026-09-20T12:00:00.000Z")).text();
+  expect(later).toContain("This event is over.");
+  expect(later).not.toContain("How to find them");
+  setEventHostAction(db, "e1", { ...attach, findUs: null }, NOW());
+  expect(await line("e1")).toBe(LINE);
+  db.close();
+});
+
+test("when a sync moves an event, neither its own line nor its host's follows it to another place, and another spelling is no move", async () => {
+  const synced = memoryDb();
+  const sync = (venue: string) => {
+    const listing = hosted("a", "Board Room Club");
+    listing.occurrences[0]!.venueName = venue; // hosted() gives one occurrence
+    return runSync({ db: synced, now: NOW, fetchedBySource: { communitie: [listing] } });
+  };
+  const row = () => synced.query("SELECT id, venue_id AS venueId, organiser_id AS host FROM event").get() as Record<string, string>;
+  const shown = () => loadNewcomerDetails(synced, row().id!, NOW()).findUs; // the event is there after the first sync
+  await sync("Phoenix Arena");
+  const usual = row().venueId!;
+  updateOrganiserAction(synced, row().host!, { findUs: { line: LINE, venueId: usual } }, NOW());
+  expect(shown()).toBe(LINE);
+  synced.query("UPDATE event SET find_us = 'Upstairs', title = 'Old title'").run();
+  await sync("Phoenix Arena");
+  expect(shown()).toBe("Upstairs");
+  await sync("Phoenix Arena, Gachibowli");
+  expect(row().venueId).not.toBe(usual);
+  expect(shown()).toBe("Upstairs");
+  await sync("Lamakaan");
+  expect(shown()).toBeNull();
+  // Back at the usual place, the host's line is right again and the one for that date is not.
+  await sync("Phoenix Arena, Gachibowli");
+  expect(shown()).toBe(LINE);
+  synced.close();
+});
+
+test("a host's line is hidden 60 days after it was last checked, and only a new line or 'Still right' brings it back", async () => {
+  const { db, host, venueId } = guideWorld();
+  const after = (days: number) => new Date(NOW().getTime() + days * DAY);
+  // e3 is months away, so it is still to come on each of these days.
+  const line = async (now: Date) =>
+    eventDetailSchema.parse(await siteResponse(db, new Request("http://localhost/api/events/e3"), () => now).json()).newcomer.find_us;
+  const stale = (now: Date) => listOrganisers(db, now).organisers.find((o) => o.id === host)?.findUsStale;
+  expect(() => confirmFindUsAction(db, host, NOW())).toThrow("no line");
+  updateOrganiserAction(db, host, { findUs: { line: LINE, venueId } }, NOW());
+  expect([await line(after(60)), stale(after(60))]).toEqual([LINE, false]);
+  expect([await line(after(61)), stale(after(61))]).toEqual([null, true]);
+
+  // The form sends every field. Saving another one does not vouch for the line.
+  updateOrganiserAction(db, host, { website: "https://example.test", findUs: { line: LINE, venueId } }, after(61));
+  expect([await line(after(61)), stale(after(61))]).toEqual([null, true]);
+  confirmFindUsAction(db, host, after(61));
+  expect([await line(after(121)), await line(after(122))]).toEqual([LINE, null]);
+  updateOrganiserAction(db, host, { findUs: { line: "The blue door", venueId } }, after(122));
+  expect(await line(after(122))).toBe("The blue door");
+  updateOrganiserAction(db, host, { findUs: null }, after(122));
+  expect(db.query("SELECT find_us, find_us_checked_at, find_us_venue_id FROM organiser WHERE id = ?").get(host)).toEqual({
+    find_us: null,
+    find_us_checked_at: null,
+    find_us_venue_id: null,
+  });
+  expect(stale(after(400))).toBe(false);
+  // The event's own line needs no check.
+  setEventHostAction(db, "e3", { organiserId: host, seriesId: null, newcomerNote: null, findUs: "Gate 2" }, NOW());
+  expect(await line(after(122))).toBe("Gate 2");
+  db.close();
+});
+
+test("the line takes no phone number, no email address and no more than 120 characters", () => {
+  const { db, host, venueId } = guideWorld();
+  const save = (findUs: string) => () => updateOrganiserAction(db, host, { findUs: { line: findUs, venueId } }, NOW());
+  const digits = indianMobile().slice(-10);
+  for (const line of [`Call ${digits}`, `Call ${digits.slice(0, 5)} ${digits.slice(5)}`, "Write to host@example.test"]) {
+    expect(save(line)).toThrow("leave out phone numbers and email addresses");
+    expect(() => setEventHostAction(db, "e1", { organiserId: host, seriesId: null, newcomerNote: null, findUs: line }, NOW())).toThrow(
+      "leave out",
+    );
+  }
+  expect(save("x".repeat(121))).toThrow();
+  expect(save("Table 12, floor 3, from 7:30 pm")).not.toThrow();
+  db.close();
+});
+
+test("the questions for a host ask all four things and the note, and leave the answers to them", () => {
+  const text = hostQuestions("Board Room Club");
+  expect(text).toStartWith("Hi Board Room Club!");
+  for (const asked of ["vegetarian", "alcohol", "just watch", "find you", "comes alone"]) expect(text).toContain(asked);
+  expect(text).not.toMatch(/\u2014|\bpure\b|\bclean\b/i);
+});
+
+test("a host's line needs a place we know, and the form offers the places their events are at", () => {
+  const { db, host, venueId } = guideWorld();
+  const save = (findUs: unknown) => () => updateOrganiserAction(db, host, { findUs }, NOW());
+  expect(save({ line: LINE, venueId: "nowhere" })).toThrow("no such venue");
+  expect(save({ line: LINE })).toThrow();
+  expect(save({ line: " ", venueId })).toThrow("write the line");
+  expect(save(LINE)).toThrow();
+  const row = () => listOrganisers(db, NOW()).organisers.find((o) => o.id === host);
+  expect(row()?.places).toMatchObject([{ value: venueId, label: "Phoenix Arena" }]);
+  expect(row()?.findUsVenueId).toBeNull();
+  save({ line: LINE, venueId })();
+  expect(row()).toMatchObject({ findUs: LINE, findUsVenueId: venueId });
+  db.close();
+});
+
+test("the admin form's 'Not asked yet' is no answer a host can give, or 'No food' could not be saved", () => {
+  const db = memoryDb();
+  const { skillLevels, typicalSizes, foods, alcohols, takingParts } = listOrganisers(db, NOW());
+  const answers = [skillLevels, typicalSizes, foods, alcohols, takingParts].flat().map((option): string => option.value);
+  expect(answers).toContain("none");
+  expect(answers).not.toContain(NONE);
   db.close();
 });

@@ -3,12 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { NOTICE_PUSH_TEXT, pushPayloadSchema } from "@turnout/contract/app/notices";
 import { runTickerPass } from "../src/app-api/index.js";
+import { sameDoor, samePlace } from "../src/catalog/place.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { queueEventReminders, setBookingAnswer, setEventSaved } from "../src/social/activity.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { countPlanners, memberEventChanges, queueEventChanges } from "../src/social/eventChanges.js";
 import { clearGoingAlone, setGoingAlone } from "../src/social/goingAlone.js";
-import { samePlace, sameStart } from "../src/social/model/eventChange.js";
+import { sameStart } from "../src/social/model/eventChange.js";
 import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
 import { callOffEvent, undoCallOff } from "../src/social/operator.js";
 import { queueReviewRequests } from "../src/social/reviews.js";
@@ -107,6 +108,9 @@ describe("what counts as a change", () => {
     // No exact point: the name decides, and one name in two areas is two branches.
     expect(samePlace(hicc, at("b", "Novotel Hyderabad Convention Centre", null))).toBe(true);
     expect(samePlace(hicc, at("b", "Lamakaan", null))).toBe(false);
+    // A landmark in one hall is no help in another hall of that building.
+    expect(sameDoor(hicc, at("b", "Hall 4", [17.4726, 78.3723]))).toBe(false);
+    expect(sameDoor(hicc, at("b", "Novotel HICC, Madhapur", null))).toBe(true);
     expect(samePlace(at("a", "Roast Cafe", null, "gachibowli"), at("b", "Roast Cafe", null, "jubilee-hills"))).toBe(false);
   });
 });

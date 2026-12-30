@@ -110,6 +110,7 @@ fields are copied from it. `listing` and `source` live in
 | `organiser_id` | text | yes | FK `organiser.id`. Sync maps the primary listing's `src_organiser` once, while this is null, and never changes it after; the operator may set it |
 | `series_id` | text | yes | Set by the operator. A composite FK `(series_id, organiser_id)` to `series(id, organiser_id)` and a `CHECK` keep it on the event's organiser |
 | `newcomer_note` | text | yes | The operator's note for this date. Overrides the organiser's `newcomer_note` on the event page |
+| `find_us` | text | yes | How to find the host on this date, at most 120 characters (`CHECK`). Overrides the organiser's `find_us`. Sync clears it when the event moves to another place; another spelling of the same venue is no move |
 | `merged_into` | text | yes | FK `event.id`. Set on a `delisted` event whose last listing dedupe took into another event. The ticker moves the plans members had to that event |
 | `created_at`, `updated_at` | text | no | `updated_at` moves only when a copied field changed |
 
@@ -267,7 +268,15 @@ source still has the page.
 digits and hyphens, `CHECK`), `instagram` (the handle), `website` (http or https,
 checked by the admin), `is_partner`, and the newcomer fields: `newcomer_note`,
 `skill_level` (`none_needed`, `beginner`, `mixed`, `experienced`), `what_to_bring`,
-`typical_size` (`small`, `medium`, `large`) and `languages` (a JSON array). Sync
+`typical_size` (`small`, `medium`, `large`), `languages` (a JSON array), `food`
+(`veg_only`, `veg_available`, `none`), `alcohol` (`none`, `served`), `taking_part`
+(`watch_ok`, `everyone_joins`) and `find_us`, one public line of at most 120
+characters on how to find the host at the door. Null means that nobody has said.
+`find_us_checked_at` is set when the operator writes a new line or presses "Still
+right", and a line checked more than 60 days ago is not shown. `find_us_venue_id` (FK
+`venue.id`, set exactly when `find_us` is) is the place the line is about, and an event at
+another place does not show it. The admin refuses a
+line with a phone number or an email address. Sync
 creates a row from a host name (`name` and `slug` only, the slug from
 `organiserSlug`) and never updates one, so every other field is the operator's.
 The public page is `/o/<slug>`, shown once the host has at least one event in
@@ -561,15 +570,18 @@ full description, and what a newcomer reads before going alone:
                  "instagram": "boardroomclub", "website": null },
   "series": { "id": "01j8s...", "repeats": "Every Saturday, 6 pm" },
   "newcomer": { "note": "Someone at the door pairs you with a table.", "skill_level": "beginner",
-                "what_to_bring": null, "typical_size": "small", "languages": ["English", "Telugu"] }
+                "what_to_bring": null, "typical_size": "small", "languages": ["English", "Telugu"],
+                "food": "veg_only", "alcohol": "none", "taking_part": "watch_ok",
+                "find_us": "The long table by the yellow lamp." }
 }
 ```
 
-`series` is the active series the date belongs to, or null. The event's own newcomer note wins over
-its host's; the other newcomer fields are the host's.
+`series` is the active series the date belongs to, or null. The event's own newcomer note and
+`find_us` win over its host's; the other newcomer fields are the host's. A host's `find_us` that was
+last checked more than 60 days ago, or that is about another place than the event's, is null here.
 
 `GET /api/organisers/{id}` is a host's page as JSON: `id`, `slug`, `name`, `url` (the site's
-`/o/{slug}` page), `instagram`, `website`, `newcomer` (as above), `series` (the active ones,
+`/o/{slug}` page), `instagram`, `website`, `newcomer` (as above, without `find_us`), `series` (the active ones,
 `[{ "id", "repeats" }]`) and `rating`, the review rollup over all the host's events. A host with no
 listed event is a 404, as on the site. Its dates are `GET /api/events?organiser={id}`.
 
