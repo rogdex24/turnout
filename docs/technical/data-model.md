@@ -272,6 +272,15 @@ events a person made from a post, because one post can announce several dates.
 `last_failure` (why the newest try did not, in our own words, null once one works). Removing an
 account deletes the row and leaves its posts. No raw answer, picture or count is stored.
 
+### `ad_host` and `ad_search`
+`src/ingestion/ads.ts` owns them. `ad_host` is an advertiser whose ads name Hyderabad: `page_id`
+(primary key, the id of its Facebook page), `name`, `instagram` (lower case, `CHECK`, null until an ad or
+a person gives it), `ad_url` (one ad), `words` (the first 160 characters of that ad), `found_at` and
+`rejected_at` (when a person said "Not for us"; the row stays, to keep its ads out). An advertiser we
+follow keeps its row too, to know its page when an ad gives no Instagram name. Its ads wait in
+`post`, whose `url` says that they are ads. `ad_search` has a row per search: `query` (primary key),
+`last_worked_at` and `last_failure`. No raw answer, picture, count or spend is stored.
+
 ### `mute_rule`
 `id`, `field` (`category`, `source`, `venue`, `area`, `title`), `value`,
 `note`, `created_at`. Decides what is served; sync still ingests everything.
@@ -365,7 +374,8 @@ board game and chess collectives, book clubs, art spaces, and the established
 Hyderabad city pages. The operator keeps the list on the admin's To review page
 (`instagram_account`), which shows when each was last read, why its own read failed, and
 how many were not read for two days, so a silently dead account or a stopped daily
-run is visible rather than invisible.
+run is visible rather than invisible. New hosts for that list come from the ads that name
+Hyderabad (`ad_host`), which are searched once a week.
 
 ### 6.1 Junk filter (applies to Tier A HTML sources)
 Reject before storage when any of these hold:

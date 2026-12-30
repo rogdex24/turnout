@@ -64,10 +64,10 @@
     },
     {
       "name": "admin-takes-little-from-ingestion",
-      "comment": "From ingestion the admin takes the source list, the run-window constant, putEvent (the one write of an event: one the operator adds by hand), and the hosts' posts: their store, the pure reader of their captions and the reader of Instagram.",
+      "comment": "From ingestion the admin takes the source list, the run-window constant, putEvent (the one write of an event: one the operator adds by hand), and the hosts' posts: their store, the pure reader of their captions, the reader of Instagram and the search of ads.",
       "severity": "error",
       "from": { "path": "^src/admin/" },
-      "to": { "path": "^src/ingestion/", "pathNot": "^src/ingestion/(putEvent|posts|caption|instagram|schema|sources/registry)\\.ts$" }
+      "to": { "path": "^src/ingestion/", "pathNot": "^src/ingestion/(putEvent|posts|caption|instagram|ads|schema|sources/registry)\\.ts$" }
     },
     {
       "name": "admin-ui-is-browser-only",

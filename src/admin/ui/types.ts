@@ -20,7 +20,7 @@ import type {
 } from "../api";
 import type { listPlaces } from "../cityPlaces";
 import type { listEditions } from "../editions";
-import type { addAccountsAction, listAccounts, listPosts, readAccountAction } from "../posts";
+import type { addAccountsAction, followAdHostAction, listAccounts, listAdHosts, listPosts, readAccountAction } from "../posts";
 
 export type SourcesResponse = { sources: ReturnType<typeof listSources> };
 export type RunsResponse = ReturnType<typeof listRuns>;
@@ -57,6 +57,8 @@ export type AccountResponse = ReturnType<typeof getAccount>;
 export type NoticesResponse = ReturnType<typeof listFailedNotices>;
 
 export type AccountsResponse = ReturnType<typeof listAccounts>;
+export type AdHostsResponse = ReturnType<typeof listAdHosts>;
+export type FollowAdHostResponse = ReturnType<typeof followAdHostAction>;
 export type AddAccountsResponse = ReturnType<typeof addAccountsAction>;
 export type ReadAccountResponse = Awaited<ReturnType<typeof readAccountAction>>;
 

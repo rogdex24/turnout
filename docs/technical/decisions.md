@@ -1585,3 +1585,40 @@ The owner chose Treg knowing the two risks below.
 Left out: pictures, posters and video, a model, a second provider, cost tracking, a schedule per account, finding hosts by itself, notices, and deleting
 old posts. A post that only says "every Sunday" names no day, so it is left out and has to be pasted. So is one that says "Sunday" or "this weekend"
 with no time on that line.
+
+## 2026-12-30: Meta's Ad Library is searched through Treg
+
+Decision. After the accounts, `read-posts` asks Treg for the ads that match 24 searches, such as "pottery workshop hyderabad", each about once a
+week (`src/ingestion/ads.ts`). An ad with a day to come waits on the To review page like a post, and its advertiser goes on a list there, for a
+person to follow on Instagram or to leave. Nothing is published or followed without a person.
+
+- **The plan was to search by hand.** The Ad Library's terms and its `robots.txt` bar automated reading. The owner chose Treg all the same,
+  knowing that it collects against Meta's terms. It is the risk of 2026-12-29 a second time: Meta can block Treg or object to us. No login of ours is used, so no account of ours can be blocked for it.
+- **How to stop it.** Empty `SEARCHES` and release, and the accounts are still read. Removing `TREG_TOKEN` stops both. The rows stay until someone
+  deletes them (`docs/technical/data-map.md`).
+- **What it costs.** Nothing. Treg gives about 30 of these calls a day, so there are 24 searches, and one that failed is tried the next day.
+- **One set of rules.** An ad goes through `takePost`, the reader's own rules for which day counts and what is a repeat. Two things differ. The
+  same advertiser runs the same words under several headlines, so an ad is a repeat when three quarters of the shorter text are the same from its start and
+  the day, the start and the place did not move. And a host found in ads has two names, its page's and its Instagram name, so both are looked up.
+- **"Tomorrow" is not a day in an ad.** An ad runs for days, and we know its start only as a day in California, which can be the day before in
+  India. So "today", "tonight" and "tomorrow" leave the day empty and say why, and so does "this Saturday" when the ad began on a Friday or a
+  Saturday. A person fills it.
+- **A tour names other cities.** Searches for comedy and live music bring touring acts, and a wrong date is worse than a missing one. When an ad
+  names another large city, a day counts only by its own line: of several days one whose line says Hyderabad and no other city, without its
+  hour, and a single day unless its line is about the other city. The card says to check. The rest are in doubt.
+- **A no is to the advertiser.** It covers every page with the same Instagram name and hides their waiting ads. The ads stay in the table, so the
+  undo brings them back.
+- **Which Instagram name is the advertiser's.** The address of the page, the ad's links and its text can each hold one, and none is safe by itself: an ad
+  run together with another account has that account's address and links, and hosts tag guests, venues and ticket sellers. So a name from the first two
+  counts only when it starts with the page's name, or is made of its first word and others of it. After a page's one word the word has to end, so
+  "Aura" does not take "restauranthyd" or "aurangabad.food". A name in the text has to be the page's name and nothing else. The rest
+  stay empty, and a person types the name. A wrong name would have us read a stranger.
+- **Measured** on 14 real answers of 30 December 2026 (232 ads, 208 of them different): 44 wait, 104 advertisers are on the list, 32 of them with an Instagram
+  name. Reading each of the 44 against its ad found three faults in the caption reader, now fixed: "₹900 from 1 January" was taken for the day of the
+  event, "11 PM to 3 PM" filled 11 PM, and "600.00 INR" was read as free. No wrong day is left among them. One venue is wrong (a school's own name behind the pin), and
+  some give only a neighbourhood.
+- **What we keep.** Of an advertiser the name, the Instagram name, one ad's link and 160 characters. An advertiser can be a private person and an ad
+  can hold a phone number; both reach only the admin. No picture, raw answer, likes or spend. Of an ad that waits, its words and where it leads.
+
+Left out: a model, pictures and video, editing the searches in the admin, a score or a list of words against noise, reading Facebook pages, a second
+timer, and cost tracking. Most advertisers are noise, and a person says no once.

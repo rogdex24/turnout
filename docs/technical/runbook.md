@@ -89,6 +89,17 @@ and a total. `systemctl start turnout-posts` runs it again and reads only the ac
   Until then paste the posts by hand.
 - To stop reading, remove `TREG_TOKEN` and restart `turnout-admin`.
 
+## The ads are not searched
+
+The same run searches Meta's Ad Library after the accounts: each search about once a week, with one line and a total in `journalctl -u turnout-posts`.
+A search that fails does not make the service fail. The admin's To review page says "N searches did not work" beside "Hosts found in ads", and why.
+
+- To run them now, with no account read or paid for, as the service's user and with its settings: `bun src/cli.ts read-posts --ads-only --db <path>`.
+  It does only the searches that did not work in the last 6 days. To do one again sooner, delete its row in `ad_search`.
+- "asked too often": the free calls of the day are used up, about 30. The searches that are left run the next morning.
+- "a form we do not know": Treg changed its answers. `answerSchema` and `adSchema` in `src/ingestion/ads.ts` need a change.
+- To stop the searches and keep reading the accounts, empty `SEARCHES` in `src/ingestion/ads.ts` and release. Removing `TREG_TOKEN` stops both.
+
 ## Photos and files
 
 Photos and ticket files are not in the Litestream backup. A lost disk means members upload again: after

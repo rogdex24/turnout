@@ -1,10 +1,11 @@
 /**
- * The hosts' posts that wait for a person (`post`, `post_event`). `addPost` is the one way in, for the admin's form and for
- * the reader of Instagram (`instagram.ts`). Nothing here publishes: the admin writes an event only when a person approves what was read.
+ * The hosts' posts and ads that wait for a person (`post`, `post_event`). `addPost` is the one way in, for the admin's form and for
+ * the reader of Instagram (`instagram.ts`) and of ads (`ads.ts`). Nothing here publishes: the admin writes an event only when a person approves what was read.
  */
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { ulid } from "../utils/ulid.js";
+import { readCaption } from "./caption.js";
 
 export type PostState = "waiting" | "approved" | "rejected";
 
@@ -61,7 +62,17 @@ export function addPost(db: Database, post: Pick<Post, "url" | "host" | "caption
 
 const POST = "SELECT id, url, host, caption, posted_at AS postedAt, state, decided_at AS decidedAt FROM post";
 
-export const waitingPosts = (db: Database) => db.query(`${POST} WHERE state = 'waiting' ORDER BY id`).all() as Post[];
+/** The ads of an advertiser a person said no to are left out here and stay in the table, so taking the no back brings them back. */
+export const waitingPosts = (db: Database) =>
+  db
+    .query(
+      `${POST} WHERE state = 'waiting' AND NOT (
+         instr(url, ?) = 1
+         AND EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NULL)
+       ) ORDER BY id`,
+    )
+    .all(adUrl("")) as Post[];
 
 export const decidedPosts = (db: Database, limit: number) =>
   db.query(`${POST} WHERE state <> 'waiting' ORDER BY decided_at DESC, id DESC LIMIT ?`).all(limit) as Post[];
@@ -70,11 +81,47 @@ export const postById = (db: Database, id: string) => db.query(`${POST} WHERE id
 
 export const hasPost = (db: Database, url: string) => db.query("SELECT 1 FROM post WHERE url = ?").get(url) !== null;
 
-/** The posts of an Instagram account, in any state. The host is as someone typed it: "@Name", or a link to the profile. */
-export const postsByHandle = (db: Database, handle: string) =>
-  (db.query(`${POST} WHERE instr(lower(host), ?) > 0`).all(handle) as Post[]).filter(
-    (post) => normalizeHandle("instagram", post.host) === handle,
+/**
+ * The posts and ads of a host, in any state, by its Instagram name or its page's name. The host of a post is as someone typed it: "@Name",
+ * or a link to the profile. A host found in ads can have some under each of its two names (`ad_host`).
+ */
+export function postsByHost(db: Database, host: string): Post[] {
+  const pages = db.query("SELECT name, instagram FROM ad_host WHERE lower(name) = lower(?1) OR instagram = lower(?1)").all(host) as {
+    name: string;
+    instagram: string | null;
+  }[];
+  const known = [host, ...pages.flatMap(({ name, instagram }) => [name, instagram ?? name])];
+  const names = new Set(known.map((name) => name.toLowerCase()));
+  return (
+    (
+      db
+        .query(`${POST} WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(post.host), lower(value)) > 0)`)
+        // As they are written: SQLite lowers a to z only, so "café" would not find "CAFÉ".
+        .all(JSON.stringify(known)) as Post[]
+    ).filter((post) => names.has(post.host.toLowerCase()) || names.has(normalizeHandle("instagram", post.host) ?? ""))
   );
+}
+
+// ---- ads ----
+
+export const adUrl = (id: string) => `https://www.facebook.com/ads/library/?id=${id}`;
+
+/** Whether it came from an ad (`ads.ts`). The address says so, so no column has to. */
+export const isAd = ({ url }: Pick<Post, "url">) => url.startsWith(adUrl(""));
+
+const AD_LINK = /\nLink: (https:\/\/\S+)$/;
+
+/** An ad's words with where it leads on a last line of its own. */
+export const withAdLink = (words: string, link: string | null) => (link === null ? words : `${words}\nLink: ${link}`);
+
+/** The page an ad leads to, or null. */
+export const adLink = (post: Pick<Post, "url" | "caption">) => (isAd(post) ? (AD_LINK.exec(post.caption)?.[1] ?? null) : null);
+
+/** What the host wrote, without the line we added. */
+export const wordsOf = (post: Pick<Post, "url" | "caption">) => (isAd(post) ? post.caption.replace(AD_LINK, "") : post.caption);
+
+/** The facts in a post or an ad. The start day of an ad is known only roughly, so its "today" is not a day. */
+export const readPost = (post: Pick<Post, "url" | "caption" | "postedAt">) => readCaption(post.caption, post.postedAt, isAd(post));
 
 /** The events made from a post, earliest first. */
 export const postEvents = (db: Database, postId: string) =>

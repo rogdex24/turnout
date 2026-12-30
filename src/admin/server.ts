@@ -58,9 +58,12 @@ import {
   addPostAction,
   approvePostAction,
   finishPostAction,
+  followAdHostAction,
   listAccounts,
+  listAdHosts,
   listPosts,
   readAccountAction,
+  rejectAdHostAction,
   rejectPostAction,
   removeAccountAction,
   reopenPostAction,
@@ -93,7 +96,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, the posts to review and the Instagram accounts we read (posts.ts), editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, the posts to review, the Instagram accounts we read and the hosts found in ads (posts.ts), editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -197,6 +200,14 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
       return noContent();
     },
   ],
+  ["GET", /^\/api\/ad-hosts$/, (c) => json(listAdHosts(c.read))],
+  [
+    "POST",
+    /^\/api\/ad-hosts\/([^/]+)\/follow$/,
+    async (c, r, _u, [id]) => json(followAdHostAction(c.write, id, await readJson(r), clock(c)())),
+  ],
+  ["POST", /^\/api\/ad-hosts\/([^/]+)\/reject$/, (c, _r, _u, [id]) => json(rejectAdHostAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/ad-hosts\/([^/]+)\/restore$/, (c, _r, _u, [id]) => json(rejectAdHostAction(c.write, id, null))],
   ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read, clock(c)()))],
   ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
   [

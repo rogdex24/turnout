@@ -1,4 +1,4 @@
-# Reads the hosts' new Instagram posts into the admin's To review page. Started by turnout-posts.timer.
+# Reads the hosts' new Instagram posts, and once a week the ads that name Hyderabad, into the admin's To review page. Started by turnout-posts.timer.
 # Without TREG_TOKEN in production.env it says so and ends well.
 [Unit]
 Description=Turnout reader of hosts' Instagram posts
@@ -11,7 +11,8 @@ Group=turnout-production
 WorkingDirectory=/srv/turnout/current
 EnvironmentFile=/etc/turnout/production.env
 ExecStart=/usr/local/bin/bun src/cli.ts read-posts --db ${DB_PATH}
-TimeoutStartSec=20min
+# 24 searches of ads with two slow tries each are 16 minutes, after the accounts.
+TimeoutStartSec=40min
 
 NoNewPrivileges=true
 PrivateTmp=true

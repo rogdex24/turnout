@@ -354,7 +354,7 @@ test("read-posts without a key says so in one line, ends well and makes no file"
   });
   expect({ exitCode, stdout: stdout.toString(), stderr: stderr.toString() }).toEqual({
     exitCode: 0,
-    stdout: "TREG_TOKEN is not set, so no Instagram account was read.\n",
+    stdout: "TREG_TOKEN is not set, so no Instagram account was read and no ad was searched.\n",
     stderr: "",
   });
   expect(fs.readdirSync(dir)).toEqual([]);

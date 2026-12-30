@@ -59,6 +59,9 @@ parameter and request body at the boundary and return 400 with a message on bad 
 | `POST /api/events/:id/call-off`, `POST /api/events/:id/call-off-undo` | call an event off, and take that back. The detail says how many members will be told (`toTell`), and the page asks before it does it |
 | `GET /api/instagram-accounts`, `POST /api/instagram-accounts` `{ names }`, `DELETE /api/instagram-accounts/:name` | the hosts' Instagram accounts we read, with the last read and failure, and `stale`, how many were not read for two days though they have no failure of their own. Adding takes names and profile links pasted together, and answers `{ added, known, bad, unread }`; the page then reads `unread`, the names never read |
 | `POST /api/instagram-accounts/:name/read` | reads one account now. Answers the counts, or the account's own failure with `ok: false`; 409 while it is being read; 503 without `TREG_TOKEN` or when Treg refuses us |
+| `GET /api/ad-hosts` | the advertisers found in ads that nobody decided on and that we do not read, those with an Instagram name first, then the newest; and `failed`, the searches whose newest try did not work, with why |
+| `POST /api/ad-hosts/:pageId/follow` `{ instagram }` | adds the account to those we read and answers its `name`; the page then reads it with the route above. 400 when it is not one name or profile link |
+| `POST /api/ad-hosts/:pageId/reject`, `POST /api/ad-hosts/:pageId/restore` | "Not for us", for every page with the same Instagram name: it keeps their ads out of the queue, those that wait included. And its undo |
 | `GET /api/mutes`, `POST /api/mutes`, `DELETE /api/mutes/:id` | mute rules with the count of events from today on that each one hides; add takes `{ field, value, note? }` |
 
 `hiddenReasons` is the main debugging feature. Derive it from the same conditions as

@@ -9,13 +9,23 @@ import { Input } from "@/components/ui/input";
 import { istCalendarDate } from "../../../utils/time";
 import { ApiError, request, useApi } from "../api";
 import { dayName, istTime } from "../lib/format";
-import type { AccountsResponse, AddAccountsResponse, PostsResponse, ReadAccountResponse, WaitingPost } from "../types";
+import type {
+  AccountsResponse,
+  AddAccountsResponse,
+  AdHostsResponse,
+  FollowAdHostResponse,
+  PostsResponse,
+  ReadAccountResponse,
+  WaitingPost,
+} from "../types";
 
 type Decided = PostsResponse["decided"][number];
 type PostDate = WaitingPost["dates"][number];
 
 const TEXTAREA = "w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm";
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
+
+const openIt = (post: { isAd: boolean }) => (post.isAd ? "Open the ad" : "Open the post");
 
 const eventPath = (id: string) => `/events?event=${encodeURIComponent(id)}`;
 
@@ -95,7 +105,10 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
         day: date !== null && date.startsAt === null ? date.day : null,
         more,
         aside: (
-          <section aria-label="The post" className="max-h-56 space-y-2 overflow-y-auto rounded-md border bg-muted/50 p-3 md:max-h-[60vh]">
+          <section
+            aria-label={post.isAd ? "The ad" : "The post"}
+            className="max-h-56 space-y-2 overflow-y-auto rounded-md border bg-muted/50 p-3 md:max-h-[60vh]"
+          >
             <Warnings post={post} />
             <Caption post={post} />
           </section>
@@ -112,9 +125,11 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
           <div className="min-w-0 space-y-2">
             <h2 className="flex flex-wrap items-baseline gap-x-2 font-medium">
               {post.host}
-              <span className="font-normal text-muted-foreground text-xs">posted {dayName(istCalendarDate(new Date(post.postedAt)))}</span>
+              <span className="font-normal text-muted-foreground text-xs">
+                {post.isAd ? "ad since" : "posted"} {dayName(istCalendarDate(new Date(post.postedAt)))}
+              </span>
               <span className="font-normal text-xs">
-                <NewTab href={post.url}>Open the post</NewTab>
+                <NewTab href={post.url}>{openIt(post)}</NewTab>
               </span>
             </h2>
             <div className="max-h-72 overflow-y-auto">
@@ -186,6 +201,8 @@ function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean
 /** Hosts' posts a person reads before anything of them is public. */
 export function ReviewQueuePage() {
   const { data, error, loading, reload } = useApi<PostsResponse>("/api/posts");
+  const accounts = useApi<AccountsResponse>("/api/instagram-accounts");
+  const adHosts = useApi<AdHostsResponse>("/api/ad-hosts");
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLUListElement>(null);
@@ -240,7 +257,7 @@ export function ReviewQueuePage() {
   const columns: Column<Decided>[] = [
     { header: "Decided (IST)", cell: (post) => istTime(post.decidedAt), className: "whitespace-nowrap" },
     { header: "Host", cell: (post) => post.host, className: "max-w-40 truncate" },
-    { header: "Post", cell: (post) => <NewTab href={post.url}>{post.title ?? "Open the post"}</NewTab>, className: "max-w-64 truncate" },
+    { header: "Post", cell: (post) => <NewTab href={post.url}>{post.title ?? openIt(post)}</NewTab>, className: "max-w-64 truncate" },
     { header: "State", cell: (post) => <Badge variant={post.state === "approved" ? "secondary" : "outline"}>{post.state}</Badge> },
     {
       header: "Events",
@@ -269,7 +286,7 @@ export function ReviewQueuePage() {
     <>
       <PageHeader
         title="To review"
-        description="Hosts' posts, soonest date first. We read the facts out of the caption, and you check them. Nothing is public until you add it."
+        description="Hosts' posts and ads, soonest date first. We read the facts out of the caption, and you check them. Nothing is public until you add it."
       />
       {error && <ErrorAlert error={error} />}
       {failure && (
@@ -279,7 +296,13 @@ export function ReviewQueuePage() {
         </div>
       )}
       <PasteForm linkField={linkField} busy={busy} add={(body) => act("/api/posts", body)} added={reload} />
-      <Accounts found={reload} />
+      <Accounts
+        accounts={accounts}
+        found={reload}
+        // An advertiser we read, or read no longer, leaves the other list or comes back to it.
+        changed={adHosts.reload}
+      />
+      <AdHosts adHosts={adHosts} found={reload} changed={accounts.reload} />
       {data && data.waiting.length === 0 && <p className="mb-6 text-muted-foreground text-sm">Nothing waits. Paste a post above.</p>}
       <ul ref={list} className="mb-8 space-y-4" aria-label="Waiting posts">
         {data?.waiting.map((post) => (
@@ -303,9 +326,33 @@ export function ReviewQueuePage() {
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 
+type Read = Extract<ReadAccountResponse, { ok: true }>;
+
+/** What reading one or more accounts brought. */
+const foundIn = (sum: Omit<Read, "ok">, accounts: number) =>
+  [
+    `${plural(sum.queued, "new post")} to review from ${plural(accounts, "account")}.`,
+    sum.known > 0 && `${sum.known} here already.`,
+    sum.repeats > 0 && `${plural(sum.repeats, "repeat")} left out.`,
+    sum.skipped > 0 && `${sum.skipped} with no day to come left out.`,
+    sum.unreadable > 0 && `${sum.unreadable} could not be read.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+const readAccount = (name: string) =>
+  request<ReadAccountResponse>(`/api/instagram-accounts/${encodeURIComponent(name)}/read`, { method: "POST" });
+
 /** The hosts' accounts we read once a day. Closed until asked for, so the waiting posts stay near the top. */
-function Accounts({ found }: { found: () => void }) {
-  const { data, error, reload } = useApi<AccountsResponse>("/api/instagram-accounts");
+function Accounts({
+  accounts: { data, error, reload },
+  found,
+  changed,
+}: {
+  accounts: ReturnType<typeof useApi<AccountsResponse>>;
+  found: () => void;
+  changed: () => void;
+}) {
   const [names, setNames] = useState("");
   const [busy, setBusy] = useState(false);
   const [notes, setNotes] = useState<string[]>([]);
@@ -326,6 +373,7 @@ function Accounts({ found }: { found: () => void }) {
     } finally {
       setBusy(false);
       reload();
+      changed();
     }
   };
 
@@ -333,20 +381,11 @@ function Accounts({ found }: { found: () => void }) {
   const read = async (list: string[], before: string[] = []) => {
     const sum = { read: 0, queued: 0, known: 0, repeats: 0, skipped: 0, unreadable: 0 };
     const say = (last: string) => setNotes([...before, last]);
-    const told = () =>
-      [
-        `${plural(sum.queued, "new post")} to review from ${plural(sum.read, "account")}.`,
-        sum.known > 0 && `${sum.known} here already.`,
-        sum.repeats > 0 && `${plural(sum.repeats, "repeat")} left out.`,
-        sum.skipped > 0 && `${sum.skipped} with no day to come left out.`,
-        sum.unreadable > 0 && `${sum.unreadable} could not be read.`,
-      ]
-        .filter(Boolean)
-        .join(" ");
+    const told = () => foundIn(sum, sum.read);
     try {
       for (const [index, name] of list.entries()) {
         say(`Reading ${name}, ${index + 1} of ${list.length}. ${index > 0 ? told() : ""}`);
-        const result = await request<ReadAccountResponse>(`/api/instagram-accounts/${encodeURIComponent(name)}/read`, { method: "POST" });
+        const result = await readAccount(name);
         reload();
         if (!result.ok) {
           before = [...before, `${name}: ${result.failure}`];
@@ -459,6 +498,235 @@ function Accounts({ found }: { found: () => void }) {
         )}
       </div>
     </details>
+  );
+}
+
+type AdHost = AdHostsResponse["hosts"][number];
+
+/**
+ * The advertisers found in ads, for a person to follow or to leave. About a hundred after the first search, so each decision takes the
+ * row away and the focus goes to the same button of the next one. Reading a followed account goes on behind it.
+ */
+function AdHosts({
+  adHosts: { data, error, reload },
+  found,
+  changed,
+}: {
+  adHosts: ReturnType<typeof useApi<AdHostsResponse>>;
+  found: () => void;
+  changed: () => void;
+}) {
+  const [decided, setDecided] = useState<ReadonlySet<string>>(new Set());
+  /** The last decision, told where its row was. */
+  const [last, setLast] = useState<{ host: AdHost; index: number; canUndo: boolean; text: string }>();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const list = useRef<HTMLUListElement>(null);
+  const summary = useRef<HTMLElement>(null);
+  const next = useRef<{ index?: number; pageId?: string; button: "follow" | "reject" } | null>(null);
+  /** One read at a time, in the order they were asked for. */
+  const reads = useRef(Promise.resolve());
+  const hosts = data?.hosts.filter((host) => !decided.has(host.pageId)) ?? [];
+  const failed = data?.failed ?? [];
+
+  // Once an answer comes without them the server decides, so a host whose account is removed is here again.
+  useEffect(() => {
+    setDecided((held) => new Set(data?.hosts.flatMap(({ pageId }) => (held.has(pageId) ? [pageId] : []))));
+  }, [data]);
+
+  useEffect(() => {
+    const to = next.current;
+    if (to === null) return;
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>("[data-host]") ?? [])];
+    const row = to.pageId === undefined ? rows[Math.min(to.index ?? 0, rows.length - 1)] : rows.find((r) => r.dataset.host === to.pageId);
+    // A row that was put back comes with the next answer.
+    if (row === undefined && to.pageId !== undefined) return;
+    next.current = null;
+    (row?.querySelector<HTMLElement>(`[data-button=${to.button}]`) ?? summary.current)?.focus();
+  }, [decided, data]);
+
+  const run = async (step: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setFailure(undefined);
+    try {
+      await step();
+    } catch (caught) {
+      setFailure(messageOf(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const leave = (host: AdHost, button: "follow" | "reject", text: string) => {
+    const index = hosts.indexOf(host);
+    next.current = { index, button };
+    setLast({ host, index, canUndo: button === "reject", text });
+    setDecided(new Set(decided).add(host.pageId));
+  };
+
+  const reject = (host: AdHost) =>
+    run(async () => {
+      await request(`/api/ad-hosts/${host.pageId}/reject`, { method: "POST" });
+      leave(host, "reject", `${host.name}: not for us.`);
+      reload();
+      // Its waiting ads go with it, and come back with it.
+      found();
+    });
+
+  const undo = ({ pageId }: AdHost) =>
+    run(async () => {
+      await request(`/api/ad-hosts/${pageId}/restore`, { method: "POST" });
+      next.current = { pageId, button: "reject" };
+      setLast(undefined);
+      setDecided(new Set([...decided].filter((id) => id !== pageId)));
+      reload();
+      found();
+    });
+
+  const follow = (host: AdHost, typed: string) =>
+    run(async () => {
+      const { name } = await request<FollowAdHostResponse>(`/api/ad-hosts/${host.pageId}/follow`, {
+        method: "POST",
+        body: { instagram: typed },
+      });
+      const say = (text: string) => setLast((held) => (held?.host.pageId === host.pageId ? { ...held, text: `${name}: ${text}` } : held));
+      leave(host, "follow", `${name}: we follow it now. Reading its posts.`);
+      reload();
+      changed();
+      reads.current = reads.current.then(async () => {
+        try {
+          const result = await readAccount(name);
+          say(result.ok ? foundIn(result, 1) : result.failure);
+          if (result.ok && result.queued > 0) found();
+        } catch (caught) {
+          say(`on the list, and not read yet. ${messageOf(caught)}`);
+        }
+        changed();
+      });
+    });
+
+  const told = last && (
+    <li key="told" className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-muted/50 px-3 py-2">
+      <span className="min-w-0 break-words">{last.text}</span>
+      {last.canUndo && (
+        <Button size="sm" variant="outline" className="max-sm:h-10" aria-disabled={busy} onClick={() => void undo(last.host)}>
+          Undo
+        </Button>
+      )}
+    </li>
+  );
+
+  return (
+    <details className="mb-6 text-sm">
+      <summary ref={summary} className="cursor-pointer text-muted-foreground">
+        Hosts found in ads{data && `: ${hosts.length}`}
+        {failed.length > 0 && <span className="text-destructive">, {plural(failed.length, "search", "searches")} did not work</span>}
+      </summary>
+      <div className="mt-3 grid gap-3">
+        <p className="text-muted-foreground text-xs">
+          Who runs ads that name Hyderabad. We search once a week, and an ad with a day to come waits below by itself. Look at the profile
+          before you follow it.
+        </p>
+        {[...new Set(failed.map((search) => search.failure))].map((reason) => (
+          <p key={reason} className="text-destructive text-xs">
+            {reason}
+          </p>
+        ))}
+        <p role="status" className="sr-only">
+          {last?.text}
+        </p>
+        {(failure || error) && <ErrorAlert error={failure ?? error!} title="Not done" />}
+        {data && hosts.length === 0 && !last && <p className="text-muted-foreground">Nobody waits here.</p>}
+        <ul
+          ref={list}
+          aria-label="Hosts found in ads"
+          className="divide-y rounded-md border empty:hidden"
+          // A key held down would decide on one row after another.
+          onKeyDown={(event) => event.repeat && event.key === "Enter" && event.preventDefault()}
+        >
+          {hosts.flatMap((host, index) => [
+            last?.index === index && told,
+            <AdHostRow
+              key={host.pageId}
+              host={host}
+              busy={busy}
+              follow={(typed) => void follow(host, typed)}
+              reject={() => void reject(host)}
+            />,
+          ])}
+          {last !== undefined && last.index >= hosts.length && told}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+function AdHostRow({ host, busy, follow, reject }: { host: AdHost; busy: boolean; follow: (typed: string) => void; reject: () => void }) {
+  const { name, instagram } = host;
+  const [typed, setTyped] = useState(instagram ?? "");
+  return (
+    <li data-host={host.pageId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 flex-1 basis-72 space-y-0.5">
+        <p className="flex flex-wrap gap-x-2 break-words font-medium">
+          {name !== instagram && name}
+          {instagram !== null && (
+            <span className="font-normal">
+              <NewTab href={`https://www.instagram.com/${instagram}/`}>{instagram}</NewTab>
+            </span>
+          )}
+          <span className="font-normal">
+            <NewTab href={host.adUrl}>Open the ad</NewTab>
+          </span>
+        </p>
+        <p className="line-clamp-2 break-words text-muted-foreground text-xs">{host.words || "The ad has no words."}</p>
+      </div>
+      <div className="flex flex-wrap gap-2 max-sm:w-full">
+        <form
+          // Its field and button stand in one row with "Not for us", and on a phone the field has a line of its own.
+          className="contents"
+          onSubmit={(event) => {
+            event.preventDefault();
+            follow(typed);
+          }}
+        >
+          {/* Also when the ad gave a name, because it can be wrong. */}
+          <Input
+            required
+            data-button={instagram === null ? "follow" : undefined}
+            className="h-7 w-44 max-sm:h-10 max-sm:w-full"
+            aria-label={`Instagram name of ${name}`}
+            placeholder="Instagram name"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={300}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <Button
+            type="submit"
+            size="sm"
+            data-button={instagram === null ? undefined : "follow"}
+            className="max-sm:h-10 max-sm:flex-1"
+            aria-label={`Follow on Instagram: ${name}`}
+            aria-disabled={busy}
+          >
+            Follow on Instagram
+          </Button>
+        </form>
+        <Button
+          size="sm"
+          variant="outline"
+          data-button="reject"
+          className="max-sm:h-10"
+          aria-label={`Not for us: ${name}`}
+          aria-disabled={busy}
+          onClick={reject}
+        >
+          Not for us
+        </Button>
+      </div>
+    </li>
   );
 }
 

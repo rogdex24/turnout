@@ -18,6 +18,7 @@ import {
   startTicker,
 } from "./app-api/index.js";
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
+import { searchDueAds } from "./ingestion/ads.js";
 import { nominatimGeocoder } from "./ingestion/geocode/nominatim.js";
 import { runGeocode } from "./ingestion/geocode/runGeocode.js";
 import { readDueAccounts } from "./ingestion/instagram.js";
@@ -155,18 +156,32 @@ async function runPlacesImport(dbPath: string, args: string[]): Promise<void> {
   }
 }
 
-/** Reads the new posts of the hosts' Instagram accounts into the admin's To review page. Meant for a timer, once a day. */
-async function runReadPosts(dbPath: string): Promise<void> {
+/**
+ * Reads the new posts of the hosts' Instagram accounts, then the ads that name Hyderabad, into the admin's To review page. Meant for a
+ * timer, once a day. How it ends is about the accounts alone, and about the ads with `--ads-only`, which pays for no account.
+ */
+async function runReadPosts(dbPath: string, adsOnly: boolean): Promise<void> {
   const token = process.env.TREG_TOKEN?.trim();
   if (!token) {
-    console.log("TREG_TOKEN is not set, so no Instagram account was read.");
+    console.log("TREG_TOKEN is not set, so no Instagram account was read and no ad was searched.");
     return;
   }
   const db = openDb(dbPath);
   try {
     migrate(db);
-    const { ok } = await readDueAccounts({ db, token, fetch, now: () => new Date() }, console.log);
-    if (!ok) process.exitCode = 1;
+    const reader = { db, token, fetch, now: () => new Date() };
+    // One that breaks, on a locked database for one, does not take the other with it.
+    const run = async (step: typeof searchDueAds) => {
+      try {
+        return (await step(reader, console.log)).ok;
+      } catch (error) {
+        console.error(error instanceof Error ? error.message : error);
+        return false;
+      }
+    };
+    const accountsOk = adsOnly || (await run(readDueAccounts));
+    const adsOk = await run(searchDueAds);
+    if (!(adsOnly ? adsOk : accountsOk)) process.exitCode = 1;
   } finally {
     db.close();
   }
@@ -178,7 +193,7 @@ async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
   if (command === undefined || !COMMANDS.includes(command)) {
     console.error(
-      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import|read-posts> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy,lamakaan] [--run-id <uuid>] [--no-ticker]",
+      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import|read-posts> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy,lamakaan] [--run-id <uuid>] [--no-ticker] [--ads-only]",
     );
     console.error(`       mute list | mute add <${MUTE_FIELDS.join("|")}> <value> [--note <text>] | mute remove <field> <value>`);
     console.error(`       places-import [file, ${PLACES_FILE} when left out]`);
@@ -200,7 +215,7 @@ async function main(): Promise<void> {
     return;
   }
   if (command === "read-posts") {
-    await runReadPosts(dbPath);
+    await runReadPosts(dbPath, rest.includes("--ads-only"));
     return;
   }
   if (command === "admin") {
