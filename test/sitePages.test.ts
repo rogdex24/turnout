@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import { resolveVenueId } from "../src/catalog/venue.js";
+import { putEvent } from "../src/ingestion/putEvent.js";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { siteResponse } from "../src/web/index.js";
@@ -119,4 +121,112 @@ test("the event page's Category line is the category icon from the sprite and th
     /<dd><span class="m-cat"><svg class="i cat-icon"[^>]*aria-hidden="true"[^>]*><use href="\/assets\/icons\/categories\.[0-9a-f]+\.svg#music"><\/use><\/svg>Music<\/span><\/dd>/,
   );
   db.close();
+});
+
+describe("what a chat shows for a link", () => {
+  const PHOTO = "https://example.org/poster.jpg";
+  const AT = "2026-09-01T00:00:00.000Z";
+  const STARTS = "2026-09-12T13:30:00.000Z";
+
+  function site(...events: Array<Partial<Parameters<typeof putEvent>[1]>>) {
+    const db = memoryDb();
+    const venueId = resolveVenueId(db, { name: "Phoenix Arena", area: "gachibowli" });
+    events.forEach((given, at) => {
+      const id = `e${at + 1}`;
+      putEvent(db, {
+        id,
+        title: "Quiz night",
+        startsAt: STARTS,
+        venueId,
+        venueName: "Phoenix Arena",
+        organiser: "Dice Club",
+        at: AT,
+        ...given,
+      });
+    });
+    const get = async (path: string, headers = {}) => siteResponse(db, new Request(`http://localhost${path}`, { headers }), NOW).text();
+    return { db, get };
+  }
+
+  /** The tags of a page's head by name, as they are written. */
+  const tags = (html: string) =>
+    Object.fromEntries(
+      [...html.matchAll(/<meta (?:property|name)="((?:og|twitter):[^"]+)" content="([^"]*)"\/>/g)].map((m) => [m[1], m[2]]),
+    );
+
+  test("an event: its title, when and where, its address and its picture", async () => {
+    const { get } = site({ slug: "quiz-night", imageUrl: PHOTO });
+    expect(tags(await get("/e/quiz-night"))).toMatchObject({
+      "og:title": "Quiz night",
+      "og:description": "Sat, 12 Sept, 7:00 PM · Phoenix Arena",
+      "og:url": "http://localhost/e/e1", // the id, so that it opens for good
+      "og:image": PHOTO,
+      "twitter:card": "summary_large_image",
+    });
+  });
+
+  test("an event with no https picture has none, and a day without a time is the day alone", async () => {
+    const { get } = site({ imageUrl: "http://example.org/poster.jpg", timeKind: "date-only" });
+    const found = tags(await get("/e/e1"));
+    expect(found).not.toHaveProperty("og:image");
+    expect(found["twitter:card"]).toBe("summary");
+    expect(found["og:description"]).toBe("Sat, 12 Sept · Phoenix Arena");
+  });
+
+  test("a long line ends after a whole word, in 80 characters", async () => {
+    const lineAt = async (venueName: string) => tags(await site({ venueName }).get("/e/e1"))["og:description"]!;
+    const line = await lineAt("The Upstairs Rehearsal Room of the Old Lakeside Community Theatre and Library");
+    expect(line).toBe("Sat, 12 Sept, 7:00 PM · The Upstairs Rehearsal Room of the Old Lakeside…");
+    expect(line.length).toBeLessThanOrEqual(80);
+    expect(await lineAt("X".repeat(90))).toBe("Sat, 12 Sept, 7:00 PM…");
+  });
+
+  test("an event that is over says so first", async () => {
+    const { get } = site({ startsAt: "2026-09-05T13:30:00.000Z" });
+    expect(tags(await get("/e/e1"))["og:description"]).toBe("This event is over. Sat, 5 Sept, 7:00 PM · Phoenix Arena");
+  });
+
+  test("a called-off event says so and has no picture", async () => {
+    const { db, get } = site({ imageUrl: PHOTO });
+    db.query("UPDATE event SET state = 'cancelled'").run();
+    const found = tags(await get("/e/e1"));
+    expect(found).toMatchObject({
+      "og:title": "Quiz night",
+      "og:description": "Called off. This event is not happening.",
+      "og:url": "http://localhost/e/e1",
+      "twitter:card": "summary",
+    });
+    expect(found).not.toHaveProperty("og:image");
+  });
+
+  test("a title with quotes and angle brackets is escaped", async () => {
+    const { get } = site({ title: '"Loud" <b>quiz</b>' });
+    expect(tags(await get("/e/e1"))["og:title"]).toBe("&quot;Loud&quot; &lt;b&gt;quiz&lt;/b&gt;");
+  });
+
+  test("a host: the first picture of what is to come, and the words alone when nothing is", async () => {
+    const words = {
+      "og:title": "Dice Club",
+      "og:description": "Dates in Hyderabad with Dice Club",
+      "og:url": "http://localhost/o/dice-club",
+    };
+    const past = { startsAt: "2026-09-05T13:30:00.000Z", imageUrl: "https://example.org/past.jpg" };
+    const ahead = site(past, {}, { startsAt: "2026-09-13T13:30:00.000Z", imageUrl: PHOTO });
+    expect(tags(await ahead.get("/o/dice-club"))).toMatchObject({ ...words, "og:image": PHOTO });
+    const found = tags(await site(past).get("/o/dice-club"));
+    expect(found).toMatchObject(words);
+    expect(found).not.toHaveProperty("og:image");
+  });
+
+  test("addresses are https when the proxy says the page is, and as asked for when it does not", async () => {
+    const { get } = site({});
+    const all = async (headers = {}) => [
+      tags(await get("/e/e1", headers))["og:url"],
+      /<loc>([^<]*\/e\/[^<]*)<\/loc>/.exec(await get("/sitemap.xml", headers))?.[1],
+      JSON.parse(await get("/api/events", headers)).events[0].url,
+    ];
+    expect(await all({ "x-forwarded-proto": "https" })).toEqual(Array(3).fill("https://localhost/e/e1"));
+    expect(await all()).toEqual(Array(3).fill("http://localhost/e/e1"));
+    expect(await all({ "x-forwarded-proto": "http" })).toEqual(Array(3).fill("http://localhost/e/e1"));
+  });
 });

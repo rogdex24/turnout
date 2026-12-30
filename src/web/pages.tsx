@@ -22,7 +22,7 @@ import {
   queryListingEvents,
   readFilters,
 } from "./queries.js";
-import { CalledOff, Detail, type DetailReviews, NotFound } from "./site/Detail.js";
+import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
@@ -30,6 +30,9 @@ import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js
 import { PlacePage, PlacesPage } from "./site/Places.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
+
+/** A chat shows about 80 characters under a link, so a longer line ends after a whole word. */
+const shareLine = (text: string): string => (text.length <= 80 ? text : `${text.slice(0, 80).replace(/[\s·]+\S*$/, "")}…`);
 
 export function notFoundPage(): string {
   return renderDocument({ title: "Not found", children: <NotFound /> });
@@ -237,6 +240,7 @@ function calledOffPage(db: Database, publicId: string, origin: string, now: NowF
   return htmlResponse(
     renderDocument({
       title: row.title,
+      share: { description: "Called off. This event is not happening.", url: `${origin}/e/${row.publicId}`, image: null },
       jsonLd: buildEventJsonLd(row, host, origin, "called_off"),
       children: <CalledOff row={row} />,
     }),
@@ -251,6 +255,11 @@ export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, 
   const rows = queryListingEvents(db, filters, now, 200, ALL_DAYS);
   const html = renderDocument({
     title: organiser.name,
+    share: {
+      description: shareLine(`Dates in Hyderabad with ${organiser.name}`),
+      url: `${url.origin}/o/${organiser.slug}`,
+      image: firstPhoto(rows),
+    },
     children: (
       <OrganiserPage organiser={organiser} entries={collapseRuns(rows, now())} rating={reviewRollup(db, "organiser", organiser.id)} />
     ),
@@ -259,11 +268,13 @@ export function organiserPage(db: Database, url: URL, now: NowFn, slug: string, 
   return htmlResponse(html);
 }
 
+const firstPhoto = (rows: EventCard[]): string | null => rows.map(photoUrl).find((photo) => photo !== null) ?? null;
+
 /** /picks/<slug>. An edition that is over keeps its page, because its link was shared. */
 export function picksPage(db: Database, slug: string, origin: string, now: NowFn): Response {
   const page = loadEdition(db, slug, now);
   if (!page) return htmlResponse(notFoundPage(), 404);
-  const image = page.items.map(({ event }) => photoUrl(event)).find((url) => url !== null) ?? null;
+  const image = firstPhoto(page.items.map(({ event }) => event));
   return htmlResponse(
     renderDocument({
       title: editionName(page),
@@ -374,8 +385,14 @@ function renderDetail(
   over: boolean,
   home: GettingHome | null,
 ): string {
+  const when = [whenWords(row), row.venueName].filter(Boolean).join(" · ");
   return renderDocument({
     title: row.title,
+    share: {
+      description: shareLine(over ? `This event is over. ${when}` : when),
+      url: `${origin}/e/${row.publicId}`,
+      image: photoUrl(row),
+    },
     jsonLd: buildEventJsonLd(row, host, origin, over ? "over" : "on"),
     children: <Detail row={row} host={host} reviews={reviews} over={over} home={home} />,
   });
