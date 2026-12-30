@@ -8,7 +8,7 @@ import { readPlace, sameDoor } from "../catalog/place.js";
 import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
 import { findTag, TAG_FACETS, TAGS, tagId } from "../catalog/tagVocabulary.js";
 import { haversineKm } from "../utils/geo.js";
-import { endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
+import { endOfDayIst, istCalendarDate, startOfDayIst, tonightBoundsIst } from "../utils/time.js";
 import { PublicInputError } from "./input.js";
 import type { EventCard, EventCursor, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OrganiserPageRow } from "./types.js";
 
@@ -22,7 +22,7 @@ const selectEvents = (view: "listable_event" | "gone_event") => `SELECT id, sour
               (SELECT v.lng FROM venue v WHERE v.id = ${view}.venue_id AND v.geocode_state IN ('resolved', 'manual')) AS longitude,
               categories, category, is_free AS isFree, price_min AS priceMin, tickets, source, link_source AS linkSource,
               booking_url AS sourceUrl, image_url AS imageUrl,
-              description, organiser_id AS organiserId,
+              description, series_id AS seriesId, organiser_id AS organiserId,
               (SELECT o.name FROM organiser o WHERE o.id = ${view}.organiser_id) AS organiserName,
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = ${view}.id) AS tagIds
        FROM ${view}`;
@@ -340,11 +340,12 @@ const PAGE_NAMES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The name of the site a listing's link opens, for "Book on" and "View on". An event added by hand has no source to name, so it is named
- * by its booking page. One that opens WhatsApp or Instagram has no booking page, and every surface names the app instead (`hostApp`).
+ * The name of the site a listing's link opens, for "Book on" and "View on". An event added by hand or found by an agent has no source to
+ * name, so it is named by its booking page. One that opens WhatsApp or Instagram has no booking page, and every surface names the app instead (`hostApp`).
  */
 export function linkName({ linkSource, sourceUrl }: Pick<EventCard, "linkSource" | "sourceUrl">): string {
-  if (linkSource !== MANUAL_SOURCE || hostApp(sourceUrl) !== null || !URL.canParse(sourceUrl)) return linkSource;
+  const named = linkSource !== MANUAL_SOURCE && !linkSource.startsWith("agent:");
+  if (named || hostApp(sourceUrl) !== null || !URL.canParse(sourceUrl)) return linkSource;
   const domain = new URL(sourceUrl).hostname.replace(/^www\./, "");
   return PAGE_NAMES[domain] ?? domain;
 }
@@ -382,6 +383,54 @@ export function loadNewcomerDetails(db: Database, eventId: string, now: Date): N
     Record<"eventLine" | "hostLine" | "lineVenueId" | "venueId", string | null>;
   const here = hostLine !== null && sameDoor(readPlace(db, lineVenueId), readPlace(db, venueId));
   return { ...details, findUs: eventLine ?? (here ? hostLine : null) };
+}
+
+/** What stands under an event: more from its host, or what else is on that evening (or day). */
+export interface MoreEvents {
+  from: "host" | "evening" | "day";
+  rows: EventCard[];
+}
+
+/** One date of a series or of a run stands for all of them. */
+const runOf = (row: EventCard): string => row.seriesId ?? `${row.source}\u0000${row.sourceEventId}`;
+
+/**
+ * Up to three listed events that have not started, for the foot of an event's page: its host's next dates, or else that evening's in the
+ * same area or of the same kind, both first. "Other" is no area and no kind to share.
+ */
+export function loadMoreEvents(db: Database, event: EventCard, now: Date): MoreEvents {
+  const next = (where: string, order: string, params: Record<string, string | null>, skip?: string): EventCard[] => {
+    const rows = db
+      .prepare(
+        `${EVENT_SELECT}
+         WHERE id <> $id AND starts_at >= $today AND (starts_at >= $now OR time_kind = 'date-only') AND ${where}
+         ORDER BY ${order}starts_at, id`,
+      )
+      .all({ id: event.id, today: startOfDayIst(istCalendarDate(now)), now: now.toISOString(), ...params }) as EventCard[];
+    const runs = new Map<string, EventCard>();
+    for (const row of rows) if (runOf(row) !== skip && !runs.has(runOf(row))) runs.set(runOf(row), row);
+    return [...runs.values()].slice(0, 3);
+  };
+  if (event.organiserId !== null) {
+    const rows = next("organiser_id = $organiser", "", { organiser: event.organiserId });
+    if (rows.length > 0) return { from: "host", rows };
+  }
+  const starts = new Date(event.startsAt);
+  const { fromIso, toIso } = tonightBoundsIst(starts);
+  const evening = event.timeKind === "timed" && event.startsAt >= fromIso;
+  const known = (value: string) => (value === "other" ? null : value);
+  const rows = next(
+    "starts_at >= $from AND starts_at < $to AND (area IS $area OR category IS $category)",
+    "(area IS $area) + (category IS $category) DESC, ",
+    {
+      from: evening ? fromIso : startOfDayIst(istCalendarDate(starts)),
+      to: toIso,
+      area: known(event.area),
+      category: known(event.category),
+    },
+    runOf(event),
+  );
+  return { from: evening ? "evening" : "day", rows };
 }
 
 /**

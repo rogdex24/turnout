@@ -312,7 +312,7 @@ describe("what the public sees", () => {
     const page = await get(db, `/e/${id}`).text();
     expect(page).toContain("Called off. This event is not happening.");
     expect(page).toContain("https://schema.org/EventCancelled");
-    for (const gone of ['"offers"', "/go/", ".ics", "/map?event", "View source", "Getting home", "Member reviews"])
+    for (const gone of ['"offers"', "/go/", ".ics", "/map?event", "Book on", "Getting home", "Member reviews"])
       expect(page).not.toContain(gone);
     for (const path of [
       "/",

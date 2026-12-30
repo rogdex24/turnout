@@ -217,7 +217,7 @@ function Picture({ row, eager }: { row: EventCard; eager: boolean }) {
 const Dot = () => <> · </>;
 
 /** One event of the listing, under its day's heading, so its line starts with the time. `dated`: it stands under none. The title's link covers the card. */
-function EventRow({ row, moreDates, eager, dated }: ListingEntry & { eager: boolean; dated: boolean }) {
+export function EventRow({ row, moreDates, eager, dated }: ListingEntry & { eager: boolean; dated: boolean }) {
   const timed = row.timeKind === "timed";
   const when = dated ? formatWhen(row.startsAt, row.timeKind) : timed ? formatClock(row.startsAt) : null;
   const price = priceWords(row);

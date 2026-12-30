@@ -37,7 +37,7 @@ function list(db: Database, id: string, { slug, organiser, ...show }: Show): voi
 }
 
 const get = (db: Database, path: string, now = NOW) => siteResponse(db, new Request(`http://localhost${path}`), () => now);
-const title = async (response: Response) => /<h1>(.*?)<\/h1>/.exec(await response.text())?.[1];
+const title = async (response: Response) => /<h1[^>]*>(.*?)<\/h1>/.exec(await response.text())?.[1];
 const ids = async (response: Response) => ((await response.json()) as { events: { id: string }[] }).events.map((event) => event.id);
 
 describe("a slug that several dates share", () => {

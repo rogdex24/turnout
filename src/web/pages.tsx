@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { type GettingHome, gettingHome } from "@turnout/contract/gettingHome";
+import { gettingHome } from "@turnout/contract/gettingHome";
 import { HOST_POST_PATH, type HostPostView } from "@turnout/contract/hostPost";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { AREAS, areaLabel } from "../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../catalog/category.js";
 import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
@@ -21,13 +21,14 @@ import {
   facetCounts,
   loadCalledOffEvent,
   loadEligibleEvent,
+  loadMoreEvents,
   loadNewcomerDetails,
   loadPublicOrganiser,
   queryListingEvents,
   readFilters,
   stillToCome,
 } from "./queries.js";
-import { CalledOff, Detail, type DetailReviews, NotFound, whenWords } from "./site/Detail.js";
+import { CalledOff, Detail, NotFound, whenWords } from "./site/Detail.js";
 import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Invite } from "./site/Invite.js";
@@ -241,15 +242,11 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
   const row = loadEligibleEvent(db, publicId, now);
   if (!row) return calledOffPage(db, publicId, origin, now);
   const { reviews } = visibleReviews(db, row.id, undefined, DETAIL_REVIEWS);
-  const ids = db.prepare("SELECT organiser_id AS organiserId, series_id AS seriesId FROM event WHERE id = ?").get(row.id) as {
-    organiserId: string | null;
-    seriesId: string | null;
-  };
   const rollups = {
     rollup: reviewRollup(db, "event", row.id),
     reviews,
-    host: ids.organiserId === null ? null : reviewRollup(db, "organiser", ids.organiserId),
-    series: ids.seriesId === null ? null : reviewRollup(db, "series", ids.seriesId),
+    host: row.organiserId === null ? null : reviewRollup(db, "organiser", row.organiserId),
+    series: row.seriesId === null ? null : reviewRollup(db, "series", row.seriesId),
   };
   const home = gettingHome({
     point: row.latitude !== null && row.longitude !== null ? { lat: row.latitude, lng: row.longitude } : null,
@@ -257,7 +254,13 @@ export function detailPage(db: Database, publicId: string, origin: string, now: 
     endsAt: row.endsAt,
     now: now().getTime(),
   });
-  const html = renderDetail(row, loadNewcomerDetails(db, row.id, now()), origin, rollups, isOver(row, now()), home, asInvite);
+  const html = renderDetail(row, origin, asInvite, {
+    host: loadNewcomerDetails(db, row.id, now()),
+    reviews: rollups,
+    over: isOver(row, now()),
+    home,
+    more: loadMoreEvents(db, row, now()),
+  });
   onView?.("event", row.id);
   return htmlResponse(html);
 }
@@ -480,13 +483,11 @@ function listingResponse(
 
 function renderDetail(
   row: EventCard,
-  host: NewcomerDetails,
   origin: string,
-  reviews: DetailReviews,
-  over: boolean,
-  home: GettingHome | null,
   asInvite: boolean,
+  about: Omit<ComponentProps<typeof Detail>, "row" | "invite">,
 ): string {
+  const { host, over } = about;
   const invited = asInvite && !over;
   const when = [whenWords(row), row.venueName].filter(Boolean).join(" · ");
   return renderDocument({
@@ -500,11 +501,8 @@ function renderDetail(
     jsonLd: invited ? undefined : buildEventJsonLd(row, host, origin, over ? "over" : "on"),
     children: (
       <Detail
+        {...about}
         row={row}
-        host={host}
-        reviews={reviews}
-        over={over}
-        home={home}
         invite={invited ? <Invite title={row.title} when={whenWords(row)} url={`${origin}/e/${row.publicId}`} /> : null}
       />
     ),

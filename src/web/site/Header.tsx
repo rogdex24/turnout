@@ -1,5 +1,6 @@
 import { Brand } from "@web/ui/components/brand";
 import { ViewSwitch } from "@web/ui/components/view-switch";
+import { ArrowLeft } from "lucide-react";
 import { SITE_NAME } from "../config.js";
 import { ThemeToggle } from "./ThemeToggle.js";
 
@@ -19,3 +20,11 @@ export function Header({ view }: { view?: { current: "list" | "map"; list: strin
     </header>
   );
 }
+
+/** The way from one event or host to the rest. */
+export const AllEvents = () => (
+  <a className="link back" href="/">
+    <ArrowLeft className="i" size={16} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+    All events
+  </a>
+);

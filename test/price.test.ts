@@ -230,36 +230,41 @@ test("the site never prints one group's price as everyone's: list, page, JSON-LD
     const list = await (await get("/")).text();
     return {
       card: /class="m-price">([^<]*)</.exec(list)?.[1],
-      facts: /<dt>Price<\/dt><dd>(.*?)<\/dd>/.exec(page)?.[1],
+      facts: /<\/p><p>([^<]*)<span class="meta"> · /.exec(page)?.[1],
+      tickets: [...page.matchAll(/<li><span>(.*?)<\/span> <span>(.*?)<\/span><\/li>/g)].map((m) => m.slice(1)),
       offers: JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(page)![1]!).offers, // every page of an event to come has it
     };
   };
   await sync("club", CLUB, 300);
   const club = await read();
   expect(club.card).toBe("Prices differ");
-  expect(club.facts).toBe(
-    'Prices differ<ul class="tickets"><li>Female Entry: ₹300</li><li>Male Entry: ₹2,999</li><li>Couple Entry: ₹4,499 (sold out)</li></ul>',
-  );
+  expect(club.facts).toBe("Prices differ");
+  expect(club.tickets).toEqual([
+    ["Female Entry", "₹300"],
+    ["Male Entry", "₹2,999"],
+    ["Couple Entry", "₹4,499, sold out"],
+  ]);
   expect(club.offers.map((o: Record<string, string>) => [o.name, o.price, o.availability])).toEqual([
     ["Female Entry", "300", "https://schema.org/InStock"],
     ["Male Entry", "2999", "https://schema.org/InStock"],
     ["Couple Entry", "4499", "https://schema.org/SoldOut"],
   ]);
   await sync("club", tickets("General 799", "VIP 3999"), 799);
-  expect(await read()).toMatchObject({ card: "From ₹799", facts: expect.stringContaining("<li>VIP: ₹3,999</li>") });
+  expect(await read()).toMatchObject({ card: "From ₹799", facts: "From ₹799", tickets: expect.arrayContaining([["VIP", "₹3,999"]]) });
   await sync("club", tickets("General 799"), 799);
   expect(await read()).toMatchObject({ card: "₹799", facts: "₹799" });
   // Whom a lone ticket is for, and that it is gone, is said before anyone sets out.
   await sync("club", tickets("Couple Entry 4499"), 4499);
   expect(await read()).toMatchObject({
     card: "See tickets",
-    facts: 'See tickets<ul class="tickets"><li>Couple Entry: ₹4,499</li></ul>',
+    facts: "See tickets",
+    tickets: [["Couple Entry", "₹4,499"]],
   });
   await sync("club", tickets("Ladies Free Entry 0"), 0);
   expect(await read()).toMatchObject({ card: "See tickets" });
   expect(await events("&free=true")).toEqual([]);
   await sync("club", tickets("General 0 x"), 0);
-  expect(await read()).toMatchObject({ card: "Sold out", facts: expect.stringContaining("<li>General: Free (sold out)</li>") });
+  expect(await read()).toMatchObject({ card: "Sold out", facts: "Sold out", tickets: [["General", "Free, sold out"]] });
   db.close();
 });
 
