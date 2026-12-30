@@ -283,8 +283,9 @@ runs prepaid small-group dinners sold to the existing audience.
   reproductions, always with source attribution and a link.
 - Honour a removal request from any source or organiser within 72 hours, without
   argument. Publish a contact address for this from Phase 1.
-- Instagram ingestion runs from a dedicated account, expects to be blocked, and
-  fails gracefully without taking the pipeline down.
+- Instagram ingestion runs through Treg, a paid service, with no account of ours.
+  It can stop any day, and it fails without taking the pipeline down
+  (`docs/technical/decisions.md`, 2026-12-29).
 - Register as a sole proprietorship before taking any revenue. Watch the 20 lakh
   rupee GST registration threshold. Move to an LLP or Pvt Ltd before Phase 4
   takes money from users.

@@ -150,6 +150,15 @@ CREATE TABLE IF NOT EXISTS post_event (
   event_id TEXT NOT NULL UNIQUE REFERENCES event(id),
   PRIMARY KEY (post_id, event_id)
 ) STRICT;
+
+-- The Instagram accounts whose posts we read (instagram.ts). last_read_at is the last read that worked. last_failure is why the
+-- newest try did not, in our own words, and null once one works. Removing an account deletes its row and leaves its posts.
+CREATE TABLE IF NOT EXISTS instagram_account (
+  name TEXT PRIMARY KEY CHECK (name <> '' AND name = lower(name)),
+  added_at TEXT NOT NULL,
+  last_read_at TEXT,
+  last_failure TEXT
+) STRICT;
 `;
 
 export function migrate(db: Database): void {

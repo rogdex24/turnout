@@ -4,7 +4,8 @@ import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
 import { classify } from "../catalog/category.js";
 import { normalizeTitle, TITLE_THRESHOLD, titleSimilarity, venueSimilarity } from "../catalog/dedupe.js";
-import { readCaption } from "../ingestion/caption.js";
+import { isOver, readCaption } from "../ingestion/caption.js";
+import { addAccounts, countStaleAccounts, instagramAccounts, type Reader, readAccount, removeAccount } from "../ingestion/instagram.js";
 import {
   addPost,
   decidedPosts,
@@ -78,7 +79,6 @@ function waitingView(db: Database, post: Post, now: Date) {
   const events = postEvents(db, post.id);
   const own = new Set(events.map((event) => event.id));
   const addedDays = new Set(events.map((event) => istCalendarDate(new Date(event.startsAt))));
-  const today = istCalendarDate(now);
   const handle = post.url.startsWith("https://www.instagram.com/") ? normalizeHandle("instagram", post.host) : null;
   return {
     id: post.id,
@@ -93,7 +93,7 @@ function waitingView(db: Database, post: Post, now: Date) {
     category: classify([], facts.title?.value ?? "", [], facts.venue?.value ?? null),
     dates: dates.map((date) => ({
       ...date,
-      over: date.startsAt === null ? date.day < today : date.startsAt <= now.toISOString(),
+      over: isOver(date, now),
       added: addedDays.has(date.day),
       repeats: repeatsOn(db, date.day, facts.title?.value ?? null, facts.venue?.value ?? null, own),
     })),
@@ -196,4 +196,34 @@ export function reopenPostAction(db: Database, id: string, now: Date) {
     setPostState(db, id, "waiting", now);
     return { id };
   });
+}
+
+// ---- the Instagram accounts we read ----
+
+export const listAccounts = (db: Database, now: Date) => ({ accounts: instagramAccounts(db), stale: countStaleAccounts(db, now) });
+
+const accountsBody = z.strictObject({ names: z.string().trim().min(1).max(10_000) });
+
+export const addAccountsAction = (db: Database, body: unknown, now: Date) => addAccounts(db, parseBody(accountsBody, body).names, now);
+
+export function removeAccountAction(db: Database, name: string): void {
+  if (!removeAccount(db, name)) throw new HttpError(404, "no such account");
+}
+
+/** The accounts this process is reading now, so a second click never pays for the same answer twice. */
+const reading = new Set<string>();
+
+/** Reads one account now. A failure of the account itself is an answer. One that would stop every account is a 503. */
+export async function readAccountAction({ token, ...reader }: Omit<Reader, "token"> & { token?: string | null }, name: string) {
+  if (!token) throw new HttpError(503, "Reading is off: TREG_TOKEN is not set on the admin process");
+  if (!instagramAccounts(reader.db).some((account) => account.name === name)) throw new HttpError(404, "no such account");
+  if (reading.has(name)) throw new HttpError(409, `${name} is being read already`);
+  reading.add(name);
+  try {
+    const result = await readAccount({ ...reader, token }, name);
+    if (!result.ok && result.stop) throw new HttpError(503, result.failure);
+    return result;
+  } finally {
+    reading.delete(name);
+  }
 }

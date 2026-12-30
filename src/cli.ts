@@ -20,6 +20,7 @@ import {
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
 import { nominatimGeocoder } from "./ingestion/geocode/nominatim.js";
 import { runGeocode } from "./ingestion/geocode/runGeocode.js";
+import { readDueAccounts } from "./ingestion/instagram.js";
 import { importPlaces } from "./ingestion/placesImport.js";
 import { runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
@@ -154,13 +155,30 @@ async function runPlacesImport(dbPath: string, args: string[]): Promise<void> {
   }
 }
 
-const COMMANDS = ["sync", "serve", "mute", "geocode", "admin", "places-import"];
+/** Reads the new posts of the hosts' Instagram accounts into the admin's To review page. Meant for a timer, once a day. */
+async function runReadPosts(dbPath: string): Promise<void> {
+  const token = process.env.TREG_TOKEN?.trim();
+  if (!token) {
+    console.log("TREG_TOKEN is not set, so no Instagram account was read.");
+    return;
+  }
+  const db = openDb(dbPath);
+  try {
+    migrate(db);
+    const { ok } = await readDueAccounts({ db, token, fetch, now: () => new Date() }, console.log);
+    if (!ok) process.exitCode = 1;
+  } finally {
+    db.close();
+  }
+}
+
+const COMMANDS = ["sync", "serve", "mute", "geocode", "admin", "places-import", "read-posts"];
 
 async function main(): Promise<void> {
   const [, , command, ...rest] = process.argv;
   if (command === undefined || !COMMANDS.includes(command)) {
     console.error(
-      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy,lamakaan] [--run-id <uuid>] [--no-ticker]",
+      "Usage: bun run src/cli.ts <sync|serve|mute|geocode|admin|places-import|read-posts> [--db <path>] [--port <port>] [--sources communitie,district,allevents,luma,meraevents,bookmyshow,growezy,lamakaan] [--run-id <uuid>] [--no-ticker]",
     );
     console.error(`       mute list | mute add <${MUTE_FIELDS.join("|")}> <value> [--note <text>] | mute remove <field> <value>`);
     console.error(`       places-import [file, ${PLACES_FILE} when left out]`);
@@ -179,6 +197,10 @@ async function main(): Promise<void> {
   }
   if (command === "places-import") {
     await runPlacesImport(dbPath, rest);
+    return;
+  }
+  if (command === "read-posts") {
+    await runReadPosts(dbPath);
     return;
   }
   if (command === "admin") {

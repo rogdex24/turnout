@@ -59,7 +59,7 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
 
 ## The host
 
-- Logs: `journalctl -u turnout@production -f` (or `turnout@staging`, `turnout-admin`, `turnout-sync`, `litestream`, `caddy`).
+- Logs: `journalctl -u turnout@production -f` (or `turnout@staging`, `turnout-admin`, `turnout-sync`, `turnout-posts`, `litestream`, `caddy`).
 - Admin: `ssh -L 3001:127.0.0.1:3001 <user>@<host>`, then open `http://localhost:3001`.
 - Roll back: only to a release that knows the same schema steps. A release with a new numbered step migrates the database when it starts,
   and an older build refuses to open a newer database, so switching back would take production down. After such a release the fix is to
@@ -75,6 +75,19 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
 - Backups: `sudo litestream ltx -config /etc/litestream.yml /data/production/production.db` lists what the bucket holds.
   To restore, follow the recovery drill in `docs/technical/deploy.md`: a restore signs every member out and sends
   back what points at a lost file.
+
+## Hosts' Instagram posts are not read
+
+The admin's To review page says when each account was last read, and why that account's own read failed. A refusal by Treg stops the whole run
+and is on no account: the page then says "N not read for 2 days", and the reason is only in the journal and in the answer to Read now. `journalctl -u turnout-posts` has one line per account
+and a total. `systemctl start turnout-posts` runs it again and reads only the accounts that were not read in the last 20 hours.
+
+- "TREG_TOKEN is not set": add it to `/etc/turnout/production.env` and restart `turnout-admin`.
+- "Treg did not accept our key", "no money left", "asked too often": the run stopped at once, and every account waits. Look at the account on
+  treg.to. To change the key, make a new one there, put it in `production.env`, restart `turnout-admin`, and revoke the old one.
+- "a form we do not know" on every account: Treg changed its answers. The reader needs a change (`fetchPosts` in `src/ingestion/instagram.ts`).
+  Until then paste the posts by hand.
+- To stop reading, remove `TREG_TOKEN` and restart `turnout-admin`.
 
 ## Photos and files
 

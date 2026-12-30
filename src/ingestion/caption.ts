@@ -32,7 +32,18 @@ export interface CaptionFacts {
   price: (Words & { value: number }) | null;
   link: (Words & { value: string }) | null;
   warnings: string[];
+  /** Its words speak of a change, a cancelled date or an evening that has been. */
+  calledOff: boolean;
+  /**
+   * It names a day that the rules could not settle, so a post with no day to come may still announce one. `until` is the last day it can
+   * mean, or null when the words do not say.
+   */
+  doubt: { until: string | null } | null;
 }
+
+/** One rule for the admin and the reader of Instagram. A day with no start is over once the day is. */
+export const isOver = ({ day, startsAt }: Pick<CaptionDate, "day" | "startsAt">, now: Date): boolean =>
+  startsAt === null ? day < istCalendarDate(now) : startsAt <= now.toISOString();
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
@@ -88,6 +99,16 @@ const CALLED_OFF = new RegExp(
 const LIST_JOIN = new RegExp(`\\b(?:${WEEKDAY}|and|dates?)\\b`, "gi");
 const REPEATS = new RegExp(`\\b(?:every|each)\\s+(?:${WEEKDAY}|day|week|weekend|month|alternate|other|second|first|last)`, "i");
 const SPOKEN = new RegExp(`\\b(today|tonight|tomorrow|this\\s+(${WEEKDAY}))\\b`, "gi");
+/**
+ * A day said so loosely that only a person can place it: "next Sunday", "this weekend", "New Year's Eve", "03/01". Not opening hours,
+ * "Monday to Friday", which are blanked out first, and not "24/7" or "4/5 PM".
+ */
+const LOOSE = new RegExp(
+  `(?<!\\b(?:last|past|every|each)\\s+)\\b(?:(next\\s+)?(?:weekend|(${WEEKDAY}))|(new year['’]?s eve|nye|31st\\s+(?:night|eve|party)))\\b` +
+    "|(?<![\\d/.])(?!24/7)(\\d{1,2})/(\\d{1,2})(?![\\d/]|\\s*[ap]\\.?m)",
+  "gi",
+);
+const WEEKDAY_RANGE = new RegExp(`\\b${WEEKDAY}\\s*(?:-|–|—|to)\\s*${WEEKDAY}\\b`, "gi");
 /** A no-year date further off than this is one that has just passed, not one a host announces. */
 const FAR_DAYS = 200;
 const LONGEST_HOURS = 14;
@@ -120,6 +141,15 @@ interface Found {
   from: number;
   to: number;
   segment: number;
+}
+
+/** What the reading of the days leaves behind, besides the days. */
+interface Notes {
+  warnings: Set<string>;
+  /** Lines with a date that was left out, whose time may belong to it. */
+  unread: Set<number>;
+  /** Days that may be the event's, each with its line. `until` as in `CaptionFacts.doubt`. */
+  doubts: { segment: number; until: string | null }[];
 }
 
 interface Clock {
@@ -206,7 +236,7 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   // A tag, a name and an address on the web hold no facts, and "#2027" or "@club5pm" would read like one.
   const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
 
-  const { dates, unread } = readDates(plain, segments, posted, warnings);
+  const { dates, unread, doubt } = readDates(plain, segments, posted, warnings);
   const calledOff = CALLED_OFF.test(text);
   if (calledOff) warnings.add("It speaks of a change, a cancelled date or an evening that has been. Read it before adding.");
 
@@ -305,30 +335,54 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
     ...readPlace(segments, plain, words, warnings),
     price: readPrice(segments, words, warnings),
     link: readLink(text, words),
+    calledOff,
     warnings: [...warnings],
+    doubt,
   };
 }
 
-/**
- * Every day the caption announces, from the lines marked as dates when there are any. `unread` holds the lines with a date that was left
- * out, whose time may belong to it.
- */
-function readDates(plain: string[], segments: Segment[], posted: string, warnings: Set<string>): { dates: Found[]; unread: Set<number> } {
-  const unread = new Set<number>();
+/** Every day the caption announces, from the lines marked as dates when there are any. */
+function readDates(
+  plain: string[],
+  segments: Segment[],
+  posted: string,
+  warnings: Set<string>,
+): { dates: Found[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
+  const notes: Notes = { warnings, unread: new Set(), doubts: [] };
+  const { unread, doubts } = notes;
   const marked = plain.map((line) => DATE_MARK.test(line));
-  const all = plain.map((line, index) =>
-    datesIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings, unread),
-  );
+  const all = plain.map((line, index) => {
+    const offset = segments[index]?.start ?? 0;
+    if (marked[index] || !(DEADLINE.test(line) || PAST.test(line)))
+      return datesIn(line, index, offset, marked[index] === true, posted, notes);
+    // "Register now for 3 January" may name the event's day or the day the offer ends. A person can tell.
+    const found = datesIn(line, index, offset, false, posted, { ...notes, warnings: new Set() });
+    doubts.push(...found.map(({ day }) => ({ segment: index, until: day })));
+    return [];
+  });
   const inMarked = all.flatMap((found, index) => (marked[index] ? found : []));
   const printed = inMarked.length > 0 ? inMarked : all.flat();
   const dates =
     printed.length > 0
       ? printed
-      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, warnings));
+      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, notes));
+  if (dates.length === 0)
+    plain.forEach((line, segment) => {
+      const until = looseIn(line, marked[segment] === true, posted);
+      if (until !== null) doubts.push({ segment, until });
+    });
   const isRead = new Set([...all.flat(), ...dates].map((date) => date.segment));
-  if (plain.some((line, index) => marked[index] && !isRead.has(index) && /\p{L}/u.test(line.replace(DATE_MARK, ""))))
+  for (const [index, line] of plain.entries()) {
+    if (!marked[index] || isRead.has(index) || !/\p{L}/u.test(line.replace(DATE_MARK, ""))) continue;
     warnings.add("The line for the date has no day we can read.");
-  return { dates, unread };
+    // A day that had passed is settled, and one in doubt is noted already.
+    if (!unread.has(index) && !doubts.some((doubt) => doubt.segment === index)) doubts.push({ segment: index, until: null });
+  }
+  if (dates.length === 0 && doubts.length > 0 && warnings.size === 0) warnings.add("It gives a day we are not sure of. Fill it yourself.");
+  // Beside a day that was read, words that give none, such as the last day to book, are not about another evening.
+  const open = doubts.flatMap(({ until }) => (until === null && dates.length > 0 ? [] : [until]));
+  const last = open.includes(null) ? null : (open.sort().at(-1) ?? null);
+  return { dates, unread, doubt: open.length === 0 ? null : { until: last } };
 }
 
 /** The part of a line around a place in it, up to the full stop or bar on each side. The dot of "10.30" ends nothing. */
@@ -343,13 +397,12 @@ function datesIn(
   offset: number,
   marked: boolean,
   posted: string,
-  warnings: Set<string>,
-  unread: Set<number>,
+  { warnings, unread, doubts }: Notes,
 ): Found[] {
-  if (!marked && (DEADLINE.test(line) || PAST.test(line))) return [];
   const found: Found[] = [];
-  const doubt = (message: string) => {
+  const doubt = (message: string, until: string | null) => {
     warnings.add(message);
+    doubts.push({ segment, until });
     return false;
   };
   const weekdays = new Set([...line.matchAll(new RegExp(`\\b${WEEKDAY}s?\\b`, "gi"))].map((match) => match[0].slice(0, 3).toLowerCase()));
@@ -361,39 +414,48 @@ function datesIn(
     const between =
       last === null ? null : blank(line.slice(last.end, match.index), new RegExp(`${TIME.source}|[,|]|\\b${WEEKDAY}\\b`, "gi"));
     const endsRange = between !== null && RANGE_WORD.test(between);
+    const month = monthNumber(month1 ?? month2 ?? "") || Number(m);
+    const typed = year1 ?? year2 ?? y;
+    const list = days1 ?? days2 ?? d ?? "";
+    const numbers = [...list.matchAll(/\d+/g)].map((number) => Number(number[0]));
+    const dayOf = (number: number) =>
+      typed === undefined ? nextDay(month, number, posted) : realDay(Number(typed.replace("'", "").padStart(4, "20")), month, number);
+    const hadPassed = (day: string) => day < posted || (typed === undefined && isFar(day, posted));
+    const end = dayOf(numbers.at(-1) ?? 0);
+    const isOpen = end === null || !hadPassed(end);
     if (!endsRange && NOT_THE_DAY.test(before)) {
-      doubt("It gives a last day or a day for booking.");
+      warnings.add("It gives a last day or a day for booking.");
+      if (isOpen) doubts.push({ segment, until: null });
       unread.add(segment);
       continue;
     }
     if (SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length))) unread.add(segment);
     // "You may 5 times" is not a day in May.
     if (!marked && /^may$/i.test(month2 ?? "") && weekdays.size === 0 && year2 === undefined && /^\d+$/.test(days2 ?? "")) continue;
-    const month = monthNumber(month1 ?? month2 ?? "") || Number(m);
-    const typed = year1 ?? year2 ?? y;
-    const list = days1 ?? days2 ?? d ?? "";
-    const numbers = [...list.matchAll(/\d+/g)].map((number) => Number(number[0]));
     // "3 to 5 January" and "3 January to 5 January" are one trip or one fair, and only the host knows when each day starts.
     const isRange = /(?:-|–|—|\bto\b)/i.test(list) || endsRange;
     for (const number of endsRange ? [] : isRange ? numbers.slice(0, 1) : numbers) {
-      const day =
-        typed === undefined ? nextDay(month, number, posted) : realDay(Number(typed.replace("'", "").padStart(4, "20")), month, number);
+      const day = dayOf(number);
       if (day === null) {
-        doubt(`"${whole.trim()}" is not a day we can read.`);
+        doubt(`"${whole.trim()}" is not a day we can read.`, null);
         unread.add(segment);
         continue;
       }
-      const daysOff = (Date.parse(day) - Date.parse(posted)) / DAY_MS;
-      if (daysOff < 0 || (typed === undefined && daysOff > FAR_DAYS)) {
-        doubt(`"${whole.trim()}" had passed when this was posted.`);
+      if (hadPassed(day)) {
+        warnings.add(`"${whole.trim()}" had passed when this was posted.`);
         unread.add(segment);
         continue;
       }
-      const sure = weekdays.size === 0 || weekdays.has(weekdayOf(day) ?? "") || doubt(`"${whole.trim()}" is not the weekday it says.`);
+      // The day that was meant can be the next such weekday.
+      const sure =
+        weekdays.size === 0 ||
+        weekdays.has(weekdayOf(day) ?? "") ||
+        doubt(`"${whole.trim()}" is not the weekday it says.`, addDaysToDate(day, 6));
       found.push({ day, sure, from: offset + match.index, to: offset + match.index + whole.trimEnd().length, segment });
     }
     if (isRange) {
-      doubt("It runs over several days. Fill the start yourself.");
+      warnings.add("It runs over several days. Fill the start yourself.");
+      if (isOpen) doubts.push({ segment, until: end });
       const first = found.at(-1);
       if (first) first.sure = false;
       if (first) first.to = offset + match.index + whole.trimEnd().length;
@@ -403,6 +465,8 @@ function datesIn(
   return found;
 }
 
+const isFar = (day: string, posted: string) => (Date.parse(day) - Date.parse(posted)) / DAY_MS > FAR_DAYS;
+
 /** The next such date on or after the day of posting. */
 function nextDay(month: number, day: number, posted: string): string | null {
   const year = Number(posted.slice(0, 4));
@@ -411,26 +475,60 @@ function nextDay(month: number, day: number, posted: string): string | null {
   return here !== null && here >= posted ? here : realDay(year + 1, month, day);
 }
 
+/** The first such weekday after the day of posting. */
+function comingDay(wanted: string, posted: string): string {
+  let day = addDaysToDate(posted, 1);
+  while (weekdayOf(day) !== wanted) day = addDaysToDate(day, 1);
+  return day;
+}
+
 /** "This Saturday", "tomorrow" and "today", counted from the day of posting. Read only when the caption prints no date. */
-function spokenIn(line: string, segment: number, offset: number, marked: boolean, posted: string, warnings: Set<string>): Found[] {
-  if (DEADLINE.test(line) || PAST.test(line)) return [];
+function spokenIn(line: string, segment: number, offset: number, marked: boolean, posted: string, { warnings, doubts }: Notes): Found[] {
+  // As with a printed date, words about booking or about what has been leave the day to a person.
+  const inDoubt = DEADLINE.test(line) || PAST.test(line) || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line);
   const inviting = marked || /\b(?:happening|see you|join us)\b/i.test(line) || (readClocks(line, 0)?.length ?? 0) > 0;
   return [...line.matchAll(SPOKEN)].flatMap((match): Found[] => {
     const [whole, , weekday] = match;
     const wanted = weekday?.slice(0, 3).toLowerCase();
-    if (!inviting || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line)) return [];
+    if (!inviting) return [];
     if (NOT_THE_DAY.test(line.slice(0, match.index)) || SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length)))
       return [];
     let day = whole.toLowerCase() === "tomorrow" ? addDaysToDate(posted, 1) : posted;
     if (wanted !== undefined) {
       if (weekdayOf(posted) === wanted) {
         warnings.add(`"${whole}" was posted on that weekday, so it can be either week.`);
+        doubts.push({ segment, until: comingDay(wanted, posted) });
         return [];
       }
-      while (weekdayOf(day) !== wanted) day = addDaysToDate(day, 1);
+      day = comingDay(wanted, posted);
+    }
+    if (inDoubt) {
+      doubts.push({ segment, until: day });
+      return [];
     }
     return [{ day, sure: true, from: offset + match.index, to: offset + match.index + whole.length, segment }];
   });
+}
+
+/** The last day that a loose day on this line can mean, read only when the caption gives no day and the line is a date's or has a time. */
+function looseIn(line: string, marked: boolean, posted: string): string | null {
+  if (REPEATS.test(line) || (!marked && readClocks(line, 0)?.length === 0)) return null;
+  const text = blank(line, WEEKDAY_RANGE);
+  const days = [...text.matchAll(LOOSE)].flatMap((match): string[] => {
+    const [whole, next, weekday, newYear, day, month] = match;
+    const sentence = sentenceAt(text, match.index, match.index + whole.length);
+    // The weekday of a printed date, a day off, a sale, and what has been.
+    if (sentence.search(DATE) >= 0 || /\b(?:except|closed)\b/i.test(sentence) || PAST.test(sentence) || SALE_OPENS.test(sentence))
+      return [];
+    if (NOT_THE_DAY.test(text.slice(0, match.index))) return [];
+    if (newYear !== undefined || day !== undefined) {
+      const named = nextDay(Number(month ?? 12), Number(day ?? 31), posted);
+      return named === null || isFar(named, posted) ? [] : [named];
+    }
+    // "Next Sunday" is the coming one to some and the one after it to others.
+    return [addDaysToDate(comingDay(weekday?.slice(0, 3).toLowerCase() ?? "sun", posted), next === undefined ? 0 : 7)];
+  });
+  return days.sort().at(-1) ?? null;
 }
 
 const PLACE_WORD =

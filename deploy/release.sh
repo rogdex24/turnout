@@ -18,7 +18,7 @@ sudo -u turnout HOME=/srv/turnout /usr/local/bin/bun install --frozen-lockfile -
 chmod 0755 deploy/*.sh
 
 install -m 0644 deploy/turnout@.service deploy/turnout-admin.service deploy/turnout-sync.service \
-  deploy/turnout-sync.timer /etc/systemd/system/
+  deploy/turnout-sync.timer deploy/turnout-posts.service deploy/turnout-posts.timer /etc/systemd/system/
 install -m 0644 deploy/litestream.yml /etc/litestream.yml
 install -m 0644 deploy/Caddyfile /etc/caddy/Caddyfile
 systemctl daemon-reload
@@ -95,7 +95,7 @@ if [[ " ${units[*]} " == *" turnout@production "* ]]; then
   systemctl restart turnout@production turnout-admin
   healthy turnout@production 3000 || fail "${units[@]}"
   [ -e /etc/turnout/litestream.env ] && systemctl enable --now litestream >/dev/null && systemctl restart litestream
-  systemctl enable --now turnout-sync.timer >/dev/null
+  systemctl enable --now turnout-sync.timer turnout-posts.timer >/dev/null
 fi
 
 # Keep the five newest releases.

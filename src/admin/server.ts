@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
+import type { FetchLike } from "../utils/http.js";
 import {
   addReelAction,
   banAction,
@@ -52,7 +53,18 @@ import {
   unpublishEditionAction,
 } from "./editions.js";
 import type { AdminFiles } from "./files.js";
-import { addPostAction, approvePostAction, finishPostAction, listPosts, rejectPostAction, reopenPostAction } from "./posts.js";
+import {
+  addAccountsAction,
+  addPostAction,
+  approvePostAction,
+  finishPostAction,
+  listAccounts,
+  listPosts,
+  readAccountAction,
+  rejectPostAction,
+  removeAccountAction,
+  reopenPostAction,
+} from "./posts.js";
 import type { StartRun } from "./runs.js";
 
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[?::1\]?)$/i;
@@ -81,7 +93,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, the posts to review (posts.ts), editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, the posts to review and the Instagram accounts we read (posts.ts), editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -91,6 +103,10 @@ export interface AdminContext {
   banPepper?: string | null;
   /** Our own accounts (`STATS_EXCLUDED_MEMBERS`, the app's value), left out of the numbers. */
   excludedMembers?: readonly string[];
+  /** The key for reading Instagram (`TREG_TOKEN`). Without it a read answers 503. */
+  tregToken?: string | null;
+  /** Injected so tests never leave the machine. */
+  fetch?: FetchLike;
   now?: () => Date;
   /** When set, every request must carry `Authorization: Bearer <token>`. */
   token?: string;
@@ -165,6 +181,22 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/posts\/([^/]+)\/done$/, (c, _r, _u, [id]) => json(finishPostAction(c.write, id, clock(c)()))],
   ["POST", /^\/api\/posts\/([^/]+)\/reject$/, (c, _r, _u, [id]) => json(rejectPostAction(c.write, id, clock(c)()))],
   ["POST", /^\/api\/posts\/([^/]+)\/reopen$/, (c, _r, _u, [id]) => json(reopenPostAction(c.write, id, clock(c)()))],
+  ["GET", /^\/api\/instagram-accounts$/, (c) => json(listAccounts(c.read, clock(c)()))],
+  ["POST", /^\/api\/instagram-accounts$/, async (c, r) => json(addAccountsAction(c.write, await readJson(r), clock(c)()), 201)],
+  [
+    "POST",
+    /^\/api\/instagram-accounts\/([^/]+)\/read$/,
+    async (c, _r, _u, [name]) =>
+      json(await readAccountAction({ db: c.write, token: c.tregToken, fetch: c.fetch ?? fetch, now: clock(c) }, name)),
+  ],
+  [
+    "DELETE",
+    /^\/api\/instagram-accounts\/([^/]+)$/,
+    (c, _r, _u, [name]) => {
+      removeAccountAction(c.write, name);
+      return noContent();
+    },
+  ],
   ["GET", /^\/api\/organisers$/, (c) => json(listOrganisers(c.read, clock(c)()))],
   ["POST", /^\/api\/organisers$/, async (c, r) => json(createOrganiserAction(c.write, await readJson(r), clock(c)()), 201)],
   [

@@ -115,13 +115,13 @@ test("every catalog, ingestion and curation table is STRICT", () => {
   db.close();
 });
 
-test("a filled database from before the review queue gets its tables and keeps its events", () => {
+test("a filled database from before the review queue and the reader gets their tables and keeps its events", () => {
   const db = openDb(":memory:");
   migrate(db);
   const at = "2026-12-01T00:00:00.000Z";
   const venueId = resolveVenueId(db, { name: "Moss Room", address: null, area: "madhapur", nowIso: at });
   putEvent(db, { id: "held", title: "Clay evening", startsAt: "2027-01-03T11:30:00.000Z", venueId, venueName: "Moss Room", at });
-  db.exec("DROP TABLE post_event; DROP TABLE post");
+  db.exec("DROP TABLE post_event; DROP TABLE post; DROP TABLE instagram_account");
   migrate(db);
   expect(db.query("SELECT id FROM listable_event").values()).toEqual([["held"]]);
   const add = (id: string, state: string, decidedAt: string | null) =>
@@ -140,6 +140,14 @@ test("a filled database from before the review queue gets its tables and keeps i
   db.query("INSERT INTO post_event (post_id, event_id) VALUES ('a', 'held')").run();
   // One event comes from one post.
   expect(() => db.query("INSERT INTO post_event (post_id, event_id) VALUES ('b', 'held')").run()).toThrow("UNIQUE");
+  db.query("INSERT INTO instagram_account (name, added_at) VALUES ('quiet.clay', ?)").run(at);
+  // Another start keeps what is there.
+  migrate(db);
+  expect(db.query("SELECT * FROM instagram_account").all()).toEqual([
+    { name: "quiet.clay", added_at: at, last_read_at: null, last_failure: null },
+  ]);
+  expect(() => db.query("INSERT INTO instagram_account (name, added_at) VALUES ('Quiet.Clay', ?)").run(at)).toThrow("CHECK");
+  expect(db.query("SELECT COUNT(*) AS n FROM post").get()).toEqual({ n: 2 });
   db.close();
 });
 

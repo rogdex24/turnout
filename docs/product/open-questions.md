@@ -141,7 +141,10 @@ as tag-along inventory, not as general listings.
 
 ---
 
-## Q7. Instagram ingestion: build, buy, or ask? — OPEN
+## Q7. Instagram ingestion: build, buy, or ask? (decided 2026-12-29: buy, for now)
+
+**Decision.** The owner chose Treg, a paid scraping API, with a person who approves each post. It costs about $0.0009 per account a day.
+The reasons, its terms and how to switch are in `docs/technical/decisions.md` (2026-12-29).
 
 **Question.** Tier C ingestion has no legal API for reading other accounts.
 Options carry different cost, fragility and risk.

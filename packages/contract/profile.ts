@@ -61,7 +61,7 @@ export type HandleRejectReason = z.infer<typeof handleRejectReasonSchema>;
 const INSTAGRAM_HANDLE = /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/;
 const INSTAGRAM_MAX = 30;
 // A path under instagram.com that is a page, not a person.
-const INSTAGRAM_RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct"]);
+const INSTAGRAM_RESERVED = new Set(["p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "share"]);
 const INSTAGRAM_URL = /^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([^/?#]+)/i;
 
 // LinkedIn: the part after /in/, 3 to 100 of letters, digits and hyphens.

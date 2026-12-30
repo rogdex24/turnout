@@ -56,6 +56,7 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
     files: adminFilesFromEnv(env),
     banPepper: env.BAN_PEPPER?.trim() || null,
     excludedMembers: excludedMembers(env),
+    tregToken: env.TREG_TOKEN?.trim() || null,
     agentRunsDir: path.join(dataDir, "agent-runs"),
     startRun: createRunStarter({ db: read, dbPath: path.resolve(dbPath), logDir: path.join(dataDir, "admin-runs") }),
   };
@@ -75,6 +76,8 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
   const server = Bun.serve({
     hostname: bind.host,
     port,
+    // Reading an Instagram account can take two tries of 20 s, and Bun closes a quiet connection after 10 s.
+    idleTimeout: 60,
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname.startsWith("/api/")) return apiResponse(context, request);

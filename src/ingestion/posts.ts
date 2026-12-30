@@ -1,8 +1,9 @@
 /**
- * The hosts' posts that wait for a person (`post`, `post_event`). `addPost` is the one way in, for the admin's form today and an
- * Instagram reader later. Nothing here publishes: the admin writes an event only when a person approves what was read.
+ * The hosts' posts that wait for a person (`post`, `post_event`). `addPost` is the one way in, for the admin's form and for
+ * the reader of Instagram (`instagram.ts`). Nothing here publishes: the admin writes an event only when a person approves what was read.
  */
 import type { Database } from "bun:sqlite";
+import { normalizeHandle } from "@turnout/contract/profile";
 import { ulid } from "../utils/ulid.js";
 
 export type PostState = "waiting" | "approved" | "rejected";
@@ -66,6 +67,14 @@ export const decidedPosts = (db: Database, limit: number) =>
   db.query(`${POST} WHERE state <> 'waiting' ORDER BY decided_at DESC, id DESC LIMIT ?`).all(limit) as Post[];
 
 export const postById = (db: Database, id: string) => db.query(`${POST} WHERE id = ?`).get(id) as Post | null;
+
+export const hasPost = (db: Database, url: string) => db.query("SELECT 1 FROM post WHERE url = ?").get(url) !== null;
+
+/** The posts of an Instagram account, in any state. The host is as someone typed it: "@Name", or a link to the profile. */
+export const postsByHandle = (db: Database, handle: string) =>
+  (db.query(`${POST} WHERE instr(lower(host), ?) > 0`).all(handle) as Post[]).filter(
+    (post) => normalizeHandle("instagram", post.host) === handle,
+  );
 
 /** The events made from a post, earliest first. */
 export const postEvents = (db: Database, postId: string) =>

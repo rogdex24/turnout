@@ -1,0 +1,25 @@
+# Reads the hosts' new Instagram posts into the admin's To review page. Started by turnout-posts.timer.
+# Without TREG_TOKEN in production.env it says so and ends well.
+[Unit]
+Description=Turnout reader of hosts' Instagram posts
+After=turnout@production.service
+
+[Service]
+Type=oneshot
+User=turnout-production
+Group=turnout-production
+WorkingDirectory=/srv/turnout/current
+EnvironmentFile=/etc/turnout/production.env
+ExecStart=/usr/local/bin/bun src/cli.ts read-posts --db ${DB_PATH}
+TimeoutStartSec=20min
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/data/production
+# The reader never touches member files.
+InaccessiblePaths=/data/production/files
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true

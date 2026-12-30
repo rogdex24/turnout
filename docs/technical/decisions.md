@@ -1510,7 +1510,7 @@ The rules are in `data-model.md`, 6.3. The numbers are from the feed of 29 Decem
 
 Decision. The operator pastes a host's post, plain rules read the facts out of the caption, and a person approves, edits or rejects them
 (`src/ingestion/posts.ts`, `src/ingestion/caption.ts`, `src/admin/posts.ts`, the admin's To review page). Nothing is public before that.
-A later Instagram reader calls the same `addPost`.
+The Instagram reader calls the same `addPost` (next entry).
 
 - **Rules, not a model.** Hosts write very regular lines: a calendar emoji and a date, a clock and a time, a pin and a place. A rule can be
   tested, costs nothing and cannot make a fact up.
@@ -1546,4 +1546,42 @@ A later Instagram reader calls the same `addPost`.
   wrong for them. `hostLinkFrom` takes any https page, `hostApp` decides between the two as it does for every event, and the event has no source to
   name, so Book names the page (`linkName` in `src/web/queries.ts`).
 
-Not done: fetching from Instagram, reading pictures or video, reasons for rejecting, bulk actions, editing or deleting a stored post, notices.
+Not done: reading pictures or video, reasons for rejecting, bulk actions, editing or deleting a stored post, notices.
+
+## 2026-12-29: hosts' Instagram posts are read through Treg
+
+Decision. Once a day, and when the operator presses Read now, `src/ingestion/instagram.ts` asks Treg (treg.to) for the newest posts of each
+Instagram account on our list, and puts the ones that may announce an evening on the admin's To review page. A person still approves each one.
+The owner chose Treg knowing the two risks below.
+
+- **It goes against Meta's terms.** Treg is a paid scraping API. It collects from Instagram without Meta's permission, and Meta's terms do not
+  allow that. Meta can block Treg, or object to us. We send no Instagram login of ours, so no account of ours can be blocked for it.
+- **Treg is an early service.** It can change its answers, raise its price or stop without notice. So a changed answer is a failure that
+  the admin shows, never "no posts", and pasting a post by hand works without it.
+- **Why not Meta's Business Discovery for now.** It is the allowed way to read another business account's posts. It needs a Meta app, a business
+  account of our own connected to a Facebook page, and Meta's review, and it does not read personal accounts, which many small hosts have. Treg
+  needed a key. Business Discovery stays the way to go once the page has shown its worth.
+- **How to switch.** Only `fetchPosts` in `src/ingestion/instagram.ts` knows Treg. Write another one that gives the same posts (link, owner,
+  caption, moment). The list, the rules, the timer and the page stay. There is no provider interface, because there is one provider.
+- **What it costs.** One call per account a day, about $0.0009 each and 1.5 seconds, measured on 29 December 2026. A name that does not exist costs nothing. An
+  account read in the last 20 hours is not read again by the daily run. A timeout is not tried again, because Treg may have charged for it.
+- **Which posts wait.** One that announces a day that is not over. Also one whose day the rules could not settle, when it is at most 14 days
+  old and the last day it can mean is not over, because a person can tell and a missed evening is silent. That is a wrong weekday, a month
+  alone, several days that have begun, a day beside words such as "register" or "offer", and, on a line with a time, a loose day such as
+  "on Sunday", "this weekend", "New Year's Eve" or "03/01". The rest is
+  counted, not stored, so a better caption reader finds it on the next read, as long as it is among the 12 posts of an answer.
+- **The same words again.** Hosts repost a caption word for word several times a week. The same words for the same days wait once, whatever a
+  person decided about the first. Only the days still to come are compared, so a series does not come back after each of its dates. "This Saturday" a week later is another day, so it waits again. When the words give no day at all, they are
+  one announcement for a week.
+- **Another post about an event we have.** On the first real read one flea market had seven different captions for one day, and a host may post
+  daily until then. Once a person has made an event from one of them, a post of that host with the same place, day and start is left out. A new
+  time or place, one more day, or words about a change still wait. The cost: a second session at the very same place and time is left out too, and
+  must be pasted by hand.
+- **A post made with another account is kept under its owner.** The owner wrote the words, the link opens the owner's post, and the answer is the same
+  whichever of the two accounts we read first. The operator can correct the host in the form.
+- **What we keep.** The account's name, when it was added and last read, and why the last try failed, in our own words. Of a post, what the
+  operator would have pasted. No picture, count or raw answer. A caption often holds a host's phone number, and it reaches only the admin.
+
+Left out: pictures, posters and video, a model, a second provider, cost tracking, a schedule per account, finding hosts by itself, notices, and deleting
+old posts. A post that only says "every Sunday" names no day, so it is left out and has to be pasted. So is one that says "Sunday" or "this weekend"
+with no time on that line.
