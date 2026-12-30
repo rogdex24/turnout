@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { queryKeys } from "@/api/keys";
 import { clearTestClients, json, type RouteReply } from "@/api/testing";
@@ -107,8 +107,8 @@ it("says where to write when it is refused, and offers another go when it failed
 });
 
 it("a second person on the phone never sees the first one's stamps", async () => {
-  const app = await open(2);
+  const app = await open(2, { "POST /auth/sign-out": GONE });
   await screen.findAllByTestId("passport-stamp");
-  await app.deps.session.signOut().catch(() => undefined);
+  await act(() => app.deps.session.signOut());
   await waitFor(() => expect(app.queryClient.getQueryData(queryKeys.passport())).toBeUndefined());
 });
