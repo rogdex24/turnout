@@ -284,3 +284,19 @@ describe("storing in batches", () => {
     db.close();
   });
 });
+
+test("a listing whose title has no letter or digit is held, whatever the source, and counted as held", async () => {
+  const db = openDb();
+  const titled = (id: string, title: string) => ({
+    id,
+    raw: {},
+    occurrences: [{ ...occurrenceForVenueBackfill(id, "Lamakaan"), title }],
+  });
+  await runSync({
+    db,
+    now: () => new Date("2026-09-08T00:00:00.000Z"),
+    fetchedBySource: { luma: [titled("empty", ""), titled("marks", "\u{1F389} !!"), titled("telugu", "\u0C2E\u0C3E")] },
+  });
+  expect(db.query("SELECT title FROM event").all()).toEqual([{ title: "\u0C2E\u0C3E" }]);
+  expect(db.query("SELECT items_fetched, occurrences FROM sync_run_source").all()).toEqual([{ items_fetched: 3, occurrences: 1 }]);
+});

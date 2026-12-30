@@ -1,6 +1,7 @@
 import type { Occurrence } from "../../catalog/types.js";
+import { inHyderabad } from "../../catalog/venue.js";
 import { type FetchLike, USER_AGENT } from "../../utils/http.js";
-import { asRecord, cleanTitle, isSourceUrl, MAX_DAYS_FROM_NOW, readHostName } from "./shared.js";
+import { asRecord, cleanTitle, isAdvertisement, isIstMidnight, isSourceUrl, MAX_DAYS_FROM_NOW, readHostName } from "./shared.js";
 
 // AllEvents.in Hyderabad city listing: HTML page with embedded JSON-LD (title,
 // url, venue, geo) and a parallel event-card list (date text, price text) that
@@ -30,10 +31,38 @@ const LISTING_ACCOUNTS = new Set([
 const SPAM_TITLE_PATTERNS: RegExp[] = [
   /\bastrology\b/i,
   /\bmake money\b/i,
-  /\badmission open\b/i,
   /\bdistance mba\b/i,
   /\bwebinar\b(?=.*\bcertificate\b)/i,
+  // One or two Latin letters or digits, or none of any script: somebody trying the form. A Telugu or Tamil title never matches.
+  // Read without the phone number, or a title that is only a number would pass.
+  /^[^\p{L}\p{N}]*[a-z0-9]{0,2}[^\p{L}\p{N}]*$/iu,
 ];
+
+/** Hyderabad in Pakistan. AllEvents puts its posts on our page, with an address and a point it made up in our city. */
+const PAKISTAN = /,\s*(sindh|pakistan)\s*$/i;
+const OTHER_STATE =
+  /(?:^|,)\s*(?:andhra pradesh|assam|bihar|chhattisgarh|delhi|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|odisha|puducherry|punjab|rajasthan|tamil ?nadu|uttar pradesh|uttarakhand|west bengal)[\s,]*(?:\d{6})?[\s,]*(?:india)?\s*$/i;
+/** Addresses here from before 2014 still say Andhra Pradesh, with a PIN code of ours. */
+const TELANGANA_PIN = /(?<!\d)50\d{4}(?!\d)/;
+/** Towns seen as a venue's whole name with a wrong address near us. Only for those: an address with a state or a PIN speaks for itself. */
+const OTHER_TOWN = /^tiruvannamalai$/i;
+
+/**
+ * Whether the listing's own words put it in another state or country. AllEvents says "Hyderabad, TS" in the city and state of every
+ * event on the page, and gives a place it cannot find the nearest address it knows, so only the venue's name and the street line count.
+ * A place in Telangana (its PIN codes start with 50) stays even outside the box, as does one that says nothing.
+ */
+function isElsewhere(raw: AllEventsRawEvent): boolean {
+  const venue = raw.venueName?.trim() ?? "";
+  if (PAKISTAN.test(venue)) return true;
+  if (raw.latitude !== null && raw.longitude !== null && inHyderabad(raw.latitude, raw.longitude)) return false;
+  if (OTHER_TOWN.test(venue)) return true;
+  const address = raw.address ?? "";
+  if (/\b(hyderabad|telangana)\b/i.test(`${venue} ${address}`)) return false;
+  return (
+    [venue, address].some((text) => OTHER_STATE.test(text) && !TELANGANA_PIN.test(text)) || /(?<!\d)(?!50)[1-8]\d{5}(?!\d)/.test(address)
+  );
+}
 
 const MONTHS: Record<string, number> = {
   jan: 0,
@@ -212,7 +241,7 @@ export function parsePrice(priceText: string | null): { priceMin: number | null;
 }
 
 function isSpamTitle(title: string): boolean {
-  return SPAM_TITLE_PATTERNS.some((pattern) => pattern.test(title));
+  return isAdvertisement(title) || SPAM_TITLE_PATTERNS.some((pattern) => pattern.test(cleanTitle(title)));
 }
 
 /**
@@ -235,7 +264,7 @@ export function dropVenueFloodedTitles(events: AllEventsRawEvent[]): AllEventsRa
 export function toOccurrence(raw: AllEventsRawEvent, now: Date = new Date()): Occurrence | null {
   if (!isSourceUrl(raw.sourceUrl)) return null;
   if (!raw.venueName && !raw.address) return null; // online-only, no Hyderabad venue
-  if (isSpamTitle(raw.title)) return null;
+  if (isSpamTitle(raw.title) || isElsewhere(raw)) return null;
 
   const startsAt = raw.startsAtText ? parseStartsAt(raw.startsAtText, now) : null;
   if (!startsAt) return null;
@@ -250,7 +279,8 @@ export function toOccurrence(raw: AllEventsRawEvent, now: Date = new Date()): Oc
     slug: null,
     title: cleanTitle(raw.title),
     description: null,
-    timeKind: "timed",
+    // A real midnight party loses its time too. They are rare, and "12:00 AM" was wrong for all the others.
+    timeKind: isIstMidnight(startsAt) ? "date-only" : "timed",
     startsAt,
     endsAt: null,
     venueName: raw.venueName,

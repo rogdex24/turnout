@@ -36,6 +36,14 @@ test("a trade fair, a job drive and a sale are told apart from a night out", () 
     "Wedding &amp; Festive Special Exhibition",
     "Hyderabad Jewellery, Pearl &amp; Gem Fair 2027",
     "Best Full Stack Java Online Training Institute",
+    "Medicall Hyderabad",
+    "Cable Net Convergence",
+    "KISAN Agri Show Hyderabad",
+    "Global Aqua Expo 2027",
+    "Plastics, Packaging, Printing Expo",
+    "Future Pharma Connect 2027",
+    "International Clinical Nutrition Congress",
+    "72nd Annual Conference of the Indian Library Association (ILA)",
   ]) {
     expect({ title, trade: trade(title) }).toEqual({ title, trade: true });
   }
@@ -47,6 +55,12 @@ test("a trade fair, a job drive and a sale are told apart from a night out", () 
     "21st Grand Nursery Mela",
     "Expose: a photo walk",
     "Theatre Workshop",
+    "Seoulful Pop Up: K Fest Asia",
+    "Grand Food Festival",
+    "Comic Con Hyderabad",
+    "India's First Student Conference",
+    "Developer Conference Hyderabad",
+    "Alumni Association Get-together",
   ]) {
     expect({ title, trade: trade(title) }).toEqual({ title, trade: false });
   }

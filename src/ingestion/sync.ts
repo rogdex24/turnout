@@ -79,6 +79,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       : selectAdapters(adapters, options.sources).map((a) => a.name);
     const disabled = disabledSources(db, asked);
     const { fetchedBySource, sourceErrors } = await gatherFetchedBySource(options, adapters, runId, disabled);
+    for (const item of Object.values(fetchedBySource).flat()) {
+      item.occurrences = item.occurrences.filter((occurrence) => hasWords(occurrence.title));
+    }
     const fetched = Object.values(fetchedBySource).reduce((sum, items) => sum + items.length, 0);
     const unhealthySources = assessSourceHealth(db, runId, fetchedBySource, sourceErrors, disabled);
     // Only sources that both succeeded and look healthy may delist their rows.
@@ -226,6 +229,12 @@ function disabledSources(db: Database, keys: string[]): Set<string> {
   return disabled;
 }
 
+/**
+ * Whether a title has a letter or a digit of any script. One without (it was only a phone number, or an emoji) gives a card, a page and
+ * a notice no name, so its listing is held, whatever the source.
+ */
+const hasWords = (title: string): boolean => /[\p{L}\p{N}]/u.test(decodeEntities(title));
+
 /** A source's words as people read them. Decoded here, once for every source, so a new one cannot forget. */
 function withPlainText(sent: Occurrence): Occurrence {
   return {
@@ -371,7 +380,7 @@ function storeListings(
         occurrence.imageUrl ?? null,
         occurrence.organiser ?? null,
         venueId,
-        classify(occurrence.categories, occurrence.title, occurrence.tags),
+        classify(occurrence.categories, occurrence.title, occurrence.tags, occurrence.venueName),
         area,
         contentHash,
         nowIso,

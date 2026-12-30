@@ -4,6 +4,7 @@ import {
   asRecord,
   cleanTitle,
   httpsCover,
+  isAdvertisement,
   isSourceUrl,
   MAX_DAYS_FROM_NOW,
   MAX_DESCRIPTION_LENGTH,
@@ -183,7 +184,7 @@ export function toOccurrence(raw: MeraEventsRawEvent, now: Date = new Date()): O
   if (!isSourceUrl(raw.sourceUrl)) return null;
   if (raw.deleted || raw.privateEvent || raw.isPast) return null;
   if (raw.status && raw.status !== "active") return null;
-  if (!isHyderabadEvent(raw)) return null;
+  if (!isHyderabadEvent(raw) || isAdvertisement(raw.title)) return null;
   // Online-only with no Hyderabad venue: junk filter (data-model.md 6.1).
   if (raw.eventMode === "online" && !raw.venueName) return null;
   if (!raw.startsAt) return null;

@@ -6,6 +6,7 @@ import {
   asRecord,
   cleanTitle,
   httpsCover,
+  isIstMidnight,
   isSourceUrl,
   MAX_DAYS_FROM_NOW,
   MAX_DESCRIPTION_LENGTH,
@@ -230,6 +231,8 @@ export function toOccurrence(raw: DistrictRawEvent, now: Date = new Date()): Occ
   const daysFromNow = (startsAtMs - now.getTime()) / (24 * 60 * 60 * 1000);
   if (daysFromNow < -1 || daysFromNow > MAX_DAYS_FROM_NOW) return null;
 
+  const startsAt = new Date(startsAtMs).toISOString();
+  const endsAt = raw.endsAt && !Number.isNaN(Date.parse(raw.endsAt)) ? new Date(raw.endsAt).toISOString() : null;
   const priceMin = raw.priceMin;
   const isFree = ticketPrices(raw.tickets ?? [])?.isFree ?? (priceMin !== null && priceMin <= 0);
   return {
@@ -238,9 +241,9 @@ export function toOccurrence(raw: DistrictRawEvent, now: Date = new Date()): Occ
     slug: raw.id,
     title: cleanTitle(raw.title),
     description: raw.description,
-    timeKind: "timed",
-    startsAt: new Date(startsAtMs).toISOString(),
-    endsAt: raw.endsAt && !Number.isNaN(Date.parse(raw.endsAt)) ? new Date(raw.endsAt).toISOString() : null,
+    startsAt,
+    // A day pass open "09 am to 04 pm" is printed as midnight with no end.
+    ...(endsAt === null && isIstMidnight(startsAt) ? { timeKind: "date-only", endsAt } : { timeKind: "timed", endsAt }),
     venueName: raw.venueName,
     address: raw.address,
     latitude: raw.latitude,

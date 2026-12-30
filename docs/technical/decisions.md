@@ -1312,3 +1312,21 @@ A member who saved an event, said "I'm coming" or "I'm going alone", or answered
 - **Known limits.** A member whose reminder went out before the event moved gets the change but no second reminder. The line about a move
   goes with its notice after 30 days. A called-off event that a site moves to a new date stays off until its day is over or the operator undoes it. A listing
   with one date that shows the next one before the first has begun reads as a move.
+
+## 2026-12-28: listings that are events, sorted by what they are
+
+Of the 151 events we listed on 2026-12-24, 83 were `other`, so the kind filter could not find them. Eight of the 151 were advertisements.
+
+- **The venue's name is a third signal, after labels and title.** Only a comedy club or theatre and Hard Rock Cafe count. In both
+  snapshots every evening there whose title said nothing was comedy or a band. HITEX does not count: it also had a Christmas park.
+- **Performers' names are not a signal.** "A R Rahman Live" stays `other`, because a list of names is never complete and "Live" is said of
+  comedians and singers alike. AllEvents does publish its own labels for each event, which we do not read. In the test fixture its first
+  label was right for all 13 events where it says comedy or music, so that is the next thing to try, measured on a full run.
+- **A New Year's Eve party is nightlife,** unless a DJ or a qawwali already makes it music, or the title says worship, retreat or fest.
+- **No data step.** Sync writes the kind and the tags again for every upcoming listing it sees. Past events need nothing.
+- **Advertisements are held by the words of an offer, never by who posts.** There is no rule for a home address. AllEvents names a private
+  person as the host of their own post, so "no known host" cannot tell a home from a venue, and people do hold a kirtan at home.
+- **Midnight on AllEvents is a day with no time.** A stored event keeps its id and its people, and the change notice stays quiet, because a
+  day that loses its time is a quiet change. A real party at 12:00 AM loses its time too. We accept that.
+- **Health.** The filter takes 14 of 325 AllEvents listings and 2 of 27 from MeraEvents. A source looks unhealthy below half its usual
+  number, so neither comes near it.

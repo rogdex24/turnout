@@ -127,7 +127,8 @@ function isSameRawRecord(a: ListingRow, b: ListingRow): boolean {
 }
 
 function withinMatchWindow(a: ListingRow, b: ListingRow): boolean {
-  if (a.timeKind !== b.timeKind) return false;
+  // A date-only row starts at midnight in India. A timed one at that same instant is a source that printed "12:00 AM" for no time given.
+  if (a.timeKind !== b.timeKind) return Date.parse(a.startsAt) === Date.parse(b.startsAt) && venuePermitsMatch(a, b);
   if (a.timeKind === "date-only")
     return istCalendarDate(new Date(a.startsAt)) === istCalendarDate(new Date(b.startsAt)) && venuePermitsMatch(a, b);
   const timeDeltaMs = Math.abs(new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
