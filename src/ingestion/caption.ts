@@ -34,6 +34,8 @@ export interface CaptionFacts {
   warnings: string[];
   /** Its words speak of a change, a cancelled date or an evening that has been. */
   calledOff: boolean;
+  /** It says more than the dates and starts read: it repeats, or it gives a time that is none of them. */
+  moreTimes: boolean;
   /**
    * It names a day that the rules could not settle, so a post with no day to come may still announce one. `until` is the last day it can
    * mean, or null when the words do not say.
@@ -97,6 +99,8 @@ const CALLED_OFF = new RegExp(
 );
 /** Only this stands between the dates of one list, so they share the time that follows. */
 const LIST_JOIN = new RegExp(`\\b(?:${WEEKDAY}|and|dates?)\\b`, "gi");
+/** "11 to 1", "5:30": hours with no am or pm, which the reader never takes. */
+const BARE_HOURS = /(?<![\d:.₹,])(?:1[0-2]|[1-9])(?:\s*(?:-|–|—|to|till|until)\s*(?:1[0-2]|[1-9])(?![\d%])|[:.][0-5]\d(?!\d))/i;
 const REPEATS = new RegExp(`\\b(?:every|each)\\s+(?:${WEEKDAY}|day|week|weekend|month|alternate|other|second|first|last)`, "i");
 const SPOKEN = new RegExp(`\\b(today|tonight|tomorrow|this\\s+(${WEEKDAY}))\\b`, "gi");
 /**
@@ -119,6 +123,9 @@ const NOT_AN_AREA = /\b(?:fd|old\s*city|red\s*hills)\b/gi;
 /** Whether the words name the city or one of its areas. */
 export const namesHyderabad = (text: string): boolean =>
   /hyderabad|\bhyd\b|హైదరాబాద్|हैदराबाद/i.test(text) || inferArea(text.replace(NOT_AN_AREA, " "), null) !== "other";
+
+/** Hyderabad as the place, in the words or in the link, and not as a part of a name: "The Fern Band Hyderabad", "from Hyderabad". */
+const IN_HYDERABAD = /(?:\bin|,|\/)\s*hyderabad\b/i;
 
 /** Cities a tour also plays. Not Goa or another place that a trip from here goes to. */
 const OTHER_CITY =
@@ -343,15 +350,34 @@ export function readCaption(caption: string, postedAt: string, isAd = false): Ca
     };
   });
   read.sort((a, b) => a.day.localeCompare(b.day));
-  if (REPEATS.test(text)) warnings.add("It says it repeats. Add each date on its own.");
+  const repeats = REPEATS.test(text);
+  if (repeats) warnings.add("It says it repeats. Add each date on its own.");
+
+  const starts = new Set([...byDay.values()].flatMap(({ clocks }) => clocks.map((clock) => clock.start)));
+  const hasOtherTime = undated.some((_, index) => clocksOf(index)?.some((clock) => !starts.has(clock.start)) ?? true);
+  const moreTimes = repeats || hasOtherTime || (starts.size === 0 && undated.some((line) => BARE_HOURS.test(line)));
+
+  const place = readPlace(segments, plain, words, warnings);
+  const title = readTitle(segments, plain, words, place.venue?.value ?? null);
+  // An ad is found by a word anywhere in it, such as the home city of a band.
+  const aboutWhere = [title, place.venue, place.address].map((fact) => fact?.value ?? "");
+  const onLines = segments.flatMap(({ text: line }, index) =>
+    PLACE_MARK.test(line) || DATE_MARK.test(line) || isDate.has(index) ? [line] : [],
+  );
+  const where = `${place.venue?.value ?? ""}, ${place.address?.value ?? ""}`;
+  const isAway = OTHER_CITY.test(where) && !namesHyderabad(where);
+  const isHere = namesHyderabad([...aboutWhere, ...onLines].join("\n")) || IN_HYDERABAD.test(text);
+  if (isAd && (place.venue ?? place.address) !== null && (isAway || !isHere))
+    warnings.add("The line for the place does not name Hyderabad or an area we know. Check where it is.");
 
   return {
-    title: readTitle(segments, plain, words),
+    title,
     dates: read,
-    ...readPlace(segments, plain, words, warnings),
+    ...place,
     price: readPrice(segments, words, warnings),
     link: readLink(text, words),
     calledOff,
+    moreTimes,
     warnings: [...warnings],
     doubt,
   };
@@ -582,14 +608,43 @@ function looseIn(line: string, marked: boolean, posted: string, latest: string):
 }
 
 const PLACE_WORD =
-  /\b(?:stadium|caf[eé]|hall|club|studio|theatre|auditorium|centre|center|hub|grounds?|gardens?|park|bar|brewery|hotel|mall|lounge|library|gallery|arena|space|school|college)\b/iu;
+  /(?<!\p{L})(?:stadium|caf[eéè]|hall|club|studios?|theatre|auditorium|centre|center|hub|grounds?|gardens?|park|bar|pub|brewery|bistro|restaurant|hotel|resort|palace|conventions?|mall|lounge|library|gallery|arena|space|school|college|academy|room|farms?)(?!\p{L})/iu;
+const ENDS_IN_PLACE = new RegExp(`(?:${PLACE_WORD.source})$`, "iu");
+/** A word of a name, and a run of them: "The Fern Show". */
+const CAPITAL = "\\p{Lu}[\\p{L}\\p{N}'’&]*";
+const NAME = `${CAPITAL}(?:\\s+(?:(?:of|the|and|&|x)\\s+){0,2}${CAPITAL}){0,7}`;
+/** Not inside a word or a tag, and not what a number counts, "2 Days". */
+const STARTS = "(?<![\\p{L}\\p{N}@#-]|\\d\\s)";
+/** "at Fern Cafe". What follows it may say the area, "at FERN LAKE, Kukatpally", and is left to the next match: "and at Moss Hall". */
+const AT_PLACE = new RegExp(
+  `(?:\\bat\\s+|@\\s+)[*"“]*(?=(?:[Tt]he\\s+)?\\p{Lu})((?:the\\s+)?${NAME})[*"”]*(?=(?:\\s*,\\s*((?:(?!\\s(?:and|on|at)\\s|[&@])[^,.!?|\\n])+))?)`,
+  "gu",
+);
+/** A second place after it: "at Moss Studio, Kondapur and Fern Cafe". */
+const ALSO_AT = new RegExp(`^[*"”]*(?:\\s*,\\s*\\p{L}[\\p{L} ]{0,40}?)?\\s+(?:and|&|or)\\s+(?:at\\s+)?((?:[Tt]he\\s+)?${NAME})`, "u");
+/** Somebody's past, a pickup, an offer or a thank you, not where people meet. */
+const ELSEWHERE =
+  /\b(?:trained|studied|worked|works|graduat\w+|teach(?:es|ing)?|taught|previous|earlier|former(?:ly)?|parking|stay|collect|pick-?\s?up|discounts?|thanks|thank you|powered|sponsor\w*|partners?|courtesy)\b|%\s*off\b/i;
+/** What stands before "at" when the place is where somebody works, or where one buys. */
+const NOT_MEETING =
+  /\b(?:(?:tickets?|passes|available|sold|regist\w+)\b|(?:chef|teacher|professor|artist|founder|owner|head|coach|instructor|director)(?:\s+of\s[^,]*)?\s*$)/i;
+/** The host tells the place later, so a place in the text is another one. */
+const PLACE_LATER =
+  /\b(?:venue|location|place|address)\b[^.!?\n]{0,40}\b(?:to be (?:announced|shared|revealed|decided)|tb[ad]|will be (?:announced|shared|revealed|sent)|(?:announced|shared|revealed) (?:later|soon))\b/i;
 const tidy = (value: string) =>
   value
-    .replace(/\p{Extended_Pictographic}/gu, " ")
+    .replace(/\p{Extended_Pictographic}|\*|~~/gu, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[\s,|:–—-]+|[\s,|:.!–—-]+$/g, "")
+    .replace(/^[\s,|:–—-]+|(?<![\s,|:.!–—-])[\s,|:.!–—-]+$/g, "")
     .trim();
-const AREA_NAMES = new Set(["hyderabad", "hitechcity", ...AREAS.map((area) => areaLabel(area).toLowerCase().replace(/\s/g, ""))]);
+const AREA_NAMES = new Set([
+  "hyderabad",
+  "hyd",
+  "telangana",
+  "india",
+  "hitechcity",
+  ...AREAS.map((area) => areaLabel(area).toLowerCase().replace(/\s/g, "")),
+]);
 
 function readPlace(
   segments: Segment[],
@@ -608,39 +663,97 @@ function readPlace(
       return [{ line: under.text, from: under.start }];
     return [{ line, from: segment.start + label }];
   });
-  // "7th February | Some Stadium"
+  // "7th February | Some Stadium" and "7th February 2027 | FERNEX, Hyderabad"
   if (lines.length === 0) {
     lines = segments.flatMap((segment, index) => {
       const bar = segment.text.lastIndexOf("|");
       const line = segment.text.slice(bar + 1);
-      return bar >= 0 && DATE_MARK.test(plain[index] ?? "") && PLACE_WORD.test(line) && !/\d/.test(line)
+      const isDated = DATE_MARK.test(plain[index] ?? "") || segment.text.slice(0, bar + 1).search(DATE) >= 0;
+      return bar >= 0 && isDated && (PLACE_WORD.test(line) || isMarkedByArea(line)) && !/\d/.test(line)
         ? [{ line, from: segment.start + bar + 1 }]
         : [];
     });
   }
   // A pin is also used for a route, for a list of sights and for "limited seats!".
-  lines = lines.filter(({ line }) => tidy(line).length > 1 && !/!\s*$|➝|→|^\s*(?:route|places|limited)\b/iu.test(line));
+  lines = lines.filter(({ line }) => tidy(line).length > 1 && !/!\s*$|➝|→|^\s*(?:route|places|limited|tb[ad]|to be)\b/iu.test(line));
   const first = lines[0];
-  if (first === undefined) return none;
+  const said = () => placeInSentence(segments, words, warnings);
+  if (first === undefined) return said();
   if (new Set(lines.map(({ line }) => tidy(line).toLowerCase())).size > 1) {
     warnings.add("It names several places.");
     return none;
   }
   const line = first.line.trimEnd();
-  const comma = line.indexOf(",");
+  // "Hyderabad – Fern Hotel": the place comes after the city.
+  const city = /^\s*(?:hyderabad|hyd)\s*[-–—:]\s*(?=\p{L})/iu.exec(line)?.[0].length ?? 0;
+  const comma = line.indexOf(",", city);
   const cut = comma === -1 ? line.length : comma;
-  const name = tidy(line.slice(0, cut));
+  const name = tidy(line.slice(city, cut));
   const spot = (from: number, to: number) => {
     const value = tidy(line.slice(from, to));
     const lead = line.slice(from, to).length - line.slice(from, to).trimStart().length;
     return value ? { value, ...words(first.from + from + lead, first.from + to) } : null;
   };
+  // "Fern Nagar (Moss City), Hyderabad" is an area with another name for it. A place would have its area before the city.
+  const isTwoAreas =
+    /^[\p{L} ]+\(\p{Lu}[\p{L} ]+\)$/u.test(name) &&
+    !PLACE_WORD.test(name) &&
+    /^(?:(?:hyderabad|telangana)[,\s]*)*$/i.test(tidy(line.slice(cut)));
   // An area, a street address or a way to find it is not the name of the place.
-  const isArea = name.split(/&|\/|\band\b/i).every((part) => AREA_NAMES.has(part.toLowerCase().replace(/\s/g, "")));
-  if (/^(?:opp|near|behind|beside|next to|from\s|(?:plot|flat|door|shop) no\b)/i.test(name) || isArea) {
-    return { venue: null, address: spot(0, line.length) };
+  const address = spot(0, line.length);
+  if (/^(?:opp|near|behind|beside|next to|from\s|(?:plot|flat|door|shop) no\b)/i.test(name) || isTwoAreas || isAreaName(name))
+    return { venue: said().venue, address };
+  // "Beautiful location surrounded by trees" tells of the place and does not name it.
+  if (/^\p{Lu}/u.test(name) && !PLACE_WORD.test(name) && (name.match(/(?<!\p{L})\p{Ll}/gu)?.length ?? 0) > 2)
+    return { venue: said().venue, address };
+  return { venue: spot(city, cut), address: spot(cut + 1, line.length) };
+}
+
+/** An area, or two of them. */
+const isAreaName = (name: string): boolean =>
+  name.split(/&|\/|\band\b/i).every((part) => AREA_NAMES.has(part.toLowerCase().replace(/\s/g, "")));
+
+/** "FERNEX, Hyderabad": one word in capitals before the city or an area. "Clay Workshop, Madhapur" is as often the event. */
+const isMarkedByArea = (line: string): boolean => {
+  const [, name = "", area = ""] = /^\s*(\p{Lu}{3,})\s*,([^,]+)$/u.exec(line) ?? [];
+  return name !== "" && !EVENT_WORD.test(name) && !/^(?:free|live|online)$/i.test(name) && !isAreaName(name) && isAreaName(tidy(area));
+};
+
+/** The one place that the sentences name after "at", by a place word or by the area behind it, and that area. */
+function placeInSentence(
+  segments: Segment[],
+  words: (from: number, to: number) => Words,
+  warnings: Set<string>,
+): Pick<CaptionFacts, "venue" | "address"> {
+  const none = { venue: null, address: null };
+  if (segments.some(({ text }) => PLACE_LATER.test(text))) return none;
+  const found = new Map<string, Pick<CaptionFacts, "venue" | "address">>();
+  /** "Moss Studio and Fern Cafe" is two places, and "Fern Club & Kitchen" is one. */
+  const isOwnPlace = (name: string) =>
+    PLACE_WORD.test(name) && name.split(/\s+/).some((word) => !/^the$/i.test(word) && !PLACE_WORD.test(word));
+  let isSeveral = false;
+  for (const { text, start } of segments) {
+    for (const match of text.matchAll(AT_PLACE)) {
+      const [whole, name = "", behind = ""] = match;
+      const area = isAreaName(tidy(behind)) ? tidy(behind) : "";
+      if ((!PLACE_WORD.test(name) && area === "") || isAreaName(name)) continue;
+      const end = match.index + whole.length;
+      const sentence = sentenceAt(text, match.index, end);
+      if (PAST.test(sentence) || ELSEWHERE.test(sentence) || NOT_MEETING.test(sentence.slice(0, sentence.indexOf(whole)))) continue;
+      const from = start + match.index + whole.indexOf(name);
+      const key = name.toLowerCase().replace(/^the\s+/, "");
+      const also = ALSO_AT.exec(text.slice(end))?.[1] ?? "";
+      if (isOwnPlace(also) || name.split(/\s+(?:and|&)\s+/).filter(isOwnPlace).length > 1) isSeveral = true;
+      const areaAt = start + end + text.slice(end).indexOf(area);
+      const address = area === "" ? null : { value: area, ...words(areaAt, areaAt + area.length) };
+      if (!found.has(key) || (address !== null && !found.get(key)?.address))
+        found.set(key, { venue: { value: tidy(name), ...words(from, from + name.length) }, address });
+    }
   }
-  return { venue: spot(0, cut), address: spot(cut + 1, line.length) };
+  const [only = none] = found.values();
+  if (!isSeveral && found.size < 2) return only;
+  warnings.add("It names several places.");
+  return none;
 }
 
 const RUPEES = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(\/-)?|(?<![\w.,])(\d[\d,]*)(?:\.00)?\s*(?:\/-|\/ -|inr\b|rupees\b)/gi;
@@ -732,40 +845,176 @@ function readLink(text: string, words: (from: number, to: number) => Words): Cap
 }
 
 const EVENT_WORD =
-  /\b(?:workshop|meet-?up|night|evening|trivia|quiz|open mic|jam|gig|concert|show|screening|class|session|walk|trek|ride|run|camp(?:ing)?|party|market|flea|fest(?:ival)?|exhibition|tournament|talk|experience|edition)\b/i;
-/** "Join us for The Clay Evening, where ..." */
+  /\b(?:workshop|masterclass|meet-?up|night|evening|trivia|quiz|open mic|jam|gig|concert|show|screening|class|session|walk|trek|ride|run|marathon|camp(?:ing)?|party|gala|market|flea|carnival|fest(?:ival)?|exhibition|expo|conference|summit|retreat|tournament|training|course|talk|experience|edition)\b/i;
+const NEW_YEAR = /^new year\b(?!\s*,)/i;
+
+/** "Join us for The Clay Evening, where ...", "Say hello to ...". */
 const INVITED =
-  /(?:[Jj]oin us for|[Gg]et ready for|[Ss]ay hello to|[Ww]elcome to)\s+(?:our |an? )?(.{4,70}?)(?=\s*(?:[-–—.!,|:]|$)|\s+(?:(?:where|with|at|on)\b|and\s\p{Ll}))/gu;
+  /(?:[Jj]oin us for|[Gg]et ready for|[Ss]ay hello to|[Ww]elcomes? (?:you )?to|[Ii]ntroducing|[Pp]resents|[Cc]alled|[Ss]ee you at)\s+(?=\S)(?:our |an? )?(.{4,70}?)(?=\s*(?:[-–—.!,|:*]|$)|\s+(?:(?:where|with|at|on|featuring|presented)\b|and\s\p{Ll}))/gu;
+/** "comes The Fern Fair, one of": a capital The inside a sentence starts a name. After "at" it is as often the place. */
+const THE_NAME = new RegExp(`(?:\\b[Jj]oin|\\p{Ll}(?<!\\b(?:[Aa]t|[Ii]n|[Bb]y|[Ff]rom|[Ww]ith|[Oo]f|[Nn]ear)))\\s+(The\\s+${NAME})`, "gu");
+/** The night many places hold, which only the place tells apart. */
+const NEW_YEAR_AT = new RegExp(
+  `((?:[Nn]ew|NEW) (?:[Yy]ear|YEAR)(?:['’]?s)?(?: [Ee]ve| EVE)?(?: \\p{L}+){0,2} at (?:[Tt]he )?${NAME})`,
+  "gu",
+);
+const NAMED = new RegExp(`${STARTS}(${NAME}(?:\\s+20\\d\\d(?!\\d))?)`, "gu");
+const ON_STAGE = new RegExp(
+  `${STARTS}((?:(?:Dr|Mr|Ms)\\.? )?${CAPITAL}(?: ${CAPITAL}){1,3}) (?:is )?(?:(?:coming|performing) )?(?:LIVE|live)\\b`,
+  "gu",
+);
+
+/** What starts a sentence and is not part of the name after it. */
+const VERB =
+  /^(?:(?:join|celebrate|experience|attend|book|register|visit|discover|explore|this|our|your|happy|from|for|at)\s+(?:(?:and|&)\s+)?)+(?:the\s+(?=\p{Ll}))?/iu;
+/** What a line says after the name: its date, its price, that it is back, the city. */
+const AFTER_NAME = new RegExp(
+  // Each run of spaces is tried once, from its start: a run in the middle of a line would cost its length to the fourth power.
+  `(?<!\\s)\\s*(?:\\b(?:on|this)\\s+)?(?:\\b${WEEKDAY},?\\s+)?(?:${DATE.source}).*$|(?<!\\s)\\s*(?:(?:@|\\bat|\\bfor|\\bfrom)\\s*)?(?:\\b(?:just|only)\\s*)?(?:₹|\\brs\\.?)\\s*\\d.*$|(?<!\\s)\\s+(?:is|are)\\s+(?:back|here|coming|live)\\b.*$|(?<!\\s)\\s*[-–—|,]\\s*hyderabad[^\\p{L}]*$`,
+  "iu",
+);
+/** "3rd January | Clay Workshop". With no bar the day is a part of the name: "31st December Party Night". */
+const DATE_FIRST = new RegExp(`^[^\\p{L}\\p{N}]*(?:${WEEKDAY},?\\s+)?(?:${DATE.source})\\s*[|:]`, "iu");
+/** The name after one of these is of another evening: "After a full house at Fern Comedy Night, ...". */
+const OTHER_EVENING = /\b(?:after|thank(?:s| you) for|makers of)\b[^,.!?]*$/i;
+/** A line about how to come. It is a fact, as the day and the place are. */
+const TICKET_LINE = /^\s*(?:🎟|🎫|💸|💰|💵)|₹|\brs\b|\b(?:entry|tickets?|seats?|spots?|slots?|price|fees?)\b/iu;
+/** The title of a page that sells: "Register | Fern Expo in Hyderabad | Some Site". */
+const PAGE_TITLE =
+  /^\s*(?:register|tickets?|book(?: now| tickets)?|buy tickets)\s*\|\s*([^|\s](?:[^|]*?[^|\s])?)(?=\s*(?:\bin\s+[a-z]+\s*)?(?:\||$))/i;
+/** A batch, a number, what one pays for, a rule for coming, or a call to the city: never a name. */
+const NOT_A_NAME =
+  /:\s*#?\d|\b(?:required|included|pass(?:es)?|tickets?|packages?|offers?)\b|^(?:no|from)\b|^(?:hey |hello )?hyderabad\s*[,!]/iu;
+/** "ONE NIGHT. ENDLESS FUN": two sentences are a slogan. */
+const SENTENCES = /\p{L}{4}[.!?]\s+\p{L}/u;
+/** "✅ Games ✅ DJ Night ✅ Dinner" is a list on one line. */
+const IN_A_ROW = /(?:\p{Extended_Pictographic}\s*\p{L}[^.!?\p{Extended_Pictographic}]{1,40}){3}/u;
 
 const isName = (value: string): boolean => {
   const parts = value.split(/\s+/).filter((word) => /^\p{L}/u.test(word) && !/^(?:a|an|and|at|by|for|in|of|on|the|to|with)$/.test(word));
   return parts.length > 1 && parts.every((word) => /^\p{Lu}/u.test(word));
 };
 
-/** The first line or phrase that reads as the name of an event, else the first sentence. A person corrects it, so the rule stays short. */
-function readTitle(segments: Segment[], plain: string[], words: (from: number, to: number) => Words): CaptionFacts["title"] {
-  const lines = segments.flatMap((segment, index) => {
+/**
+ * The lines of what an evening has: three or more in a row that each start with a mark. One that opens the caption starts with its title, and
+ * one right under the first line, `opening`, may: "Hello folks!".
+ */
+function listed(segments: Segment[]): { items: Set<number>; opening: number | null } {
+  const items = new Set<number>();
+  let opening: number | null = null;
+  let run: number[] = [];
+  for (const [index, { text }] of [...segments, { text: "", start: 0 }].entries()) {
+    const isFact = [DATE_MARK, TIME_MARK, PLACE_MARK].some((mark) => mark.test(text));
+    const isFramed = /^\s*\p{Extended_Pictographic}/u.test(text) && /\p{Extended_Pictographic}\s*$/u.test(text) && /\p{L}/u.test(text);
+    if (TICKET_LINE.test(text)) continue;
+    if (!isFact && !isFramed && /^\s*(?:\p{Extended_Pictographic}|[•·*-]\s|\d+[.)]\s)/u.test(text)) {
+      run.push(index);
+      continue;
+    }
+    const [top = 0] = run;
+    if (run.length > 2 && segments.slice(0, top).filter((line) => /\p{L}/u.test(line.text)).length === 1) opening = top;
+    if (run.length > 2) for (const item of run) if (item > 0) items.add(item);
+    run = [];
+  }
+  return { items, opening };
+}
+
+/**
+ * The name of the event: a line that is one, else a name inside a sentence, else the first sentence. A person corrects it, so these are
+ * a few general forms and not a rule per host.
+ */
+function readTitle(
+  segments: Segment[],
+  plain: string[],
+  words: (from: number, to: number) => Words,
+  venue: string | null,
+): CaptionFacts["title"] {
+  const { items, opening } = listed(segments);
+  const all = segments.flatMap((segment, index) => {
     const line = plain[index] ?? "";
     const value = tidy(line);
-    const isFact =
-      [DATE_MARK, TIME_MARK, PLACE_MARK].some((mark) => mark.test(line)) || /^\s*(?:[#[(•*✅❌-]|organi[sz]ed|hosted)/iu.test(segment.text);
-    return isFact || !/\p{L}{3}/u.test(value) ? [] : [{ value, line, start: segment.start }];
+    if (/^\s*(?:[#[(•✅❌-]|\*\s|organi[sz]ed|hosted)/iu.test(segment.text) || !/\p{L}{3}/u.test(value)) return [];
+    return [{ index, value, line, start: segment.start, isFact: [DATE_MARK, TIME_MARK, PLACE_MARK].some((mark) => mark.test(line)) }];
   });
-  const whole = ({ value, line, start }: (typeof lines)[number]) => ({
-    value,
-    ...words(start + line.length - line.trimStart().length, start + line.trimEnd().length),
-  });
-  const named = lines.find(({ value }) => value.length <= 80 && EVENT_WORD.test(value) && isName(value));
-  if (named) return whole(named);
-  for (const { line, start } of lines) {
-    for (const match of line.matchAll(INVITED)) {
-      const phrase = (match[1] ?? "").replace(/^(?:\p{Ll}[\p{L}-]*,?\s+)+/u, "").trim();
-      const from = start + match.index + match[0].lastIndexOf(phrase);
-      if ((phrase.match(/(?<!\p{L})\p{Lu}/gu)?.length ?? 0) > 1) return { value: tidy(phrase), ...words(from, from + phrase.length) };
-    }
+  const lines = all.filter(({ index }) => !items.has(index));
+  /** A part of a line, without the spaces around it. */
+  const part = ({ line, start }: (typeof lines)[number], from = 0, to = line.length) => {
+    const text = line.slice(from, to);
+    const lead = text.length - text.trimStart().length;
+    return { value: tidy(text), ...words(start + from + lead, start + from + text.trimEnd().length) };
+  };
+  const sayings = lines.filter(({ isFact }) => !isFact);
+
+  /** The line without what stands around its name, when that is a name. */
+  const wholeName = (line: (typeof lines)[number]) => {
+    const page = PAGE_TITLE.exec(line.line);
+    const from = page === null ? (DATE_FIRST.exec(line.line)?.[0].length ?? 0) : page[0].length - (page[1] ?? "").length;
+    const end = page === null ? line.line.length : page[0].length;
+    const after = AFTER_NAME.exec(line.line.slice(from, end));
+    const named = after === null ? null : part(line, from, from + after.index);
+    const cut = named?.value ? named : part(line, from, end);
+    const isWhole = (value: string) =>
+      value.length <= 80 &&
+      (EVENT_WORD.test(value) || NEW_YEAR.test(value)) &&
+      isName(value.replace(VERB, "")) &&
+      !NOT_A_NAME.test(value) &&
+      !SENTENCES.test(value) &&
+      // "Join The Moss Walkers for a ..." says who and what, and the name is inside it.
+      !/^(?:join|celebrate)\b/i.test(value);
+    return isWhole(cut.value) ? cut : null;
+  };
+  for (const line of sayings) {
+    const name = wholeName(line);
+    if (name !== null) return name;
   }
-  const first = lines.find(({ value }) => value.length <= 80 && EVENT_WORD.test(value) && !/\?$/.test(value)) ?? lines[0];
+  /** The first match in the lines that `fits`, without the verb before it. */
+  const within = (some: typeof lines, pattern: RegExp, fits: (value: string, sentence: () => string) => boolean) => {
+    for (const line of some)
+      for (const match of line.line.matchAll(pattern)) {
+        const phrase = match[1] ?? "";
+        const name = phrase.replace(VERB, "").replace(/^(?:\p{Ll}[\p{L}-]*,?\s+)+/u, "");
+        const from = match.index + match[0].lastIndexOf(phrase) + phrase.length - name.length;
+        const isOther = () => OTHER_EVENING.test(line.line.slice(0, from));
+        if (fits(name.trim(), () => sentenceAt(line.line, from, from + name.length)) && !isOther())
+          return part(line, from, from + name.length);
+      }
+    return null;
+  };
+  const capitals = (value: string) => value.match(/(?<!\p{L})\p{Lu}/gu)?.length ?? 0;
+  const isPlace = (value: string) =>
+    !EVENT_WORD.test(value) && (ENDS_IN_PLACE.test(value) || (venue !== null && value.toLowerCase().startsWith(venue.toLowerCase())));
+  // In a sentence all in capitals every word would read as a part of the name.
+  const mixed = lines.filter(({ line, isFact }) => /\p{Ll}{3}/u.test(line) && !IN_A_ROW.test(line) && (isFact || !/:\s*#?\d/.test(line)));
+  // "26th January Freedom Run": the month is not the start of the name.
+  const undated = mixed.map((line) => ({ ...line, line: blank(line.line, DATE) }));
+  const inside =
+    within(sayings, INVITED, (value) => capitals(value) > 1 && !NEW_YEAR.test(value) && !isPlace(value)) ??
+    within(mixed, NEW_YEAR_AT, () => true) ??
+    within(
+      mixed.filter(({ isFact }) => !isFact),
+      THE_NAME,
+      (value) => !PLACE_WORD.test(value),
+    ) ??
+    within(undated, NAMED, (value, sentence) => {
+      // "Walk Fern Hill": an event word at the start is as often the verb.
+      const own = value.replace(new RegExp(`\\b(?:20\\d\\d|${WEEKDAY}|${MONTH}|new year(?:['’]?s)?|welcome)`, "gi"), " ");
+      return capitals(own) > 1 && (EVENT_WORD.test(value.replace(/^\S+/, "")) || /20\d\d$/.test(value)) && !PAST.test(sentence());
+    }) ??
+    within(mixed, ON_STAGE, (value) => !namesHyderabad(value)) ??
+    within(sayings, INVITED, (value) => capitals(value) > 1 && !isPlace(value));
+  if (inside !== null) return inside;
+  const opener = all.find(({ index }) => index === opening);
+  const openerName = opener === undefined || /\bDJ\b|\blive\b/i.test(opener.value) ? null : wholeName(opener);
+  if (openerName !== null) return openerName;
+
+  const open = sayings.filter(({ value }) => !NOT_A_NAME.test(value));
+  const first =
+    open.find(
+      ({ value }) => value.length <= 80 && EVENT_WORD.test(value.replace(/\b(?:and|to|you) experience\b/gi, "")) && !/\?$/.test(value),
+    ) ??
+    open[0] ??
+    sayings[0];
   if (first === undefined) return null;
   const sentence = first.value.length > 80 ? (/^.+?[.!?](?=\s)/.exec(first.value)?.[0] ?? first.value) : first.value;
-  return { ...whole(first), value: tidy(sentence).slice(0, 120).trim() };
+  return { ...part(first), value: tidy(sentence).slice(0, 120).trim() };
 }

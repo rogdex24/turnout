@@ -6,11 +6,23 @@
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
-import { normalizeVenue } from "../catalog/dedupe.js";
+import { normalizeVenue, VENUE_NAME_THRESHOLD, venueSimilarity } from "../catalog/dedupe.js";
 import type { Clock } from "../utils/clock.js";
 import { DAY_MS, istCalendarDate } from "../utils/time.js";
 import { type CaptionFacts, isOver } from "./caption.js";
-import { addPost, canonicalPostUrl, hasPost, isAd, type Post, postsByHost, readPost, wordsOf } from "./posts.js";
+import {
+  addPost,
+  canonicalPostUrl,
+  hasPost,
+  isAd,
+  type Post,
+  postEvents,
+  postsByHost,
+  readPost,
+  setPostState,
+  waitingPosts,
+  wordsOf,
+} from "./posts.js";
 import { callTreg, type Failure, failed, type Treg, UNKNOWN_FORM } from "./treg.js";
 
 /** Under a day, so a daily timer that starts a little early still reads, and a second start the same day pays for nothing. */
@@ -166,22 +178,46 @@ function isRepeat(db: Database, post: FoundPost, facts: CaptionFacts, days: stri
   });
 }
 
-/**
- * A person already made an event from another post of this host at the same place and start, on every day still to come. A host may post
- * daily about one event for weeks. A new time or place, or words about a change, still wait.
- */
-function isListed(db: Database, post: FoundPost, facts: CaptionFacts, now: Date): boolean {
-  const venue = venueOf(facts);
-  if (venue === "" || facts.calledOff || facts.doubt !== null) return false;
+type Start = Pick<CaptionFacts["dates"][number], "day" | "startsAt">;
+
+/** It names the same place as an event a person made, no day still to come but the event's own, and no other time. No change, no doubt. */
+function saysTheSame(facts: CaptionFacts, venue: string, made: Start[], now: Date): boolean {
+  if (venue === "" || venueOf(facts) !== venue || facts.calledOff || facts.moreTimes || facts.doubt !== null) return false;
   const toCome = facts.dates.filter((date) => !isOver(date, now));
-  return postsByHost(db, post.host).some((held) => {
+  return (
+    toCome.length > 0 &&
+    toCome.every(({ day, startsAt }) => made.some((date) => date.day === day && (startsAt === null || startsAt === date.startsAt)))
+  );
+}
+
+/**
+ * A person already made an event from another post of this host that says the same. A host may post daily about one event for weeks. A new
+ * time or place, or words about a change, still wait.
+ */
+const isListed = (db: Database, post: FoundPost, facts: CaptionFacts, now: Date): boolean =>
+  postsByHost(db, post.host).some((held) => {
     if (held.state !== "approved") return false;
     const made = readPost(held);
-    return (
-      venueOf(made) === venue &&
-      toCome.every(({ day, startsAt }) => made.dates.some((date) => date.day === day && (startsAt === null || startsAt === date.startsAt)))
-    );
+    return saysTheSame(facts, venueOf(made), made.dates, now);
   });
+
+/**
+ * Once a person is done with a post, rejects the waiting posts of its host that `isListed` would leave out today, and says how many. The
+ * days, the starts and the place are those of the events the person made, so what was left out or corrected in the form takes no other
+ * post with it. Each one can be put back.
+ */
+export function rejectListed(db: Database, done: Post, now: Date): number {
+  const facts = readPost(done);
+  const venue = venueOf(facts);
+  const made = postEvents(db, done.id)
+    .filter(({ venueName }) => venueSimilarity(venueName, facts.venue?.value ?? null) >= VENUE_NAME_THRESHOLD)
+    .map(({ startsAt }) => ({ day: istCalendarDate(new Date(startsAt)), startsAt }));
+  const ofHost = new Set(postsByHost(db, normalizeHandle("instagram", done.host) ?? done.host).map(({ id }) => id));
+  const same = waitingPosts(db).filter(
+    (post) => ofHost.has(post.id) && postEvents(db, post.id).length === 0 && saysTheSame(readPost(post), venue, made, now),
+  );
+  for (const { id } of same) setPostState(db, id, "rejected", now);
+  return same.length;
 }
 
 /** Queues a post or an ad that announces a day to come, or that may. A post left out is not stored: the next read decides again. */

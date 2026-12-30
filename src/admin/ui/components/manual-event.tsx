@@ -35,7 +35,15 @@ export interface FromPost {
  * Adds an event no site lists, or edits one added here. `event` is the row GET /api/events/:id answers, or what was read in a post,
  * under the same names.
  */
-export function ManualEventDialog({ event = {}, post, saved }: { event?: Record<string, unknown>; post?: FromPost; saved: () => void }) {
+export function ManualEventDialog({
+  event = {},
+  post,
+  saved,
+}: {
+  event?: Record<string, unknown>;
+  post?: FromPost;
+  saved: (answer: unknown) => void;
+}) {
   const editing = typeof event.id === "string";
   const [title, setTitle] = useState(text(event.title));
   const [startsAt, setStartsAt] = useState(localTime(event.starts_at));

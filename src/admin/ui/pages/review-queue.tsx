@@ -77,7 +77,17 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 const when = (date: PostDate) => (date.startsAt === null ? dayName(date.day) : istTime(date.startsAt));
 
 /** One waiting post: what it says, what we read in it, and the decision. */
-function PostCard({ post, busy, moved, act }: { post: WaitingPost; busy: boolean; moved: () => void; act: (verb: string) => void }) {
+function PostCard({
+  post,
+  busy,
+  moved,
+  act,
+}: {
+  post: WaitingPost;
+  busy: boolean;
+  moved: (answer: unknown) => void;
+  act: (verb: string) => void;
+}) {
   const { title, venue, address, price } = post.facts;
   const open = post.dates.filter((date) => !date.over && !date.added);
   const repeats = [...new Map(post.dates.flatMap((date) => date.repeats).map((event) => [event.id, event])).values()];
@@ -204,6 +214,7 @@ export function ReviewQueuePage() {
   const accounts = useApi<AccountsResponse>("/api/instagram-accounts");
   const adHosts = useApi<AdHostsResponse>("/api/ad-hosts");
   const [failure, setFailure] = useState<string>();
+  const [note, setNote] = useState<string>();
   const [busy, setBusy] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const linkField = useRef<HTMLInputElement>(null);
@@ -214,7 +225,12 @@ export function ReviewQueuePage() {
     const at = left.current;
     if (at === null || data === undefined || data === at.from) return;
     left.current = null;
-    const next = data.waiting.find((post) => post.id === at.id) ?? data.waiting[Math.min(at.index, data.waiting.length - 1)];
+    // Posts above it can have left with it, so its place in the list says nothing.
+    const waits = new Set(data.waiting.map((post) => post.id));
+    const next =
+      data.waiting.find((post) => post.id === at.id) ??
+      at.from.waiting.slice(at.index).find((post) => waits.has(post.id)) ??
+      data.waiting.at(-1);
     const card = [...(list.current?.children ?? [])].find((item) => item instanceof HTMLElement && item.dataset.post === next?.id);
     if (!card) return linkField.current?.focus();
     card.scrollIntoView({ block: "start" });
@@ -235,13 +251,24 @@ export function ReviewQueuePage() {
     reload();
   };
 
+  /** What a decision brought besides its own post: the others of the host that it settled. */
+  const tell = (answer: unknown, host: string | undefined) => {
+    const { rejected = 0 } = (answer ?? {}) as { rejected?: number };
+    setNote(
+      rejected > 0
+        ? `${plural(rejected, "other post")} of ${host} named the same place and day as this event and no other start, so we rejected ${rejected === 1 ? "it" : "them"}. You can put any back under Decided.`
+        : undefined,
+    );
+  };
+
   /** Sends one change. The buttons are never `disabled`, which would drop the focus. `id` is the post it decides on. */
   const act = async (path: string, body?: unknown, id?: string): Promise<boolean> => {
     if (busy) return false;
     setFailure(undefined);
     setBusy(true);
     try {
-      await request(path, { method: "POST", body });
+      const answer = await request(path, { method: "POST", body });
+      tell(answer, data?.waiting.find((post) => post.id === id)?.host);
       if (id !== undefined) leave(id);
       return true;
     } catch (caught) {
@@ -295,6 +322,19 @@ export function ReviewQueuePage() {
           <ErrorAlert error={failure} title="Not done" />
         </div>
       )}
+      <div
+        role="status"
+        className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-xl rounded-md border bg-background p-3 text-sm shadow-md empty:hidden"
+      >
+        {note && (
+          <div className="flex items-start gap-3">
+            <p className="min-w-0 flex-1 break-words">{note}</p>
+            <Button size="sm" variant="outline" onClick={() => setNote(undefined)}>
+              Close
+            </Button>
+          </div>
+        )}
+      </div>
       <PasteForm linkField={linkField} busy={busy} add={(body) => act("/api/posts", body)} added={reload} />
       <Accounts
         accounts={accounts}
@@ -310,8 +350,9 @@ export function ReviewQueuePage() {
             key={post.id}
             post={post}
             busy={busy}
-            moved={() => {
+            moved={(answer) => {
               setFailure(undefined);
+              tell(answer, post.host);
               leave(post.id);
             }}
             act={(verb) => void act(`/api/posts/${post.id}/${verb}`, undefined, post.id)}

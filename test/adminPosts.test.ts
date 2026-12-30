@@ -211,6 +211,95 @@ describe("a decision", () => {
   });
 });
 
+describe("the host's other posts about an event that was added", () => {
+  let code = 0;
+  const post = (db: Database, caption: string, change: Partial<typeof POST> = {}) =>
+    pasted(db, { url: `https://www.instagram.com/p/other${++code}/`, caption, ...change });
+  const approve = async (db: Database, id: string, change: object = {}) => {
+    const response = await send(db, "POST", `/api/posts/${id}/approve`, { ...EVENT, ...change });
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { rejected: number }).rejected;
+  };
+  const waits = async (db: Database) => (await list(db)).waiting.map((held) => held.id).sort();
+  const MARKED = "📅 3rd January\n⏰ 5 PM\n📍 Moss Room";
+
+  test("those that say the same are rejected with it, and one can be put back", async () => {
+    const db = memoryDb();
+    const first = await pasted(db);
+    const same = await post(db, `Bring a friend\n${MARKED}`);
+    const noTime = await post(db, "Three days to go!\n📅 3rd January | Moss Room", { host: "quiet.clay" });
+    expect(await approve(db, first)).toBe(2);
+    expect(await waits(db)).toEqual([]);
+    expect((await list(db)).decided.map(({ id, state }) => [id, state])).toEqual(
+      expect.arrayContaining([
+        [first, "approved"],
+        [same, "rejected"],
+        [noTime, "rejected"],
+      ]),
+    );
+    expect(events(db)).toBe(1);
+    expect(await status(db, `/api/posts/${same}/reopen`)).toBe(200);
+    expect(await waits(db)).toEqual([same]);
+  });
+
+  test("one that says anything else stays", async () => {
+    const db = memoryDb();
+    const first = await pasted(db);
+    const stay = [
+      await post(db, "Another place\n📅 3rd January\n⏰ 5 PM\n📍 Fern Hall"),
+      await post(db, "No place\n📅 3rd January\n⏰ 5 PM"),
+      await post(db, "Another start\n📅 3rd January\n⏰ 11 AM\n📍 Moss Room"),
+      await post(db, "Another day too\n📅 3rd & 10th January\n⏰ 5 PM\n📍 Moss Room"),
+      await post(db, `Postponed!\n${MARKED}`),
+      await post(db, "A day in doubt\n📅 Monday, 3rd January\n📍 Moss Room"),
+      await post(db, "No day\n📍 Moss Room"),
+      await post(db, "Over\n📅 20th December, 5 PM\n📍 Moss Room", { postedOn: "2026-12-19" }),
+      await post(db, `Another host\n${MARKED}`, { host: "fern.house" }),
+      await post(db, "Clay Kids Batches\n📅 3rd January\n11 AM and 3 PM\n📍 Moss Room"),
+      await post(db, "Two shows\n📅 3rd January\n6 & 8 PM\n📍 Moss Room"),
+      await post(db, "No am or pm\n📅 3rd January\n11 to 1\n📍 Moss Room"),
+      await post(db, "Batches\n📅 3rd January\nBatch 1: 11 AM - 1 PM\nBatch 2: 3 PM - 5 PM\n📍 Moss Room"),
+      await post(db, "Yoga every Sunday from 3rd January\n⏰ 5 PM\n📍 Moss Room"),
+    ];
+    expect(await approve(db, first)).toBe(0);
+    expect(await waits(db)).toEqual(stay.sort());
+  });
+
+  test("a post that waits for its second date takes none with it, and nor does a date that was not added", async () => {
+    const db = memoryDb();
+    const first = await pasted(db, { caption: "Clay\n📅 3rd & 10th January\n⏰ 5 PM\n📍 Moss Room" });
+    const third = await post(db, `The 3rd\n${MARKED}`);
+    const tenth = await post(db, "The 10th\n📅 10th January\n⏰ 5 PM\n📍 Moss Room");
+    expect(await approve(db, first, { keepWaiting: true })).toBe(0);
+    expect(await waits(db)).toEqual([first, third, tenth].sort());
+    const done = await send(db, "POST", `/api/posts/${first}/done`);
+    expect(await done.json()).toEqual({ id: first, rejected: 1 });
+    expect(await waits(db)).toEqual([tenth]);
+  });
+
+  test("a place corrected in the form takes none with it, and another spelling of it does", async () => {
+    const db = memoryDb();
+    const first = await pasted(db);
+    const second = await post(db, `Again\n${MARKED}`);
+    expect(await approve(db, first, { venue: "Fern Hall" })).toBe(0);
+    const third = await post(db, `Once more\n${MARKED}`);
+    expect(await approve(db, second, { venue: "Moss Room Cafe" })).toBe(1);
+    expect(await waits(db)).not.toContain(third);
+  });
+
+  test("a start corrected in the form, and a post that has an event of its own, take none away", async () => {
+    const db = memoryDb();
+    const first = await pasted(db);
+    const second = await post(db, `Again\n${MARKED}`);
+    expect(await approve(db, first, { startsAt: "2027-01-04T17:00", endsAt: null })).toBe(0);
+    expect(await waits(db)).toEqual([second]);
+    expect(await approve(db, second, { keepWaiting: true })).toBe(0);
+    const third = await post(db, `Once more\n${MARKED}`);
+    expect(await approve(db, third)).toBe(0);
+    expect(await waits(db)).toEqual([second]);
+  });
+});
+
 test("events listed on that day with a like title or venue are named, and others are not", async () => {
   const db = memoryDb();
   const five = "2027-01-03T11:30:00.000Z";
