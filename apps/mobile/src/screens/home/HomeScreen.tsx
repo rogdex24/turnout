@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { PLACES_MIN } from "@turnout/contract/places";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Linking } from "react-native";
 import { telemetry } from "@/analytics";
 import { currentEditionsQuery } from "@/api/editions";
 import { homeEventsQuery } from "@/api/events";
 import { nativeLocation } from "@/api/locationNative";
+import { placesQuery } from "@/api/places";
 import { homeKept, keepHome } from "@/api/prefs";
 import { resumeReads } from "@/api/queryClient";
 import { pendingRead } from "@/model/apiError";
@@ -24,11 +26,12 @@ export const FILTERS_SETTLE_MS = 1_000;
 export interface HomeScreenProps {
   onOpenEvent: (eventId: string) => void;
   onOpenPicks: (slug: string) => void;
+  onOpenPlaces: () => void;
   onSearch: () => void;
 }
 
 /** The Events tab on live data. The whole list is read once and filtered on the phone (`homeEventsQuery`). */
-export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenProps) {
+export function HomeScreen({ onOpenEvent, onOpenPicks, onOpenPlaces, onSearch }: HomeScreenProps) {
   const deps = useDeps();
   const { connectivity, prefs } = deps;
   const offline = useSyncExternalStore(connectivity.subscribe, connectivity.isOffline);
@@ -36,8 +39,9 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
   const today = istDate(now);
   const api = useApi();
   const query = useQuery(homeEventsQuery(api));
-  // The picks stand beside the list and never hold it up: loading and failed both read as none.
+  // The picks and the places stand beside the list and never hold it up: loading and failed both read as none.
   const editions = useQuery(currentEditionsQuery(api));
+  const places = useQuery(placesQuery(api));
   const events = query.data ? upcoming(query.data, now) : null;
 
   const [kept, setKept] = useState(() => homeKept(prefs));
@@ -125,11 +129,13 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
     resumeReads();
     void query.refetch();
     void editions.refetch();
+    void places.refetch();
   };
   return (
     <HomeView
       list={state}
       editions={editions.data}
+      places={places.data && places.data.length >= PLACES_MIN}
       now={now}
       filters={filters}
       opening={own.opening}
@@ -146,11 +152,13 @@ export function HomeScreen({ onOpenEvent, onOpenPicks, onSearch }: HomeScreenPro
         if (filters.near !== null) void followNear();
         void query.refetch();
         void editions.refetch();
+        void places.refetch();
         setPulled(true);
       }}
       onRetry={read}
       onOpenEvent={onOpenEvent}
       onOpenPicks={onOpenPicks}
+      onOpenPlaces={onOpenPlaces}
       onSearch={onSearch}
     />
   );

@@ -3,15 +3,18 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { seedPlaces } from "../scripts/seed-staging.js";
 import { startAdmin } from "../src/admin/start.js";
 import { createEdition, saveEdition, setEditionState } from "../src/catalog/edition.js";
 import { resolveVenueId } from "../src/catalog/venue.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
 import { migrate } from "../src/migrate.js";
+import { diskStore } from "../src/utils/objectStore.js";
 import { istCalendarDate } from "../src/utils/time.js";
 import { appLinksFromEnv } from "../src/web/appLinks.js";
 import { siteResponse } from "../src/web/index.js";
 import { buildMapAssets } from "../src/web/map/assets.js";
+import { PLACE_PHOTO_PATH, placePhotoResponse } from "../src/web/placePhoto.js";
 
 /** Saturday 11:30 in Hyderabad; the page and the API both read this clock. */
 export const NOW = new Date("2026-10-10T06:00:00Z");
@@ -123,13 +126,23 @@ if (import.meta.main) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hydsocial-e2e-"));
   const file = path.join(dir, "fixture.sqlite");
   seed(file);
+  const store = diskStore({ dir: path.join(dir, "files"), link: () => "" });
+  const filled = new Database(file, { strict: true });
+  await seedPlaces(filled, store, NOW);
+  filled.close();
   await buildMapAssets();
   const db = new Database(file, { readonly: true, strict: true });
   // A go host and a contact address, so the event page shows its "Go with a group" link and the fallback page its testing line.
   const options = { appLinks: appLinksFromEnv({ APP_LINKS_HOST: GO_HOST }), supportEmail: "support@example.test" };
-  const server = Bun.serve({ port: Number(process.env.E2E_PORT), fetch: (request) => siteResponse(db, request, () => NOW, options) });
+  const server = Bun.serve({
+    port: Number(process.env.E2E_PORT),
+    fetch: (request) =>
+      new URL(request.url).pathname.startsWith(PLACE_PHOTO_PATH)
+        ? placePhotoResponse(store, request)
+        : siteResponse(db, request, () => NOW, options),
+  });
   // The admin console on the same file, for the theme and screenshot specs.
-  const admin = startAdmin({ dbPath: file, port: Number(process.env.E2E_ADMIN_PORT), env: {} });
+  const admin = startAdmin({ dbPath: file, port: Number(process.env.E2E_ADMIN_PORT), env: { FILES_DIR: path.join(dir, "files") } });
   const stop = () => {
     server.stop(true);
     admin.server.stop(true);

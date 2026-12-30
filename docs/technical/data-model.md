@@ -299,6 +299,17 @@ event is in an edition once. `src/web/editions.ts` leaves out an item that is no
 `listable_event`, has started, or is outside the days. There is no
 `digest_issue` or `digest_pick` table.
 
+### `city_place`
+`src/catalog/cityPlace.ts` owns it. A place is somewhere to go on any day, and no
+`venue`: a venue is where an event is, and comes from sync. `slug` is its address,
+`/places/<slug>`. `kind` is from a fixed list in `packages/contract/places.ts`,
+`area` is the house area, and the point is inside the Hyderabad box with a
+`point_source` of `wikidata`, `osm` or `manual`. `line`, `alone` and `heads_up` are at most
+140 characters. The photo's columns (key, size, author, licence, source page) are all set
+or all null. A `CHECK` lets `state` be `published` only with a line, `alone`, `checked_at` and a
+photo. `edited_at` is set when the operator saves or publishes, and the import then
+leaves the row alone. There is no column for hours, a fee or a rating.
+
 ## 6. Source registry
 
 Fetch schedule is deliberately modest. Events do not change minute to minute and

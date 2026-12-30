@@ -36,6 +36,9 @@ h1 { font: var(--weight-heading) var(--font-heading); margin: var(--spacing-2) 0
 .m-date { color: var(--ink); font-weight: var(--weight-control); }
 .m-price { color: var(--primary); font-weight: var(--weight-control); font-variant-numeric: tabular-nums; }
 .m-cat { display: inline-flex; align-items: center; gap: var(--spacing-1); vertical-align: bottom; }
+.view { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--rounded-card); }
+.card .view { margin-bottom: var(--spacing-3); }
+.card.place .lede { margin: 0 0 var(--spacing-1); }
 .picks { margin: 0; padding-left: 0; list-style: none; }
 .card .pick { display: flex; gap: var(--spacing-3); margin-bottom: var(--spacing-2); }
 .pick-number { color: var(--muted-foreground); font-weight: var(--weight-control); }

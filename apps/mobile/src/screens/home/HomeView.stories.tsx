@@ -33,6 +33,7 @@ const base: HomeViewProps = {
   onRetry: noop,
   onOpenEvent: noop,
   onOpenPicks: noop,
+  onOpenPlaces: noop,
   onSearch: noop,
 };
 
@@ -52,6 +53,9 @@ export const Picks: Story = {
   render: framed({ filters: THIS_WEEKEND, opening: { filters: THIS_WEEKEND, few: null }, editions: [editionFixture()] }),
 };
 export const PicksAndCollection: Story = { render: framed({ editions: [editionFixture(), collectionFixture()] }) };
+/** The way to the places at the end of the prompts, and on its own where there are none. */
+export const Places: Story = { render: framed({ places: true }) };
+export const PlacesOnly: Story = { render: framed({ list: ready([]), places: true }) };
 export const Refreshing: Story = { render: framed({ refreshing: true }) };
 export const Filtered: Story = filtered({ when: "weekend", part: "evening", areas: WEST, kinds: ["music", "comedy"], price: "low" });
 export const Areas: Story = filtered({ areas: ["banjara-hills", "jubilee-hills"] });

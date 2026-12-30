@@ -2,10 +2,12 @@ import type { Database } from "bun:sqlite";
 import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS, areaLabel } from "../catalog/area.js";
+import { publishedPlace } from "../catalog/cityPlace.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
 import { readCursor, readLimit, readSearch } from "./input.js";
+import { eventsNear, orderedPlaces, toApiPlace } from "./places.js";
 import { readTickets } from "./price.js";
 import {
   cursorForEvent,
@@ -253,6 +255,26 @@ export function currentEditionsApi(db: Database, origin: string, now: NowFn): Re
 export function editionApi(db: Database, slug: string, origin: string, now: NowFn): Response {
   const edition = loadEdition(db, slug, now);
   return edition ? jsonResponse(toApiEdition(edition, origin)) : jsonResponse({ error: "not_found" }, 404);
+}
+
+/** GET /api/places: every published place. */
+export function placesApi(db: Database, origin: string): Response {
+  return jsonResponse({ places: orderedPlaces(db).map((place) => toApiPlace(place, origin)) });
+}
+
+/** GET /api/places/:slug: a published place, with what is on near it. */
+export function placeApi(db: Database, slug: string, origin: string, now: NowFn): Response {
+  const place = publishedPlace(db, slug);
+  if (!place) return jsonResponse({ error: "not_found" }, 404);
+  return jsonResponse({
+    ...toApiPlace(place, origin),
+    alone: place.alone,
+    heads_up: place.headsUp,
+    official_url: place.officialUrl,
+    point_source: place.pointSource,
+    checked_at: place.checkedAt,
+    nearby: eventsNear(db, place, now).map((row) => toApiEvent(row, origin, false)),
+  });
 }
 
 /** data-model.md §10.1 public event shape (list item; detail adds description, alternate_ticket_urls and the host's details). */

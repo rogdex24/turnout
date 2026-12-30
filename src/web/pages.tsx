@@ -2,11 +2,14 @@ import type { Database } from "bun:sqlite";
 import { type GettingHome, gettingHome } from "@turnout/contract/gettingHome";
 import { AREAS } from "../catalog/area.js";
 import { CATEGORIES } from "../catalog/category.js";
+import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { DAY_MS, istCalendarDate, toIstOffset, tonightBoundsIst, weekendRangeIst } from "../utils/time.js";
 import { photoUrl } from "./api.js";
 import { currentEditions, loadEdition } from "./editions.js";
 import { htmlResponse } from "./html.js";
+import { placePhotoPath } from "./placePhoto.js";
+import { eventsNear, orderedPlaces } from "./places.js";
 import { readTickets } from "./price.js";
 import {
   ALL_DAYS,
@@ -24,6 +27,7 @@ import { renderDocument } from "./site/Document.js";
 import { instagramUrl, OrganiserPage } from "./site/Host.js";
 import { Listing } from "./site/Listing.js";
 import { editionName, editionSummary, NoPicks, PicksPage } from "./site/Picks.js";
+import { PlacePage, PlacesPage } from "./site/Places.js";
 import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, FacetCounts, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 
@@ -274,6 +278,62 @@ export function picksIndex(db: Database, now: NowFn): Response {
   const [current] = currentEditions(db, now);
   if (current) return new Response(null, { status: 302, headers: { location: `/picks/${current.edition.slug}` } });
   return htmlResponse(renderDocument({ title: "Picks", children: <NoPicks /> }));
+}
+
+/** /places: every published place. With none it says so. */
+export function placesPage(db: Database, origin: string): Response {
+  const places = orderedPlaces(db);
+  const [first] = places;
+  return htmlResponse(
+    renderDocument({
+      title: "Places to go on your own",
+      canonical: "/places",
+      share: {
+        description: "Places in Hyderabad for a day on your own. No event needed.",
+        url: `${origin}/places`,
+        image: first ? origin + placePhotoPath(first.photo.key) : null,
+      },
+      children: <PlacesPage places={places} />,
+    }),
+  );
+}
+
+export function placePage(db: Database, slug: string, origin: string, now: NowFn): Response {
+  const place = publishedPlace(db, slug);
+  if (!place) return htmlResponse(notFoundPage(), 404);
+  const url = `${origin}/places/${place.slug}`;
+  const image = origin + placePhotoPath(place.photo.key);
+  return htmlResponse(
+    renderDocument({
+      title: place.name,
+      canonical: `/places/${place.slug}`,
+      share: { description: place.line, url, image },
+      jsonLd: buildPlaceJsonLd(place, url, image),
+      children: <PlacePage place={place} nearby={eventsNear(db, place, now)} />,
+    }),
+  );
+}
+
+/** schema.org/TouristAttraction with what we know and nothing else: no hours, no price, no rating. */
+function buildPlaceJsonLd(place: PublishedPlace, url: string, image: string): object {
+  const { photo } = place;
+  return {
+    "@context": "https://schema.org",
+    "@type": "TouristAttraction",
+    name: place.name,
+    description: place.line,
+    url,
+    geo: { "@type": "GeoCoordinates", latitude: place.lat, longitude: place.lng },
+    address: { "@type": "PostalAddress", addressLocality: "Hyderabad", addressCountry: "IN" },
+    image: {
+      "@type": "ImageObject",
+      contentUrl: image,
+      creditText: photo.author,
+      license: photo.licenceUrl,
+      acquireLicensePage: photo.sourceUrl,
+    },
+    ...(place.officialUrl ? { sameAs: place.officialUrl } : {}),
+  };
 }
 
 /** The latest visible reviews an event page shows under its rating. */

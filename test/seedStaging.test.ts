@@ -8,6 +8,7 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { eventReviewsResponseSchema } from "@turnout/contract/app/reviews";
 import { currentEditionsSchema } from "@turnout/contract/editions";
 import { eventDetailSchema, eventListResponseSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { PLACES_MIN, placesSchema } from "@turnout/contract/places";
 import {
   SEED_EDITION_SLUG,
   SEED_GUIDE_IDS,
@@ -24,6 +25,7 @@ import { migrate } from "../src/migrate.js";
 import { eraseMember } from "../src/social/deletion.js";
 import { openDb } from "../src/utils/openDb.js";
 import { siteResponse } from "../src/web/index.js";
+import { placePhotoResponse } from "../src/web/placePhoto.js";
 import { type TestApp, testApp } from "./appHelpers.js";
 
 const HOUR = 3_600_000;
@@ -78,6 +80,17 @@ describe("the staging seed", () => {
       const response = siteResponse(t.db, new Request("http://localhost/api/editions/current"), () => now);
       const { editions } = currentEditionsSchema.parse(await response.json());
       expect(editions.map((edition) => [edition.slug, edition.items.length])).toEqual([[SEED_EDITION_SLUG, 5]]);
+    }
+  });
+
+  test("enough places are published for the app's row, each with a picture, also after running it again", async () => {
+    const { t } = await seeded();
+    await seedStaging(t.db, t.app.store, t.clock());
+    const response = siteResponse(t.db, new Request("http://localhost/api/places"), t.clock);
+    const { places } = placesSchema.parse(await response.json());
+    expect(places.length).toBeGreaterThanOrEqual(PLACES_MIN);
+    for (const { photo } of places) {
+      expect((await placePhotoResponse(t.app.store, new Request(`http://localhost${photo.url}`))).status).toBe(200);
     }
   });
 

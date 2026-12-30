@@ -45,7 +45,16 @@ serves them itself; the app's files route never serves a `tickets/` key.
 A nightly sweep deletes files no row points to. **Photos and tickets are not in the Litestream
 backup**, which covers the SQLite file only. On `disk`, a lost disk means members upload their photo
 again, and a production start logs a warning and sends one operator alert (`files_not_backed_up`)
-saying so. Keep `FILES_DIR` on the same volume as `/data` and outside the web root.
+saying so. The photos of places are in the same store under `places/`: after a lost disk, run
+the import again and it fetches the ones that are gone. Keep `FILES_DIR` on the same volume as `/data` and outside the web root.
+
+The import in production. It needs the settings only root can read and has to write as the app's user, so systemd starts it, as it does the app:
+
+```
+sudo systemd-run --pipe --wait --uid=turnout-production --gid=turnout-production \
+  -p EnvironmentFile=/etc/turnout/production.env -p WorkingDirectory=/srv/turnout/current \
+  /usr/local/bin/bun src/cli.ts places-import --db /data/production/production.db
+```
 
 ### Owner step: move files to an S3 bucket
 

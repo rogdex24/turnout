@@ -53,26 +53,32 @@ export interface LitPageProps {
   /** A bar that stays while the page scrolls. */
   bar?: ReactNode;
   className?: string;
+  /** The children are a list that scrolls by itself, with the page's own `onScroll`. */
+  list?: boolean;
   testID: string;
   children: ReactNode;
 }
 
 /** A scrolling page with Home's living light behind its top. Its still picture is there at once, and it comes alive each time the page comes to the front. */
-export function LitPage({ page, x = 0.8, bar, className, testID, children }: LitPageProps) {
+export function LitPage({ page, x = 0.8, bar, className, list = false, testID, children }: LitPageProps) {
   return (
     <View className="flex-1 bg-bg" testID={testID}>
       <TopLight x={x} up={page.settled && page.focused} on={page.live} scroll={page.scroll} />
       <SafeAreaView className="flex-1" edges={["top"]}>
         {bar}
         <View className="flex-1">
-          <ScrollView
-            contentContainerClassName={`grow pb-10 ${className ?? ""}`}
-            contentInsetAdjustmentBehavior="automatic"
-            onScroll={page.onScroll}
-            scrollEventThrottle={16}
-          >
-            {children}
-          </ScrollView>
+          {list ? (
+            children
+          ) : (
+            <ScrollView
+              contentContainerClassName={`grow pb-10 ${className ?? ""}`}
+              contentInsetAdjustmentBehavior="automatic"
+              onScroll={page.onScroll}
+              scrollEventThrottle={16}
+            >
+              {children}
+            </ScrollView>
+          )}
           <TopEdge scroll={page.scroll} />
         </View>
       </SafeAreaView>

@@ -34,6 +34,7 @@
     "./gettingHome": "./gettingHome.ts",
     "./hostLink": "./hostLink.ts",
     "./metro": "./metro.ts",
+    "./places": "./places.ts",
     "./price": "./price.ts",
     "./profile": "./profile.ts",
     "./referral": "./referral.ts",

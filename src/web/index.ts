@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { PLACES_MIN } from "@turnout/contract/places";
+import { publishedPlaces } from "../catalog/cityPlace.js";
 import { analyticsJs, type WebAnalytics } from "./analytics.js";
 import {
   currentEditionsApi,
@@ -9,6 +11,8 @@ import {
   listAreasTool,
   listVenuesTool,
   organiserApiDetail,
+  placeApi,
+  placesApi,
   whatsOnThisWeekendTool,
 } from "./api.js";
 import { type AppLinksConfig, aasaResponse, assetlinksResponse } from "./appLinks.js";
@@ -30,6 +34,8 @@ import {
   organiserPage,
   picksIndex,
   picksPage,
+  placePage,
+  placesPage,
   programmaticListingPage,
   venuePage,
 } from "./pages.js";
@@ -124,6 +130,9 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/api\/editions\/current$/, ({ db, url, now }) => currentEditionsApi(db, url.origin, now)],
   [/^\/api\/editions\/([^/]+)$/, ({ db, url, now, params }) => editionApi(db, params[0], url.origin, now)],
 
+  [/^\/api\/places$/, ({ db, url }) => placesApi(db, url.origin)],
+  [/^\/api\/places\/([^/]+)$/, ({ db, url, now, params }) => placeApi(db, params[0], url.origin, now)],
+
   // Thin HTTP tool endpoints matching data-model 10.4 names (full MCP transport deferred).
   [/^\/tools\/search_events$/, ({ db, url, now }) => eventsApiList(db, url, now)],
   [
@@ -143,6 +152,8 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/o\/([^/]+)$/, ({ db, url, now, params, options }) => organiserPage(db, url, now, params[0], options.onView)],
   [/^\/picks$/, ({ db, now }) => picksIndex(db, now)],
   [/^\/picks\/([^/]+)$/, ({ db, url, now, params }) => picksPage(db, params[0], url.origin, now)],
+  [/^\/places$/, ({ db, url }) => placesPage(db, url.origin)],
+  [/^\/places\/([^/]+)$/, ({ db, url, now, params }) => placePage(db, params[0], url.origin, now)],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this
@@ -162,6 +173,12 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
 function normalizePath(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, "");
   return trimmed === "" ? "/" : trimmed;
+}
+
+/** Takes the footer's way to the places out of an HTML answer until the app would show its own. Here, so no page's handler has to ask. */
+function withPlacesLink(response: Response, db: Database): Response {
+  if (!response.headers.get("content-type")?.startsWith("text/html") || publishedPlaces(db).length >= PLACES_MIN) return response;
+  return new HTMLRewriter().on("#places-link", { element: (link) => void link.remove() }).transform(response);
 }
 
 /** Puts the PostHog snippet at the end of the head of an HTML answer. The one place it is printed, so no page can miss it. */
@@ -189,9 +206,9 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
         options,
         params: match.slice(1).map((part) => decodeURIComponent(part!)) as [string, ...string[]],
       });
-      if (response) return pattern === PREVIEW ? response : withAnalytics(response, options.analytics);
+      if (response) return pattern === PREVIEW ? response : withAnalytics(withPlacesLink(response, db), options.analytics);
     }
-    return withAnalytics(htmlResponse(notFoundPage(), 404), options.analytics);
+    return withAnalytics(withPlacesLink(htmlResponse(notFoundPage(), 404), db), options.analytics);
   } catch (error) {
     if (!(error instanceof PublicInputError) && !(error instanceof URIError)) throw error;
     const response = jsonResponse({ error: "invalid_input" }, 400);

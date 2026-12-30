@@ -42,6 +42,7 @@ import {
   updateOrganiserAction,
   updateSeriesAction,
 } from "./api.js";
+import { deletePlaceAction, listPlaces, placePhoto, publishPlaceAction, savePlaceAction, unpublishPlaceAction } from "./cityPlaces.js";
 import {
   createEditionAction,
   deleteEditionAction,
@@ -79,7 +80,7 @@ export function resolveBind(env: Record<string, string | undefined>): Bind {
 export interface AdminContext {
   /** Read-only handle: every GET. */
   read: Database;
-  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
+  /** The only handle that writes: mute rules, hosts and series (catalog/organiser.ts), events added by hand, editions (editions.ts), places (cityPlaces.ts), and through social/operator.ts the accounts, the ban list, reels and calling an event off. */
   write: Database;
   startRun: StartRun;
   agentRunsDir: string;
@@ -173,6 +174,19 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
     /^\/api\/editions\/([^/]+)$/,
     (c, _r, _u, [id]) => {
       deleteEditionAction(c.write, id, clock(c)());
+      return noContent();
+    },
+  ],
+  ["GET", /^\/api\/places$/, (c) => json(listPlaces(c.read, clock(c)()))],
+  ["GET", /^\/api\/places\/([^/]+)\/photo$/, (c, _r, _u, [id]) => placePhoto(c.read, c.files ?? null, id)],
+  ["PUT", /^\/api\/places\/([^/]+)$/, async (c, r, _u, [id]) => json(savePlaceAction(c.write, id, await readJson(r), clock(c)()))],
+  ["POST", /^\/api\/places\/([^/]+)\/publish$/, (c, _r, _u, [id]) => json(publishPlaceAction(c.write, id, clock(c)()))],
+  ["POST", /^\/api\/places\/([^/]+)\/unpublish$/, (c, _r, _u, [id]) => json(unpublishPlaceAction(c.write, id, clock(c)()))],
+  [
+    "DELETE",
+    /^\/api\/places\/([^/]+)$/,
+    async (c, _r, _u, [id]) => {
+      await deletePlaceAction(c.write, c.files ?? null, id, clock(c)());
       return noContent();
     },
   ],

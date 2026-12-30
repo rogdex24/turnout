@@ -52,6 +52,22 @@ describe("homeItems", () => {
     expect(homeItems([], options).items.map((item) => item.kind)).toEqual(["empty", "prompts"]);
   });
 
+  it("puts the way to the places in the prompts' card, and on its own only where the list is short", () => {
+    const row = (events: typeof EVENTS, over: object) => {
+      const { items } = homeItems(upcoming(events, NOW), { ...options, places: true, ...over });
+      return items.find((item) => item.kind === "prompts");
+    };
+    const many = [16, 17, 18].map((hour) => at(`later-${hour}`, `2026-11-02T${hour}:00`, "The Lawn"));
+    expect(row([...EVENTS, ...many], {})).toMatchObject({ prompts, places: true });
+    expect(row([...EVENTS, ...many], { prompts: [] })).toBeUndefined();
+    expect(row(EVENTS, { prompts: [] })).toMatchObject({ prompts: [], places: true });
+    expect(row([], { prompts: [] })).toMatchObject({ places: true });
+    expect(row([], { prompts: [], places: false })).toBeUndefined();
+    // Two more tables of one afternoon stand behind its card. Bringing them out keeps the row.
+    const tables = [1, 2, 3].map((n) => at(`table-${n}`, "2026-11-02T16:00", "The Lawn"));
+    expect(row([...EVENTS, ...tables], { prompts: [], opened: new Set(["table-1"]) })).toMatchObject({ places: true });
+  });
+
   it("keeps trade fairs behind one row, and lists them with their dates once it is open", () => {
     const fair = eventFixture({ id: "fair", tags: [TRADE_TAG] });
     const listed = upcoming([...EVENTS, fair], NOW);

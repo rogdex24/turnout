@@ -22,7 +22,7 @@ export function recordAction(
   db: Database,
   action: {
     action: string;
-    subjectKind: "member" | "ban" | "reel" | "review" | "event" | "edition";
+    subjectKind: "member" | "ban" | "reel" | "review" | "event" | "edition" | "place";
     subjectId: string;
     detail?: Record<string, string | number | null>;
     now: Date;

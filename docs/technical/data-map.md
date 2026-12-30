@@ -311,7 +311,7 @@ Who looked at what, counted for everyone, whatever they answered about usage dat
 | `view_log.kind` | `event`, `host`, `reel_seen`, `reel_watched`, `host_website` or `host_instagram` | What was opened, watched or followed out to the host's own page | Same | Same |
 | `view_log.target_id` | The event, organiser or reel | Counts per event and per host | Same | Same |
 | `view_log.viewer` | A code for one person for one day: a hash of that day's salt with the member id, or with the IP address and browser name on the site | Tells two people from one person twice | Server | Same. While the salt exists the server can work out whose code it is; see `view_salt` |
-| `view_log.source` | `home`, `search`, `reel`, `event`, `host`, `saved`, `picks`, `link`, `notice` or `site` | Where the person came from | The operator and hosts, as counts | Same |
+| `view_log.source` | `home`, `search`, `reel`, `event`, `host`, `saved`, `picks`, `place`, `link`, `notice` or `site` | Where the person came from | The operator and hosts, as counts | Same |
 | `view_log.viewer_area` | The area of the member's last location, or null. Always null for the site | Which areas a host's visitors use Turnout in | The operator, as counts. The host page in the admin leaves out an area with fewer than 10 visits (one person on one day is one visit) | Same |
 | `view_log.n` | How many times that day | Opens, next to people | The operator and hosts, as counts | Same |
 
@@ -426,6 +426,7 @@ These tables hold the show catalog and the sync's bookkeeping. They hold no memb
 | `raw_payload` | The source's page or JSON for each record, so a parse can be replayed | Whatever the public listing held, which can include an organiser's name | 30 days, except the newest copy for each record |
 | `sync_run`, `sync_run_source` | One row per sync and per source: counts, status, error text | None | Kept |
 | `edition`, `edition_item` | The weekly picks and collections: address, title, intro, days, state, and for each event its place and the operator's line | None | Kept until the operator deletes a draft |
+| `city_place` | Places to go on any day: name, kind, area, point, the operator's lines, the official page, when it was checked, and the photo's key and credit. Public once published | The photographer's name, as they publish it with the photo | Kept until the operator deletes a draft |
 | `mute_rule` | The operator's rules that hide shows | None | Kept |
 
 ## Logs and alerts
@@ -444,6 +445,7 @@ The database is copied continuously by Litestream to the replica the host slot g
 | Prefix | What | Who sees it | How long |
 | --- | --- | --- | --- |
 | `tickets/<ulid>.<ext>` | Ticket files left from go-together. No row points at them any more | The operator only | Deleted by the next nightly file sweep |
+| `places/<slug>-<hash>.jpg` | The photo of a place, from Wikimedia Commons, re-encoded and at most 1280 px | Everyone, at `/place-photos/`, which reaches this prefix only | Until the import replaces it or the operator deletes the draft. The nightly sweep does not look here |
 | `photos/<opaque id>.jpg` | The member's profile photo, re-encoded to a 1080 px JPEG without EXIF. The key is a random id, never the member id, so a link to it names no one | See `member_private.photo_key` | Until deletion or replacement |
 
 ## Third parties

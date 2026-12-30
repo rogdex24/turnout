@@ -60,6 +60,8 @@ export interface HomeViewProps {
   list: HomeList;
   /** The picks as last read. Undefined while there is no answer. */
   editions?: readonly Edition[];
+  /** There are enough places to go for a way to them. Undefined while there is no answer. */
+  places?: boolean;
   now: number;
   filters: HomeFilters;
   /** What Home opens on today, and what this weekend has left when that made it look further. */
@@ -82,6 +84,7 @@ export interface HomeViewProps {
   onRetry: () => void;
   onOpenEvent: (eventId: string) => void;
   onOpenPicks: (slug: string) => void;
+  onOpenPlaces: () => void;
   onSearch: () => void;
 }
 
@@ -125,15 +128,15 @@ const NO_EDITIONS: readonly Edition[] = [];
 const NO_CARDS: ReadonlySet<string> = new Set();
 
 /**
- * The picks the list has room for. A new answer waits until nobody can see the rows move: while the list is `free`, or as another list
- * comes up. So the card never pushes the list down under a thumb.
+ * What stands beside the list (the picks, the way to the places) as the list has room for it. A new answer waits until nobody can see the
+ * rows move: while the list is `free`, or as another list comes up. So it never pushes the list down under a thumb.
  */
-function useHeldEditions(editions: readonly Edition[] | undefined, free: boolean, list: unknown): readonly Edition[] {
-  const [held, setHeld] = useState({ editions, list, free });
+function useHeld<T>(answer: T, free: boolean, list: unknown): T {
+  const [held, setHeld] = useState({ answer, list, free });
   // `held.free`: the answer that ends a pull comes together with the end of it.
-  const next = free || held.free || held.list !== list ? editions : held.editions;
-  if (next !== held.editions || free !== held.free || list !== held.list) setHeld({ editions: next, list, free });
-  return next ?? NO_EDITIONS;
+  const next = free || held.free || held.list !== list ? answer : held.answer;
+  if (next !== held.answer || free !== held.free || list !== held.list) setHeld({ answer: next, list, free });
+  return next;
 }
 
 /** Whether the first rows have begun to show. They are drawn before that, with no light. */
@@ -180,11 +183,12 @@ export function HomeView(props: HomeViewProps) {
   const shown = list.status === "ready" ? JSON.stringify({ ...filters, near: filters.near !== null }) : list.status;
   const up = useRowsUp(settled);
   const away = useAway();
-  const held = useHeldEditions(props.editions, list.status !== "ready" || !up || away || !focused || props.refreshing, shown);
-  const editions = homeEditions(held, filters, props.remembered, now);
+  const free = list.status !== "ready" || !up || away || !focused || props.refreshing;
+  const places = useHeld(props.places, free, shown);
+  const editions = homeEditions(useHeld(props.editions, free, shown) ?? NO_EDITIONS, filters, props.remembered, now);
   const { items, hidden } =
     list.status === "ready"
-      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), editions, opened, tradeOpen })
+      ? homeItems(matching(events, filters, now), { now, prompts: promptsFor(events, filters, now), places, editions, opened, tradeOpen })
       : { items: [], hidden: new Map<string, number>() };
   const head = useWave({ on: "header", settled, delay: openingMs() });
   const rows = useWave({ on: shown, settled, ready: list.status !== "loading", delay: openingMs() + ROWS_AFTER_MS });
@@ -284,7 +288,9 @@ export function HomeView(props: HomeViewProps) {
         </View>
       );
     }
-    if (item.kind === "prompts") return <Prompts prompts={item.prompts} onPick={(next) => change(next, {})} />;
+    if (item.kind === "prompts") {
+      return <Prompts prompts={item.prompts} onPick={(next) => change(next, {})} onPlaces={item.places ? props.onOpenPlaces : undefined} />;
+    }
     if (item.kind === "trade") {
       return (
         <Press

@@ -17,6 +17,7 @@ const PAGES = [
   "/events",
   "/organisers",
   "/picks",
+  "/places",
   "/mutes",
   "/accounts",
   "/accounts/:id",

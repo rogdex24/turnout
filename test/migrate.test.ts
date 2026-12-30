@@ -97,7 +97,18 @@ test("a fresh file is stamped as the new baseline, and migrating it again is acc
 test("every catalog, ingestion and curation table is STRICT", () => {
   const db = openDb(":memory:");
   migrate(db);
-  for (const table of ["city", "venue", "event", "sync_run", "sync_run_source", "raw_payload", "mute_rule", "edition", "edition_item"]) {
+  for (const table of [
+    "city",
+    "city_place",
+    "venue",
+    "event",
+    "sync_run",
+    "sync_run_source",
+    "raw_payload",
+    "mute_rule",
+    "edition",
+    "edition_item",
+  ]) {
     const row = db.query("SELECT strict FROM pragma_table_list WHERE name = ?").get(table) as { strict: number } | null;
     expect({ table, strict: row?.strict }).toEqual({ table, strict: 1 });
   }
@@ -138,24 +149,27 @@ test("step 1 gives a filled database the ticket columns and keeps its rows", () 
   db.close();
 });
 
-test("step 2 lets the views say they came from the picks and keeps the counts", () => {
+test.each([
+  ["step 2", "picks", 1],
+  ["step 5", "place", 4],
+])("%s lets the views say they came from the %s and keeps the counts", (_step, source, version) => {
   const db = openDb(":memory:");
   migrate(db);
   const now = db.query("SELECT sql FROM sqlite_master WHERE name = 'view_log'").get() as { sql: string };
-  // As version 1 left the file.
+  // As the version before the step left the file.
   db.exec("DROP TABLE view_log");
-  db.exec(now.sql.replace("'picks', ", ""));
+  db.exec(now.sql.replace(version === 1 ? "'picks', 'place', " : "'place', ", ""));
   db.exec("CREATE INDEX idx_view_log_target ON view_log(kind, target_id, day)");
   const add = (source: string) => db.exec(`INSERT INTO view_log VALUES ('2026-12-27', 'event', 'e1', 'code', '${source}', 'madhapur', 3)`);
   add("home");
-  expect(() => add("picks")).toThrow("CHECK");
-  db.exec("PRAGMA user_version = 1");
+  expect(() => add(source)).toThrow("CHECK");
+  db.exec(`PRAGMA user_version = ${version}`);
   migrate(db);
   expect(schemaVersion(db)).toBe(STEPS.length);
-  add("picks");
+  add(source);
   expect(db.query("SELECT source, viewer_area, n FROM view_log ORDER BY source").all()).toEqual([
     { source: "home", viewer_area: "madhapur", n: 3 },
-    { source: "picks", viewer_area: "madhapur", n: 3 },
+    { source, viewer_area: "madhapur", n: 3 },
   ]);
   expect(() => add("elsewhere")).toThrow("CHECK");
   expect(db.query("SELECT 1 AS found FROM sqlite_master WHERE name = 'idx_view_log_target'").get()).toEqual({ found: 1 });

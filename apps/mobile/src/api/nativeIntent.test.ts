@@ -70,6 +70,12 @@ describe("a show link opened before the app is open", () => {
     expect(takeLinkAfterOnboarding()).toBeNull();
   });
 
+  it("is held for a place too", () => {
+    build({});
+    redirectSystemPath({ path: "turnout://places/seed-lake-path", initial: true });
+    expect(takeLinkAfterOnboarding()).toBe("/places/seed-lake-path");
+  });
+
   it("is held for the picks too", () => {
     build({});
     redirectSystemPath({ path: "turnout://picks/weekend-2026-10-30", initial: true });

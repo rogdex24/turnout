@@ -46,6 +46,25 @@ function nearest(point: Point): { station: MetroStation; metres: number } | null
   return best;
 }
 
+/** The metro station near a point, in words. Null when none is near. `end`: no line runs on past it. */
+export interface NearStation {
+  title: string;
+  distance: string;
+  end: boolean;
+}
+
+const stationWords = ({ station, metres }: NonNullable<ReturnType<typeof nearest>>): NearStation => ({
+  title: `${station.name} metro, ${station.lines.join(" and ")} ${station.lines.length > 1 ? "Lines" : "Line"}`,
+  distance: `About ${distance(metres)} away in a straight line`,
+  end: station.end,
+});
+
+/** The same station and words for a page with no evening to get home from, such as a place. */
+export function nearestStation(point: Point): NearStation | null {
+  const near = nearest(point);
+  return near && stationWords(near);
+}
+
 export interface GettingHomeInput {
   /** The venue's exact point. Null when it has none, or only the middle of its area. */
   point: Point | null;
@@ -56,8 +75,7 @@ export interface GettingHomeInput {
 }
 
 export interface GettingHome {
-  /** The station near the venue. `end`: no line runs on past it. */
-  station: { title: string; distance: string; end: boolean } | null;
+  station: NearStation | null;
   /** The rest, a sentence or two each: about the trains, about when the event ends, or that a ride is needed. */
   lines: { about: "train" | "end" | "ride"; text: string }[];
 }
@@ -84,11 +102,7 @@ export function gettingHome({ point, startsAt, endsAt, now }: GettingHomeInput):
   const known = now - Date.parse(LAST_TRAIN.checkedOn) <= METRO_CHECK_DAYS * DAY_MS;
   if (point === null && !known) return null;
 
-  const station = near && {
-    title: `${near.station.name} metro, ${near.station.lines.join(" and ")} ${near.station.lines.length > 1 ? "Lines" : "Line"}`,
-    distance: `About ${distance(near.metres)} away in a straight line`,
-    end: near.station.end,
-  };
+  const station = near && stationWords(near);
   // Without a time we stand behind, only where the station is.
   if (station && !known) return { station, lines: [] };
 

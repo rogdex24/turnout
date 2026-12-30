@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { NOTICE_PARAGRAPHS, NOTICE_TEXT, NOTICE_VERSION } from "@turnout/contract/app/notice";
-import { openDb } from "../src/utils/openDb.js";
 import { siteResponse } from "../src/web/index.js";
 import { BASE, testApp } from "./appHelpers.js";
+import { memoryDb } from "./helpers.js";
 
 const GRIEVANCE = { name: "A. Officer", address: "1 Example Road", email: "grievance@example.com", phone: "+1 202 555 0100" };
 const page = async (options?: Parameters<typeof siteResponse>[3]) => {
-  const response = siteResponse(openDb(":memory:"), new Request("http://localhost/privacy"), () => new Date(), options);
+  const response = siteResponse(memoryDb(), new Request("http://localhost/privacy"), () => new Date(), options);
   return { response, html: await response.text() };
 };
 // The page escapes quotes and angle brackets, so compare against the text as a browser would show it.
@@ -30,9 +30,9 @@ describe("/privacy and the notice", () => {
   });
 
   test("a trailing slash works and the notice is only at the one path", async () => {
-    const response = siteResponse(openDb(":memory:"), new Request("http://localhost/privacy/"));
+    const response = siteResponse(memoryDb(), new Request("http://localhost/privacy/"));
     expect(response.status).toBe(200);
-    expect(siteResponse(openDb(":memory:"), new Request("http://localhost/privacy/extra")).status).toBe(404);
+    expect(siteResponse(memoryDb(), new Request("http://localhost/privacy/extra")).status).toBe(404);
   });
 
   test("the version is a date and the text names what is kept, who sees it, the helpers, going alone and the rights", () => {

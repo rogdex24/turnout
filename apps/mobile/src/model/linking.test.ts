@@ -1,4 +1,4 @@
-import { eventShareUrl, type LinkContext, normalizeLinkHost, picksShareUrl, resolveSystemPath } from "./linking";
+import { eventShareUrl, type LinkContext, normalizeLinkHost, picksShareUrl, placeShareUrl, resolveSystemPath } from "./linking";
 
 const ctx: LinkContext = { linkHost: "go.example.com", scheme: "turnout", devClient: false };
 const resolve = (input: string, over: Partial<LinkContext> = {}) => resolveSystemPath(input, { ...ctx, ...over });
@@ -252,5 +252,28 @@ describe("picks", () => {
     expect(picksShareUrl(slug, "go.example.com", "https://site.test/picks/x")).toBe(`https://go.example.com/picks/${slug}`);
     expect(picksShareUrl(slug, null, "https://site.test/picks/x")).toBe("https://site.test/picks/x");
     expect(picksShareUrl("../x", "go.example.com", "https://site.test/picks/x")).toBe("https://site.test/picks/x");
+  });
+});
+
+describe("places", () => {
+  const slug = "seed-lake-path";
+  it.each([
+    `https://go.example.com/places/${slug}`,
+    `https://go.example.com/places/${slug}/?from=chat`,
+    `turnout://places/${slug}`,
+    `/places/${slug}`,
+  ])("%s opens the place", (input) => expect(resolve(input)).toBe(`/places/${slug}`));
+
+  it.each([
+    "https://go.example.com/places",
+    "https://go.example.com/places/../settings",
+    "https://evil.example.com/places/a",
+    "/places/a/b",
+    "/places/A_b",
+  ])("%s opens Home", (input) => expect(resolve(input)).toBe("/"));
+
+  it("are shared by the link that opens the app, or the page the server named", () => {
+    expect(placeShareUrl(slug, "go.example.com", "https://site.test/places/x")).toBe(`https://go.example.com/places/${slug}`);
+    expect(placeShareUrl(slug, null, "https://site.test/places/x")).toBe("https://site.test/places/x");
   });
 });
