@@ -163,8 +163,10 @@ Files in `deploy/`:
   `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY`, `TURNOUT_DOMAIN` and the
   `LITESTREAM_S3_*` values from the environment and sends secrets over stdin, not on a command line.
 - `release.sh` runs on the host: installs dependencies, installs the units and configs from the
-  release, switches `current`, restarts, and checks `/api/app/v1/health`. A failed check switches
-  back to the previous release.
+  release, switches `current`, restarts staging, and checks its `/api/app/v1/health`. Only then it
+  restarts production and checks that. A failed check switches back to the previous release, but
+  never once production's database has been migrated, because the older build refuses to open it.
+  Then the way is a newer release (`docs/technical/runbook.md`, The host).
 - `prestart.sh` runs as root before each app start (`ExecStartPre=+`), so `litestream.env` stays
   unreadable to the app's user. It makes `/data/<env>` for the environment's user. For production it
   restores the database from the bucket when the file is missing and leaves `<db>.restored` next to

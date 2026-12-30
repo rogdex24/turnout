@@ -16,6 +16,7 @@ import {
   type EditionRow,
   editionById,
   editionPicks,
+  followMerges,
   saveEdition,
   setEditionState,
 } from "../catalog/edition.js";
@@ -128,14 +129,16 @@ export function createEditionAction(db: Database, body: unknown, now: Date) {
 
 /** Saves the whole edition. An event that is new in it must be one the public can see; one that was there stays, so a line can still be corrected. */
 export function saveEditionAction(db: Database, id: string, body: unknown, now: Date) {
-  const content = parseBody(saveBody, body);
+  const sent = parseBody(saveBody, body);
+  if (new Set(sent.items.map((item) => item.eventId)).size < sent.items.length) throw bad("an event is in it twice");
   return db
     .transaction(() => {
+      // A page that was open while two events were merged still sends the old id, or both.
+      const content = { ...sent, items: followMerges(db, sent.items) };
       const edition = needEdition(db, id);
       checkFacts(edition.kind, content);
       const most = EDITION_MAX_ITEMS[edition.kind];
       if (content.items.length > most) throw bad(`at most ${most} events`);
-      if (new Set(content.items.map((item) => item.eventId)).size < content.items.length) throw bad("an event is in it twice");
       if (edition.state === "published" && content.items.length < EDITION_MIN_ITEMS) {
         throw new HttpError(409, `a published edition keeps at least ${EDITION_MIN_ITEMS} events; unpublish it first`);
       }

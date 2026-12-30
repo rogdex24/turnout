@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
-import { LIVE_LISTING_SQL, MANUAL_SOURCE } from "../catalog/listability.js";
+import { LIVE_LISTING_SQL, MANUAL_SOURCE, mergedInto } from "../catalog/listability.js";
 import { findUsFreshSince } from "../catalog/organiser.js";
 import { readPlace, sameDoor } from "../catalog/place.js";
 import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
@@ -303,20 +303,19 @@ export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): E
   return meant.length === 1 ? meant[0]! : null; // length is 1
 }
 
-/** The event that dedupe merged this one into, or null. The app keeps an event's id for weeks, and the plans for it move there too. */
-export function mergedInto(db: Database, eventId: string): string | null {
-  const row = db.query("SELECT merged_into AS id FROM event WHERE id = ? AND state = 'delisted'").get(eventId) as {
-    id: string | null;
-  } | null;
-  return row?.id ?? null;
-}
-
 /** The event with this id or slug that the operator called off. For its own page only: it is in no list. */
 export function loadCalledOffEvent(db: Database, publicId: string): EventCard | null {
   const rows = db
     .prepare(`${selectEvents("gone_event")} WHERE state = 'cancelled' AND (id = ?1 OR slug = ?1)`)
     .all(publicId) as EventCard[];
   return rows.length === 1 ? rows[0]! : null; // length is 1
+}
+
+/** Where the page of an event that was merged into another has moved to, or null. Only to a page that is there, so it never leads on. */
+export function mergedPath(db: Database, publicId: string, now: NowFn): string | null {
+  const id = mergedInto(db, publicId);
+  if (id === null || !(loadEligibleEvent(db, id, now) ?? loadCalledOffEvent(db, id))) return null;
+  return `/e/${encodeURIComponent(id)}`;
 }
 
 /** When a site last printed the event, or null for one only the operator added. */

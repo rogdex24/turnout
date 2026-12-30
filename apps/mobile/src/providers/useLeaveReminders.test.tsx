@@ -155,6 +155,61 @@ it("cancels when the start moved, and keeps the old time so the page can say so"
   await waitFor(() => expect(held()[0]?.body).toContain("You said 8:15 PM, for the 9:00 PM start"));
 });
 
+const MINUTE = 60_000;
+/** What the server says from now on, and which of its answers the phone asks for first. */
+async function hears(app: TestApp, next: ReturnType<typeof event>, first: "page" | "saved" | "both") {
+  app.transport.set(DETAIL, json(200, next));
+  app.transport.set("GET /saves", json(200, { saves: [saved(next)] }));
+  const queryKey = first === "saved" ? queryKeys.saves() : queryKeys.eventDetails();
+  await act(() => app.queryClient.invalidateQueries({ queryKey }));
+  if (first === "both") await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.saves() }));
+  await settle();
+}
+
+it.each(["page", "saved", "both"] as const)("keeps the time over a small move and says the new start, heard from: %s", async (first) => {
+  const { native, held } = phone();
+  const app = await start(native);
+  await waitFor(() => expect(held()).toHaveLength(1));
+  await hears(app, event(starts(START + 10 * MINUTE)), first);
+  expect(held()).toMatchObject([{ eventId: ID, at: AT }]);
+  expect(held()[0]?.body).toContain("You said 7:15 PM, for the 8:10 PM start");
+  // Ten minutes more are twenty from the start they agreed to, which the server tells them too.
+  await hears(app, event(starts(START + 20 * MINUTE)), first);
+  expect(held()).toEqual([]);
+  expect(readLeaveTimes(leaveTimesText(app.prefs))).toEqual({ [ID]: { start: START, at: AT } });
+});
+
+it.each(["page", "saved"] as const)(
+  "keeps the reminder as it is when the clock time goes and the day stays, heard from: %s",
+  async (first) => {
+    const { native, held } = phone();
+    const app = await start(native);
+    await waitFor(() => expect(held()).toHaveLength(1));
+    const before = held();
+    const day = local(START).slice(0, 10);
+    const lost = event({ is_all_day: true, starts_at: null, starts_at_local: day });
+    // Saved has such a day as its midnight.
+    const midnight = new Date(`${day}T00:00:00+05:30`).toISOString();
+    app.transport.set(DETAIL, json(200, lost));
+    app.transport.set("GET /saves", json(200, { saves: [{ ...saved(), startsAt: midnight, isAllDay: true }] }));
+    await act(() => app.queryClient.invalidateQueries({ queryKey: first === "page" ? queryKeys.eventDetails() : queryKeys.saves() }));
+    await settle();
+    expect(held()).toEqual(before);
+    expect(native.cancel).not.toHaveBeenCalled();
+  },
+);
+
+it("reads the event's page again when Saved says first that the start moved, once", async () => {
+  const { native, held } = phone();
+  const app = await start(native);
+  await waitFor(() => expect(held()).toHaveLength(1));
+  const before = app.transport.callsTo(DETAIL).length;
+  await hears(app, event(starts(START + HOUR)), "saved");
+  expect(app.transport.callsTo(DETAIL)).toHaveLength(before + 1);
+  expect(app.queryClient.getQueryData(queryKeys.eventDetail(ID))).toMatchObject(starts(START + HOUR));
+  expect(held()).toEqual([]);
+});
+
 it("keeps the reminder when the event gains an end days later and its start stays", async () => {
   const { native, held } = phone();
   const app = await start(native);

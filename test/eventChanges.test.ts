@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { savedEventsResponseSchema } from "@turnout/contract/app/activity";
 import { NOTICE_PUSH_TEXT, pushPayloadSchema } from "@turnout/contract/app/notices";
+import { sameStart } from "@turnout/contract/eventStart";
 import { runTickerPass } from "../src/app-api/index.js";
 import { sameDoor, samePlace } from "../src/catalog/place.js";
 import { putEvent } from "../src/ingestion/putEvent.js";
@@ -9,7 +10,6 @@ import { queueEventReminders, setBookingAnswer, setEventSaved } from "../src/soc
 import { eraseMember } from "../src/social/deletion.js";
 import { countPlanners, memberEventChanges, queueEventChanges } from "../src/social/eventChanges.js";
 import { clearGoingAlone, setGoingAlone } from "../src/social/goingAlone.js";
-import { sameStart } from "../src/social/model/eventChange.js";
 import { DEFAULT_TUNABLES } from "../src/social/model/tunables.js";
 import { callOffEvent, undoCallOff } from "../src/social/operator.js";
 import { queueReviewRequests } from "../src/social/reviews.js";
@@ -80,17 +80,16 @@ function venue(db: Database, id: string, name: string, point: [number, number] |
 }
 
 describe("what counts as a change", () => {
-  const t = DEFAULT_TUNABLES;
-  const timed = (startsAt: string) => ({ startsAt, timeKind: "timed" as const });
-  const only = (date: string) => ({ startsAt: day(date), timeKind: "date-only" as const });
+  const timed = (startsAt: string) => ({ startsAt, isAllDay: false });
+  const only = (date: string) => ({ startsAt: day(date), isAllDay: true });
 
   test("a start", () => {
-    expect(sameStart(timed(SAT_8PM), timed("2026-12-12T14:44:00.000Z"), t)).toBe(true);
-    expect(sameStart(timed(SAT_8PM), timed("2026-12-12T14:45:00.000Z"), t)).toBe(false);
-    expect(sameStart(only("2026-12-12"), timed(SAT_8PM), t)).toBe(true);
-    expect(sameStart(timed(SAT_8PM), only("2026-12-12"), t)).toBe(true);
-    expect(sameStart(only("2026-12-12"), timed(SUN_7PM), t)).toBe(false);
-    expect(sameStart(only("2026-12-12"), only("2026-12-13"), t)).toBe(false);
+    expect(sameStart(timed(SAT_8PM), timed("2026-12-12T14:44:00.000Z"))).toBe(true);
+    expect(sameStart(timed(SAT_8PM), timed("2026-12-12T14:45:00.000Z"))).toBe(false);
+    expect(sameStart(only("2026-12-12"), timed(SAT_8PM))).toBe(true);
+    expect(sameStart(timed(SAT_8PM), only("2026-12-12"))).toBe(true);
+    expect(sameStart(only("2026-12-12"), timed(SUN_7PM))).toBe(false);
+    expect(sameStart(only("2026-12-12"), only("2026-12-13"))).toBe(false);
   });
 
   test("a place", () => {
@@ -350,6 +349,83 @@ describe("the ticker's pass", () => {
     expect(w.tick(40)).toBe(0);
     w.set({ state: "active" });
     expect(w.tick(40)).toBe(0);
+  });
+});
+
+describe("the reminder and a change", () => {
+  const kinds = (w: ReturnType<typeof world>) =>
+    (w.db.query("SELECT kind FROM notice WHERE member_id = ? ORDER BY id").all(w.me) as { kind: string }[]).map((n) => n.kind);
+  /** The ticker's two passes, every 30 seconds. */
+  const run = (w: ReturnType<typeof world>, minutes: number, each: (minute: number) => void = () => {}) => {
+    for (let at = 0; at < minutes * 2; at++) {
+      w.jump(30_000);
+      if (at % 2 === 0) each(at / 2);
+      queueEventChanges(w.db, w.clock());
+      queueEventReminders(w.db, w.clock());
+    }
+  };
+  const hoursOut = (w: ReturnType<typeof world>, hours: number) => new Date(w.clock().getTime() + hours * HOUR).toISOString();
+
+  test("an event that moves into the next 24 hours sends one notice, the change", () => {
+    for (const hours of [20, 1]) {
+      const w = world();
+      w.save();
+      w.set({ starts_at: hoursOut(w, hours) });
+      run(w, 50);
+      expect(kinds(w)).toEqual(["event_changed"]);
+    }
+  });
+
+  test("one that moves and stays days away sends the change, and its reminder the day before", () => {
+    const w = world();
+    w.save();
+    w.set({ starts_at: SUN_7PM });
+    run(w, 10);
+    w.jump(Date.parse(SUN_7PM) - w.clock().getTime() - 23 * HOUR);
+    run(w, 10);
+    expect(kinds(w)).toEqual(["event_changed", "event_reminder"]);
+  });
+
+  test("a small move, which is never told, does not hold the reminder", () => {
+    const w = world();
+    w.save();
+    w.jump(Date.parse(SAT_8PM) - w.clock().getTime() - 24 * HOUR - 5 * MINUTE);
+    w.set({ starts_at: "2026-12-12T14:20:00.000Z" });
+    run(w, 1);
+    expect(kinds(w)).toEqual(["event_reminder"]);
+  });
+
+  test("a change taken back before it was told lets the reminder go", () => {
+    const w = world();
+    w.save();
+    w.jump(Date.parse(SAT_8PM) - w.clock().getTime() - 25 * HOUR);
+    w.set({ starts_at: hoursOut(w, 20) });
+    run(w, 2);
+    expect(kinds(w)).toEqual([]);
+    w.set({ starts_at: SAT_8PM });
+    run(w, 65);
+    expect(kinds(w)).toEqual(["event_reminder"]);
+  });
+
+  test("an event whose start never settles still gets its reminder before it starts", () => {
+    const w = world();
+    w.save();
+    const [one, two] = [hoursOut(w, 3), hoursOut(w, 4)];
+    w.set({ starts_at: one });
+    run(w, 170, (minute) => {
+      if (minute % 2 === 0) w.set({ starts_at: minute % 4 === 0 ? two : one });
+    });
+    expect(kinds(w)).toEqual(["event_reminder"]);
+  });
+
+  test("a member who plans while the change settles is not told and not reminded twice", () => {
+    const w = world();
+    w.save();
+    w.set({ starts_at: hoursOut(w, 20) });
+    const late = seedMember(w.db, w.clock());
+    w.save(late);
+    run(w, 10);
+    expect(w.db.query("SELECT COUNT(*) AS n FROM notice WHERE member_id = ?").get(late)).toEqual({ n: 0 });
   });
 });
 

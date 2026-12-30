@@ -46,8 +46,8 @@ import { Press } from "@/ui/primitives/press";
 import { SafeAreaView } from "@/ui/primitives/SafeAreaView";
 import { Text } from "@/ui/primitives/Text";
 import { Hero, Marquee, PageLight, TopBar, usePageScroll } from "./EventHero";
-import { EventPageContext, Section } from "./page";
-import { BookDock, DOCK, TicketStub } from "./TicketStub";
+import { EventPageContext, Section, usePlace } from "./page";
+import { BookDock, DOCK, dockFoot, TicketStub } from "./TicketStub";
 import { ZoomInto } from "./ZoomLink";
 
 type EventPending = { status: "loading" } | { status: "error"; kind: NonNullable<ErrorStateProps["kind"]>; retrying?: boolean };
@@ -82,6 +82,8 @@ export interface EventViewProps {
   checked?: string | null;
   /** "Did you book?", above the Book button in the ticket stub. Owned by the screen, like the review action. */
   bookingAnswer?: ReactNode;
+  /** They told us they booked, or that is still being read: a Book further down the page is not docked. */
+  booked?: boolean;
   /** "I'm coming" and the way to the host, in Book's place for an event with no booking page. Owned by the screen. */
   rsvpAction?: ReactNode;
   /** "When will you leave?", right under the ticket stub, for someone with a plan to go. Owned by the screen, which has the clock. */
@@ -271,13 +273,28 @@ function EventPage({
 
   const bookUrl =
     detail.status === "ready" && !calledOff && !props.started && !props.rsvpAction ? safeWebUrl(detail.event.ticket_url) : null;
+  const book = useRef<ComponentRef<typeof View>>(null);
   const bookFoot = useSharedValue<number | null>(null);
+  /** The height of the page's window, null until it is laid out. */
+  const tall = useSharedValue<number | null>(null);
+  // Also when the top of the page changes its height: a line that comes in above Book moves it and lays nothing of it out again.
+  const measureBook = usePlace(book, (_top, foot) => bookFoot.set(foot), content);
   const [docked, setDocked] = useState(false);
   const covered = insets.top + 60;
+  const { booked = false } = props;
+  const free = dockFoot(insets.bottom);
   useAnimatedReaction(
-    () => scroll.get() + covered > (bookFoot.get() ?? Number.POSITIVE_INFINITY),
+    () => {
+      const foot = bookFoot.get();
+      const height = tall.get();
+      if (foot === null) return false;
+      // Coming up from below, Book passes behind the docked one, and that one goes when Book stands where it stood. A page pulled down
+      // past its top does not count as one that Book has left.
+      return scroll.get() + covered > foot || (!booked && height !== null && foot > Math.max(0, scroll.get()) + height - free);
+    },
     (now, before) => {
-      if (before !== null && now !== before) scheduleOnRN(setDocked, now);
+      // The first look can come after Book is measured.
+      if (now !== (before ?? false)) scheduleOnRN(setDocked, now);
     },
   );
 
@@ -306,11 +323,12 @@ function EventPage({
         />
         <Animated.ScrollView
           onScroll={onScroll}
+          onLayout={({ nativeEvent }) => tall.set(nativeEvent.layout.height)}
           scrollEventThrottle={16}
           maintainVisibleContentPosition={{ minIndexForVisible: held }}
           testID="event-scroll"
         >
-          <View ref={content} collapsable={false} onTouchStartCapture={() => setHeld(0)} testID="event-top">
+          <View ref={content} collapsable={false} onLayout={measureBook} onTouchStartCapture={() => setHeld(0)} testID="event-top">
             <Top>
               <ZoomInto>
                 <Hero poster={{ title: event.title, category: event.category, imageUrl: event.image_url }} scroll={scroll} />
@@ -331,7 +349,8 @@ function EventPage({
                     <TicketStub
                       event={detail.event}
                       clock={clock}
-                      bookFoot={bookFoot}
+                      book={book}
+                      onBookLayout={measureBook}
                       saved={props.saved}
                       started={props.started}
                       bookingAnswer={props.bookingAnswer}

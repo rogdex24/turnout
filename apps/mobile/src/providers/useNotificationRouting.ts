@@ -49,10 +49,11 @@ export function useNotificationRouting(native: PushNative): void {
       const read = (queryKey: QueryKey) => void queryClient.invalidateQueries({ queryKey });
       if (push?.kind === "host_reply" && push.eventId) read(queryKeys.reviews(push.eventId));
       if (push?.kind === "event_changed" || push?.kind === "event_called_off") {
-        // The page may be held under a slug, so every detail counts as old.
-        read(queryKeys.eventDetails());
+        // The page may be held under a slug, and any list may have the event, so all of them count as old.
+        read(queryKeys.events());
         read(queryKeys.saves());
-        read(queryKeys.eventsHome());
+        read(queryKeys.editions());
+        read(queryKeys.placePages());
       }
     };
     native.setForegroundHandler(async (data) => {

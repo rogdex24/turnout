@@ -211,6 +211,26 @@ describe("an event that dedupe merges into another", () => {
     expect((await get(db, `/api/events/${id}`)).status).toBe(404);
   });
 
+  test("leads from its old page and calendar file to the other one, called off or not, with the query it was opened with", async () => {
+    const { db, survivor, id } = await merged();
+    const at = (path: string) => [get(db, path).status, get(db, path).headers.get("location")];
+    const moved = () => {
+      expect(at(`/e/${id}`)).toEqual([302, `/e/${survivor}`]);
+      expect(at(`/e/${id}/?ref=a%20b&to=//evil.example`)).toEqual([302, `/e/${survivor}?ref=a%20b&to=//evil.example`]);
+      expect(at(`/e/${id}.ics?x=1`)).toEqual([302, `/e/${survivor}.ics?x=1`]);
+      expect(get(db, `/e/${survivor}`).status).toBe(200);
+    };
+    moved();
+    expect(get(db, `/e/${survivor}.ics`).status).toBe(200);
+    db.query("UPDATE event SET state = 'cancelled' WHERE id = ?").run(survivor);
+    moved();
+    // Nowhere to go: the other one is not public either.
+    db.query("UPDATE event SET state = 'delisted' WHERE id = ?").run(survivor);
+    expect(at(`/e/${id}`)).toEqual([404, null]);
+    db.query("UPDATE event SET merged_into = ? WHERE id = ?").run(id, survivor);
+    expect(at(`/e/${id}`)).toEqual([404, null]);
+  });
+
   test("a member with a plan for both keeps one, and one merged into a called-off event is told that", async () => {
     const both = await merged((db, survivor, member) => {
       expect(setEventSaved(db, member, survivor, true, later(0.6))).toBe(true);

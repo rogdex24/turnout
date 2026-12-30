@@ -64,7 +64,7 @@ export const activityRoutes: Route[] = [
       return ok({
         saves: listSavedEvents(app.db, id, now),
         gone: listGoneSaves(app.db, id, now),
-        changes: memberEventChanges(app.db, id, now, app.config.tunables),
+        changes: memberEventChanges(app.db, id, now),
       } satisfies SavedEventsResponse);
     },
   },

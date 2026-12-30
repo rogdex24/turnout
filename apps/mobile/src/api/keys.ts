@@ -20,6 +20,8 @@ export const queryKeys = {
   /** By the id or the slug the page was opened with. */
   eventDetail: (eventId: string) => ["events", "detail", eventId] as const,
   eventDetails: () => ["events", "detail"] as const,
+  /** Every page and list of events. */
+  events: () => ["events"] as const,
   /** The signed-in member's saved events (GET /saves) and follows (GET /follows). */
   saves: () => ["saves"] as const,
   follows: () => ["follows"] as const,
@@ -30,9 +32,11 @@ export const queryKeys = {
   /** GET /api/editions/current for Home, and one edition by its slug. */
   editionsCurrent: () => ["editions", "current"] as const,
   edition: (slug: string) => ["editions", "one", slug] as const,
+  editions: () => ["editions"] as const,
   /** GET /api/places, and one place by its slug. */
   places: () => ["places", "list"] as const,
   place: (slug: string) => ["places", "one", slug] as const,
+  placePages: () => ["places", "one"] as const,
   /** GET /events/:id/reviews, the first page. */
   reviews: (eventId: string) => ["reviews", eventId] as const,
   reels: () => ["reels"] as const,
@@ -58,7 +62,9 @@ export const STALE_TIMES: readonly { prefix: QueryKey; staleTime: number }[] = [
   { prefix: ["follows"], staleTime: 5 * MINUTE },
   { prefix: ["organiser"], staleTime: 5 * MINUTE },
   { prefix: ["editions"], staleTime: 5 * MINUTE },
-  { prefix: ["places"], staleTime: HOUR },
+  { prefix: ["places", "list"], staleTime: HOUR },
+  // It lists the events near the place.
+  { prefix: ["places", "one"], staleTime: 5 * MINUTE },
   { prefix: ["reviews"], staleTime: MINUTE },
   { prefix: ["reels"], staleTime: 5 * MINUTE },
   { prefix: ["goingAlone"], staleTime: 5 * MINUTE },

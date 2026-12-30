@@ -13,12 +13,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { ArrivalContext } from "@/ui/LitBadge";
 
+type ViewRef = RefObject<ComponentRef<typeof View> | null>;
+
 interface EventPageLight {
   scroll: SharedValue<number>;
   /** The scroll has come to the end of the page. */
   ended: SharedValue<boolean>;
   /** What scrolls, or the part of it these sections stand in. Their places are measured from its top. */
-  content: RefObject<ComponentRef<typeof View> | null>;
+  content: ViewRef;
   /** Where that part begins in what scrolls, null until it is laid out. Left out where `content` is the whole of it. */
   origin?: SharedValue<number | null>;
   /** Sends a ripple of the light over the whole page, from where the finger last touched it. */
@@ -42,10 +44,12 @@ export function Section(props: SectionProps) {
 
 /**
  * An `onLayout` that tells where a view stands on the page: its top and its foot, from the top of what scrolls. `measureLayout` and not
- * `measureInWindow`: that one counts the transform a section waits in, which puts it 70 dp too low.
+ * `measureInWindow`: that one counts the transform a section waits in, which puts it 70 dp too low. The page itself, which
+ * stands outside the context, hands in what scrolls.
  */
-export function usePlace(view: RefObject<ComponentRef<typeof View> | null>, on: (top: number, foot: number) => void): () => void {
-  const content = use(EventPageContext)?.content;
+export function usePlace(view: ViewRef, on: (top: number, foot: number) => void, scrolls?: ViewRef): () => void {
+  const page = use(EventPageContext);
+  const content = scrolls ?? page?.content;
   return () => {
     if (content?.current) view.current?.measureLayout(content.current, (_x, top, _width, height) => on(top, top + height));
   };

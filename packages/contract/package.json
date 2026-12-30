@@ -30,6 +30,7 @@
     "./category": "./category.ts",
     "./editions": "./editions.ts",
     "./events": "./events.ts",
+    "./eventStart": "./eventStart.ts",
     "./geo": "./geo.ts",
     "./gettingHome": "./gettingHome.ts",
     "./holidays": "./holidays.ts",

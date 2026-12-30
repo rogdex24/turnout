@@ -94,6 +94,14 @@ export const DayOfLineOnly: Story = {
     { today: true },
   ),
 };
+/** Everything that can stand above the ticket does, so Book starts under the first screen and its copy is docked from the start. */
+export const BookFurtherDown: Story = {
+  render: ready(eventDetailFixture({ newcomer: EVENING, tickets: TICKETS_BY_WHO, price_min: 3499, price_max: null }), {
+    today: true,
+    holiday: holiday.during("Sankranti", false),
+    bookingAnswer: <BookingAnswerView state="ask" onAnswer={noop} />,
+  }),
+};
 export const LongTitle: Story = {
   render: ready(eventDetailFixture({ title: "An Evening of Ghazals and Stories from the Old City of Hyderabad", category: "theatre" })),
 };

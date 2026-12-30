@@ -177,6 +177,36 @@ it("says that the start changed, and asks again from the new start", async () =>
   expect(value()).toBe("8:15 PM");
 });
 
+it("keeps the time over a small move, and when the clock time goes, where it can still be removed", async () => {
+  const app = await open("saved", { stored: { start: START, at: at("2026-10-30T19:15") } });
+  await screen.findByText("You leave at 7:15 PM");
+  await app.update(eventDetailFixture(starts("2026-10-30T20:10:00+05:30")));
+  await settle();
+  expect(screen.getByText("You leave at 7:15 PM")).toBeOnTheScreen();
+  await app.update(eventDetailFixture({ is_all_day: true, starts_at: null, starts_at_local: "2026-10-30" }));
+  await settle();
+  expect(screen.getByText("You leave at 7:15 PM")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText(copy.removeLabel));
+  await waitFor(() => expect(screen.queryByTestId("leave-time")).toBeNull());
+  expect(app.leave()).toBeUndefined();
+});
+
+it("offers no change when a small move leaves no other time to choose, also while one is being chosen", async () => {
+  now.mockReturnValue(at("2026-10-30T18:29"));
+  const app = await open("saved", {
+    event: eventDetailFixture(starts("2026-10-30T19:00:00+05:30")),
+    stored: { start: at("2026-10-30T19:00"), at: at("2026-10-30T18:45") },
+  });
+  await fireEvent.press(await screen.findByLabelText(copy.changeLabel));
+  expect(await screen.findByText(copy.question)).toBeOnTheScreen();
+  now.mockReturnValue(at("2026-10-30T18:32"));
+  await app.update(eventDetailFixture(starts("2026-10-30T18:50:00+05:30")));
+  expect(await screen.findByText("You leave at 6:45 PM", undefined, { timeout: 6_000 })).toBeOnTheScreen();
+  expect(screen.queryByLabelText(copy.changeLabel)).toBeNull();
+  await fireEvent.press(screen.getByLabelText(copy.removeLabel));
+  await waitFor(() => expect(app.leave()).toBeUndefined());
+}, 10_000);
+
 it("keeps a time that is set when the event turns out to go on for days, until it is removed", async () => {
   const app = await open("saved", { stored: { start: START, at: at("2026-10-30T19:15") } });
   await screen.findByText("You leave at 7:15 PM");

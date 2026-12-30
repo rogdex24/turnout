@@ -61,8 +61,17 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
 
 - Logs: `journalctl -u turnout@production -f` (or `turnout@staging`, `turnout-admin`, `turnout-sync`, `litestream`, `caddy`).
 - Admin: `ssh -L 3001:127.0.0.1:3001 <user>@<host>`, then open `http://localhost:3001`.
-- Roll back: `sudo ln -sfn /srv/turnout/releases/<older sha> /srv/turnout/current && sudo systemctl restart turnout@production turnout-admin`.
-  The five newest releases are kept.
+- Roll back: only to a release that knows the same schema steps. A release with a new numbered step migrates the database when it starts,
+  and an older build refuses to open a newer database, so switching back would take production down. After such a release the fix is to
+  roll forward: correct the fault, or revert the commit but keep its step in `STEPS`, and deploy that. To check, compare what
+  `sudo -u turnout-production DB=/data/production/production.db bun -e 'const { Database } = require("bun:sqlite"); console.log(new Database(process.env.DB, { readonly: true }).query("PRAGMA user_version").get())'`
+  prints with the number of steps in the older release's `src/migrate.ts`. When they are the same:
+  `sudo ln -sfn /srv/turnout/releases/<older sha> /srv/turnout/current && sudo systemctl restart turnout@staging turnout@production turnout-admin`.
+  Staging opens its own database with the same code, so the same check holds for `/data/staging/staging.db`. The five newest releases are kept.
+- A release that fails: `release.sh` restarts staging first and leaves production running until staging answers. It switches back by
+  itself only while the databases are as they were. "NOT switching back" means that production's is already migrated: roll forward.
+  "Staging is stopped" means that only staging's is, by this release or by a failed one before it: production runs the older release, and
+  staging comes back with the next good one. It is also what happens when staging was down for another reason before the release.
 - Backups: `sudo litestream ltx -config /etc/litestream.yml /data/production/production.db` lists what the bucket holds.
   To restore, follow the recovery drill in `docs/technical/deploy.md`: a restore signs every member out and sends
   back what points at a lost file.

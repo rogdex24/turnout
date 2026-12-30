@@ -199,7 +199,10 @@ export function LeaveTimeView({
 }: LeaveTimeViewProps) {
   const [changing, setChanging] = useState(false);
   const set = card?.kind === "set" ? card : null;
-  const state = !card ? "none" : set && !changing ? "set" : "ask";
+  // A small move to an earlier start can leave a set time later than any that is offered: then it can only be removed.
+  const changeable = leaveRange(start, now) !== null;
+  const shown = changing && changeable ? null : set;
+  const state = !card ? "none" : shown ? "set" : "ask";
   const fresh = useTurned(state, "ask") && state === "set";
   return (
     <Swap on={state === "none"} testID="leave-time">
@@ -207,12 +210,12 @@ export function LeaveTimeView({
         <Section>
           <LitCard on={state === "set"} className="p-4">
             <Swap on={`${state}${start}`} className={state === "set" ? "gap-1" : "gap-3.5"}>
-              {set && !changing ? (
+              {shown ? (
                 <>
                   <View className="flex-row items-center gap-3">
                     <LitBadge icon={DoorOpen} fresh={fresh} />
                     <Text variant="title" tabular className="flex-1" accessibilityLiveRegion={fresh ? "polite" : "none"}>
-                      {copy.set(leaveWords(set.at, start))}
+                      {copy.set(leaveWords(shown.at, start))}
                     </Text>
                   </View>
                   {silent ? (
@@ -228,12 +231,14 @@ export function LeaveTimeView({
                     </Text>
                   ) : null}
                   <View className="flex-row flex-wrap gap-x-5">
-                    <Quiet
-                      title={copy.change}
-                      accessibilityLabel={copy.changeLabel}
-                      onPress={() => setChanging(true)}
-                      testID="leave-change"
-                    />
+                    {changeable ? (
+                      <Quiet
+                        title={copy.change}
+                        accessibilityLabel={copy.changeLabel}
+                        onPress={() => setChanging(true)}
+                        testID="leave-change"
+                      />
+                    ) : null}
                     <Quiet title={copy.remove} accessibilityLabel={copy.removeLabel} onPress={onRemove} testID="leave-remove" />
                     <Quiet title={copy.calendar} onPress={onCalendar} testID="leave-calendar" />
                   </View>

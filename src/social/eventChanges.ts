@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
 import type { EventChange, EventTime } from "@turnout/contract/app/activity";
+import { sameStart } from "@turnout/contract/eventStart";
 import { areaLabel } from "../catalog/area.js";
 import { type Place, readPlace, samePlace } from "../catalog/place.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
-import { aheadUntil, type Start, sameStart } from "./model/eventChange.js";
+import { aheadUntil, type Start } from "./model/eventChange.js";
 import { eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
@@ -91,6 +92,21 @@ interface ToldRow {
   calledOff: number;
 }
 
+/**
+ * Whether members are about to hear that this event changed, so its reminder waits. Not when they would hear of it only shortly before
+ * the start, as with a source that keeps flipping between two values: then the reminder goes out without it.
+ */
+export function changeComing(db: Database, eventId: string, startsAt: string, t: Tunables): boolean {
+  const row = db
+    .query("SELECT pending_since AS since, sent_at AS sentAt FROM event_told WHERE event_id = ? AND pending IS NOT NULL")
+    .get(eventId) as { since: string; sentAt: string | null } | null;
+  if (row === null) return false;
+  const { settleMinutes, againMinutes, reminderByMinutes } = t.eventChange;
+  const settled = Date.parse(row.since) + settleMinutes * 60_000;
+  const again = row.sentAt === null ? 0 : Date.parse(row.sentAt) + againMinutes * 60_000;
+  return Math.max(settled, again) < Date.parse(startsAt) - reminderByMinutes * 60_000;
+}
+
 /** What an `event_changed` notice keeps. What the event says now is read from the event, so the two never disagree. */
 interface ChangeDetail {
   time: EventTime | null;
@@ -174,7 +190,7 @@ function check(db: Database, row: ToldRow, now: Date, at: string, t: Tunables): 
   if (!off && row.listed === 0) return 0;
 
   const backOn = !off && row.toldOff === 1;
-  const moved = !off && !sameStart(told, next, t);
+  const moved = !off && !sameStart(asTime(told), asTime(next));
   const elsewhere = !off && row.toldVenueId !== row.venueId && !samePlace(readPlace(db, row.toldVenueId), readPlace(db, row.venueId));
   if (off ? row.toldOff === 1 : !backOn && !moved && !elsewhere) {
     // Nothing to tell. A time that came to a day, and a new row or spelling of the same place, are what counts from now on. A small move
@@ -211,8 +227,12 @@ function check(db: Database, row: ToldRow, now: Date, at: string, t: Tunables): 
         place: elsewhere && row.toldName !== null ? { id: row.toldVenueId, name: row.toldName } : null,
         backOn,
       };
+  // A change told inside the reminder's window stands for the reminder: the page it opens says when the event is.
+  const reminds = !off && Date.parse(row.startsAt) <= now.getTime() + t.eventReminderHours * 3_600_000;
+  const reminded = db.query("UPDATE event_save SET reminded_at = ? WHERE member_id = ? AND event_id IN (?, ?) AND reminded_at IS NULL");
   let written = 0;
   for (const memberId of planners(db, row.toldId, since)) {
+    if (reminds) reminded.run(at, memberId, row.toldId, row.eventId);
     const id = addNotice(
       db,
       {
@@ -266,12 +286,7 @@ function placeNames(was: Place & { name: string }, now: Place & { name: string }
  * says now: the first start and place they had, so two moves read as one, and a move that was taken back reads as none.
  * shortcut: a notice goes after `noticeRetentionDays`, and the line with it; keep the change elsewhere if events move months ahead.
  */
-export function memberEventChanges(
-  db: Database,
-  memberId: string,
-  now: Date,
-  t: Pick<Tunables, "eventChange"> = DEFAULT_TUNABLES,
-): EventChange[] {
+export function memberEventChanges(db: Database, memberId: string, now: Date): EventChange[] {
   const rows = db
     .query(
       `SELECT n.event_id AS eventId, n.detail, e.starts_at AS startsAt, e.time_kind AS timeKind, e.venue_id AS venueId, e.venue_name AS venueName
@@ -290,7 +305,7 @@ export function memberEventChanges(
     const wasAt = details.find((detail) => detail.place !== null)?.place ?? null;
     const from = wasAt && { ...readPlace(db, wasAt.id), name: wasAt.name };
     const to = event.venueName === null ? null : { ...readPlace(db, event.venueId), name: event.venueName };
-    const moved = was !== null && !sameStart({ startsAt: was.startsAt, timeKind: was.isAllDay ? "date-only" : "timed" }, event, t);
+    const moved = was !== null && !sameStart(was, asTime(event));
     const change: EventChange = {
       eventId,
       time: moved ? { was, now: asTime(event) } : null,

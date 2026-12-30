@@ -5,7 +5,7 @@ import { hostApp } from "@turnout/contract/hostLink";
 import { useEffect, useEffectEvent, useState } from "react";
 import { telemetry } from "@/analytics";
 import { changeOf, isSaved, recordClick, savedFromEvent, useSaveEvent, useSaves } from "@/api/activity";
-import { askBooked } from "@/api/booking";
+import { askBooked, bookingQuery } from "@/api/booking";
 import { openInApp, openMap } from "@/api/browser";
 import { useEventCopy } from "@/api/eventCopy";
 import { eventDetailQuery } from "@/api/events";
@@ -101,6 +101,10 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
     return openInApp(url);
   };
   const chat = hostApp(event?.ticket_url);
+  const booking = useQuery({
+    ...bookingQuery(api, id ?? ""),
+    enabled: session.status === "signed_in" && id !== null && chat === null && !calledOff && !started,
+  });
   const holiday = event ? breakOn(event.starts_at_local.slice(0, 10), now) : null;
 
   return (
@@ -123,6 +127,7 @@ export function EventScreen({ eventId, from, changed = false, open = true, onBac
       holiday={holiday && holidayCopy.during(holiday.name, chat !== null || Boolean(event?.organiser?.instagram))}
       checked={event?.checked_at && !started ? copy.checked(daysSince(event.checked_at, now)) : null}
       bookingAnswer={memberId === null ? null : <BookingAnswer eventId={memberId} />}
+      booked={session.status === "loading" || booking.isLoading || booking.data?.state === "booked"}
       rsvpAction={
         event && chat ? (
           <RsvpAction

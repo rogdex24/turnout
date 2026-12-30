@@ -149,6 +149,52 @@ describe("the public editions", () => {
     }
   });
 
+  test("a pick that was merged into another event is that one, once, with its line and place, and the admin agrees", async () => {
+    const db = filled();
+    const id = await published(db, ["fri", "sat1", "sat2", "sun"]);
+    const merge = (from: string, into: string) =>
+      db.query("UPDATE event SET state = 'delisted', merged_into = ? WHERE id = ?").run(into, from);
+    const shown = async () => {
+      const { editions } = (await (await send(db, "GET", "/api/editions")).json()) as {
+        editions: { items: { eventId: string; line: string; leftOut: string | null }[] }[];
+      };
+      const admin = editions[0]?.items ?? [];
+      const seen = (await current(db))[0]?.items.map(({ event, line }) => [event.id, line]);
+      expect(admin.filter((item) => item.leftOut === null).map((item) => [item.eventId, item.line])).toEqual(seen ?? []);
+      return { seen, leftOut: admin.filter((item) => item.leftOut !== null).map((item) => [item.eventId, item.leftOut]) };
+    };
+    merge("sat1", "sat3");
+    const rest = [
+      ["fri", "Why fri suits one"],
+      ["sat3", "Why sat1 suits one"],
+      ["sat2", "Why sat2 suits one"],
+    ];
+    expect((await shown()).seen).toEqual([...rest, ["sun", "Why sun suits one"]]);
+    // A page that was open since before still saves by the old id.
+    expect((await send(db, "PUT", `/api/editions/${id}`, content(["fri", "sat1", "sat2", "sun"]))).status).toBe(200);
+    // The other one was picked too: it keeps its own line and place.
+    merge("fri", "sun");
+    expect((await shown()).seen).toEqual([...rest.slice(1), ["sun", "Why sun suits one"]]);
+    // A page that was open since before sends both, and the save follows the same rule. An id sent twice is still refused.
+    const put = async (ids: string[]) => (await send(db, "PUT", `/api/editions/${id}`, content(ids))).status;
+    expect(await put(["fri", "fri", "sat1", "sat2"])).toBe(400);
+    expect(await put(["fri", "sat1", "sat2", "sun"])).toBe(200);
+    expect((await shown()).seen).toEqual([
+      ["sat3", "Why sat1 suits one"],
+      ["sat2", "Why sat2 suits one"],
+      ["sun", "Why sun suits one"],
+    ]);
+    // The other one is outside the edition's days.
+    merge("sat2", "next");
+    expect(await shown()).toEqual({
+      seen: [
+        ["sat3", "Why sat1 suits one"],
+        ["sun", "Why sun suits one"],
+      ],
+      leftOut: [["next", "outside the dates"]],
+    });
+  });
+
   test("the soonest weekly edition is the current one, also when next week's is out already", async () => {
     const db = filled();
     const venueId = resolveVenueId(db, { name: "Test Hall", area: "madhapur", nowIso: ISO });

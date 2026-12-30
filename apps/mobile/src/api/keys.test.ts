@@ -29,6 +29,9 @@ describe("query keys", () => {
     expect(staleFor(queryKeys.eventsList({}))).toBe(5 * minute);
     expect(staleFor(queryKeys.eventDetail("x"))).toBe(minute);
     expect(staleFor(queryKeys.eventsHome())).toBe(5 * minute);
+    // A place's page has the events near it, and the list of places has none.
+    expect(staleFor(queryKeys.place("x"))).toBe(5 * minute);
+    expect(staleFor(queryKeys.places())).toBe(60 * minute);
   });
 
   it("persists only the allowlist", () => {

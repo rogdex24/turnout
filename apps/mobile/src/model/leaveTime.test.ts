@@ -29,7 +29,18 @@ describe("the start someone can leave for", () => {
   it("holds for a time already set when the listing later says the event goes on for days, and not for another start", () => {
     const fair = event("2026-10-30T20:00:00+05:30", { ends_at: "2026-11-01T20:00:00+05:30" });
     expect(leaveStart(fair, { start: EIGHT, at: EIGHT - 1 })).toBe(EIGHT);
-    expect(leaveStart(fair, { start: EIGHT + 1, at: EIGHT - 1 })).toBeNull();
+    expect(leaveStart(fair, { start: EIGHT - 60 * 60_000, at: EIGHT - 65 * 60_000 })).toBeNull();
+  });
+
+  it("stays the one they agreed to when the listing keeps the day and loses the clock time, and not on another day", () => {
+    const stored: Leave = { start: EIGHT, at: at("2026-10-30T19:15") };
+    const lost = (day: string) => ({ ...event(day), starts_at: null, is_all_day: true });
+    expect(leaveStart(lost("2026-10-30"), stored)).toBe(EIGHT);
+    expect(leaveStart(lost("2026-10-31"), stored)).toBeNull();
+    // Saved writes such a day as its midnight.
+    expect(leaveStart(event("2026-10-30T00:00:00+05:30", { is_all_day: true }), stored)).toBe(EIGHT);
+    // A start at midnight sharp is hours away, and the server tells members of it.
+    expect(leaveStart(event("2026-10-30T00:00:00+05:30"), stored)).toBeNull();
   });
 });
 
@@ -65,6 +76,18 @@ describe("the card", () => {
     expect(leaveCard(EIGHT, undefined, DAY_BEFORE)).toEqual({ kind: "ask", was: null });
     expect(leaveCard(EIGHT, stored, DAY_BEFORE)).toEqual({ kind: "set", at: stored.at });
     expect(leaveCard(EIGHT, stored, stored.at)).toBeNull();
+  });
+
+  it("keeps a time while the start moves by less than 15 minutes from the one it was set for, however many moves that took", () => {
+    const set = { kind: "set", at: stored.at };
+    for (const start of ["20:14", "19:46"]) expect(leaveCard(at(`2026-10-30T${start}`), stored, DAY_BEFORE)).toEqual(set);
+    for (const start of ["20:15", "19:45"])
+      expect(leaveCard(at(`2026-10-30T${start}`), stored, DAY_BEFORE)).toEqual({ kind: "ask", was: EIGHT });
+  });
+
+  it("asks again when even a small move leaves the time after the start", () => {
+    const late: Leave = { start: EIGHT, at: at("2026-10-30T19:55") };
+    expect(leaveCard(at("2026-10-30T19:50"), late, DAY_BEFORE)).toEqual({ kind: "ask", was: EIGHT });
   });
 
   it("asks again when the start moved, and says from when", () => {
