@@ -285,7 +285,8 @@ runs prepaid small-group dinners sold to the existing audience.
   argument. Publish a contact address for this from Phase 1.
 - Instagram ingestion runs through Treg, a paid service, with no account of ours.
   It can stop any day, and it fails without taking the pipeline down
-  (`docs/technical/decisions.md`, 2026-12-29).
+  (`docs/technical/decisions.md`, 2026-12-29). So does the weekly search of Meta's Ad
+  Library for new hosts (2026-12-30).
 - Register as a sole proprietorship before taking any revenue. Watch the 20 lakh
   rupee GST registration threshold. Move to an LLP or Pvt Ltd before Phase 4
   takes money from users.

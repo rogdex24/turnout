@@ -4,16 +4,20 @@ import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
 import { classify } from "../catalog/category.js";
 import { normalizeTitle, TITLE_THRESHOLD, titleSimilarity, venueSimilarity } from "../catalog/dedupe.js";
-import { isOver, readCaption } from "../ingestion/caption.js";
+import { adHosts, failedSearches, followAdHost, setAdHostRejected } from "../ingestion/ads.js";
+import { isOver } from "../ingestion/caption.js";
 import { addAccounts, countStaleAccounts, instagramAccounts, type Reader, readAccount, removeAccount } from "../ingestion/instagram.js";
 import {
   addPost,
+  adLink,
   decidedPosts,
+  isAd,
   linkPostEvent,
   type Post,
   type PostState,
   postById,
   postEvents,
+  readPost,
   setPostState,
   waitingPosts,
 } from "../ingestion/posts.js";
@@ -74,22 +78,28 @@ function knownHost(db: Database, typed: string): string {
   return row?.name ?? typed;
 }
 
+/** Whether an ad's host is an Instagram name, and not the name of a page. */
+const isInstagramName = (db: Database, host: string): boolean =>
+  db.query("SELECT 1 FROM ad_host WHERE instagram = ?1 UNION ALL SELECT 1 FROM instagram_account WHERE name = ?1").get(host) !== null;
+
 function waitingView(db: Database, post: Post, now: Date) {
-  const { dates, ...facts } = readCaption(post.caption, post.postedAt);
+  const { dates, ...facts } = readPost(post);
   const events = postEvents(db, post.id);
   const own = new Set(events.map((event) => event.id));
   const addedDays = new Set(events.map((event) => istCalendarDate(new Date(event.startsAt))));
-  const handle = post.url.startsWith("https://www.instagram.com/") ? normalizeHandle("instagram", post.host) : null;
+  const hasInstagram = post.url.startsWith("https://www.instagram.com/") || (isAd(post) && isInstagramName(db, post.host));
+  const handle = hasInstagram ? normalizeHandle("instagram", post.host) : null;
   return {
     id: post.id,
     url: post.url,
+    isAd: isAd(post),
     host: post.host,
     postedAt: post.postedAt,
     caption: post.caption,
     facts,
     /** What the form starts from besides the facts. */
     hostName: knownHost(db, post.host),
-    link: facts.link?.value ?? (handle === null ? "" : `https://www.instagram.com/${handle}/`),
+    link: facts.link?.value ?? adLink(post) ?? (handle === null ? "" : `https://www.instagram.com/${handle}/`),
     category: classify([], facts.title?.value ?? "", [], facts.venue?.value ?? null),
     dates: dates.map((date) => ({
       ...date,
@@ -114,10 +124,11 @@ export function listPosts(db: Database, now: Date) {
     decided: decidedPosts(db, DECIDED_SHOWN).map((post) => ({
       id: post.id,
       url: post.url,
+      isAd: isAd(post),
       host: post.host,
       state: post.state,
       decidedAt: post.decidedAt,
-      title: readCaption(post.caption, post.postedAt).title?.value ?? null,
+      title: readPost(post).title?.value ?? null,
       events: postEvents(db, post.id),
     })),
   };
@@ -226,4 +237,24 @@ export async function readAccountAction({ token, ...reader }: Omit<Reader, "toke
   } finally {
     reading.delete(name);
   }
+}
+
+// ---- the advertisers found in ads ----
+
+export const listAdHosts = (db: Database) => ({ hosts: adHosts(db), failed: failedSearches(db) });
+
+const followBody = z.strictObject({ instagram: z.string().trim().min(1).max(300) });
+
+/** Adds the advertiser's account to those we read. The page then reads it, as for an account that was pasted. */
+export function followAdHostAction(db: Database, pageId: string, body: unknown, now: Date) {
+  const result = followAdHost(db, pageId, parseBody(followBody, body).instagram, now);
+  if (!("error" in result)) return result;
+  if (result.error === "unknown") throw new HttpError(404, "no such advertiser");
+  throw bad("instagram: one account name, or the link to its profile");
+}
+
+/** "Not for us", and its undo. */
+export function rejectAdHostAction(db: Database, pageId: string, at: Date | null) {
+  if (!setAdHostRejected(db, pageId, at)) throw new HttpError(404, "no such advertiser");
+  return { pageId };
 }

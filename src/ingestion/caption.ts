@@ -82,7 +82,7 @@ const DEADLINE =
   /\b(?:last (?:date|day)|deadline|early bird|offer|clos(?:es?|ing)|registrations?|register|ends?|valid|refunds?|book (?:by|before))\b/i;
 /** What stands before a date that is not the day of the event. */
 const NOT_THE_DAY =
-  /\b(?:(?:till|until|upto|up to|before|by|ends?|closes?)[\s:–—-]*|(?:last (?:date|day)|deadline|registrations?|bookings?|tickets?|sales?|early bird)\b[^|,.!]*)$/i;
+  /\b(?:(?:till|until|upto|up to|before|by|ends?|closes?)[\s:–—-]*|(?:last (?:date|day)|deadline|registrations?|bookings?|tickets?|sales?|early bird)\b[^|,.!]*)$|(?:₹|\brs\.?|\binr)\s*[\d,]+(?:\/-)?\s+from\s+$/i;
 /** A day or an hour that belongs to the sale and not to the evening: "Bookings open tomorrow", "Tickets drop at 10 AM". */
 const SALE_OPENS =
   /\b(?:bookings?|tickets?|passes|slots|(?:pre-?\s?)?sales?|registrations?)\b.*\b(?:opens?|opening|drops?|dropping|live|starts?|begins?|out)\b|\b(?:opens?|opening|releas\w+|dropping)\s+(?:\w+\s+)?(?:bookings?|tickets?|passes|slots|registrations?)\b/i;
@@ -206,6 +206,8 @@ function readClocks(text: string, offset: number): Clock[] | null {
     }
     // "12 AM" on a Sunday is the night before to some and the night after to others.
     if (start === null || start === 0) return null;
+    // "11 PM - 3 PM" is a slip, and either end can be the wrong one.
+    if (end !== null && end <= start && p1?.[0]?.toLowerCase() === p2?.[0]?.toLowerCase()) return null;
     // "11 AM - 12 AM" is most likely noon, and an end most of a day later is a slip.
     if (end !== null && ((end === 0 && start < 720) || (end - start + 1440) % 1440 > LONGEST_HOURS * 60)) end = null;
     clocks.push({
@@ -220,7 +222,10 @@ function readClocks(text: string, offset: number): Clock[] | null {
   return starts.size > 1 ? null : clocks;
 }
 
-export function readCaption(caption: string, postedAt: string): CaptionFacts {
+/**
+ * `isAd` says that the day of posting can be off by one and that people still read it days later, so "today" and "tomorrow" stay in doubt.
+ */
+export function readCaption(caption: string, postedAt: string, isAd = false): CaptionFacts {
   const { text, at } = normalized(caption);
   const words = (from: number, to: number): Words => ({ at: at[from] ?? 0, words: caption.slice(at[from], at[to]) });
   const posted = istCalendarDate(new Date(postedAt));
@@ -236,7 +241,7 @@ export function readCaption(caption: string, postedAt: string): CaptionFacts {
   // A tag, a name and an address on the web hold no facts, and "#2027" or "@club5pm" would read like one.
   const plain = segments.map((segment) => blank(blank(segment.text, /https?:\/\/\S+/gi), /[#@][\p{L}\p{N}_.]+/gu));
 
-  const { dates, unread, doubt } = readDates(plain, segments, posted, warnings);
+  const { dates, unread, doubt } = readDates(plain, segments, posted, isAd, warnings);
   const calledOff = CALLED_OFF.test(text);
   if (calledOff) warnings.add("It speaks of a change, a cancelled date or an evening that has been. Read it before adding.");
 
@@ -346,6 +351,7 @@ function readDates(
   plain: string[],
   segments: Segment[],
   posted: string,
+  isAd: boolean,
   warnings: Set<string>,
 ): { dates: Found[]; unread: Set<number>; doubt: CaptionFacts["doubt"] } {
   const notes: Notes = { warnings, unread: new Set(), doubts: [] };
@@ -365,7 +371,7 @@ function readDates(
   const dates =
     printed.length > 0
       ? printed
-      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, notes));
+      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, isAd, notes));
   if (dates.length === 0)
     plain.forEach((line, segment) => {
       const until = looseIn(line, marked[segment] === true, posted);
@@ -483,7 +489,17 @@ function comingDay(wanted: string, posted: string): string {
 }
 
 /** "This Saturday", "tomorrow" and "today", counted from the day of posting. Read only when the caption prints no date. */
-function spokenIn(line: string, segment: number, offset: number, marked: boolean, posted: string, { warnings, doubts }: Notes): Found[] {
+function spokenIn(
+  line: string,
+  segment: number,
+  offset: number,
+  marked: boolean,
+  posted: string,
+  isAd: boolean,
+  { warnings, doubts }: Notes,
+): Found[] {
+  // The last day an ad can have started on, in India.
+  const latest = isAd ? addDaysToDate(posted, 1) : posted;
   // As with a printed date, words about booking or about what has been leave the day to a person.
   const inDoubt = DEADLINE.test(line) || PAST.test(line) || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line);
   const inviting = marked || /\b(?:happening|see you|join us)\b/i.test(line) || (readClocks(line, 0)?.length ?? 0) > 0;
@@ -494,10 +510,15 @@ function spokenIn(line: string, segment: number, offset: number, marked: boolean
     if (NOT_THE_DAY.test(line.slice(0, match.index)) || SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length)))
       return [];
     let day = whole.toLowerCase() === "tomorrow" ? addDaysToDate(posted, 1) : posted;
+    if (wanted === undefined && isAd) {
+      warnings.add(`"${whole}" is in an ad, which runs for days. Fill the day yourself.`);
+      doubts.push({ segment, until: addDaysToDate(day, 1) });
+      return [];
+    }
     if (wanted !== undefined) {
-      if (weekdayOf(posted) === wanted) {
+      if (weekdayOf(posted) === wanted || weekdayOf(latest) === wanted) {
         warnings.add(`"${whole}" was posted on that weekday, so it can be either week.`);
-        doubts.push({ segment, until: comingDay(wanted, posted) });
+        doubts.push({ segment, until: comingDay(wanted, latest) });
         return [];
       }
       day = comingDay(wanted, posted);
@@ -539,7 +560,7 @@ const tidy = (value: string) =>
     .replace(/\s+/g, " ")
     .replace(/^[\s,|:–—-]+|[\s,|:.!–—-]+$/g, "")
     .trim();
-const AREA_NAMES = new Set(["hyderabad", ...AREAS.map((area) => areaLabel(area).toLowerCase().replace(/\s/g, ""))]);
+const AREA_NAMES = new Set(["hyderabad", "hitechcity", ...AREAS.map((area) => areaLabel(area).toLowerCase().replace(/\s/g, ""))]);
 
 function readPlace(
   segments: Segment[],
@@ -585,14 +606,15 @@ function readPlace(
     const lead = line.slice(from, to).length - line.slice(from, to).trimStart().length;
     return value ? { value, ...words(first.from + from + lead, first.from + to) } : null;
   };
-  // An area or a way to find it is not the name of the place.
-  if (/^(?:opp|near|behind|beside|next to)/i.test(name) || AREA_NAMES.has(name.toLowerCase().replace(/\s/g, ""))) {
+  // An area, a street address or a way to find it is not the name of the place.
+  const isArea = name.split(/&|\/|\band\b/i).every((part) => AREA_NAMES.has(part.toLowerCase().replace(/\s/g, "")));
+  if (/^(?:opp|near|behind|beside|next to|from\s|(?:plot|flat|door|shop) no\b)/i.test(name) || isArea) {
     return { venue: null, address: spot(0, line.length) };
   }
   return { venue: spot(0, cut), address: spot(cut + 1, line.length) };
 }
 
-const RUPEES = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(\/-)?|\b(\d[\d,]*)\s*(?:\/-|\/ -|inr\b|rupees\b)/gi;
+const RUPEES = /(?:₹|\brs\.?|\binr)\s*(\d[\d,]*)(\/-)?|(?<![\w.,])(\d[\d,]*)(?:\.00)?\s*(?:\/-|\/ -|inr\b|rupees\b)/gi;
 /** Money that is not the price of coming. */
 const NOT_A_PRICE =
   /\b(?:off|coupons?|vouchers?|discounts?|cash\s?back|prizes?|win|worth|deposit|refund(?:able|s)?|penalty|late fee|donat\w+|raised|redeem\w*|grabs|checkout|extra|add-?\s?ons?|optional|surcharge)\b/i;
@@ -643,8 +665,8 @@ function readPrice(segments: Segment[], words: (from: number, to: number) => Wor
 }
 
 /** Pages that are not where one books: the host's own chat and profile, a map, a video. */
-const NOT_BOOKING =
-  /^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|ig\.me|wa\.me|wa\.link|whatsapp\.com|facebook\.com|youtube\.com|youtu\.be|spotify\.com|maps\.google\.com|goo\.gl|google\.com\/maps)(?:[/?]|$)/i;
+export const NOT_BOOKING =
+  /^https:\/\/(?:[\w-]+\.)*(?:instagram\.com|ig\.me|wa\.me|wa\.link|whatsapp\.com|facebook\.com|fb\.com|fb\.me|play\.google\.com|apps\.apple\.com|youtube\.com|youtu\.be|spotify\.com|maps\.google\.com|goo\.gl|google\.com\/maps)(?:[/?]|$)/i;
 
 /** Pages that sell or register, whatever the words beside them say. */
 const BOOKING_SITE =

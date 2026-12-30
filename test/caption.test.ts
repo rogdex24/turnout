@@ -310,3 +310,23 @@ describe("the place, the link and the title", () => {
     ["#clay #art", null],
   ])("the title of %s", (caption, want) => expect(read(caption).title?.value ?? null).toBe(want));
 });
+
+describe("shapes that ads use", () => {
+  test("a price from a day on is not the day of the event", () => {
+    expect(day("Knife course on 10 April 2027\n₹800 until 31 December, ₹900 from 1 January")).toEqual(["2027-04-10"]);
+  });
+  test("a start and an end in the same half of the day, the wrong way round, give no start", () => {
+    expect(times("📅 4th January\n⏰ 11:00 PM – 3:00 PM")).toEqual(["01-04 - -"]);
+    expect(times("📅 4th January\n⏰ 8 PM – 1 AM")).toEqual(["01-04 01-04T20:00 01-05T01:00"]);
+  });
+  test("600.00 INR is 600 rupees, not free", () => expect(read("Fee: 600.00 INR").price?.value).toBe(600));
+  test.each([
+    ["📍 Banjara Hills & HITEC City", null, "Banjara Hills & HITEC City"],
+    ["📍 Hitech City, Hyderabad", null, "Hitech City, Hyderabad"],
+    ["📍 Plot No. 7, Jubilee Hills", null, "Plot No. 7, Jubilee Hills"],
+    ["📍 From Hyderabad", null, "From Hyderabad"],
+  ])("%s names no place", (line, venue, address) => {
+    const facts = read(line);
+    expect([facts.venue, facts.address?.value]).toEqual([venue, address]);
+  });
+});

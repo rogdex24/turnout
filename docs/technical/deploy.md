@@ -111,7 +111,7 @@ wrong.
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)
   and `PLAY_STORE_URL` (the Play listing; until it is set the fallback page says the app is in testing on Android).
 - Hosts' Instagram posts, optional: `TREG_TOKEN`, the key of treg.to. The daily reader and the admin's Read now both need it. Without it the
-  timer's run says so and ends well, and posts are pasted by hand. It costs about $0.0009 per account a day. Restart `turnout-admin` after setting it.
+  timer's run says so and ends well, and posts are pasted by hand. It costs about $0.0009 per account a day. The weekly searches of ads use it too, and are free. Restart `turnout-admin` after setting it.
 - Later: `SENTRY_DSN`.
 
 ## Staging and the seed
@@ -177,7 +177,8 @@ Files in `deploy/`:
 - `litestream.yml` backs up the production database only, with a snapshot every hour kept 7 days. Staging is
   the repeatable seed. Photos and tickets are backed up only once they are on S3 (see File storage).
 - `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST).
-- `turnout-posts.timer` reads the hosts' new Instagram posts once a day at 05:00 IST (`read-posts`).
+- `turnout-posts.timer` reads the hosts' new Instagram posts once a day at 05:00 IST (`read-posts`), then searches the ads that name
+  Hyderabad, each search about once a week.
 
 Order:
 

@@ -115,13 +115,13 @@ test("every catalog, ingestion and curation table is STRICT", () => {
   db.close();
 });
 
-test("a filled database from before the review queue and the reader gets their tables and keeps its events", () => {
+test("a filled database from before the review queue, the reader and the search of ads gets their tables and keeps its events", () => {
   const db = openDb(":memory:");
   migrate(db);
   const at = "2026-12-01T00:00:00.000Z";
   const venueId = resolveVenueId(db, { name: "Moss Room", address: null, area: "madhapur", nowIso: at });
   putEvent(db, { id: "held", title: "Clay evening", startsAt: "2027-01-03T11:30:00.000Z", venueId, venueName: "Moss Room", at });
-  db.exec("DROP TABLE post_event; DROP TABLE post; DROP TABLE instagram_account");
+  db.exec("DROP TABLE post_event; DROP TABLE post; DROP TABLE instagram_account; DROP TABLE ad_host; DROP TABLE ad_search");
   migrate(db);
   expect(db.query("SELECT id FROM listable_event").values()).toEqual([["held"]]);
   const add = (id: string, state: string, decidedAt: string | null) =>
@@ -141,8 +141,13 @@ test("a filled database from before the review queue and the reader gets their t
   // One event comes from one post.
   expect(() => db.query("INSERT INTO post_event (post_id, event_id) VALUES ('b', 'held')").run()).toThrow("UNIQUE");
   db.query("INSERT INTO instagram_account (name, added_at) VALUES ('quiet.clay', ?)").run(at);
+  db.query("INSERT INTO ad_host (page_id, name, ad_url, words, found_at) VALUES ('77', 'Quiet Clay', 'u', 'w', ?)").run(at);
+  db.query("INSERT INTO ad_search (query, last_worked_at) VALUES ('clay', ?)").run(at);
   // Another start keeps what is there.
   migrate(db);
+  expect(db.query("SELECT name, instagram, rejected_at FROM ad_host").values()).toEqual([["Quiet Clay", null, null]]);
+  expect(db.query("SELECT query, last_failure FROM ad_search").values()).toEqual([["clay", null]]);
+  expect(() => db.exec("UPDATE ad_host SET instagram = 'Quiet.Clay'")).toThrow("CHECK");
   expect(db.query("SELECT * FROM instagram_account").all()).toEqual([
     { name: "quiet.clay", added_at: at, last_read_at: null, last_failure: null },
   ]);

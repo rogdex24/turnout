@@ -87,9 +87,16 @@ The page also fills itself. Open "Instagram accounts we read", paste the names o
 - A caption can hold a host's phone number. It is shown on this page only, and nothing of it is public.
 - The posts come through a paid service that collects them against Meta's terms, and it can stop any day. Pasting always works.
 
+New hosts come from ads. Once a week we search Meta's Ad Library for things such as "pottery workshop hyderabad" and "flea market hyderabad".
+
+- An ad with a day to come waits with the posts, and its link says "Open the ad". Check the day and the link with care: an ad runs for days, "tomorrow" in it is never filled for you, and some ads lead to an old page.
+- Everyone who runs such an ad is under "Hosts found in ads". Open the profile. Follow on Instagram adds the account to those we read and reads it at once. When the ad gave no Instagram name, type or paste it. Not for us takes the row away for good and keeps later ads out; Undo takes back the last one. An ad of theirs that waits already stays until you reject it.
+- After the first search there are about a hundred, and most are not hosts: property sellers, car workshops, sales. With the keyboard, Enter decides and moves to the next row.
+- An advertiser can be a private person, and an ad can hold a phone number. Both are shown on this page only.
+
 The link decides what people see. A WhatsApp or Instagram link gives "I'm coming". The host's own booking page (a form, Luma, their site) gives Book.
 
-Not built: finding hosts by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
+Not built: following a host by itself, reading pictures or video, reasons for rejecting, changing or deleting a stored post.
 
 ## Staying for a holiday break
 

@@ -159,6 +159,25 @@ CREATE TABLE IF NOT EXISTS instagram_account (
   last_read_at TEXT,
   last_failure TEXT
 ) STRICT;
+
+-- The advertisers whose ads name Hyderabad (ads.ts), by the id of their page. words is the start of one ad, so a person can tell what they
+-- do. rejected_at is when a person said that they are not for us: the row stays, to keep their ads out.
+CREATE TABLE IF NOT EXISTS ad_host (
+  page_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  instagram TEXT CHECK (instagram <> '' AND instagram = lower(instagram)),
+  ad_url TEXT NOT NULL,
+  words TEXT NOT NULL,
+  found_at TEXT NOT NULL,
+  rejected_at TEXT
+) STRICT;
+
+-- The searches of the Ad Library: when each last worked, and why its newest try did not, null once one works.
+CREATE TABLE IF NOT EXISTS ad_search (
+  query TEXT PRIMARY KEY,
+  last_worked_at TEXT,
+  last_failure TEXT
+) STRICT;
 `;
 
 export function migrate(db: Database): void {
