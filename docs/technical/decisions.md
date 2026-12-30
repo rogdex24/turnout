@@ -1385,6 +1385,46 @@ Why the product has them is P6 in `docs/product/decisions.md`. How they are buil
   because most pages have no database at hand.
 - **The page is the event page's own parts** (`Hero`, `TopBar`, `PageLight`, `Section`), with the photo cropped to fill the stage. An event's poster is still shown whole.
 
+## 2026-12-28: the end and the labels AllEvents already sends
+
+AllEvents gave 120 of the 151 listings of 2026-12-24, and we threw away the end times and labels on the page we already fetch. The rules are in
+`data-model.md`, 6.2. The numbers are from the test page of 45 events.
+
+- **23 of the 45 have an end that differs from the start, and we keep 18.** Every epoch is the clock in India written as UTC, by the page's own words.
+  A test holds that for all 45.
+- **The five we drop would each have said something false or unproven.** A marathon from 5 to 6 AM, a conference from 7 to 8 AM and a talk of one hour: one
+  hour is what stands there when nobody gave an end. A food fest of three days that ends its first day at 11:59 PM. A tour whose end is its second
+  show, a week later. A real event of one hour loses its end too. We accept that.
+- **An end days later is kept for a fair only.** It opens by noon and closes later than it opened. The fairs and fests of the test page open between
+  10 AM and noon, its stand-up from 3 PM on. A show with an end days later is a run of shows, and the end would say that one show lasts all week. A second
+  morning is a run too, so an end on another day counts as one occasion only within 18 hours. We cannot tell a workshop or a play on two days,
+  11 AM and then 4 PM, from a fair, and that end is kept.
+- **The labels speak last, through a short list.** Kinds were written down by hand first, then compared:
+
+  | Rule | `other` | Wrong |
+  |---|---|---|
+  | Title and venue only, as before | 18 | 1 |
+  | Labels first, today's word rules | 6 | 17 |
+  | Title, then `categories` by the word rules | 6 | 7 |
+  | Title, then `gemma_categories` by the word rules | 3 | 8 |
+  | Title, then `gemma_categories` through the list | 2 | 1 |
+  | Title, then `merged_lookup` through the list | 1 | 1 |
+
+  `merged_lookup` starts with `gemma_categories` and is there when that is not. Its scores are fewer than its labels, so they are not used. The list was
+  made on this same page, so expect less on a full run. The one wrong kind is wrong today: "Lets Talk About It" is stand-up, and "talk" in a title
+  means community.
+- **A label never makes a tag.** "Beginners", "free" or a language from this source is not something we can stand behind. Trade fairs are still found by
+  the title alone.
+- **No data step and no notice.** The next sync writes both to upcoming events and clears an end that is no longer sent. The change pass compares
+  the start and the place only, so members hear nothing (`test/allEvents.test.ts`).
+- **What an end changes.** Reviews open, "I'm going alone" closes and booking clicks stop counting at the listed end instead of 3 hours after the start. The
+  getting home lines can say that the metro will have stopped. The calendar and the shared plan carry the end. A fair of several days has no "When will
+  you leave?", but a time somebody has set for its start stays with its reminder. It has no getting home card either: `gettingHome` now asks that an event
+  which starts by day ends the same night, so a fair that closes at 9 PM on Sunday says nothing on Friday morning. It keeps its page and its "how to find them" until its last day, and is asked about after that day.
+- **A featured event had another event's date.** It is on the page twice, first in the banner with no date, and the parser read on into the first card of the
+  list. The education fair of 12 September, 10 AM was published as 19 September, 6 PM. `findCardBlock` now takes the card itself, and a test compares every
+  start with the page's own list. The next sync corrects upcoming events, and members who planned one are told that the time changed.
+
 ## 2026-12-28: when will you leave
 
 What it does is in `docs/product/guide.md`, and the evidence in `docs/product/feature-options.md`. How it is built:

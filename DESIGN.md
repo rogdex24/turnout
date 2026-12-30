@@ -1446,8 +1446,8 @@ The event page. The poster and the date band are lit; the rest is neutral cards.
 - On the review form the stars light one after another up to the chosen one, and the glow behind them grows with the rating.
 
 Getting home. A person who thinks of going alone wonders how they get back at night. One calm, neutral card under the ticket stub answers
-it, for everyone. The card about when to leave stands between them when there is one. It shows for an event to come that starts at 5 pm or later, or ends between 9 pm and 6 am, when the first trains run. A
-start at midnight sharp is a listing with no time, and a start later in the night counts only when the event ends that night.
+it, for everyone. The card about when to leave stands between them when there is one. It shows for an event to come that starts at 5 pm or later, or ends that same night between 9 pm and 6 am, when the first trains run.
+A fair of several days that opens by day has none, however late it closes on its last day. A start at midnight sharp is a listing with no time, and a start later in the night counts only when the event ends that night.
 
 - A heading with the house on a raised disc, then up to three rows on one 40 dp column of marks: the station, the last trains, and when
   the event ends.
@@ -1474,6 +1474,8 @@ booked. It agrees a time to leave, and the phone says when it has come (`src/scr
   goes in above it. The same when it leaves.
 - It asks only while a time can still be chosen, for a start with a known clock time. An event called off, one that has started, one with
   only its day known and one that goes on past noon of the next day have no card. A start at midnight sharp is a listing with no time.
+  A time that is already set stays, with its reminder, when the listing later says that the event goes on for days. Only a start that moves
+  ends it.
 - **Asking.** A neutral card: a door on a raised disc and "When will you leave?" in `title`. Under it one time in `display-numeral` at 36, between two ringed
   icon buttons of 48 dp, 15 minutes earlier and later. Then "Remind me then", a secondary button, because Book is the one primary button of
   the page. No row of times to choose from.

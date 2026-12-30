@@ -93,14 +93,14 @@ interface Known {
 }
 
 const place = (name: string | null | undefined, area: string | undefined) => name ?? (area ? areaLabel(area) : null);
-const ofEvent = (event: ApiEvent): Known => ({
+const ofEvent = (event: ApiEvent, leave: Leave): Known => ({
   title: event.title,
-  start: leaveStart(event),
+  start: leaveStart(event, leave),
   venue: place(event.venue.name, event.venue.area),
 });
 
 /** The newest this phone has heard of an event, from its page, Saved and Home. Null when it holds nothing. */
-function latest(queryClient: QueryClient, eventId: string): Known | "gone" | null {
+function latest(queryClient: QueryClient, eventId: string, leave: Leave): Known | "gone" | null {
   let best: { heard: number; known: Known | "gone" } | null = null;
   const hear = (heard: number, known: Known | "gone") => {
     if (best === null || heard > best.heard) best = { heard, known };
@@ -109,7 +109,7 @@ function latest(queryClient: QueryClient, eventId: string): Known | "gone" | nul
   for (const { queryKey, state } of queryClient.getQueryCache().findAll({ queryKey: queryKeys.eventDetails() })) {
     const event = state.data as ApiEventDetail | undefined;
     if (event?.id !== eventId && queryKey[2] !== eventId) continue;
-    if (event) hear(state.dataUpdatedAt, event.status === "called_off" ? "gone" : ofEvent(event));
+    if (event) hear(state.dataUpdatedAt, event.status === "called_off" ? "gone" : ofEvent(event, leave));
     if (isApiError(state.error) && state.error.kind === "not_found") hear(state.errorUpdatedAt, "gone");
   }
   const saves = queryClient.getQueryState<SavedEventsResponse>(queryKeys.saves());
@@ -126,7 +126,7 @@ function latest(queryClient: QueryClient, eventId: string): Known | "gone" | nul
   if (saves?.data?.gone?.some((entry) => entry.eventId === eventId)) hear(saves.dataUpdatedAt, "gone");
   const home = queryClient.getQueryState<ApiEvent[]>(queryKeys.eventsHome());
   const listed = home?.data?.find((event) => event.id === eventId);
-  if (home && listed) hear(home.dataUpdatedAt, ofEvent(listed));
+  if (home && listed) hear(home.dataUpdatedAt, ofEvent(listed, leave));
   return best === null ? null : (best as { known: Known | "gone" }).known;
 }
 
@@ -179,7 +179,7 @@ export async function syncLeaveReminders({ api, prefs, queryClient }: LeaveParts
   /** Null keeps what the phone has: nothing is known here to write it from. */
   const wanted = new Map<string, Reminder | null>();
   for (const [id, leave] of Object.entries(leaveTimes(prefs))) {
-    const known = latest(queryClient, id);
+    const known = latest(queryClient, id, leave);
     if (leave.start <= now || known === "gone") {
       setLeaveTime(prefs, id, null);
       continue;

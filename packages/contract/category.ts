@@ -4,14 +4,16 @@
  * Sources do not agree on a vocabulary. BookMyShow publishes genre labels
  * ("Comedy Shows", "Classic,Drama,Theatre"), MeraEvents mixes city names into
  * the same field, Luma sends the name of the calendar an event was posted to
- * ("GPU Calendar"), and Communitie, District and AllEvents give us nothing at all.
+ * ("GPU Calendar"), AllEvents puts "workshops" on stand-up, and District gives us
+ * nothing at all.
  * The site filters on one enum, so each event is classified into it once at
  * ingest and the result stored, the same way `area` is.
  *
  * Labels decide it when they say anything useful. Otherwise the title does. A
  * title that says nothing ("Going Nowhere") leaves it to the venue, for the few
  * venues that put on one kind of evening. When none of them says, it is "other":
- * a wrong kind is worse than none.
+ * a wrong kind is worse than none. AllEvents' labels are too noisy to go first, so
+ * its adapter reads the few that hold and sync asks them last (`fallbackKind`).
  */
 
 export const CATEGORIES = [

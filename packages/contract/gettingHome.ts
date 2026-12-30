@@ -5,7 +5,7 @@ import { LAST_TRAIN, METRO_CHECK_DAYS, METRO_STATIONS, type MetroStation } from 
 
 /** Further than this in a straight line, no station counts as near. */
 const NEAR_METRES = 2_000;
-/** An evening starts at 5 pm. An event that starts earlier counts when it ends at 9 pm or later. */
+/** An evening starts at 5 pm. An event that starts earlier counts when it ends that night, at 9 pm or later. */
 const EVENING_FROM = 17;
 const LATE_END_FROM = 21;
 /** The night belongs to the day it began on until the first trains, 6 am on the metro's timings page. */
@@ -96,7 +96,7 @@ export function gettingHome({ point, startsAt, endsAt, now }: GettingHomeInput):
   // Midnight itself is what a listing prints when it has no time. Later in the night it is a party when it ends that night, and
   // otherwise a marathon at 3 am or an exhibition, which are days out.
   if (start.hour === MIDNIGHT || (start.hour > MIDNIGHT && !sameNight)) return null;
-  if (start.hour < EVENING_FROM && (end === null || end.hour < LATE_END_FROM)) return null;
+  if (start.hour < EVENING_FROM && (end === null || !sameNight || end.hour < LATE_END_FROM)) return null;
 
   const near = point && nearest(point);
   const known = now - Date.parse(LAST_TRAIN.checkedOn) <= METRO_CHECK_DAYS * DAY_MS;

@@ -155,6 +155,17 @@ it("cancels when the start moved, and keeps the old time so the page can say so"
   await waitFor(() => expect(held()[0]?.body).toContain("You said 8:15 PM, for the 9:00 PM start"));
 });
 
+it("keeps the reminder when the event gains an end days later and its start stays", async () => {
+  const { native, held } = phone();
+  const app = await start(native);
+  await waitFor(() => expect(held()).toHaveLength(1));
+  app.transport.set(DETAIL, json(200, event({ ends_at: new Date(START + 48 * HOUR).toISOString() })));
+  await act(() => app.queryClient.invalidateQueries({ queryKey: queryKeys.eventDetails() }));
+  await settle();
+  expect(native.cancel).not.toHaveBeenCalled();
+  expect(held()).toHaveLength(1);
+});
+
 it("hears a move from Home's list and writes a new venue into the reminder", async () => {
   const { native, held } = phone();
   const app = await start(native);
