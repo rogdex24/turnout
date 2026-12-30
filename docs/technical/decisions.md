@@ -1603,9 +1603,15 @@ person to follow on Instagram or to leave. Nothing is published or followed with
 - **"Tomorrow" is not a day in an ad.** An ad runs for days, and we know its start only as a day in California, which can be the day before in
   India. So "today", "tonight" and "tomorrow" leave the day empty and say why, and so does "this Saturday" when the ad began on a Friday or a
   Saturday. A person fills it.
+- **A tour names other cities.** Searches for comedy and live music bring touring acts, and a wrong date is worse than a missing one. When an ad
+  names another large city, a day counts only by its own line: of several days one whose line says Hyderabad and no other city, without its
+  hour, and a single day unless its line is about the other city. The card says to check. The rest are in doubt.
+- **A no is to the advertiser.** It covers every page with the same Instagram name and hides their waiting ads. The ads stay in the table, so the
+  undo brings them back.
 - **Which Instagram name is the advertiser's.** The address of the page, the ad's links and its text can each hold one, and none is safe by itself: an ad
   run together with another account has that account's address and links, and hosts tag guests, venues and ticket sellers. So a name from the first two
-  counts only when it holds the page's name, or its first word and one more. A name in the text has to be the page's name and nothing else. The rest
+  counts only when it starts with the page's name, or is made of its first word and others of it. After a page's one word the word has to end, so
+  "Aura" does not take "restauranthyd" or "aurangabad.food". A name in the text has to be the page's name and nothing else. The rest
   stay empty, and a person types the name. A wrong name would have us read a stranger.
 - **Measured** on 14 real answers of 30 December 2026 (232 ads, 208 of them different): 44 wait, 104 advertisers are on the list, 32 of them with an Instagram
   name. Reading each of the 44 against its ad found three faults in the caption reader, now fixed: "₹900 from 1 January" was taken for the day of the

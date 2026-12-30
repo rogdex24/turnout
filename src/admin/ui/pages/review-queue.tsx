@@ -529,6 +529,11 @@ function AdHosts({
   const hosts = data?.hosts.filter((host) => !decided.has(host.pageId)) ?? [];
   const failed = data?.failed ?? [];
 
+  // Once an answer comes without them the server decides, so a host whose account is removed is here again.
+  useEffect(() => {
+    setDecided((held) => new Set(data?.hosts.flatMap(({ pageId }) => (held.has(pageId) ? [pageId] : []))));
+  }, [data]);
+
   useEffect(() => {
     const to = next.current;
     if (to === null) return;
@@ -564,6 +569,9 @@ function AdHosts({
     run(async () => {
       await request(`/api/ad-hosts/${host.pageId}/reject`, { method: "POST" });
       leave(host, "reject", `${host.name}: not for us.`);
+      reload();
+      // Its waiting ads go with it, and come back with it.
+      found();
     });
 
   const undo = ({ pageId }: AdHost) =>
@@ -573,6 +581,7 @@ function AdHosts({
       setLast(undefined);
       setDecided(new Set([...decided].filter((id) => id !== pageId)));
       reload();
+      found();
     });
 
   const follow = (host: AdHost, typed: string) =>
@@ -583,6 +592,7 @@ function AdHosts({
       });
       const say = (text: string) => setLast((held) => (held?.host.pageId === host.pageId ? { ...held, text: `${name}: ${text}` } : held));
       leave(host, "follow", `${name}: we follow it now. Reading its posts.`);
+      reload();
       changed();
       reads.current = reads.current.then(async () => {
         try {
@@ -653,8 +663,8 @@ function AdHosts({
 }
 
 function AdHostRow({ host, busy, follow, reject }: { host: AdHost; busy: boolean; follow: (typed: string) => void; reject: () => void }) {
-  const [typed, setTyped] = useState("");
   const { name, instagram } = host;
+  const [typed, setTyped] = useState(instagram ?? "");
   return (
     <li data-host={host.pageId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
       <div className="min-w-0 flex-1 basis-72 space-y-0.5">
@@ -677,23 +687,22 @@ function AdHostRow({ host, busy, follow, reject }: { host: AdHost; busy: boolean
           className="contents"
           onSubmit={(event) => {
             event.preventDefault();
-            follow(instagram ?? typed);
+            follow(typed);
           }}
         >
-          {instagram === null && (
-            <Input
-              required
-              data-button="follow"
-              className="h-7 w-36 max-sm:h-10 max-sm:w-full"
-              aria-label={`Instagram name of ${name}`}
-              placeholder="Instagram name"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={300}
-              value={typed}
-              onChange={(event) => setTyped(event.target.value)}
-            />
-          )}
+          {/* Also when the ad gave a name, because it can be wrong. */}
+          <Input
+            required
+            data-button={instagram === null ? "follow" : undefined}
+            className="h-7 w-44 max-sm:h-10 max-sm:w-full"
+            aria-label={`Instagram name of ${name}`}
+            placeholder="Instagram name"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={300}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
           <Button
             type="submit"
             size="sm"

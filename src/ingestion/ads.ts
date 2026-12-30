@@ -6,9 +6,8 @@
 import type { Database } from "bun:sqlite";
 import { normalizeHandle } from "@turnout/contract/profile";
 import { z } from "zod";
-import { inferArea } from "../catalog/area.js";
 import { DAY_MS } from "../utils/time.js";
-import { NOT_BOOKING } from "./caption.js";
+import { NOT_BOOKING, namesHyderabad } from "./caption.js";
 import { accountName, addAccounts, type FoundPost, type Reader, takePost } from "./instagram.js";
 import { adUrl, canonicalPostUrl, withAdLink } from "./posts.js";
 import { callTreg, type Failure, failed, UNKNOWN_FORM } from "./treg.js";
@@ -77,14 +76,9 @@ function wordsIn(ad: Ad): string {
 const linksIn = (ad: Ad) =>
   [ad.link_url, ...ad.cards.map((card) => card.link_url)].flatMap((link) => (link && URL.canParse(link) ? [new URL(link)] : []));
 
-/** Words of `AREA_ALIASES` that mean something else in an ad: a fixed deposit, or a part of many other cities. */
-const NOT_AN_AREA = /\b(?:fd|old\s*city|red\s*hills)\b/gi;
-
-function isInHyderabad(ad: Ad): boolean {
-  // Of an address only the site and the path: a token in the query can spell anything.
-  const said = [ad.page_name, wordsIn(ad), ...linksIn(ad).map((link) => link.hostname + link.pathname)].join("\n");
-  return /hyderabad|\bhyd\b|హైదరాబాద్|हैदराबाद/i.test(said) || inferArea(said.replace(NOT_AN_AREA, " "), null) !== "other";
-}
+// Of an address only the site and the path: a token in the query can spell anything.
+const isInHyderabad = (ad: Ad) =>
+  namesHyderabad([ad.page_name, wordsIn(ad), ...linksIn(ad).map((link) => link.hostname + link.pathname)].join("\n"));
 
 const NOISE = /token|session|clid$|^(?:_ga|_gl|ref|placement|hsa_.*|(?:ad|adset|campaign)_?(?:id|name)?|site_source_name)$/i;
 
@@ -108,6 +102,9 @@ function linkOf(ad: Ad): string | null {
 // ---- the advertiser's Instagram name ----
 
 const COMMON = new Set(["the", "hyderabad", "hyd", "india", "official"]);
+/** What hosts put before and after their name to get one that is free. */
+const LEAD = "(?:the|hyderabad|hyd)?[._]*";
+const PLACE = "official|hyderabad|hyd|india|in";
 const nameWords = (name: string) =>
   name
     .normalize("NFKC")
@@ -117,18 +114,20 @@ const nameWords = (name: string) =>
 
 /**
  * The Instagram name of the advertiser, or null. An ad can be run together with another account, and then its links and even the address of
- * the page are that account's. So a name counts only when it reads like the page's own: it holds the whole name, or its first word and
- * one more. In the text, where hosts tag guests, venues and ticket sellers, it has to be the page's name and nothing else.
+ * the page are that account's. So a name counts only when it reads like the page's own: it starts with the whole name, or is made of its
+ * first word and others of it. "Aura" is not in "restaurant" or "aurangabad": after a page's one word the word has to end. In the text,
+ * where hosts tag guests, venues and ticket sellers, it has to be the page's name and nothing else.
  */
 function instagramOf(ad: Ad): string | null {
   const words = nameWords(ad.page_name);
   const page = words.join("");
   if (page.length < 4) return null;
   const [first = "", ...others] = words.map((word) => word.replace(/s$/, "")).filter((word) => word.length >= 4);
-  const holds = (name: string) => {
-    const bare = name.replace(/[._]/g, "");
-    return bare.includes(page) || (first !== "" && bare.includes(first) && others.some((word) => bare.includes(word)));
-  };
+  // The words are of a-z and 0-9 only, so they need no escape.
+  const starts = new RegExp(`^${LEAD}${[...page].join("[._]*")}${words.length > 1 ? "" : `(?:${PLACE})?(?![a-z])`}`);
+  const other = `(?:${others.join("|")})s?`;
+  const madeOf = others.length === 0 ? null : new RegExp(`^${LEAD}${first}s?${other}(?:${other}|${PLACE})*$`);
+  const holds = (name: string) => starts.test(name) || madeOf?.test(name.replace(/[._]/g, "")) === true;
   const is = (name: string) => name.replace(/[._]/g, "").replace(/^the|(?:hyderabad|hyd|india|official|in)$/g, "") === page;
   const linked = [ad.page_url, ad.link_url, ...ad.cards.map((card) => card.link_url)].flatMap((link) =>
     // "instagram.com/_u/name" opens the app.
@@ -213,30 +212,37 @@ function takeAd(db: Database, ad: Ad, now: Date): { isNew: boolean; outcome: "re
     instagram: string | null;
     rejectedAt: string | null;
   } | null;
-  if (held !== null && held.rejectedAt !== null) return { isNew: false, outcome: "rejected" };
   const words = wordsIn(ad);
   // A name that a person typed, or that an earlier ad gave, stays.
   const instagram = held?.instagram ?? instagramOf(ad);
   const isRead = instagram !== null && db.query("SELECT 1 FROM instagram_account WHERE name = ?").get(instagram) !== null;
-  if (held !== null) db.query("UPDATE ad_host SET instagram = ? WHERE page_id = ?").run(instagram, ad.page_id);
-  else if (!isRead) {
-    db.query("INSERT INTO ad_host (page_id, name, instagram, ad_url, words, found_at) VALUES (?, ?, ?, ?, ?, ?)").run(
-      ad.page_id,
-      ad.page_name,
-      instagram,
-      adUrl(ad.ad_archive_id),
-      // By character, so an emoji is not cut in two.
-      [...words.replace(/\s+/g, " ")].slice(0, WORDS_SHOWN).join(""),
-      now.toISOString(),
-    );
-  }
+  // An advertiser can have several pages with one account, and a person's no is to all of them.
+  const twins = db
+    .query("SELECT count(*) AS n, max(rejected_at) AS rejectedAt FROM ad_host WHERE instagram = ? AND page_id <> ?")
+    .get(instagram, ad.page_id) as { n: number; rejectedAt: string | null };
+  const rejectedAt = held?.rejectedAt ?? twins.rejectedAt;
+  // Also for an account we read: its next ad may not give the name, and the row is where we know it from.
+  db.query(
+    `INSERT INTO ad_host (page_id, name, instagram, ad_url, words, found_at, rejected_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(page_id) DO UPDATE SET instagram = excluded.instagram, rejected_at = excluded.rejected_at`,
+  ).run(
+    ad.page_id,
+    ad.page_name,
+    instagram,
+    adUrl(ad.ad_archive_id),
+    // By character, so an emoji is not cut in two.
+    [...words.replace(/\s+/g, " ")].slice(0, WORDS_SHOWN).join(""),
+    now.toISOString(),
+    rejectedAt,
+  );
+  if (rejectedAt !== null) return { isNew: false, outcome: "rejected" };
   const post: FoundPost = {
     url: adUrl(ad.ad_archive_id),
     host: instagram ?? ad.page_name,
     caption: withAdLink(words, linkOf(ad)),
     postedAt: new Date(ad.start_date).toISOString(),
   };
-  return { isNew: held === null && !isRead, outcome: takePost(db, post, now) };
+  return { isNew: held === null && twins.n === 0 && !isRead, outcome: takePost(db, post, now) };
 }
 
 /** The searches that did not work in the last 6 days, so each runs about once a week. Not ok when it was stopped or none worked. */
@@ -263,7 +269,7 @@ export async function searchDueAds(reader: Reader, log: (line: string) => void):
   log(
     `${stopped ? "Stopped after" : "Did"} ${sum.searches} of ${due.length} searches: ${sum.ads} ads, ${sum.queued} new posts to review, ${sum.hosts} new advertisers.`,
   );
-  return { ok: !stopped && (sum.searches > 0 || due.length < SEARCHES.length) };
+  return { ok: !stopped && (sum.searches > 0 || due.length < SEARCHES.length || due.length === 0) };
 }
 
 // ---- the advertisers, for a person ----
@@ -276,26 +282,31 @@ export interface AdHost {
   words: string;
 }
 
-/** Those a person has not decided on: the ones with an Instagram name first, the newest first. One we read now is not among them. */
+/** Those a person has not decided on: the ones with an Instagram name first, the newest first. One we read now is not among them, and of two pages with one account the list has one. */
 export const adHosts = (db: Database) =>
   db
     .query(
       `SELECT page_id AS pageId, name, instagram, ad_url AS adUrl, words FROM ad_host
        WHERE rejected_at IS NULL AND NOT EXISTS (SELECT 1 FROM instagram_account a WHERE a.name = ad_host.instagram)
+         AND NOT EXISTS (SELECT 1 FROM ad_host twin WHERE twin.instagram = ad_host.instagram AND twin.page_id < ad_host.page_id)
        ORDER BY instagram IS NULL, found_at DESC, page_id`,
     )
     .all() as AdHost[];
 
-/** Why the newest try of a search did not work, for each search that failed. */
+/** Why the newest try of a search did not work, for each search that failed. One that we no longer do is not tried again, so it is not told. */
 export const failedSearches = (db: Database) =>
-  db.query("SELECT query, last_failure AS failure FROM ad_search WHERE last_failure IS NOT NULL ORDER BY query").all() as {
-    query: string;
-    failure: string;
-  }[];
+  (
+    db.query("SELECT query, last_failure AS failure FROM ad_search WHERE last_failure IS NOT NULL ORDER BY query").all() as {
+      query: string;
+      failure: string;
+    }[]
+  ).filter(({ query }) => SEARCHES.includes(query));
 
-/** Says that an advertiser is not for us, or with null takes that back. False when there is no such advertiser. */
+/** Says that an advertiser, with every page of its account, is not for us, or with null takes that back. False when there is no such one. */
 export const setAdHostRejected = (db: Database, pageId: string, at: Date | null): boolean =>
-  db.query("UPDATE ad_host SET rejected_at = ? WHERE page_id = ?").run(at?.toISOString() ?? null, pageId).changes > 0;
+  db
+    .query("UPDATE ad_host SET rejected_at = ?1 WHERE page_id = ?2 OR instagram = (SELECT instagram FROM ad_host WHERE page_id = ?2)")
+    .run(at?.toISOString() ?? null, pageId).changes > 0;
 
 /** Puts the advertiser's account with those we read, under the name a person saw or typed, and answers the name. */
 export function followAdHost(db: Database, pageId: string, typed: string, now: Date): { name: string } | { error: "bad_name" | "unknown" } {
@@ -304,6 +315,8 @@ export function followAdHost(db: Database, pageId: string, typed: string, now: D
   return db
     .transaction((): ReturnType<typeof followAdHost> => {
       if (db.query("UPDATE ad_host SET instagram = ? WHERE page_id = ?").run(name, pageId).changes === 0) return { error: "unknown" };
+      // An earlier no to another page of this account would keep its ads out.
+      db.query("UPDATE ad_host SET rejected_at = NULL WHERE instagram = ?").run(name);
       addAccounts(db, name, now);
       return { name };
     })

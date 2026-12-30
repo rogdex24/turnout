@@ -142,7 +142,11 @@ const moved = (facts: CaptionFacts, before: CaptionFacts) =>
   venueOf(facts) !== venueOf(before) ||
   facts.dates.some(({ day, startsAt }) => before.dates.some((date) => date.day === day && date.startsAt !== startsAt));
 
-/** An advertiser runs the same words under several headlines, and we put the headline after the words. */
+/**
+ * An advertiser runs the same words under several headlines, and we put the headline after the words.
+ * shortcut: a word changed near the start makes another ad, so it waits twice. A studio's two workshops at one time and place can differ
+ * by one word too, and losing one is worse than rejecting a second card. Compare the words themselves if such doubles become many.
+ */
 function startsAlike(a: string, b: string): boolean {
   const shorter = Math.min(a.length, b.length);
   return shorter > 0 && a.slice(0, shorter * 0.75) === b.slice(0, shorter * 0.75);

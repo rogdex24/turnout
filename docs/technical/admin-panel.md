@@ -61,7 +61,7 @@ parameter and request body at the boundary and return 400 with a message on bad 
 | `POST /api/instagram-accounts/:name/read` | reads one account now. Answers the counts, or the account's own failure with `ok: false`; 409 while it is being read; 503 without `TREG_TOKEN` or when Treg refuses us |
 | `GET /api/ad-hosts` | the advertisers found in ads that nobody decided on and that we do not read, those with an Instagram name first, then the newest; and `failed`, the searches whose newest try did not work, with why |
 | `POST /api/ad-hosts/:pageId/follow` `{ instagram }` | adds the account to those we read and answers its `name`; the page then reads it with the route above. 400 when it is not one name or profile link |
-| `POST /api/ad-hosts/:pageId/reject`, `POST /api/ad-hosts/:pageId/restore` | "Not for us", which keeps its ads out of the queue, and its undo |
+| `POST /api/ad-hosts/:pageId/reject`, `POST /api/ad-hosts/:pageId/restore` | "Not for us", for every page with the same Instagram name: it keeps their ads out of the queue, those that wait included. And its undo |
 | `GET /api/mutes`, `POST /api/mutes`, `DELETE /api/mutes/:id` | mute rules with the count of events from today on that each one hides; add takes `{ field, value, note? }` |
 
 `hiddenReasons` is the main debugging feature. Derive it from the same conditions as

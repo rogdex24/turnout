@@ -276,7 +276,8 @@ account deletes the row and leaves its posts. No raw answer, picture or count is
 `src/ingestion/ads.ts` owns them. `ad_host` is an advertiser whose ads name Hyderabad: `page_id`
 (primary key, the id of its Facebook page), `name`, `instagram` (lower case, `CHECK`, null until an ad or
 a person gives it), `ad_url` (one ad), `words` (the first 160 characters of that ad), `found_at` and
-`rejected_at` (when a person said "Not for us"; the row stays, to keep its ads out). Its ads wait in
+`rejected_at` (when a person said "Not for us"; the row stays, to keep its ads out). An advertiser we
+follow keeps its row too, to know its page when an ad gives no Instagram name. Its ads wait in
 `post`, whose `url` says that they are ads. `ad_search` has a row per search: `query` (primary key),
 `last_worked_at` and `last_failure`. No raw answer, picture, count or spend is stored.
 

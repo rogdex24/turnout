@@ -89,8 +89,8 @@ The page also fills itself. Open "Instagram accounts we read", paste the names o
 
 New hosts come from ads. Once a week we search Meta's Ad Library for things such as "pottery workshop hyderabad" and "flea market hyderabad".
 
-- An ad with a day to come waits with the posts, and its link says "Open the ad". Check the day and the link with care: an ad runs for days, "tomorrow" in it is never filled for you, and some ads lead to an old page.
-- Everyone who runs such an ad is under "Hosts found in ads". Open the profile. Follow on Instagram adds the account to those we read and reads it at once. When the ad gave no Instagram name, type or paste it. Not for us takes the row away for good and keeps later ads out; Undo takes back the last one. An ad of theirs that waits already stays until you reject it.
+- An ad with a day to come waits with the posts, and its link says "Open the ad". Check the day and the link with care: an ad runs for days, "tomorrow" in it is never filled for you, and some ads lead to an old page. When an ad names another city too, we fill only a day whose own line says Hyderabad, and the card tells you to check.
+- Everyone who runs such an ad is under "Hosts found in ads". Open the profile. Follow on Instagram adds the account to those we read and reads it at once. When the ad gave no Instagram name, or a wrong one, type or paste the right one. Not for us takes the row away for good, with their ads that wait and any later ones; Undo takes back the last one.
 - After the first search there are about a hundred, and most are not hosts: property sellers, car workshops, sales. With the keyboard, Enter decides and moves to the next row.
 - An advertiser can be a private person, and an ad can hold a phone number. Both are shown on this page only.
 

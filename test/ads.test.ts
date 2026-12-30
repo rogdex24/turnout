@@ -183,6 +183,32 @@ describe("which ads wait, and who goes on the list", () => {
     expect(posts(db)).toMatchObject([{ host: "quiet.clay" }]);
     expect(adHosts(db)).toEqual([]);
   });
+
+  test("an account we read is known by its page when the next ad gives no name", async () => {
+    const { db, reader, run } = search(ad({ link_url: "https://instagram.com/quiet.clay", start_date: "2026-12-29T08:00:00Z" }), ad());
+    addAccounts(db, "quiet.clay", reader.now());
+    expect(await run()).toMatchObject({ queued: 1, repeats: 1, hosts: 0 });
+    expect(adHosts(db)).toEqual([]);
+  });
+
+  test("two pages of one account are one advertiser, listed and turned down together", async () => {
+    const page = (page_id: string, body: string) => ad({ page_id, body, link_url: "https://instagram.com/quiet.clay" });
+    const { db, run } = search(page("77", DATED), page("78", DATED.replace("3rd", "4th")));
+    expect(await run()).toMatchObject({ queued: 2, hosts: 1 });
+    expect(adHosts(db)).toMatchObject([{ pageId: "77" }]);
+    setAdHostRejected(db, "77", new Date(NOW));
+    expect(adHosts(db)).toEqual([]);
+    // A third page, found after the no.
+    const later = treg({ body: answer(page("79", DATED.replace("3rd", "5th"))) }, db);
+    expect(await searchAds(later.reader, "x")).toMatchObject({ rejected: 1, queued: 0, hosts: 0 });
+    expect(adHosts(db)).toEqual([]);
+    setAdHostRejected(db, "79", null);
+    expect(adHosts(db)).toHaveLength(1);
+    // To follow it later is the newer decision.
+    setAdHostRejected(db, "79", new Date(NOW));
+    followAdHost(db, "79", "quiet.clay", new Date(NOW));
+    expect(await searchAds(later.reader, "x")).toMatchObject({ rejected: 0, queued: 1 });
+  });
 });
 
 describe("today and tomorrow in an ad", () => {
@@ -193,6 +219,8 @@ describe("today and tomorrow in an ad", () => {
     ["Clay in Hyderabad, join us tonight at 8 PM", "2026-12-26T08:00:00Z", 0],
     // A Friday in California can be the Saturday in India.
     ["Clay in Hyderabad, join us this Saturday at 5 PM", "2026-12-25T08:00:00Z", 1],
+    // A Saturday in California can be the Sunday in India, and then "Sunday" is the next one.
+    ["Clay in Hyderabad, Sunday 5 PM", "2026-12-26T08:00:00Z", 1],
   ])("%s, since %s", async (body, start_date, queued) => {
     const { db, reader, run } = search(ad({ body, start_date }));
     expect(await run()).toMatchObject({ queued, skipped: 1 - queued });
@@ -211,6 +239,35 @@ describe("today and tomorrow in an ad", () => {
     const { reader, run } = search(ad({ body: "Clay in Hyderabad, join us this Saturday at 5 PM" }));
     await run();
     expect(await (await admin(reader)("GET", "/api/posts")).json()).toMatchObject({ waiting: [{ dates: [{ day: "2027-01-02" }] }] });
+  });
+});
+
+describe("an ad that names another city", () => {
+  const read = async (body: string) => {
+    const { reader, run } = search(ad({ body }));
+    expect(await run()).toMatchObject({ queued: 1 });
+    const { waiting } = (await (await admin(reader)("GET", "/api/posts")).json()) as {
+      waiting: { dates: { day: string; startsAt: string | null }[]; facts: { warnings: string[] } }[];
+    };
+    return {
+      days: waiting.flatMap((post) => post.dates.map((date) => [date.day, date.startsAt])),
+      told: waiting[0]?.facts.warnings.some((warning) => warning.includes("another city")),
+    };
+  };
+  test.each<[string, string, [string, string | null][]]>([
+    ["a tour on one line", "Comedy tour: Mumbai 2nd January, Hyderabad 9th January, Pune 10th January", []],
+    [
+      "a tour with a line for each",
+      "Comedy tour\nMumbai 2nd January\nHyderabad 9th January\nPune 10th January\n8 PM",
+      [["2027-01-09", null]],
+    ],
+    ["a tour with the cities on other lines", "📅 2nd January\n📍 Mumbai\n📅 9th January\n📍 Hyderabad", []],
+    ["the other city's day alone", "Mumbai, 2nd January. Hyderabad soon", [["2027-01-02", null]]],
+    ["the other city's line alone", "Comedy in Hyderabad soon\nMumbai 2nd January", []],
+    ["an act from there", "A Mumbai act in Hyderabad on 2nd January, 8 PM", [["2027-01-02", "2027-01-02T14:30:00.000Z"]]],
+    ["weavers from there", "Weavers from Kolkata\nHyderabad\n📅 2nd January\n⏰ 11 AM", [["2027-01-02", "2027-01-02T05:30:00.000Z"]]],
+  ])("%s", async (_, body, days) => {
+    expect(await read(body)).toEqual({ days, told: true });
   });
 });
 
@@ -237,6 +294,15 @@ describe("repeats", () => {
     ["another place", DATED.replace("Moss Room", "Fern Hall")],
   ])("%s is not a repeat", async (_, body) => {
     expect(await search(ad(), ad({ body })).run()).toMatchObject({ queued: 2, repeats: 0 });
+  });
+
+  test("a page name with an accented capital, in the queue and once approved", async () => {
+    const page = { page_name: "CAFÉ Kiln" };
+    const { db, reader, run } = search(ad(page), ad({ ...page, title: "Book now" }));
+    expect(await run()).toMatchObject({ queued: 1, repeats: 1 });
+    approve(db);
+    const later = treg({ body: answer(ad({ ...page, body: `Last seats!\n${DATED}` })) }, reader.db);
+    expect(await searchAds(later.reader, "x")).toMatchObject({ queued: 0, repeats: 1 });
   });
 
   const POST = {
@@ -282,6 +348,11 @@ describe("the advertiser's Instagram name", () => {
       { page_name: "Brindle - Art, Workshops and Gifts", link_url: "https://instagram.com/brindle.workshop" },
       "brindle.workshop",
     ],
+    ["a one-word page with the city", { page_name: "Aura", link_url: "https://instagram.com/aurahyd" }, "aurahyd"],
+    ["a one-word page with another word", { page_name: "Aura", link_url: "https://instagram.com/the_aura_yoga" }, "the_aura_yoga"],
+    ["a one-word page inside a word", { page_name: "Aura", link_url: "https://instagram.com/restauranthyd" }, null],
+    ["a one-word page that starts a word", { page_name: "Aura", link_url: "https://instagram.com/aurangabad.food" }, null],
+    ["words of the page and of others", { page_name: "Studio Art Events", link_url: "https://instagram.com/studioeventsmumbai" }, null],
     // An ad run with another account carries that account's name.
     ["the page of a partner", { page_url: "https://www.instagram.com/_u/city.tickets" }, null],
     ["a guest and a venue in the text", { body: "Clay in Hyderabad with @a.guest at @moss.room" }, null],
@@ -400,6 +471,19 @@ describe("the weekly run", () => {
     expect(log.at(-1)).toContain(`Stopped after 2 of ${SEARCHES.length} searches`);
   });
 
+  test("with no searches at all the run is well, and an old failure is not told", async () => {
+    const { reader } = treg({ status: 429, body: "" });
+    await run(reader);
+    expect(failedSearches(reader.db)).toHaveLength(1);
+    const all = SEARCHES.splice(0);
+    try {
+      expect(await run(reader)).toMatchObject({ ok: true });
+      expect(failedSearches(reader.db)).toEqual([]);
+    } finally {
+      SEARCHES.push(...all);
+    }
+  });
+
   test("a run in which every search failed is not well", async () => {
     expect(await run(treg({ status: 400, body: "" }).reader)).toMatchObject({ ok: false });
   });
@@ -461,7 +545,8 @@ describe("the admin's list", () => {
     now.advance(1000);
     await searchAds(treg({ body: answer(ad({ page_id: "79", page_name: "Moss Room" })) }, reader.db).reader, "y");
     reader.db.exec(`UPDATE ad_host SET found_at = '2026-12-31T00:00:00.000Z' WHERE page_id = '79'`);
-    await searchAds(treg({ status: 429, body: "" }, reader.db).reader, "z");
+    const failing = SEARCHES[0] as string;
+    await searchAds(treg({ status: 429, body: "" }, reader.db).reader, failing);
     const body = await (await admin(reader)("GET", "/api/ad-hosts")).json();
     expect(body).toMatchObject({
       hosts: [
@@ -469,7 +554,7 @@ describe("the admin's list", () => {
         { pageId: "79", name: "Moss Room", instagram: null },
         { pageId: "77", name: "Quiet Clay", instagram: null, words: DATED.replaceAll("\n", " ") },
       ],
-      failed: [{ query: "z", failure: "Treg says that we asked too often. Try again later." }],
+      failed: [{ query: failing, failure: "Treg says that we asked too often. Try again later." }],
     });
   });
 
@@ -489,6 +574,36 @@ describe("the admin's list", () => {
     // The account is no longer read, so the row is back, with the name.
     await call("DELETE", "/api/instagram-accounts/quiet.clay");
     expect(await (await call("GET", "/api/ad-hosts")).json()).toMatchObject({ hosts: [{ instagram: "quiet.clay" }] });
+  });
+
+  test("a wrong name is corrected by following another one", async () => {
+    const { reader, run, db } = search(ad());
+    await run();
+    const call = admin(reader);
+    await call("POST", "/api/ad-hosts/77/follow", { instagram: "quiet.clayy" });
+    await call("DELETE", "/api/instagram-accounts/quiet.clayy");
+    await call("POST", "/api/ad-hosts/77/follow", { instagram: "quiet.clay" });
+    expect(instagramAccounts(db).map((account) => account.name)).toEqual(["quiet.clay"]);
+    expect(await searchAds(treg({ body: answer(ad({ body: DATED.replace("3rd", "4th") })) }, db).reader, "x")).toMatchObject({ queued: 1 });
+    expect(posts(db).map((post) => post.host)).toEqual(["Quiet Clay", "quiet.clay"]);
+  });
+
+  test("Not for us takes the advertiser's waiting ads along, and the undo brings them back", async () => {
+    const { reader, run, db } = search(ad(), ad({ page_id: "78", page_name: "Fern Hall" }));
+    await run();
+    // An Instagram post of a host with that name is not an ad.
+    db.exec(`INSERT INTO post (id, url, host, caption, posted_at, state, created_at)
+      VALUES ('p', 'https://www.instagram.com/p/Clay1/', 'Quiet Clay', '', '${NOW}', 'waiting', '${NOW}')`);
+    const call = admin(reader);
+    const waiting = async () =>
+      ((await (await call("GET", "/api/posts")).json()) as { waiting: { host: string; isAd: boolean }[] }).waiting
+        .map((post) => `${post.host} ${post.isAd}`)
+        .sort();
+    expect(await waiting()).toEqual(["Fern Hall true", "Quiet Clay false", "Quiet Clay true"]);
+    await call("POST", "/api/ad-hosts/77/reject");
+    expect(await waiting()).toEqual(["Fern Hall true", "Quiet Clay false"]);
+    await call("POST", "/api/ad-hosts/77/restore");
+    expect(await waiting()).toHaveLength(3);
   });
 
   test("Not for us and its undo", async () => {

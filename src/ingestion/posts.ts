@@ -62,7 +62,17 @@ export function addPost(db: Database, post: Pick<Post, "url" | "host" | "caption
 
 const POST = "SELECT id, url, host, caption, posted_at AS postedAt, state, decided_at AS decidedAt FROM post";
 
-export const waitingPosts = (db: Database) => db.query(`${POST} WHERE state = 'waiting' ORDER BY id`).all() as Post[];
+/** The ads of an advertiser a person said no to are left out here and stay in the table, so taking the no back brings them back. */
+export const waitingPosts = (db: Database) =>
+  db
+    .query(
+      `${POST} WHERE state = 'waiting' AND NOT (
+         instr(url, ?) = 1
+         AND EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM ad_host WHERE post.host IN (name, instagram) AND rejected_at IS NULL)
+       ) ORDER BY id`,
+    )
+    .all(adUrl("")) as Post[];
 
 export const decidedPosts = (db: Database, limit: number) =>
   db.query(`${POST} WHERE state <> 'waiting' ORDER BY decided_at DESC, id DESC LIMIT ?`).all(limit) as Post[];
@@ -80,12 +90,16 @@ export function postsByHost(db: Database, host: string): Post[] {
     name: string;
     instagram: string | null;
   }[];
-  const names = new Set([host, ...pages.flatMap(({ name, instagram }) => [name, instagram ?? name])].map((name) => name.toLowerCase()));
+  const known = [host, ...pages.flatMap(({ name, instagram }) => [name, instagram ?? name])];
+  const names = new Set(known.map((name) => name.toLowerCase()));
   return (
-    db
-      .query(`${POST} WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(post.host), lower(value)) > 0)`)
-      .all(JSON.stringify([...names])) as Post[]
-  ).filter((post) => names.has(post.host.toLowerCase()) || names.has(normalizeHandle("instagram", post.host) ?? ""));
+    (
+      db
+        .query(`${POST} WHERE EXISTS (SELECT 1 FROM json_each(?) WHERE instr(lower(post.host), lower(value)) > 0)`)
+        // As they are written: SQLite lowers a to z only, so "café" would not find "CAFÉ".
+        .all(JSON.stringify(known)) as Post[]
+    ).filter((post) => names.has(post.host.toLowerCase()) || names.has(normalizeHandle("instagram", post.host) ?? ""))
+  );
 }
 
 // ---- ads ----

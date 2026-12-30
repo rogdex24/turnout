@@ -3,7 +3,7 @@
  * that a person checks before anything is published, so it prefers a missing fact to a wrong one: a day in doubt gives no start, and a
  * fact with no words behind it is null. Why not a date library: docs/technical/decisions.md, 2026-12-29.
  */
-import { AREAS, areaLabel } from "../catalog/area.js";
+import { AREAS, areaLabel, inferArea } from "../catalog/area.js";
 import { addDaysToDate, DAY_MS, istCalendarDate, istLocalToIso } from "../utils/time.js";
 
 /** The exact words of the caption that a fact came from: `caption.substr(at, words.length) === words`. */
@@ -112,6 +112,17 @@ const WEEKDAY_RANGE = new RegExp(`\\b${WEEKDAY}\\s*(?:-|–|—|to)\\s*${WEEKDAY
 /** A no-year date further off than this is one that has just passed, not one a host announces. */
 const FAR_DAYS = 200;
 const LONGEST_HOURS = 14;
+
+/** Words of `AREA_ALIASES` that mean something else in an ad: a fixed deposit, or a part of many other cities. */
+const NOT_AN_AREA = /\b(?:fd|old\s*city|red\s*hills)\b/gi;
+
+/** Whether the words name the city or one of its areas. */
+export const namesHyderabad = (text: string): boolean =>
+  /hyderabad|\bhyd\b|హైదరాబాద్|हैदराबाद/i.test(text) || inferArea(text.replace(NOT_AN_AREA, " "), null) !== "other";
+
+/** Cities a tour also plays. Not Goa or another place that a trip from here goes to. */
+const OTHER_CITY =
+  /\b(?:mumbai|bombay|pune|(?:new )?delhi|gurgaon|gurugram|noida|bengaluru|bangalore|chennai|kolkata|ahmedabad|jaipur|lucknow|chandigarh|indore|kochi|vizag|visakhapatnam|vijayawada)\b/i;
 
 /** The caption as the rules read it, and where each of its characters stands in the caption as pasted. */
 function normalized(caption: string): { text: string; at: number[] } {
@@ -366,29 +377,49 @@ function readDates(
     doubts.push(...found.map(({ day }) => ({ segment: index, until: day })));
     return [];
   });
+  // The last day an ad can have started on, in India.
+  const latest = isAd ? addDaysToDate(posted, 1) : posted;
   const inMarked = all.flatMap((found, index) => (marked[index] ? found : []));
   const printed = inMarked.length > 0 ? inMarked : all.flat();
-  const dates =
+  const read =
     printed.length > 0
       ? printed
-      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, isAd, notes));
-  if (dates.length === 0)
+      : plain.flatMap((line, index) => spokenIn(line, index, segments[index]?.start ?? 0, marked[index] === true, posted, latest, notes));
+  if (read.length === 0)
     plain.forEach((line, segment) => {
-      const until = looseIn(line, marked[segment] === true, posted);
+      const until = looseIn(line, marked[segment] === true, posted, latest);
       if (until !== null) doubts.push({ segment, until });
     });
-  const isRead = new Set([...all.flat(), ...dates].map((date) => date.segment));
+  const isRead = new Set([...all.flat(), ...read].map((date) => date.segment));
   for (const [index, line] of plain.entries()) {
     if (!marked[index] || isRead.has(index) || !/\p{L}/u.test(line.replace(DATE_MARK, ""))) continue;
     warnings.add("The line for the date has no day we can read.");
     // A day that had passed is settled, and one in doubt is noted already.
     if (!unread.has(index) && !doubts.some((doubt) => doubt.segment === index)) doubts.push({ segment: index, until: null });
   }
+  const dates = isAd ? inHyderabad(read, plain, notes) : read;
   if (dates.length === 0 && doubts.length > 0 && warnings.size === 0) warnings.add("It gives a day we are not sure of. Fill it yourself.");
   // Beside a day that was read, words that give none, such as the last day to book, are not about another evening.
   const open = doubts.flatMap(({ until }) => (until === null && dates.length > 0 ? [] : [until]));
   const last = open.includes(null) ? null : (open.sort().at(-1) ?? null);
   return { dates, unread, doubt: open.length === 0 ? null : { until: last } };
+}
+
+/**
+ * An ad of a tour gives each city's day, and we want ours. When it names another city, a day counts only by the words on its own line: of
+ * several days one with Hyderabad and no other city, and a single day unless its line is about the other city. The rest are in doubt.
+ */
+function inHyderabad(dates: Found[], plain: string[], { warnings, doubts }: Notes): Found[] {
+  if (dates.length === 0 || !plain.some((line) => OTHER_CITY.test(line))) return dates;
+  warnings.add("It names another city too. Check which day is Hyderabad's.");
+  const isTour = new Set(dates.map(({ day }) => day)).size > 1;
+  const ours = dates.filter(({ segment }) => {
+    const line = plain[segment] ?? "";
+    return isTour ? namesHyderabad(line) && !OTHER_CITY.test(line) : namesHyderabad(line) || !OTHER_CITY.test(line);
+  });
+  if (ours.length === 0) doubts.push(...dates.map(({ segment, day }) => ({ segment, until: day })));
+  // The hour below a list of cities can be another city's.
+  return isTour ? ours.map((date) => ({ ...date, sure: false })) : ours;
 }
 
 /** The part of a line around a place in it, up to the full stop or bar on each side. The dot of "10.30" ends nothing. */
@@ -495,11 +526,9 @@ function spokenIn(
   offset: number,
   marked: boolean,
   posted: string,
-  isAd: boolean,
+  latest: string,
   { warnings, doubts }: Notes,
 ): Found[] {
-  // The last day an ad can have started on, in India.
-  const latest = isAd ? addDaysToDate(posted, 1) : posted;
   // As with a printed date, words about booking or about what has been leave the day to a person.
   const inDoubt = DEADLINE.test(line) || PAST.test(line) || /\b(?:book|reserve|sign up|grab|buy)\b/i.test(line);
   const inviting = marked || /\b(?:happening|see you|join us)\b/i.test(line) || (readClocks(line, 0)?.length ?? 0) > 0;
@@ -510,7 +539,7 @@ function spokenIn(
     if (NOT_THE_DAY.test(line.slice(0, match.index)) || SALE_OPENS.test(sentenceAt(line, match.index, match.index + whole.length)))
       return [];
     let day = whole.toLowerCase() === "tomorrow" ? addDaysToDate(posted, 1) : posted;
-    if (wanted === undefined && isAd) {
+    if (wanted === undefined && latest !== posted) {
       warnings.add(`"${whole}" is in an ad, which runs for days. Fill the day yourself.`);
       doubts.push({ segment, until: addDaysToDate(day, 1) });
       return [];
@@ -532,7 +561,7 @@ function spokenIn(
 }
 
 /** The last day that a loose day on this line can mean, read only when the caption gives no day and the line is a date's or has a time. */
-function looseIn(line: string, marked: boolean, posted: string): string | null {
+function looseIn(line: string, marked: boolean, posted: string, latest: string): string | null {
   if (REPEATS.test(line) || (!marked && readClocks(line, 0)?.length === 0)) return null;
   const text = blank(line, WEEKDAY_RANGE);
   const days = [...text.matchAll(LOOSE)].flatMap((match): string[] => {
@@ -547,7 +576,7 @@ function looseIn(line: string, marked: boolean, posted: string): string | null {
       return named === null || isFar(named, posted) ? [] : [named];
     }
     // "Next Sunday" is the coming one to some and the one after it to others.
-    return [addDaysToDate(comingDay(weekday?.slice(0, 3).toLowerCase() ?? "sun", posted), next === undefined ? 0 : 7)];
+    return [addDaysToDate(comingDay(weekday?.slice(0, 3).toLowerCase() ?? "sun", latest), next === undefined ? 0 : 7)];
   });
   return days.sort().at(-1) ?? null;
 }
