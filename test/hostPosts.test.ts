@@ -77,7 +77,7 @@ describe("the form", () => {
     expect(status).toBe(200);
     expect(headers.get("cache-control")).toBeNull();
     expect(headers.get("x-robots-tag")).toBeNull();
-    expect(headers.get("referrer-policy")).toBe("same-origin");
+    expect(headers.get("referrer-policy")).toBe("strict-origin");
     expect(html).toContain('property="og:url" content="http://localhost/list-your-event"');
     expect(html).not.toContain('value="send"');
     expect(card(html)).toBe("");
