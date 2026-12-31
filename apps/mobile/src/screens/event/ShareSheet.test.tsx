@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Keyboard, StyleSheet } from "react-native";
 import { event } from "@/copy/event";
-import type { ShareFacts } from "@/model/shareDrafts";
+import type { AskLanguage, ShareFacts } from "@/model/shareDrafts";
 import { ShareSheet } from "./ShareSheet";
 
 const copy = event.send;
@@ -10,6 +10,8 @@ const INVITE = "https://go.example.com/i/abc123#to=";
 const facts: ShareFacts = {
   title: "Quiz night",
   when: "Sat 2 Jan, 7:00 PM",
+  day: "Sat 2 Jan",
+  time: { hour: 19, minute: 0 },
   place: null,
   venue: "Phoenix Arena",
   map: null,
@@ -18,14 +20,27 @@ const facts: ShareFacts = {
   station: null,
   url: LINK,
 };
-const drafts = { plan: "The plan", ask: copy.ask(facts), facts };
+const drafts = { plan: "The plan", facts };
+const ASKED = copy.ask.en.write(facts, null);
 
-async function draw(sent = true, from: string | null = "Arun") {
+async function draw(sent = true, from: string | null = "Arun", firstLanguage: AskLanguage = "en") {
   const onSend = jest.fn().mockResolvedValue(sent);
   const onClose = jest.fn();
   const onSee = jest.fn();
-  await render(<ShareSheet drafts={drafts} link="The link" from={from} onSend={onSend} onSee={onSee} onClose={onClose} />);
-  return { onSend, onSee, onClose };
+  const onLanguage = jest.fn();
+  await render(
+    <ShareSheet
+      drafts={drafts}
+      link="The link"
+      from={from}
+      firstLanguage={firstLanguage}
+      onLanguage={onLanguage}
+      onSend={onSend}
+      onSee={onSee}
+      onClose={onClose}
+    />,
+  );
+  return { onSend, onSee, onClose, onLanguage };
 }
 const field = () => screen.getByTestId("share-message");
 const pick = (which: "plan" | "ask") => fireEvent.press(screen.getByTestId(`share-${which}`));
@@ -38,7 +53,7 @@ describe("ShareSheet", () => {
     await pick("ask");
     expect(screen.getByRole("radio", { name: copy.draft.ask })).toBeChecked();
     expect(screen.getByRole("radio", { name: copy.draft.plan })).not.toBeChecked();
-    expect(field()).toHaveDisplayValue(drafts.ask);
+    expect(field()).toHaveDisplayValue(ASKED);
   });
 
   it("keeps the edits made to each message", async () => {
@@ -50,7 +65,7 @@ describe("ShareSheet", () => {
     expect(field()).toHaveDisplayValue("My plan");
     await pick("ask");
     await fireEvent.press(screen.getByTestId("share-send"));
-    expect(onSend.mock.calls).toEqual([["ask", "My question", false]]);
+    expect(onSend.mock.calls).toEqual([["ask", "My question", false, "en"]]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +77,7 @@ describe("ShareSheet", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(onSend).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("share-link"));
-    expect(onSend).toHaveBeenCalledWith("link", "The link", false);
+    expect(onSend).toHaveBeenCalledWith("link", "The link", false, null);
   });
 
   it("stays open when the message did not go", async () => {
@@ -112,7 +127,7 @@ describe("ShareSheet", () => {
       expect(screen.getByText(copy.nameHint)).toBeOnTheScreen();
       expect(screen.queryByTestId("share-see-invite")).toBeNull();
       await fireEvent.press(screen.getByTestId("share-send"));
-      expect(onSend).toHaveBeenCalledWith("ask", asked + LINK, false);
+      expect(onSend).toHaveBeenCalledWith("ask", asked + LINK, false, "en");
     });
 
     it("puts the name first and in the link, says where it goes, and shows the page", async () => {
@@ -124,7 +139,7 @@ describe("ShareSheet", () => {
       await fireEvent.press(screen.getByTestId("share-see-invite"));
       expect(onSee).toHaveBeenCalledWith(`${INVITE}Priya&from=Arun`);
       await fireEvent.press(screen.getByTestId("share-send"));
-      expect(onSend).toHaveBeenCalledWith("ask", expect.stringContaining(`${INVITE}Priya&from=Arun`), true);
+      expect(onSend).toHaveBeenCalledWith("ask", expect.stringContaining(`${INVITE}Priya&from=Arun`), true, "en");
     });
 
     it("leaves the sender out when it has no name for them", async () => {
@@ -141,7 +156,7 @@ describe("ShareSheet", () => {
       expect(screen.getByText(copy.nameRefused)).toBeOnTheScreen();
       expect(screen.queryByTestId("share-see-invite")).toBeNull();
       await fireEvent.press(screen.getByTestId("share-send"));
-      expect(onSend).toHaveBeenCalledWith("ask", asked + LINK, false);
+      expect(onSend).toHaveBeenCalledWith("ask", asked + LINK, false, "en");
     });
 
     it("changes only the link in a message the person has edited, there and back", async () => {
@@ -153,7 +168,7 @@ describe("ShareSheet", () => {
       await type("Priyanka");
       expect(field()).toHaveDisplayValue(`Come on\n${INVITE}Priyanka&from=Arun\nplease`);
       await fireEvent.press(screen.getByTestId("share-send"));
-      expect(onSend).toHaveBeenLastCalledWith("ask", expect.anything(), true);
+      expect(onSend).toHaveBeenLastCalledWith("ask", expect.anything(), true, "en");
     });
 
     it("goes back to the plain link when the name goes, and puts back no link the person took out", async () => {
@@ -167,7 +182,46 @@ describe("ShareSheet", () => {
       await type("Asha");
       expect(field()).toHaveDisplayValue("Come on");
       await fireEvent.press(screen.getByTestId("share-send"));
-      expect(onSend).toHaveBeenCalledWith("ask", "Come on", false);
+      expect(onSend).toHaveBeenCalledWith("ask", "Come on", false, "en");
+    });
+  });
+  describe("in another language", () => {
+    const speak = (language: AskLanguage) => fireEvent.press(screen.getByTestId(`share-in-${language}`));
+
+    it("offers it only beside the question, says which one is on, and remembers the pick", async () => {
+      const { onSend, onLanguage } = await draw();
+      expect(screen.queryByTestId("share-in-hi")).toBeNull();
+      await pick("ask");
+      expect(screen.getByRole("radio", { name: "English" })).toBeChecked();
+      await speak("hi");
+      expect(screen.getByRole("radio", { name: "Hindi" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: "English" })).not.toBeChecked();
+      expect(field()).toHaveDisplayValue(copy.ask.hi.write(facts, null));
+      expect(onLanguage.mock.calls).toEqual([["hi"]]);
+      await fireEvent.press(screen.getByTestId("share-send"));
+      expect(onSend).toHaveBeenCalledWith("ask", copy.ask.hi.write(facts, null), false, "hi");
+    });
+
+    it("opens on the one picked before", async () => {
+      await draw(true, "Arun", "te");
+      await pick("ask");
+      expect(screen.getByRole("radio", { name: "Telugu" })).toBeChecked();
+      expect(field()).toHaveDisplayValue(copy.ask.te.write(facts, null));
+    });
+
+    it("keeps the person's words in each language, and the link in all of them follows the name", async () => {
+      await draw();
+      await pick("ask");
+      await fireEvent.changeText(field(), `Come on ${LINK}`);
+      await speak("te");
+      await fireEvent.changeText(field(), `Raa ${LINK}`);
+      await speak("hi");
+      await fireEvent.changeText(screen.getByTestId("share-name"), "Priya");
+      expect(field()).toHaveDisplayValue(copy.ask.hi.write({ ...facts, url: `${INVITE}Priya&from=Arun` }, "Priya"));
+      await speak("te");
+      expect(field()).toHaveDisplayValue(`Raa ${INVITE}Priya&from=Arun`);
+      await speak("en");
+      expect(field()).toHaveDisplayValue(`Come on ${INVITE}Priya&from=Arun`);
     });
   });
 });

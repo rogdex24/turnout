@@ -122,7 +122,24 @@ Share on an event has "Ask someone along". With a friend's first name typed in, 
 - The names are in the part of the link after the `#`. A browser does not send that part, so we never have them. The preview in the chat says "You're invited" and the event, and cannot say the name.
 - It is no ticket and says so. It has no number and no code. How to get in is on the event page below it.
 - Anyone can write any two names of up to 24 letters. It reaches only the people it is sent to. If it is abused, send `/i/` to `/e/` (`src/web/index.ts`); links already sent then open the event.
+- The question can be in English, Hindi or Telugu, the last two in Latin letters as in a chat. The phone remembers the pick until sign-out. "Send the plan", the invite page and its reply stay in English. A parent needs another tone, and the page does not know the language.
 - Nothing we found shows that a name brings more people out, so we never say so. Once there are 100 "Ask someone along" messages from people who share usage data, take it out if fewer than 10 had a name.
+
+### The Hindi and Telugu words, to check
+
+A person who speaks each language should read these once. They are in `apps/mobile/src/copy/askAlong.ts`. The app uses line A. Line B is there to swap in.
+
+| | What is sent | Word for word |
+| --- | --- | --- |
+| Hindi A | Priya, saath chalte? The Monsoon Theory, Sat 2 Jan, shaam 7 baje, Phoenix Arena, Hitec City. Nahi hua toh koi baat nahi. | together, (we) go? ... evening 7 o'clock ... not happened, then any matter not |
+| Hindi B | Priya, aa sakte? (the same facts) Nahi ho paye toh no tension. | come, (you, polite) can? ... not able to happen, then no tension |
+| Telugu A | Priya, kalisi veldama? The Monsoon Theory, Sat 2 Jan, sayantram 7 gantalaki, Phoenix Arena, Hitec City. Kudarakapothe parledu. | together, shall we go? ... evening at 7 hours ... if it does not work out, no problem |
+| Telugu B | Priya, meeru kooda vastara? (the same facts) Veelu kakapothe parvaledu. | you (polite) also, will come? ... if not convenient, no problem |
+
+- "Chalte?" without "hain" is how the city says it. A Hindi speaker from the north would write "chalte hain?" or "chalein?".
+- Parts of the day in Hindi: subah (morning, before 12), dopahar (afternoon, 12 to 4), shaam (evening, 4 to 8), raat (night, from 8). In Telugu: podduna, madhyahnam, sayantram, ratri.
+- Half hours: "7:30 baje" in Hindi, and "7:30 ki" (at 7:30) in Telugu. One o'clock in Telugu is "1 gantaki" (at 1 hour). A start between midnight and 4 stays "12:30 AM", because "Sat raat" is also the night after Saturday.
+- With a name the link is called "Invite" in both.
 
 ## A game for the table
 

@@ -1711,6 +1711,10 @@ Sending an event. People talk an evening over on WhatsApp before they go. Share 
   begins with it and its link opens as their invite (The invite on the web). Under the field stand where the names go and "See the invite".
   What is not letters gets "Letters only, please.", and Send still sends the plain link. In a message the person has changed, only the link follows the name,
   and a link they took out stays out. The name goes when the sheet closes.
+- Between the name and the message, and only with the question, three chips say what the question is written in: English, Hindi, Telugu, each
+  one a radio in a group named "Language of the message". They wrap at large text and scroll with the rest above the foot, so Send stays where it is.
+  English is on until the person picks another, and the sheet opens on their last pick. The words change at once, with no effect of their own.
+  A message the person has changed is kept for its language: another language shows its own message, and theirs is there again when they come back.
 - An edit to one message is kept while the other is on, until the sheet closes. An empty message cannot be sent, and a line under the
   field says what to do. On iPhone the sheet goes when the message went, and stays when the person comes back from the share menu
   without sending. Android does not say which it was, so there the sheet stays with the person's words until they close it.
@@ -1882,6 +1886,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-31 the question in Share in English, Hindi or Telugu: three chips over the message (Mobile app, Sending an event).
 - 2026-12-31 the picks as slides for Instagram: type on the dark stage, one light at the foot (Components, The picks as slides).
 - 2026-12-31 a game for the table: a card in the hand on the invite's paper, a word that the light uncovers, and one sheet to print (Components, A game for the table).
 - 2026-12-30 the event page on the site: the picture, three facts and one button that says what happens, then what to expect, getting home and what else is on (Components, Event page).

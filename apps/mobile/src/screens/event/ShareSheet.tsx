@@ -5,7 +5,7 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { event } from "@/copy/event";
 import { inviteUrl } from "@/model/linking";
-import type { ShareDraft, ShareFacts, WrittenDraft } from "@/model/shareDrafts";
+import { ASK_LANGUAGES, type AskLanguage, type ShareDraft, type ShareFacts, type WrittenDraft } from "@/model/shareDrafts";
 import { LiftSheet, useLiftFoot } from "@/ui/fx/LiftSheet";
 import { moments } from "@/ui/moments";
 import { Button } from "@/ui/primitives/Button";
@@ -20,24 +20,32 @@ const WRITTEN = ["plan", "ask"] as const;
 const TYPING_SHARE = 0.25;
 
 export interface ShareSheetProps {
-  drafts: Record<WrittenDraft, string> & { facts: ShareFacts };
+  drafts: { plan: string; facts: ShareFacts };
   /** The message as today's Share sends it. */
   link: string;
   /** The sender's first name for an invite, when we have it. */
   from: string | null;
+  /** What the question is written in as the sheet opens. */
+  firstLanguage: AskLanguage;
+  /** The person picked another language for it. */
+  onLanguage: (language: AskLanguage) => void;
   /** Hands the message to the phone's share menu. True when we know it went, and then the sheet goes too. */
-  onSend: (draft: ShareDraft, message: string, named: boolean) => Promise<boolean>;
+  onSend: (draft: ShareDraft, message: string, named: boolean, language: AskLanguage | null) => Promise<boolean>;
   /** Shows the page an invite's link opens. */
   onSee: (url: string) => void;
   onClose: () => void;
 }
 
 /** What goes out about an event, read and changed before it goes: the plan, a question for someone to come along, or just the link. */
-export function ShareSheet({ drafts, link, from, onSend, onSee, onClose }: ShareSheetProps) {
+export function ShareSheet({ drafts, link, from, firstLanguage, onLanguage, onSend, onSee, onClose }: ShareSheetProps) {
   const { height } = useWindowDimensions();
   const foot = useLiftFoot();
   const [draft, setDraft] = useState<WrittenDraft>("plan");
-  const [edits, setEdits] = useState<Partial<Record<WrittenDraft, string>>>({});
+  const [language, setLanguage] = useState(firstLanguage);
+  /** The plan or the question in one language. */
+  const shownAs = draft === "ask" ? language : draft;
+  /** What the person changed, each message by itself, so their words are there again when they come back to it. */
+  const [edits, setEdits] = useState<Partial<Record<AskLanguage | "plan", string>>>({});
   /** What was typed in the name field. It goes with the sheet. */
   const [name, setName] = useState("");
   const [typing, setTyping] = useState<"name" | "message" | null>(null);
@@ -57,8 +65,7 @@ export function ShareSheet({ drafts, link, from, onSend, onSee, onClose }: Share
   };
   const to = inviteName(name);
   const url = linkFor(name);
-  const question = to === null ? drafts.ask : copy.invite(to, facts, url);
-  const text = edits[draft] ?? (draft === "ask" ? question : drafts.plan);
+  const text = edits[shownAs] ?? (draft === "ask" ? copy.ask[language].write({ ...facts, url }, to) : drafts.plan);
   const empty = text.trim() === "";
   const most = typing ? height * TYPING_SHARE : undefined;
 
@@ -66,7 +73,17 @@ export function ShareSheet({ drafts, link, from, onSend, onSee, onClose }: Share
   /** A question the person has changed keeps their words: only the link in it follows the name, and one they took out stays out. */
   const rename = (next: string) => {
     setName(next);
-    setEdits((all) => (all.ask === undefined ? all : { ...all, ask: all.ask.split(url).join(linkFor(next)) }));
+    setEdits((all) => {
+      const renamed = { ...all };
+      for (const key of ASK_LANGUAGES) if (all[key] !== undefined) renamed[key] = all[key].split(url).join(linkFor(next));
+      return renamed;
+    });
+  };
+  const speak = (next: AskLanguage) => {
+    if (next === language) return;
+    moments.selection();
+    setLanguage(next);
+    onLanguage(next);
   };
   const pick = (next: WrittenDraft) => {
     if (next === draft) return;
@@ -88,7 +105,12 @@ export function ShareSheet({ drafts, link, from, onSend, onSee, onClose }: Share
       {(leave) => {
         const send = async (which: ShareDraft, message: string) => {
           setSending(true);
-          const went = await onSend(which, message, which === "ask" && to !== null && message.includes(url));
+          const went = await onSend(
+            which,
+            message,
+            which === "ask" && to !== null && message.includes(url),
+            which === "ask" ? language : null,
+          );
           if (went) leave(onClose);
           else setSending(false);
         };
@@ -153,12 +175,28 @@ export function ShareSheet({ drafts, link, from, onSend, onSee, onClose }: Share
                     )}
                   </View>
                 ) : null}
+                {draft === "ask" ? (
+                  <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel={copy.language}>
+                    {ASK_LANGUAGES.map((each) => (
+                      <Chip
+                        key={each}
+                        label={copy.ask[each].label}
+                        selected={each === language}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: each === language }}
+                        onPress={() => speak(each)}
+                        style={{ minHeight: sizes.buttonSecondary }}
+                        testID={`share-in-${each}`}
+                      />
+                    ))}
+                  </View>
+                ) : null}
                 <Field
                   label={copy.message}
                   hideLabel
                   multiline
                   value={text}
-                  onChangeText={(next) => setEdits((all) => ({ ...all, [draft]: next }))}
+                  onChangeText={(next) => setEdits((all) => ({ ...all, [shownAs]: next }))}
                   error={empty ? copy.empty : null}
                   onFocus={() => setTyping("message")}
                   onBlur={() => left("message")}

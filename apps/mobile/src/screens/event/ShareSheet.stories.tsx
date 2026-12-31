@@ -21,13 +21,15 @@ const EVERYTHING: Partial<ApiEvent> = {
 // A sheet is a platform Modal, so each story shows it open over the screen rather than a four cell matrix.
 const sheet = (over: Partial<ApiEvent> | null) => (): React.JSX.Element => {
   const event = eventFixture(over ?? EVERYTHING);
-  const drafts = shareDrafts(event, event.url, NOW, copy.send)!; // the fixture is still to come at NOW
+  const drafts = shareDrafts(event, event.url, NOW, copy.send.plan)!; // the fixture is still to come at NOW
   return (
     <View className="flex-1 bg-bg">
       <ShareSheet
-        drafts={over ? drafts : { ...drafts, plan: "", ask: "" }}
+        drafts={over ? drafts : { ...drafts, plan: "" }}
         link={event.url}
         from="Arun"
+        firstLanguage="en"
+        onLanguage={() => undefined}
         onSend={() => Promise.resolve(false)}
         onSee={() => undefined}
         onClose={() => undefined}

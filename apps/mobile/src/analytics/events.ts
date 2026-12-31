@@ -2,7 +2,7 @@ import type { NoticeKind } from "@turnout/contract/app/notices";
 import type { AppViewSource } from "@turnout/contract/app/stats";
 import type { EditionKind } from "@turnout/contract/editions";
 import type { OnboardingStep } from "../model/gates";
-import type { ShareDraft } from "../model/shareDrafts";
+import type { AskLanguage, ShareDraft } from "../model/shareDrafts";
 import { scrubText } from "./scrub";
 
 /**
@@ -24,8 +24,8 @@ export interface EventProps {
   coming_set: { event_id: string; coming: boolean; shared: boolean };
   /** A time to leave was set on this phone, or taken back (`set` false). Never which time, nor for which event. */
   leave_time_set: { set: boolean };
-  /** The share sheet was completed (Android always reports completed). `draft` is which message it began as, never its words, and `named` whether its link opens as an invite with a name, never which. */
-  event_shared: { event_id: string; draft: ShareDraft; named: boolean };
+  /** The share sheet was completed (Android always reports completed). `draft` is which message it began as, never its words, and `named` whether its link opens as an invite with a name, never which. `language` is what the question began in, and null for the other two. */
+  event_shared: { event_id: string; draft: ShareDraft; named: boolean; language: AskLanguage | null };
   host_shared: { host_id: string };
   /** An edition of picks came on screen. `slug` is its public address. */
   edition_opened: { slug: string; kind: EditionKind };
@@ -72,7 +72,7 @@ export const EVENT_KEYS: { [N in EventName]: readonly (keyof EventProps[N] & str
   going_alone_set: ["event_id", "going", "tell_host"],
   coming_set: ["event_id", "coming", "shared"],
   leave_time_set: ["set"],
-  event_shared: ["event_id", "draft", "named"],
+  event_shared: ["event_id", "draft", "named", "language"],
   host_shared: ["host_id"],
   edition_opened: ["slug", "kind"],
   passport_opened: [],

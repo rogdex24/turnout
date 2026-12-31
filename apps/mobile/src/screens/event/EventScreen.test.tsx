@@ -488,7 +488,7 @@ describe("EventScreen", () => {
     await fireEvent.press(screen.getByTestId("share-send"));
     expect(share).toHaveBeenCalledWith({ message: "See you at eight" });
     expect(mockTrack.mock.calls.filter(([name]) => name === "event_shared")).toEqual([
-      ["event_shared", { event_id: "monsoon-theory", draft: "plan", named: false }],
+      ["event_shared", { event_id: "monsoon-theory", draft: "plan", named: false, language: null }],
     ]);
     expect(screen.queryByTestId("share-sheet")).toBeNull();
     share.mockRestore();
@@ -500,7 +500,7 @@ describe("EventScreen", () => {
     await fireEvent.press(await screen.findByLabelText(copy.share));
     await fireEvent.press(screen.getByTestId("share-link"));
     expect(share).toHaveBeenCalledWith({ message: LINK_MESSAGE });
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "link", named: false });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "link", named: false, language: null });
     share.mockRestore();
   });
 
@@ -516,7 +516,22 @@ describe("EventScreen", () => {
     expect(share.mock.calls[0]?.[0]).toEqual({
       message: expect.stringContaining(`Your invite: https://go.example.com/i/monsoon-theory#to=Priya&from=${from}`),
     });
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "ask", named: true });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "ask", named: true, language: "en" });
+    share.mockRestore();
+  });
+
+  it("opens the question in the language picked last time, and counts which one", async () => {
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+    await open();
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.press(screen.getByTestId("share-ask"));
+    await fireEvent.press(screen.getByTestId("share-in-te"));
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await fireEvent.press(await screen.findByLabelText(copy.share));
+    await fireEvent.press(screen.getByTestId("share-ask"));
+    expect(screen.getByTestId("share-in-te")).toBeChecked();
+    expect(screen.getByTestId("share-message").props.value).toContain("Kalisi veldama? The Monsoon Theory");
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "ask", named: false, language: "te" });
     share.mockRestore();
   });
 
@@ -541,7 +556,7 @@ describe("EventScreen", () => {
     const os = jest.replaceProperty(Platform, "OS", "android");
     await fireEvent.press(screen.getByTestId("share-send"));
     os.restore();
-    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "plan", named: false });
+    expect(mockTrack).toHaveBeenCalledWith("event_shared", { event_id: "monsoon-theory", draft: "plan", named: false, language: null });
     expect(screen.getByTestId("share-message").props.value).toBe("See you at eight");
     expect(screen.getByTestId("share-send")).toBeEnabled();
     share.mockRestore();
