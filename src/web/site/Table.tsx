@@ -111,8 +111,8 @@ function QrCode({ text }: { text: string }) {
   const side = size + quiet * 2;
   return (
     <svg className="qr" viewBox={`0 0 ${side} ${side}`} shapeRendering="crispEdges" role="img" aria-label="Code to scan for this table">
-      <path d={`M0 0h${side}v${side}H0z`} fill="#fff" />
-      <path d={path} fill="#000" />
+      <path d={`M0 0h${side}v${side}H0z`} fill="white" />
+      <path d={path} fill="black" />
     </svg>
   );
 }
