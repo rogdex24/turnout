@@ -510,10 +510,15 @@ test("a line padded by a stranger does not hold up the page", () => {
 test("a line full of loose days is read in one pass over its sentence", () => {
   for (const words of ["1/1,", "1/1-", "1/1&"]) {
     for (const length of [2200, 10_000]) {
-      const from = performance.now();
-      read(`next sunday 5 pm ${words.repeat(length)}`.slice(0, length));
+      const text = `next sunday 5 pm ${words.repeat(length)}`.slice(0, length);
+      // The best of three, because a busy CI machine can stop one of them for a second.
+      const times = [0, 1, 2].map(() => {
+        const from = performance.now();
+        read(text);
+        return performance.now() - from;
+      });
       // About 20 ms and 60 ms. Before, 0.6 s and 13 s, because every loose day tested the whole sentence again.
-      expect(performance.now() - from).toBeLessThan(length === 2200 ? 200 : 1000);
+      expect(Math.min(...times)).toBeLessThan(length === 2200 ? 200 : 1000);
     }
   }
 });
