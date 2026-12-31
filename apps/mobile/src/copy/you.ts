@@ -4,6 +4,7 @@ export const you = {
   profile: "Your profile",
   notifications: "Notifications",
   location: { title: "Location", on: "On", off: "Off" },
+  game: { title: "A game for your table", sub: "Three or four people, 15 minutes" },
   privacy: { title: "Privacy notice", sub: (version: string) => `Version ${version}` },
   terms: { title: "Terms of use", sub: "Includes the rules for reviews" },
   grievance: "Grievance officer",

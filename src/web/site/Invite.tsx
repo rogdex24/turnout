@@ -3,14 +3,15 @@ import { RawBlock } from "@web/ui/rawBlock";
 import type { ReactNode } from "react";
 import { INVITE_JS, inviteCss } from "./inviteCard.js";
 
-function Face({ back = false, body, stub }: { back?: boolean; body: ReactNode; stub: ReactNode }) {
+/** One side of the card. The table game has the same paper, with no stub (`Table.tsx`). */
+export function Face({ back = false, body, stub }: { back?: boolean; body: ReactNode; stub?: ReactNode }) {
   return (
     <div className={`invite-face${back ? " invite-back" : ""}`} aria-hidden={back || undefined}>
       <div className="invite-paper">
         <div className="invite-foil">{back ? null : <span className="invite-light" />}</div>
         {back ? null : <span className="invite-light" />}
         <div className="invite-body">{body}</div>
-        <div className="invite-stub">{stub}</div>
+        {stub ? <div className="invite-stub">{stub}</div> : null}
         {back ? null : <span className="invite-light invite-ink" />}
       </div>
     </div>

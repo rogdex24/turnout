@@ -221,6 +221,7 @@ export function sitemapXml(db: Database, origin: string, now: NowFn): string {
     `${base}/`,
     `${base}/map`,
     `${base}/list-your-event`,
+    `${base}/table`,
     `${base}/api/events`,
     `${base}/events.ics`,
     `${base}/llms.txt`,

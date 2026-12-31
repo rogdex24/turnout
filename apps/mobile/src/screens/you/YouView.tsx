@@ -1,4 +1,17 @@
-import { Bell, ChartBar, FileText, Headset, MapPin, MapPinLine, Scroll, SignOut, Stamp, Trash, UserCircle } from "phosphor-react-native";
+import {
+  Bell,
+  Cards,
+  ChartBar,
+  FileText,
+  Headset,
+  MapPin,
+  MapPinLine,
+  Scroll,
+  SignOut,
+  Stamp,
+  Trash,
+  UserCircle,
+} from "phosphor-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { home } from "@/copy/home";
@@ -29,13 +42,16 @@ export interface YouViewProps {
   evenings: number;
   onOpen: (target: YouTarget) => void;
   onLocation: () => void;
+  /** Opens the table game, which is a page of the website. */
+  onGame: () => void;
   onUsageData: (next: boolean) => void;
   onSignOut: () => void;
 }
 
 /** The You tab: the person's own invite, the profile, what we hold and where to write, and the way out. Every row is one tap. */
 export function YouView(props: YouViewProps) {
-  const { firstName, location, phoneLocationOff, usageData, noticeVersion, evenings, onOpen, onLocation, onUsageData, onSignOut } = props;
+  const { firstName, location, phoneLocationOff, usageData, noticeVersion, evenings, onOpen, onLocation, onGame, onUsageData, onSignOut } =
+    props;
   const page = useLitPage();
   const wave = useWave({ on: "you", settled: page.settled, lit: true, delay: 0 });
   return (
@@ -79,6 +95,7 @@ export function YouView(props: YouViewProps) {
       </Section>
 
       <Section title={you.sections.about} wave={wave} index={1}>
+        <Row icon={Cards} title={you.game.title} sub={you.game.sub} caret onPress={onGame} testID="you-game" />
         <Row
           icon={FileText}
           title={you.privacy.title}

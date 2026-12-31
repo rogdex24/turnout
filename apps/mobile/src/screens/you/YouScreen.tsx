@@ -3,6 +3,9 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { telemetry } from "@/analytics";
+import { apiBaseUrl } from "@/api/baseUrl";
+import { openInApp } from "@/api/browser";
+import { buildUrl } from "@/api/client";
 import { queryKeys } from "@/api/keys";
 import { locationAllowed, sameMember } from "@/api/location";
 import { nativeLocation } from "@/api/locationNative";
@@ -73,6 +76,7 @@ export function YouScreen({ onOpen, onSignOut, front = true }: YouScreenProps) {
       evenings={evenings}
       onOpen={onOpen}
       onLocation={() => void onLocation().catch(() => undefined)}
+      onGame={() => void openInApp(buildUrl(apiBaseUrl(), "origin", "/table"))}
       onUsageData={setUsage}
       onSignOut={onSignOut}
     />

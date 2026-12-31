@@ -1,7 +1,8 @@
 /**
  * The CSS and the script of the invite on /i/<id> (DESIGN.md, Mobile app, The invite on the web). It is the app's card
  * (apps/mobile/src/ui/fx/InviteCard.tsx) drawn without a canvas: the same ratio, tear line, bites, light and engraved lines, always in
- * the dark stage colors. Printed on that page only.
+ * the dark stage colors. Printed on that page, and on the pages of the table game, which cut the same paper to another shape
+ * (`tableCss.ts`).
  */
 import { inviteName, readInvite } from "@turnout/contract/inviteLink";
 import { readDesignFront } from "../../utils/design.js";

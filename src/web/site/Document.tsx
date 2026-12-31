@@ -61,7 +61,8 @@ function Document({ title, jsonLd, share, canonical, noindex, children }: Docume
           <span id="places-link">
             <a href="/places">Places to go on your own</a> ·{" "}
           </span>
-          <a href={HOST_POST_PATH}>List your event, free</a> · Takedown: <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
+          <a href="/table">A game for your table</a> · <a href={HOST_POST_PATH}>List your event, free</a> · Takedown:{" "}
+          <a href={`mailto:${TAKEDOWN_EMAIL}`}>{TAKEDOWN_EMAIL}</a>
         </footer>
         <RawBlock as="script" html={THEME_TOGGLE_JS} />
       </body>
