@@ -7,13 +7,13 @@ import { CalendarPlus, ChevronDown, ExternalLink, Map as MapIcon } from "lucide-
 import type { ReactNode } from "react";
 import { areaLabel } from "../../catalog/area.js";
 import { MANUAL_SOURCE } from "../../catalog/listability.js";
+import { priceWords, readTickets, rupees } from "../../catalog/price.js";
 import { formatIst, formatIstDate } from "../../utils/time.js";
 import { photoUrl } from "../api.js";
 import { SITE_NAME } from "../config.js";
 import { CategoryTag } from "../map/components/CategoryIcon.js";
 import { LAYOUT } from "../map/layout.js";
 import { siteName } from "../map/model/format.js";
-import { priceWords, readTickets, rupees } from "../price.js";
 import { linkName, type MoreEvents } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
 import type { EventCard, NewcomerDetails } from "../types.js";

@@ -110,6 +110,8 @@ wrong.
   (`docs/technical/plans/mobile-accounts.md`).
 - Go with a group (the event page link and the `/e/<id>/go` fallback page): `APP_LINKS_HOST` (the host the app answers on; no link is shown while it is unset)
   and `PLAY_STORE_URL` (the Play listing; until it is set the fallback page says the app is in testing on Android).
+- The texts and slides on the admin's Picks page: `SITE_URL`, the website's address with `https://`. `setup.sh` writes it. Without it the
+  page says that the address in the texts is not whole. Restart `turnout-admin` after setting it.
 - Hosts' Instagram posts, optional: `TREG_TOKEN`, the key of treg.to. The daily reader and the admin's Read now both need it. Without it the
   timer's run says so and ends well, and posts are pasted by hand. It costs about $0.0009 per account a day. The weekly searches of ads use it too, and are free. Restart `turnout-admin` after setting it.
 - Later: `SENTRY_DSN`.

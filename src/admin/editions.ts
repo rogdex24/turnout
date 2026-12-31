@@ -9,6 +9,7 @@ import {
   EDITION_TITLE_MAX,
 } from "@turnout/contract/editions";
 import { z } from "zod";
+import { areaLabel } from "../catalog/area.js";
 import {
   allEditions,
   createEdition,
@@ -20,7 +21,9 @@ import {
   saveEdition,
   setEditionState,
 } from "../catalog/edition.js";
+import { priceWords } from "../catalog/price.js";
 import { recordAction } from "../social/operator.js";
+import { readDesignFront } from "../utils/design.js";
 import { addDaysToDate, endOfDayIst, istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { bad, HttpError, parseBody } from "./api.js";
 import { hiddenReasons, IS_LISTED_SQL } from "./reasons.js";
@@ -33,6 +36,11 @@ interface PickedEvent {
   startsAt: string;
   venueName: string | null;
   timeKind: string;
+  area: string;
+  isFree: number;
+  priceMin: number | null;
+  tickets: string;
+  instagram: string | null;
   listed: number;
 }
 
@@ -40,6 +48,8 @@ const pickedEvent = (db: Database, eventId: string): PickedEvent | null =>
   db
     .query(
       `SELECT event.id, event.title, event.starts_at AS startsAt, event.venue_name AS venueName, event.time_kind AS timeKind,
+              event.area, event.is_free AS isFree, event.price_min AS priceMin, event.tickets,
+              (SELECT o.instagram FROM organiser o WHERE o.id = event.organiser_id) AS instagram,
               ${IS_LISTED_SQL} AS listed
        FROM event_summary AS event WHERE event.id = ?`,
     )
@@ -62,11 +72,29 @@ const itemsOf = (db: Database, edition: EditionRow, now: Date) =>
   editionPicks(db, edition.id).flatMap(({ eventId, line }) => {
     const event = pickedEvent(db, eventId);
     if (event === null) return []; // an event row is never deleted while an item points at it
-    const { title, startsAt, venueName } = event;
-    return [{ eventId, line, title, startsAt, venueName, leftOut: leftOut(db, event, edition, now) }];
+    const { title, startsAt, timeKind, venueName, instagram } = event;
+    // The words of the event's page on the site (`web/site/Detail.tsx`).
+    const area = event.area === "other" ? null : areaLabel(event.area);
+    const price = priceWords(event);
+    return [{ eventId, line, title, startsAt, timeKind, venueName, area, price, instagram, leftOut: leftOut(db, event, edition, now) }];
   });
 
-export const listEditions = (db: Database, now: Date) => ({
+/** The dark stage and its light, for the slides (DESIGN.md, The picks as slides). */
+const slideColors = () => {
+  const { colors } = readDesignFront();
+  const token = (name: string) => colors[`app-${name}`]!; // the app's colors are always in DESIGN.md
+  return { stage: token("stage"), ink: token("on-photo"), muted: token("stage-muted"), hot: token("light-hot"), mid: token("light-mid") };
+};
+
+/** The site's address from `SITE_URL`, with no path, or null when it is not set or not an address. */
+export function siteFromEnv(env: Record<string, string | undefined>): string | null {
+  const value = env.SITE_URL?.trim() ?? "";
+  return URL.canParse(value) && /^https?:/i.test(value) ? new URL(value).origin : null;
+}
+
+export const listEditions = (db: Database, now: Date, site: string | null = null) => ({
+  site,
+  colors: slideColors(),
   editions: allEditions(db).map((edition) => ({
     ...edition,
     over: edition.lastDay < istCalendarDate(now),

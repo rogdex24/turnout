@@ -4,12 +4,12 @@ import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS, areaLabel } from "../catalog/area.js";
 import { publishedPlace } from "../catalog/cityPlace.js";
 import { mergedInto, toComeBinds, toComeSql } from "../catalog/listability.js";
+import { readTickets } from "../catalog/price.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
 import { readCursor, readLimit, readSearch } from "./input.js";
 import { eventsNear, orderedPlaces, toApiPlace } from "./places.js";
-import { readTickets } from "./price.js";
 import {
   cursorForEvent,
   emptyFilters,

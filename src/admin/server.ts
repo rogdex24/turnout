@@ -108,6 +108,8 @@ export interface AdminContext {
   excludedMembers?: readonly string[];
   /** The key for reading Instagram (`TREG_TOKEN`). Without it a read answers 503. */
   tregToken?: string | null;
+  /** The public site's address (`SITE_URL`), for the texts about the picks. */
+  site?: string | null;
   /** Injected so tests never leave the machine. */
   fetch?: FetchLike;
   now?: () => Date;
@@ -218,7 +220,7 @@ const ROUTES: [method: string, pattern: RegExp, handler: Handler][] = [
   ["POST", /^\/api\/organisers\/([^/]+)\/find-us-checked$/, (c, _r, _u, [id]) => json(confirmFindUsAction(c.write, id, clock(c)()))],
   ["POST", /^\/api\/series$/, async (c, r) => json(createSeriesAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/series\/([^/]+)$/, async (c, r, _u, [id]) => json(updateSeriesAction(c.write, id, await readJson(r), clock(c)()))],
-  ["GET", /^\/api\/editions$/, (c) => json(listEditions(c.read, clock(c)()))],
+  ["GET", /^\/api\/editions$/, (c) => json(listEditions(c.read, clock(c)(), c.site))],
   ["POST", /^\/api\/editions$/, async (c, r) => json(createEditionAction(c.write, await readJson(r), clock(c)()), 201)],
   ["PUT", /^\/api\/editions\/([^/]+)$/, async (c, r, _u, [id]) => json(saveEditionAction(c.write, id, await readJson(r), clock(c)()))],
   ["POST", /^\/api\/editions\/([^/]+)\/publish$/, (c, _r, _u, [id]) => json(publishEditionAction(c.write, id, clock(c)()))],

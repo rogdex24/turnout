@@ -151,7 +151,11 @@ if (import.meta.main) {
     },
   });
   // The admin console on the same file, for the theme and screenshot specs.
-  const admin = startAdmin({ dbPath: file, port: Number(process.env.E2E_ADMIN_PORT), env: { FILES_DIR: path.join(dir, "files") } });
+  const admin = startAdmin({
+    dbPath: file,
+    port: Number(process.env.E2E_ADMIN_PORT),
+    env: { FILES_DIR: path.join(dir, "files"), SITE_URL: "https://turnout.example.test" },
+  });
   const stop = () => {
     server.stop(true);
     admin.server.stop(true);

@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { AREAS, areaLabel } from "../catalog/area.js";
 import { CATEGORIES, categoryLabel } from "../catalog/category.js";
 import { type PublishedPlace, publishedPlace } from "../catalog/cityPlace.js";
+import { readTickets } from "../catalog/price.js";
 import { reviewRollup, visibleReviews } from "../catalog/reviews.js";
 import { DAY_MS, formatIstDay, istCalendarDate, startOfDayIst, toIstOffset } from "../utils/time.js";
 import { photoUrl } from "./api.js";
@@ -13,7 +14,6 @@ import { currentEditions, loadEdition } from "./editions.js";
 import { htmlResponse } from "./html.js";
 import { placePhotoPath } from "./placePhoto.js";
 import { eventsNear, orderedPlaces } from "./places.js";
-import { readTickets } from "./price.js";
 import {
   ALL_DAYS,
   collapseRuns,
