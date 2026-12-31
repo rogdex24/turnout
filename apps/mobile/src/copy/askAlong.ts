@@ -25,6 +25,9 @@ function facts({ day, time, place }: ShareFacts, parts: Record<DayPart, string>,
   return [day, start, place].filter(Boolean).join(", ");
 }
 
+/** The title before the facts. One that ends in its own mark ("Ready?") gets no comma after it. */
+const named = (title: string) => (/[.?!…]$/.test(title) ? title : `${title},`);
+
 /** The name goes first, and only then the link is called an invite. */
 const hello = (to: string | null, question: string) =>
   to === null ? question : `${to}, ${question.charAt(0).toLowerCase()}${question.slice(1)}`;
@@ -39,11 +42,11 @@ export const askAlong: Record<AskLanguage, { label: string; write: (facts: Share
   hi: {
     label: "Hindi",
     write: (all, to) =>
-      `${hello(to, "Saath chalte?")} ${all.title}, ${facts(all, HINDI, (clock) => `${clock} baje`)}. Nahi hua toh koi baat nahi.\n${link(to, all.url)}`,
+      `${hello(to, "Saath chalte?")} ${named(all.title)} ${facts(all, HINDI, (clock) => `${clock} baje`)}. Nahi hua toh koi baat nahi.\n${link(to, all.url)}`,
   },
   te: {
     label: "Telugu",
     write: (all, to) =>
-      `${hello(to, "Kalisi veldama?")} ${all.title}, ${facts(all, TELUGU, (clock) => (clock.includes(":") ? `${clock} ki` : clock === "1" ? "1 gantaki" : `${clock} gantalaki`))}. Kudarakapothe parledu.\n${link(to, all.url)}`,
+      `${hello(to, "Kalisi veldama?")} ${named(all.title)} ${facts(all, TELUGU, (clock) => (clock.includes(":") ? `${clock} ki` : clock === "1" ? "1 gantaki" : `${clock} gantalaki`))}. Kudarakapothe parledu.\n${link(to, all.url)}`,
   },
 };

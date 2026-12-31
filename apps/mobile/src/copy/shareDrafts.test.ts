@@ -143,11 +143,13 @@ describe("asking someone along in Hindi and Telugu", () => {
       "Tea, verse & more...",
       "\u0c38\u0c02\u0c17\u0c40\u0c24 \u0c38\u0c02\u0c27\u0c4d\u0c2f",
       "Loud NIGHT!",
+      "To be continued…",
     ])
       for (const to of [null, "Priya"])
         for (const over of [at("19:30"), BARE, { ...venue({ name: null, area: "other" }), starts_at_local: "2027-01-02" }]) {
           const text = askIn(language, { ...over, title }, to) ?? "";
           expect(text).toContain(title);
+          expect(text).not.toMatch(/[.?!…],/);
           expect(text.split(URL)).toHaveLength(2);
           expect(text.endsWith(URL)).toBe(true);
           expect(text).not.toMatch(/null|undefined|\u2014| ,|\b(yaar|bhai|miya|chaleg[ai])\b/);
