@@ -123,9 +123,30 @@ restrictions were off. A budget alert does not stop spend, so step 1 comes first
   itself only while the databases are as they were. "NOT switching back" means that production's is already migrated: roll forward.
   "Staging is stopped" means that only staging's is, by this release or by a failed one before it: production runs the older release, and
   staging comes back with the next good one. It is also what happens when staging was down for another reason before the release.
-- Backups: `sudo litestream ltx -config /etc/litestream.yml /data/production/production.db` lists what the bucket holds.
+- Backups: `sudo sh -c 'set -a; . /etc/turnout/litestream.env; litestream ltx -config /etc/litestream.yml /data/production/production.db'` lists what
+  the bucket holds. Without the env file it says "bucket required".
   To restore, follow the recovery drill in `docs/technical/deploy.md`: a restore signs every member out and sends
   back what points at a lost file.
+
+## The site is up but members or events are missing
+
+The newest backup then holds the same empty or damaged database, so the recovery drill would bring that back. Go to an earlier point instead,
+within 7 days, because older backups are gone.
+
+1. `sudo systemctl stop turnout-sync.timer turnout-posts.timer litestream turnout-admin turnout@production`, and move the database away:
+   `sudo mkdir /root/before && sudo mv /data/production/production.db* /root/before/`.
+2. As root (`sudo -i`), with a time in UTC from before the damage:
+
+   ```sh
+   set -a; . /etc/turnout/litestream.env; set +a
+   db=/data/production/production.db
+   litestream restore -config /etc/litestream.yml -timestamp 2027-01-15T08:00:00Z "$db"
+   touch "$db.restored" && chown turnout-production:turnout-production "$db"*
+   ```
+
+3. `sudo systemctl start turnout@production`, look at the site, then
+   `sudo systemctl start litestream turnout-admin turnout-sync.timer turnout-posts.timer`.
+4. Do step 5 of the recovery drill (`docs/technical/deploy.md`): erasures, bans and locations from after that time.
 
 ## Hosts' Instagram posts are not read
 
@@ -166,16 +187,6 @@ a restore the app clears every photo whose file is gone (the member is unmatchab
 and sends back every pending ticket whose file is gone as unreadable.
 A nightly sweep deletes files that no row points to. To check the sweep, look for its marker row
 `sweep:files` in `rate_bucket` (its window start is the last run).
-
-## Tickets, handles, start times and cafes
-
-The admin has Tickets, Handles and Shows pages. Open Tickets and Handles at least twice a day. A ticket
-has to be decided before the show's T-24h lock, and the page shows the minutes left; past the lock
-the plan ends without a group. A handle still pending within 12 hours of its show's lock sends
-one alert (once per submission). A group that has locked with no cafe sends one alert, and one more
-when the show is under the cafe alert window; set the cafe on the Shows page. If a ticket or photo
-link does not show, check that the admin has the same `FILE_LINK_SECRET` and file store settings as
-the server. Every decision here writes an `operator_action` row.
 
 ## Deleting an account on request
 

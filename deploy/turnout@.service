@@ -19,6 +19,8 @@ EnvironmentFile=/etc/turnout/%i.env
 # Production restores its database from the Litestream replica when the file is missing. The "+" runs
 # it as root, so the backup credentials in litestream.env stay unreadable to the app's user.
 ExecStartPre=+/srv/turnout/current/deploy/prestart.sh %i
+# The time for that restore. The usual 90 seconds would end a large or slow one each time it is tried.
+TimeoutStartSec=15min
 ExecStart=/usr/local/bin/bun src/cli.ts serve --db ${DB_PATH} --port ${TURNOUT_PORT}
 Restart=always
 RestartSec=2

@@ -206,6 +206,13 @@ async function main(): Promise<void> {
   }
 
   const dbPath = readFlag(rest, "--db") ?? DEFAULT_DB_PATH;
+  // Only the app makes production's database, because its unit restores the backup first (deploy/prestart.sh). An empty file made by
+  // another command would stop that restore and be backed up over the real one.
+  if (command !== "serve" && process.env.TURNOUT_ENV === "production" && !fs.existsSync(dbPath)) {
+    console.error(`No database at ${dbPath}. Start turnout@production first: it restores the backup.`);
+    process.exitCode = 1;
+    return;
+  }
   if (command === "mute") {
     runMute(dbPath, rest);
     return;

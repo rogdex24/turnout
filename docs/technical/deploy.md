@@ -240,5 +240,14 @@ store the restore does not roll back, with its own backup; the files bucket woul
 up. Until then, back up the files directory or bucket with the database if a lost photo or ticket is
 not acceptable.
 
+Nothing but the app makes production's database, so a database that is missing while the bucket cannot be reached stays missing, and the start is
+tried again until the restore works. When the site is up but its members or events are gone, use "The site is up but members or events are
+missing" in the runbook, not this drill.
+
+Rehearsed on 2026-12-31 in a throwaway Ubuntu 24.04 container with systemd, the real Caddy and Litestream and a local S3 store: setup, two
+releases, the drill above (each restore under a second, with a change made 3 seconds before the loss), a killed app (a visitor waited 3 seconds),
+staging kept off production's ports, and a real sync of the sources. Still to see on the real host: the certificate from Let's Encrypt, the DNS,
+the real bucket and the outside monitors.
+
 Acceptance: a fresh VM following this file serves the site and app API over HTTPS; a killed process
 restarts; a deleted DB restores; one lease holder.

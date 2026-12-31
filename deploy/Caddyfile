@@ -21,6 +21,8 @@
 
 staging.{$TURNOUT_DOMAIN} {
 	import common
+	# Its events and hosts are made up, so no search engine may list them.
+	header X-Robots-Tag "noindex, nofollow"
 	reverse_proxy 127.0.0.1:3002 {
 		lb_try_duration 10s
 	}
