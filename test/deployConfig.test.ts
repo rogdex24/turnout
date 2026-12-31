@@ -165,6 +165,35 @@ describe("each environment is its own user with its own data", () => {
       for (const name of ["OPERATOR_ALERT_WEBHOOK_URL", "REVIEWER_PHONE", "REVIEWER_OTP", "REVIEWER_UNTIL"]) expect(text).toContain(name);
   });
 
+  test("a lost production database is made again by the app alone: every other command refuses, and leaves no file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lost-"));
+    try {
+      for (const command of ["sync", "admin", "read-posts", "geocode", "mute", "places-import"]) {
+        const child = Bun.spawn(["bun", "src/cli.ts", command, "--db", join(dir, "production.db")], {
+          cwd: new URL("..", import.meta.url).pathname,
+          env: { PATH: process.env.PATH, TURNOUT_ENV: "production" },
+          stdout: "ignore",
+          stderr: "pipe",
+        });
+        expect(await new Response(child.stderr).text()).toContain("Start turnout@production first");
+        expect(await child.exited).toBe(1);
+      }
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("a restore has longer than the 90 seconds systemd gives a start", () => {
+    expect(directive(unit("turnout@.service"), "TimeoutStartSec")).toEqual(["15min"]);
+  });
+
+  test("no search engine lists staging, whose events are made up", () => {
+    const [, staging = ""] = read("deploy/Caddyfile").split("staging.{$TURNOUT_DOMAIN}");
+    expect(staging).toContain('header X-Robots-Tag "noindex, nofollow"');
+    expect(read("deploy/Caddyfile").match(/X-Robots-Tag/g)).toHaveLength(1);
+  });
+
   test("the restore runs as root before the app and leaves the marker the app acts on", () => {
     expect(directive(unit("turnout@.service"), "ExecStartPre")).toEqual(["+/srv/turnout/current/deploy/prestart.sh %i"]);
     const prestart = read("deploy/prestart.sh");
