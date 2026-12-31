@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { Reel } from "@turnout/contract/app/reels";
-import { istCalendarDate, startOfDayIst } from "../utils/time.js";
+import { toComeBinds, toComeSql } from "../catalog/listability.js";
 import { ulid } from "../utils/ulid.js";
 
 export const REEL_PAGE = 10;
@@ -15,13 +15,6 @@ interface ReelQueryRow {
   organiser_id: string | null;
   saved: number;
 }
-
-/**
- * True when event `e` is still to come: the feed shows no reel of a show that is over. A date-only event (stored at IST midnight as
- * a date anchor) stays in until its IST day ends, as in the catalogue. Takes `toComeBinds` as ?1 and ?2.
- */
-export const TO_COME = `(e.starts_at > ?1 OR (e.time_kind = 'date-only' AND e.starts_at >= ?2))`;
-export const toComeBinds = (now: Date): [string, string] => [now.toISOString(), startOfDayIst(istCalendarDate(now))];
 
 /**
  * The feed: reels whose event is listed and still to come, newest reel first, one page after the cursor (a reel id). An event that
@@ -39,7 +32,7 @@ export function listReels(
       `SELECT r.id, r.shortcode, e.id AS event_id, e.title AS event_title, e.starts_at, e.time_kind, e.organiser_id,
               EXISTS (SELECT 1 FROM reel_save s WHERE s.reel_id = r.id AND s.member_id = ?3) AS saved
        FROM reel r JOIN listable_event e ON e.id = r.event_id
-       WHERE r.unpublished_at IS NULL AND ${TO_COME} AND (?4 IS NULL OR r.id < ?4)
+       WHERE r.unpublished_at IS NULL AND ${toComeSql("e.")} AND (?4 IS NULL OR r.id < ?4)
        ORDER BY r.id DESC LIMIT ?5`,
     )
     .all(...toComeBinds(now), memberId, after ?? null, limit + 1) as ReelQueryRow[];
@@ -68,7 +61,7 @@ export function setReelSaved(db: Database, memberId: string, reelId: string, sav
   const found = saved
     ? db
         .query(
-          `SELECT 1 FROM reel r JOIN listable_event e ON e.id = r.event_id WHERE r.id = ?3 AND r.unpublished_at IS NULL AND ${TO_COME}`,
+          `SELECT 1 FROM reel r JOIN listable_event e ON e.id = r.event_id WHERE r.id = ?3 AND r.unpublished_at IS NULL AND ${toComeSql("e.")}`,
         )
         .get(...toComeBinds(now), reelId)
     : db.query("SELECT 1 FROM reel WHERE id = ?").get(reelId);

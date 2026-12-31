@@ -219,7 +219,7 @@ test("the host page's website link says it came from us, the Instagram link and 
   const page = await get("/o/board-room-club");
   expect(page).toContain('href="https://boardroom.example/visit?a=1&amp;utm_source=turnout&amp;utm_medium=referral"');
   expect(page).toContain('href="https://www.instagram.com/boardroom/"');
-  expect(await get(`/api/organisers/${host}`)).toContain('"website": "https://boardroom.example/visit?a=1"');
+  expect(await get(`/api/organisers/${host}`)).toContain('"website":"https://boardroom.example/visit?a=1"');
   db.close();
 });
 

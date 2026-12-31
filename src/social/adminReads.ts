@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { hostApp } from "@turnout/contract/hostLink";
+import { toComeBinds, toComeSql } from "../catalog/listability.js";
 import { hostNamesVisible } from "./model/goingAlone.js";
 import type { EventTimes } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
-import { TO_COME, toComeBinds } from "./reels.js";
 import { AGREED_SQL, PASSED_SQL } from "./rsvp.js";
 
 /** Read-only views for the admin: accounts, failed notices, reels, members coming alone and "I'm coming" lists. */
@@ -114,7 +114,7 @@ export function reelList(db: Database, now: Date): AdminReel[] {
     db
       .query(
         `SELECT r.id, r.shortcode, r.event_id AS eventId, e.title, e.starts_at AS startsAt,
-                (EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AND ${TO_COME}) AS onFeed,
+                (EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AND ${toComeSql("e.")}) AS onFeed,
                 r.created_at AS createdAt, r.unpublished_at AS unpublishedAt,
                 (SELECT COUNT(*) FROM reel_save s WHERE s.reel_id = r.id) AS saves
          FROM reel r JOIN event e ON e.id = r.event_id

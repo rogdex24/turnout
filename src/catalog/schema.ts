@@ -86,8 +86,13 @@ CREATE TABLE IF NOT EXISTS event (
 CREATE INDEX IF NOT EXISTS idx_event_active_starts_at ON event(starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_active_category ON event(category, starts_at, id) WHERE state = 'active';
 CREATE INDEX IF NOT EXISTS idx_event_active_area ON event(area, starts_at, id) WHERE state = 'active';
+-- The page of a called-off event asks for it by id or slug, and so does every address that is not there.
+CREATE INDEX IF NOT EXISTS idx_event_cancelled ON event(id) WHERE state = 'cancelled';
 CREATE INDEX IF NOT EXISTS idx_event_venue_id ON event(venue_id);
 CREATE INDEX IF NOT EXISTS idx_event_active_organiser ON event(organiser_id, starts_at, id) WHERE state = 'active';
+-- Of any state: a rating counts the reviews of events that were delisted or merged too (reviews.ts).
+CREATE INDEX IF NOT EXISTS idx_event_organiser ON event(organiser_id);
+CREATE INDEX IF NOT EXISTS idx_event_series ON event(series_id);
 CREATE INDEX IF NOT EXISTS idx_event_active_series ON event(series_id, starts_at, id) WHERE state = 'active';
 `;
 

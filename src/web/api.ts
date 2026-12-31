@@ -3,7 +3,7 @@ import { publicGoingAloneCount } from "@turnout/contract/app/goingAlone";
 import type { EventNewcomer, OrganiserDetail } from "@turnout/contract/events";
 import { AREAS, areaLabel } from "../catalog/area.js";
 import { publishedPlace } from "../catalog/cityPlace.js";
-import { mergedInto } from "../catalog/listability.js";
+import { mergedInto, toComeBinds, toComeSql } from "../catalog/listability.js";
 import { reviewRollup } from "../catalog/reviews.js";
 import { istCalendarDate, toIstOffset, weekendRangeIst } from "../utils/time.js";
 import { currentEditions, loadEdition, type PublicEdition } from "./editions.js";
@@ -32,7 +32,7 @@ import { publicSourceUrl } from "./source-url.js";
 import type { EventCard, NowFn, OrganiserPageRow } from "./types.js";
 
 export function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body, null, 2), {
+  return new Response(JSON.stringify(body), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
@@ -61,9 +61,8 @@ export function whatsOnThisWeekendTool(db: Database, url: URL, now: NowFn): Resp
 
 export function listVenuesTool(db: Database, url: URL, now: NowFn): Response {
   const { area } = readFilters(url);
-  const windowStart = now().toISOString();
   const windowEnd = new Date(now().getTime() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  const params: (string | number)[] = [windowStart, windowEnd];
+  const params: (string | number)[] = [...toComeBinds(now()), windowEnd];
   let areaClause = "";
   if (area) {
     areaClause = " AND v.area = ?";
@@ -75,8 +74,8 @@ export function listVenuesTool(db: Database, url: URL, now: NowFn): Response {
               COUNT(e.id) AS upcoming_count
        FROM venue v
        LEFT JOIN listable_event e ON e.venue_id = v.id
-         AND e.starts_at >= ?
-         AND e.starts_at < ?
+         AND ${toComeSql("e.")}
+         AND e.starts_at < ?3
        WHERE 1=1${areaClause}
        GROUP BY v.id
        HAVING upcoming_count > 0

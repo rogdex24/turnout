@@ -106,14 +106,16 @@ const PASSPORT_MAX = 500;
 export function passportOf(db: Database, memberId: string): PassportStamp[] {
   return db
     .query(
+      // The stamps are cut to the limit first, so only those are looked up in listable_event.
       `SELECT e.id AS eventId, e.title, o.name AS hostName, e.category, e.area, e.starts_at AS startsAt, e.time_kind AS timeKind,
               COALESCE((SELECT id FROM listable_event WHERE id = e.id), (SELECT id FROM listable_event WHERE id = e.merged_into)) AS openId
-       FROM attendance a JOIN event e ON e.id = a.event_id LEFT JOIN organiser o ON o.id = e.organiser_id
-       WHERE a.member_id = ?1 AND NOT EXISTS (
-         SELECT 1 FROM attendance b JOIN event other ON other.id = b.event_id
-         WHERE b.member_id = ?1 AND COALESCE(other.merged_into, other.id) = COALESCE(e.merged_into, e.id)
-           AND (other.merged_into IS NOT NULL, other.id) < (e.merged_into IS NOT NULL, e.id))
-       ORDER BY e.starts_at DESC, e.id LIMIT ${PASSPORT_MAX}`,
+       FROM (SELECT id FROM (
+               SELECT e.id, e.starts_at, ROW_NUMBER() OVER (
+                 PARTITION BY COALESCE(e.merged_into, e.id) ORDER BY e.merged_into IS NOT NULL, e.id) AS nth
+               FROM attendance a JOIN event e ON e.id = a.event_id WHERE a.member_id = ?)
+             WHERE nth = 1 ORDER BY starts_at DESC, id LIMIT ${PASSPORT_MAX}) stamp
+       JOIN event e ON e.id = stamp.id LEFT JOIN organiser o ON o.id = e.organiser_id
+       ORDER BY e.starts_at DESC, e.id`,
     )
     .all(memberId) as PassportStamp[];
 }
@@ -229,20 +231,20 @@ export function writeReview(
  * The ticker's pass: a `review_request` notice the morning after a listed event, to each active member who said they went, saved it
  * or tapped to book it, and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per
  * event, however often it runs.
- * shortcut: scans every attendance, save and member click row whose event is not long over; add an index-driven bound when they
- * grow large.
  */
 export function queueReviewRequests(db: Database, now: Date, t: Tunables): number {
   const oldestEnd = new Date(now.getTime() - (t.review.windowDays + 2) * 86_400_000).toISOString();
+  // In each branch of the union, or it is built from every row ever written on every pass.
+  const recent = "SELECT id FROM event WHERE starts_at <= ?1 AND (starts_at >= ?2 OR ends_at >= ?2)";
   const rows = db
     .query(
       `SELECT a.member_id AS memberId, e.id AS eventId, e.starts_at AS startsAt, e.ends_at AS endsAt, e.time_kind AS timeKind
-       FROM (SELECT member_id, event_id FROM attendance UNION SELECT member_id, event_id FROM event_save
-             UNION SELECT member_id, event_id FROM outbound_click WHERE member_id IS NOT NULL) a
+       FROM (SELECT member_id, event_id FROM attendance WHERE event_id IN (${recent})
+             UNION SELECT member_id, event_id FROM event_save WHERE event_id IN (${recent})
+             UNION SELECT member_id, event_id FROM outbound_click WHERE member_id IS NOT NULL AND event_id IN (${recent})) a
        JOIN event e ON e.id = a.event_id
        JOIN member m ON m.id = a.member_id AND m.state = 'active'
-       WHERE e.starts_at <= ?1 AND (e.starts_at >= ?2 OR e.ends_at >= ?2)
-         AND NOT EXISTS (SELECT 1 FROM review r WHERE r.event_id = a.event_id AND r.member_id = a.member_id)
+       WHERE NOT EXISTS (SELECT 1 FROM review r WHERE r.event_id = a.event_id AND r.member_id = a.member_id)
          AND NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'review_request:' || a.event_id || ':' || a.member_id)
          AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id)`,
     )

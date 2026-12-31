@@ -66,10 +66,16 @@ const SCOPE_COLUMN: Record<RollupScope, string> = { event: "e.id", organiser: "e
  * The visible reviews in a scope, one per member: their newest. "I went" is the member's own word, so one person who reviews every
  * evening of a host is still one voice.
  */
-const newestPerMember = (scope: RollupScope): string => `SELECT r.*, ${SCOPE_COLUMN[scope]} AS scope_id,
+const newestPerMember = (
+  scope: RollupScope,
+  from = "review r JOIN event e ON e.id = r.event_id",
+): string => `SELECT r.*, ${SCOPE_COLUMN[scope]} AS scope_id,
     ROW_NUMBER() OVER (PARTITION BY ${SCOPE_COLUMN[scope]}, r.member_id ORDER BY r.id DESC) AS nth
-  FROM review r JOIN event e ON e.id = r.event_id
+  FROM ${from}
   WHERE r.state = 'visible' AND ${SCOPE_COLUMN[scope]} IS NOT NULL`;
+
+/** For one event, host or series: CROSS JOIN has SQLite start from its events. Left to choose, it reads every visible review. */
+const ITS_EVENTS_FIRST = "event e CROSS JOIN review r ON r.event_id = e.id";
 
 /**
  * Average rating, count and newcomer-friendly answers over the visible reviews in a scope, one per member. A host's and a series'
@@ -83,7 +89,7 @@ export function reviewRollup(db: Database, scope: RollupScope, id: string): Revi
               COALESCE(SUM(newcomer_friendly = 'somewhat'), 0) AS somewhat,
               COALESCE(SUM(newcomer_friendly = 'no'), 0) AS no,
               COALESCE(SUM(was_welcomed), 0) AS welcomed
-       FROM (${newestPerMember(scope)} AND ${SCOPE_COLUMN[scope]} = ?) WHERE nth = 1`,
+       FROM (${newestPerMember(scope, ITS_EVENTS_FIRST)} AND ${SCOPE_COLUMN[scope]} = ?) WHERE nth = 1`,
     )
     .get(id) as { count: number; average: number | null; yes: number; somewhat: number; no: number; welcomed: number };
   return {

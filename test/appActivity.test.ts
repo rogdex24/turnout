@@ -378,6 +378,60 @@ describe("withReferral", () => {
   });
 });
 
+/** A clock's moment that tries to write from another connection each time it is read, as a sync in its own process would. */
+class Interrupting extends Date {
+  constructor(
+    at: string,
+    private readonly write: () => void,
+  ) {
+    super(at);
+  }
+  override getTime(): number {
+    this.write();
+    return super.getTime();
+  }
+  override toISOString(): string {
+    this.write();
+    return super.toISOString();
+  }
+}
+
+test("a write by another process between a notice pass's read and its first write does not fail the pass", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "notice-pass-"));
+  try {
+    const file = path.join(dir, "a.sqlite");
+    const db = openDb(file);
+    migrate(db);
+    const t = await testApp({ db });
+    const me = await memberSession(t, 0);
+    seedShow(db, { id: "soon", startsAt: "2026-10-27T18:00:00.000Z" });
+    db.query("INSERT INTO organiser (id, name, slug, created_at, updated_at) VALUES ('org', 'Lamp Club', 'lamp-club', ?1, ?1)").run(
+      "2026-10-01T00:00:00.000Z",
+    );
+    db.query("UPDATE event SET organiser_id = 'org', created_at = '2026-10-26T00:00:00.000Z'").run();
+    db.query("INSERT INTO follow (member_id, organiser_id, created_at) VALUES (?, 'org', '2026-10-25T00:00:00.000Z')").run(me.memberId);
+    db.query("INSERT INTO event_save (member_id, event_id, created_at) VALUES (?, 'soon', '2026-10-25T00:00:00.000Z')").run(me.memberId);
+    const other = openDb(file);
+    other.exec("PRAGMA busy_timeout = 0");
+    for (const pass of [queueEventReminders, queueNewDateNotices]) {
+      let refused = 0;
+      const now = new Interrupting("2026-10-27T06:00:00.000Z", () => {
+        try {
+          other.exec("UPDATE venue SET updated_at = updated_at || ''");
+        } catch {
+          refused++; // the pass holds the write lock
+        }
+      });
+      expect(pass(db, now)).toBe(1);
+      expect(refused).toBeGreaterThan(0);
+    }
+    other.close();
+    db.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 describe("guide notices", () => {
   test("a saved event gets one reminder when it comes within the window, and the ticker pass pushes it", async () => {
     const { t, me } = await world();

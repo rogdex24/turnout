@@ -99,6 +99,22 @@ describe("the event page", () => {
   });
 });
 
+test("a date with no time counts for its venue until its day ends, as in every list", async () => {
+  const db = memoryDb();
+  list(db, "yesterday", { timeKind: "date-only", startsAt: "2026-09-25T18:30:00.000Z" });
+  list(db, "today", { timeKind: "date-only", startsAt: "2026-09-26T18:30:00.000Z" });
+  list(db, "gone", { startsAt: hours(-1) });
+  expect(await ids(await get(db, "/api/events"))).toEqual(["today"]);
+  expect(await get(db, "/tools/list_venues").json()).toMatchObject({ count: 1, venues: [{ id: "venue-today", upcoming_count: 1 }] });
+});
+
+test("the JSON has no indentation, which a phone would unpack and parse for nothing", async () => {
+  const db = memoryDb();
+  list(db, "next", { startsAt: hours(3) });
+  const text = await get(db, "/api/events").text();
+  expect(text).toBe(JSON.stringify(JSON.parse(text)));
+});
+
 describe("a list from a day gone by", () => {
   test("starts today: an old link and the weekend page on a Sunday show nothing that is over", async () => {
     const db = memoryDb();

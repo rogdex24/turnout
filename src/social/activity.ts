@@ -8,6 +8,7 @@ import {
   type GoneSave,
   type SavedEvent,
 } from "@turnout/contract/app/activity";
+import { toComeBinds, toComeSql } from "../catalog/listability.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
 import { addDays, addMinutes } from "./dates.js";
@@ -133,10 +134,10 @@ export function listSavedEvents(db: Database, memberId: string, now: Date): Save
     .query(
       `SELECT s.event_id, e.title, e.starts_at, e.time_kind, s.created_at, e.area, e.category, e.venue_name
        FROM event_save s JOIN listable_event e ON e.id = s.event_id
-       WHERE s.member_id = ?1 AND (e.starts_at > ?2 OR (e.time_kind = 'date-only' AND e.starts_at >= ?3))
+       WHERE s.member_id = ?3 AND ${toComeSql("e.")}
        ORDER BY e.starts_at, e.id LIMIT ?4`,
     )
-    .all(memberId, now.toISOString(), startOfDayIst(istCalendarDate(now)), SAVES_LIMIT) as SavedRow[];
+    .all(...toComeBinds(now), memberId, SAVES_LIMIT) as SavedRow[];
   return rows.map(savedEvent);
 }
 
@@ -292,38 +293,40 @@ export function eraseActivity(db: Database, memberId: string): void {
  * changed, its reminder waits, and that notice then stands for it (`eventChanges.ts`). Returns how many notices were written.
  */
 export function queueEventReminders(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): number {
-  return db.transaction(() => {
-    const due = db
-      .query(
-        `SELECT s.member_id, s.event_id, e.starts_at
-         FROM event e JOIN event_save s ON s.event_id = e.id AND s.reminded_at IS NULL
-         JOIN member m ON m.id = s.member_id AND m.state = 'active'
-         WHERE e.state = 'active' AND e.starts_at > ?1 AND e.starts_at <= ?2
-           AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id)`,
-      )
-      .all(now.toISOString(), reminderHorizon(now, t)) as { member_id: string; event_id: string; starts_at: string }[];
-    const mark = db.query("UPDATE event_save SET reminded_at = ? WHERE member_id = ? AND event_id = ?");
-    let written = 0;
-    for (const { member_id, event_id, starts_at } of due) {
-      if (changeComing(db, event_id, starts_at, t)) continue;
-      const id = addNotice(
-        db,
-        {
-          memberId: member_id,
-          kind: "event_reminder",
-          planId: null,
-          groupId: null,
-          eventId: event_id,
-          dedupeKey: `event_reminder:${member_id}:${event_id}`,
-          now,
-        },
-        t,
-      );
-      if (id !== null) written++;
-      mark.run(now.toISOString(), member_id, event_id);
-    }
-    return written;
-  })();
+  return db
+    .transaction(() => {
+      const due = db
+        .query(
+          `SELECT s.member_id, s.event_id, e.starts_at
+           FROM event e JOIN event_save s ON s.event_id = e.id AND s.reminded_at IS NULL
+           JOIN member m ON m.id = s.member_id AND m.state = 'active'
+           WHERE e.state = 'active' AND e.starts_at > ?1 AND e.starts_at <= ?2
+             AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id)`,
+        )
+        .all(now.toISOString(), reminderHorizon(now, t)) as { member_id: string; event_id: string; starts_at: string }[];
+      const mark = db.query("UPDATE event_save SET reminded_at = ? WHERE member_id = ? AND event_id = ?");
+      let written = 0;
+      for (const { member_id, event_id, starts_at } of due) {
+        if (changeComing(db, event_id, starts_at, t)) continue;
+        const id = addNotice(
+          db,
+          {
+            memberId: member_id,
+            kind: "event_reminder",
+            planId: null,
+            groupId: null,
+            eventId: event_id,
+            dedupeKey: `event_reminder:${member_id}:${event_id}`,
+            now,
+          },
+          t,
+        );
+        if (id !== null) written++;
+        mark.run(now.toISOString(), member_id, event_id);
+      }
+      return written;
+    })
+    .immediate();
 }
 
 /**
@@ -334,41 +337,43 @@ export function queueEventReminders(db: Database, now: Date, t: Tunables = DEFAU
  */
 export function queueNewDateNotices(db: Database, now: Date, t: Tunables = DEFAULT_TUNABLES): number {
   const oldest = addDays(now, -t.noticeRetentionDays).toISOString();
-  return db.transaction(() => {
-    const due = db
-      .query(
-        `WITH followed AS (
-           SELECT f.member_id, e.id AS event_id FROM follow f
-           JOIN event e ON e.organiser_id = f.organiser_id AND e.state = 'active' AND e.starts_at > ?1
-             AND e.created_at > f.created_at AND e.created_at >= ?2
-           UNION
-           SELECT f.member_id, e.id FROM follow f
-           JOIN event e ON e.series_id = f.series_id AND e.state = 'active' AND e.starts_at > ?1
-             AND e.created_at > f.created_at AND e.created_at >= ?2
-         )
-         SELECT x.member_id, x.event_id FROM followed x
-         JOIN member m ON m.id = x.member_id AND m.state = 'active'
-         WHERE NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'new_date:' || x.member_id || ':' || x.event_id)
-           AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = x.event_id)`,
-      )
-      .all(now.toISOString(), oldest) as { member_id: string; event_id: string }[];
-    let written = 0;
-    for (const { member_id, event_id } of due) {
-      const id = addNotice(
-        db,
-        {
-          memberId: member_id,
-          kind: "new_date_from_followed",
-          planId: null,
-          groupId: null,
-          eventId: event_id,
-          dedupeKey: `new_date:${member_id}:${event_id}`,
-          now,
-        },
-        t,
-      );
-      if (id !== null) written++;
-    }
-    return written;
-  })();
+  return db
+    .transaction(() => {
+      const due = db
+        .query(
+          `WITH followed AS (
+             SELECT f.member_id, e.id AS event_id FROM follow f
+             JOIN event e ON e.organiser_id = f.organiser_id AND e.state = 'active' AND e.starts_at > ?1
+               AND e.created_at > f.created_at AND e.created_at >= ?2
+             UNION
+             SELECT f.member_id, e.id FROM follow f
+             JOIN event e ON e.series_id = f.series_id AND e.state = 'active' AND e.starts_at > ?1
+               AND e.created_at > f.created_at AND e.created_at >= ?2
+           )
+           SELECT x.member_id, x.event_id FROM followed x
+           JOIN member m ON m.id = x.member_id AND m.state = 'active'
+           WHERE NOT EXISTS (SELECT 1 FROM notice n WHERE n.dedupe_key = 'new_date:' || x.member_id || ':' || x.event_id)
+             AND EXISTS (SELECT 1 FROM listable_event l WHERE l.id = x.event_id)`,
+        )
+        .all(now.toISOString(), oldest) as { member_id: string; event_id: string }[];
+      let written = 0;
+      for (const { member_id, event_id } of due) {
+        const id = addNotice(
+          db,
+          {
+            memberId: member_id,
+            kind: "new_date_from_followed",
+            planId: null,
+            groupId: null,
+            eventId: event_id,
+            dedupeKey: `new_date:${member_id}:${event_id}`,
+            now,
+          },
+          t,
+        );
+        if (id !== null) written++;
+      }
+      return written;
+    })
+    .immediate();
 }
