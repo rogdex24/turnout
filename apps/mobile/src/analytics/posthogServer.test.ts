@@ -140,7 +140,7 @@ test("nothing leaves the phone before a yes, and nothing is kept", async () => {
   telemetry.screen("home");
   telemetry.start();
   telemetry.touch(tapOn("home-search"));
-  telemetry.track("event_shared", { event_id: "e1", draft: "plan", named: false });
+  telemetry.track("event_shared", { event_id: "e1", draft: "plan", named: false, language: null });
   await flush(telemetry);
   expect(requests).toEqual([]);
   expect(set).not.toHaveBeenCalled();
@@ -220,9 +220,9 @@ test("turning it off stops everything at once, and on again goes on as the same 
   requests = [];
   events = [];
 
-  telemetry.track("event_shared", { event_id: "waiting", draft: "plan", named: false });
+  telemetry.track("event_shared", { event_id: "waiting", draft: "plan", named: false, language: null });
   telemetry.setConsent(false);
-  telemetry.track("event_shared", { event_id: "after", draft: "plan", named: false });
+  telemetry.track("event_shared", { event_id: "after", draft: "plan", named: false, language: null });
   telemetry.screen("you");
   telemetry.touch(tapOn("sign-out"));
   await new Promise((resolve) => setTimeout(resolve, 50));

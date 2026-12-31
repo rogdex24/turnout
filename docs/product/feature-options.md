@@ -85,6 +85,10 @@ Kept, in the order we build them:
    - What we do not claim: that it makes friends, brings people out or spreads. We found no measured rate of lasting friendships for any product of this kind, and nobody has played this one yet.
    - No prize, winner or stake. Telangana's gaming law is strict about money risked on a result, even in a game of skill.
    - Left out: accounts, phones that follow each other, a record of tables, timers, points, venues, a daily puzzle and a screen in the app. The hunt with a cafe and printed cards from the issue stays an evening to run by hand.
+14. **Ask in the words you would use.** Built 2026-12-31 ([`guide.md`](guide.md), Asking someone along). The question in Share can be in English, Hindi or Telugu, in Latin letters.
+   - What we do not claim: that more people send it, or that more say yes. We found no measurement of either, so no text of ours says so.
+   - What was checked: the main words against pages for learners ([Telugu "veldaama"](https://app.matladu.in/library/pattern/pat-shall-we), [Hindi "baje"](https://hinglish-vinglish.com/blog/days-of-the-week-and-time-in-hindi)) and [how the city drops "hai"](https://explohyd.com/hyderabad-specials/dialect.html). No speaker has read the lines yet.
+   - Left out: Telugu and Devanagari script, machine translation, a language for the plan and for the invite page, more languages.
 
 Dropped, with the reason:
 

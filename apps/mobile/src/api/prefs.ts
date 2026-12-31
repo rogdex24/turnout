@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Kept, PRICES } from "../model/homeFilters";
+import { ASK_LANGUAGES, type AskLanguage } from "../model/shareDrafts";
 
 /** Small facts that are not secret: the welcome cards were seen, which notice version this phone accepted, whose cache this is. */
 export interface KeyValueStore {
@@ -30,6 +31,8 @@ export const PREF_KEYS = {
   homeKept: "homeKept",
   /** When the person said they will leave, by event, as JSON (`leaveTimes.ts`). It never leaves this phone. */
   leaveTimes: "leaveTimes",
+  /** The language "Ask someone along" was last written in. Gone at sign-out with the rest. */
+  askLanguage: "askLanguage",
   goExplained: "goExplained",
   ticketAsked: "ticketAsked",
   /** The push token this phone gave the server and the device id it got back, for the member who was signed in. */
@@ -79,6 +82,16 @@ export function homeKept(prefs: KeyValueStore): Kept {
 
 export function keepHome(prefs: KeyValueStore, { areas, price }: Kept): void {
   prefs.set(PREF_KEYS.homeKept, JSON.stringify({ areas, price }));
+}
+
+/** The language of the question in Share. English until the person picks another, and for a value this app does not know. */
+export function askLanguage(prefs: KeyValueStore): AskLanguage {
+  const kept = prefs.getString(PREF_KEYS.askLanguage);
+  return ASK_LANGUAGES.find((language) => language === kept) ?? "en";
+}
+
+export function keepAskLanguage(prefs: KeyValueStore, language: AskLanguage): void {
+  prefs.set(PREF_KEYS.askLanguage, language);
 }
 
 /** "Share usage data" is off until the person turns it on: no value means no. */
