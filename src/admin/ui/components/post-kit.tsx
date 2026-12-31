@@ -30,17 +30,22 @@ function useSlides(slides: Slide[], colors: SlideColors): { urls: string[]; erro
   return state;
 }
 
+/** Chromium starts at most ten downloads in a second and drops the rest without a word. */
+const SAVE_GAP_MS = 150;
+
 function Slides({ slides, slug, colors }: { slides: Slide[]; slug: string; colors: SlideColors }) {
   const { urls, error } = useSlides(slides, colors);
-  const [saved, setSaved] = useState(false);
-  const save = () => {
-    urls.forEach((url, index) => {
+  const [saving, setSaving] = useState<"ready" | "saving" | "saved">("ready");
+  const save = async () => {
+    setSaving("saving");
+    for (const [index, url] of urls.entries()) {
       const link = document.createElement("a");
       link.href = url;
       link.download = `${slug}-${String(index + 1).padStart(2, "0")}.png`;
       link.click();
-    });
-    setSaved(true);
+      await new Promise((resolve) => setTimeout(resolve, SAVE_GAP_MS));
+    }
+    setSaving("saved");
   };
   return (
     <section>
@@ -53,11 +58,13 @@ function Slides({ slides, slug, colors }: { slides: Slide[]; slug: string; color
           </li>
         ))}
       </ol>
-      <Button disabled={urls.length < slides.length} onClick={save}>
+      <Button disabled={urls.length < slides.length || saving === "saving"} onClick={() => void save()}>
         Download slides
       </Button>
       <p role="status" className="text-muted-foreground mt-1 text-xs">
-        {saved && `${slides.length} files, numbered in order. If only one came, let this page save several files and press again.`}
+        {saving === "saving" && `Saving ${slides.length} files.`}
+        {saving === "saved" &&
+          `${slides.length} files, numbered in order. If only one came, let this page save several files and press again.`}
       </p>
     </section>
   );

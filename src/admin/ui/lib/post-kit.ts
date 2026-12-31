@@ -37,8 +37,19 @@ export interface PostKit {
 
 const day = (date: string) => formatIstDate(startOfDayIst(date));
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-/** WhatsApp reads these as bold, italic, strike and code wherever they stand, so none of ours can come from somebody's words. */
-const unmarked = (text: string) => oneLine(text.replace(/[*_~`]/g, ""));
+/**
+ * Somebody's words without WhatsApp's marks for bold, italic, strike and code. A mark can carry a fact, so "7~9" stays a range and
+ * "3*3" a product. An underscore inside a word or an @name is no mark to WhatsApp, and it stays.
+ */
+const unmarked = (text: string) =>
+  oneLine(
+    text
+      .replace(/(?<=\d)( ?)\*\1(?=\d)/g, "$1x$1")
+      .replace(/(?<=\s)~(?=\s)/g, "-")
+      .replace(/(?<=[\p{L}\p{M}\p{N}])[*~`](?=[\p{L}\p{M}\p{N}])/gu, (mark) => ({ "~": "-", "`": "'" })[mark] ?? " ")
+      .replace(/(?<!@[\w.]*)(?:(?<![\p{L}\p{M}\p{N}_])_+|_+(?![\p{L}\p{M}\p{N}_]))/gu, "")
+      .replace(/[*~`]/g, ""),
+  );
 const present = (parts: (string | null)[]) => parts.filter((part): part is string => Boolean(part));
 
 /** The words of the event's page on the site. */
@@ -150,7 +161,7 @@ export interface Fitted {
   lines: string[];
 }
 
-/** A word that is wider than a line on its own, in parts that fit: an address after a slash, and a letter with its marks stays one. */
+/** A word that is wider than a line on its own, in parts that fit: cut after a slash, or else a hyphen, if it has one, and never inside a letter. */
 function broken(word: string, fits: (text: string) => boolean): string[] {
   const parts = [""];
   for (const { segment } of new Intl.Segmenter().segment(word)) {
@@ -160,16 +171,34 @@ function broken(word: string, fits: (text: string) => boolean): string[] {
       parts[last] = part + segment;
       continue;
     }
-    const cut = part.lastIndexOf("/") + 1 || part.length;
+    const cut = part.lastIndexOf("/") + 1 || part.lastIndexOf("-") + 1 || part.length;
     parts[last] = part.slice(0, cut);
     parts.push(part.slice(cut) + segment);
   }
   return parts;
 }
 
+function wrapped(words: string[], fits: (text: string) => boolean): string[] {
+  const lines: string[] = [];
+  for (const word of words) {
+    const longer = lines.length > 0 ? `${lines.at(-1)} ${word}` : null;
+    if (longer !== null && fits(longer)) lines[lines.length - 1] = longer;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+/** The same number of lines, with the widest one as narrow as it can be. */
+function evened(words: string[], lines: string[], widthOf: (text: string) => number): string[] {
+  const widest = Math.max(...lines.map(widthOf));
+  const next = wrapped(words, (line) => widthOf(line) < widest);
+  const better = next.length === lines.length && Math.max(...next.map(widthOf)) < widest;
+  return better ? evened(words, next, widthOf) : lines;
+}
+
 /**
- * The largest size from `max` down to `min` at which the text fits its box in whole words. At `min` a word that is still too wide is
- * broken, and lines that still do not fit end in "…". `lead` is a line's height over its size.
+ * The largest size from `max` down to `min` at which the text fits its box in whole words, with its lines as even as they can be
+ * and no last line of one or two letters. At `min` a word that is still too wide is broken, and lines that still do not fit end in "…". `lead` is a line's height over its size.
  */
 export function fitText(
   text: string,
@@ -181,14 +210,12 @@ export function fitText(
     const fits = (line: string) => widthOf(line, size) <= box.width;
     const last = size <= min;
     const words = text.split(" ").flatMap((word) => (last && !fits(word) ? broken(word, fits) : [word]));
-    const lines: string[] = [];
-    for (const word of words) {
-      const longer = lines.length > 0 ? `${lines.at(-1)} ${word}` : null;
-      if (longer !== null && fits(longer)) lines[lines.length - 1] = longer;
-      else lines.push(word);
-    }
+    const lines = wrapped(words, fits);
     const room = Math.max(1, Math.floor(box.height / (size * lead)));
-    if (lines.length <= room && (last || words.every(fits))) return { size, lines };
+    if (lines.length <= room && (last || words.every(fits))) {
+      const even = evened(words, lines, (line) => widthOf(line, size));
+      if (last || even.length === 1 || even.at(-1)!.length > 2) return { size, lines: even }; // a text has at least one line
+    }
     if (!last) continue;
     const kept = lines.slice(0, room);
     let end = kept[room - 1]!; // room is at least 1 and there are more lines than that

@@ -1139,11 +1139,13 @@ photo or a poster. The colors are the app's stage, `on-photo`, `stage-muted`, `l
 
 - From the top: the mark with the name and "2 of 5", the title, a dashed tear line, then the day and time, the place, the price and the line. The tear line is
   at 700 px on every slide, so a swipe changes only the words.
-- The title is the site's Inter at 900, as large as its box allows from 176 down to 44 px, in whole words, and stands on the tear line. Telugu, Hindi and
+- The title is the site's Inter at 900, as large as its box allows from 176 down to 44 px, in whole words, and stands on the tear line. Its lines
+  are as even as they can be, and none ends the title with one or two letters alone. Telugu, Hindi and
   Urdu take the computer's own font, a line height of 1.4 and no tightening. No text is under 36 px.
 - The words stay between 135 and 1215 px from the top, in the middle square, and 84 px from each side. The profile grid shows 3:4, which takes 34 px from each side.
 - The light stands under the foot, so only its rim shows and no word stands on its bright part. The engraved lines of the invite cross it, and they are one
   wave that goes on over all the slides, so no two have the same lines. That is the one made thing.
+- The address on the last slide is never cut: nobody can tap a picture, so it is typed by hand. It may take five lines, and breaks after a slash, then after a hyphen.
 - The cover names the first five picks and counts the rest, because many people see nothing else.
 
 ## Do's and Don'ts

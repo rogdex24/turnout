@@ -60,6 +60,31 @@ test("the texts are copied and the slides are saved, from the keyboard", async (
   await expect(page.getByRole("heading", { name: "Ready to post" })).toHaveCount(0);
 });
 
+test("a collection of twelve gives all its fourteen slides, the last one with the address", async ({ page, adminUrl }) => {
+  const items = Array.from({ length: 12 }, (_, n) => pick(6, { eventId: `p${n}`, title: `Evening ${n + 1}` }));
+  await openKit(page, adminUrl, { kind: "collection", title: "Evenings", items });
+  const names: string[] = [];
+  page.on("download", (download) => names.push(download.suggestedFilename()));
+  await page.getByRole("button", { name: "Download slides" }).click();
+  await expect(page.getByText("14 files, numbered in order.")).toBeVisible();
+  await expect.poll(() => names.length).toBe(14);
+  expect(names.at(-1)).toBe("lanterns-14.png");
+});
+
+test("after a save nothing is made from the old words while the new ones have not come", async ({ page, adminUrl }) => {
+  await openKit(page, adminUrl);
+  await page.route("**/api/editions", (route) => route.fulfill({ status: 500, json: { error: "No answer" } }));
+  await page.route("**/api/editions/*", (route) => route.fulfill({ json: {} }));
+  await page
+    .getByLabel(/^The line/)
+    .first()
+    .fill("A new line.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("No answer")).toBeVisible();
+  await expect(page.getByText("show once this page has loaded what was saved")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ready to post" })).toHaveCount(0);
+});
+
 test("a refused clipboard says so and leaves the text to copy by hand", async ({ page, adminUrl }) => {
   await page.addInitScript(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));

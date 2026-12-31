@@ -127,7 +127,8 @@ function draw(context: CanvasRenderingContext2D, slide: Slide, index: number, co
   context.setLineDash([]);
 
   let y = TEAR + 40;
-  y += write(slide.lead, y, 130, { weight: 700, max: 56, min: 40, lead: 1.2, color: ink }) + 12;
+  // Five lines at the smallest: nobody can tap an address in a picture, so the longest one has to be there whole.
+  y += write(slide.lead, y, 240, { weight: 700, max: 56, min: 40, lead: 1.2, color: ink }) + 12;
   for (const fact of slide.facts) y += write(fact, y, 110, { weight: 500, max: 44, min: 38, lead: 1.25, color: ink });
   y += 28;
   for (const title of slide.list) y += write(title, y, 54, { weight: 400, max: 38, min: 38, lead: 1.4, color: soft });

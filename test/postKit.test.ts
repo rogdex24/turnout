@@ -61,10 +61,26 @@ https://site.example.test/picks/weekend`);
 
 test("marks in somebody's words never reach WhatsApp, and stay in the caption", () => {
   const { whatsapp, instagram } = kit([item({ title: " *Open_mic*  `night` ~8~", line: "Bring *one* thing.", venueName: "Hall_2" })]);
-  expect(whatsapp).toContain("1. *Openmic night 8*\n");
+  expect(whatsapp).toContain("1. *Open_mic night 8*\n");
   expect(count(whatsapp, "*")).toBe(4);
-  for (const mark of ["_", "~", "`"]) expect(whatsapp).not.toContain(mark);
+  for (const mark of ["~", "`"]) expect(whatsapp).not.toContain(mark);
+  expect(count(whatsapp, "_")).toBe(2);
   expect(instagram).toContain("1. *Open_mic* `night` ~8~\n");
+});
+
+test("a mark that carries a fact is not lost with the marks", () => {
+  const said = (line: string) =>
+    kit([item({ line })])
+      .whatsapp.split("\n")
+      .at(-3);
+  for (const [line, sent] of [
+    ["6~8 PM, or 7 ~ 9 PM, Mon~Fri", "6-8 PM, or 7 - 9 PM, Mon-Fri"],
+    ["3*3 basketball on a 3 * 6 m court, *2* 2027", "3x3 basketball on a 3 x 6 m court, 2 2027"],
+    ["Rock*roll, it`s on", "Rock roll, it's on"],
+    ["Ask @the_hall_ or @a__b. _Come_ __early__", "Ask @the_hall_ or @a__b. Come early"],
+    ["_కథల_ సాయంత్రం_2", "కథల సాయంత్రం_2"],
+  ] as const)
+    expect(said(line)).toBe(sent);
 });
 
 test("emoji, Telugu and Hindi stay as they are", () => {
@@ -170,6 +186,20 @@ test("a title is as large as its box allows, in whole words", () => {
   expect(fit("Jazz night", { width: 500, height: 400 })).toEqual({ size: 100, lines: ["Jazz night"] });
   expect(fit("Jazz night", { width: 300, height: 400 })).toEqual({ size: 100, lines: ["Jazz", "night"] });
   expect(fit("Jazz night", { width: 200, height: 400 })).toEqual({ size: 80, lines: ["Jazz", "night"] });
+});
+
+test("the lines of a title are even, and no last line is one letter", () => {
+  expect(fit("Lantern Paper Night 1", { width: 600, height: 300 })).toEqual({ size: 100, lines: ["Lantern", "Paper", "Night 1"] });
+  // "Wonderful 1" is 550 wide at 100, so the size gives way.
+  expect(fit("Wonderful 1", { width: 500, height: 400 })).toEqual({ size: 90, lines: ["Wonderful 1"] });
+});
+
+test("the end slide holds the address of the longest title whole", () => {
+  const address = `turnout.example.in/picks/${"gathering-".repeat(6)}2`;
+  const wide = (text: string, size: number) => text.length * size * 0.7;
+  const { lines } = fitText(address, { width: 912, height: 240 }, { max: 56, min: 40, lead: 1.2 }, wide);
+  expect(lines.join("")).toBe(address);
+  expect(lines.slice(0, -1).every((line) => /[/-]$/.test(line))).toBe(true);
 });
 
 test("what fits at no size breaks a long word, an address after its slash, and ends in whole words", () => {
