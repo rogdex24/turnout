@@ -170,9 +170,9 @@ export function hostNumbers(db: Database, hostId: string, range: DayRange, exclu
       ...boundExcluded,
     );
 
-  const reels = byKey(
-    views("v.kind", `v.kind IN ('reel_seen', 'reel_watched') AND v.target_id IN (SELECT id FROM reel WHERE event_id IN ${HOST_EVENTS})`),
-  );
+  // The reel of a merged event plays under the event that stayed, as in the feed.
+  const hostReels = `(SELECT r.id FROM reel r JOIN event own ON own.id = r.event_id WHERE COALESCE(own.merged_into, own.id) IN ${HOST_EVENTS})`;
+  const reels = byKey(views("v.kind", `v.kind IN ('reel_seen', 'reel_watched') AND v.target_id IN ${hostReels}`));
   const page = byKey(views("v.kind", "v.kind IN ('host', 'host_website', 'host_instagram') AND v.target_id = ?3"));
   const sources = eventViews("v.source");
   const viewsByEvent = byKey(eventViews("v.target_id"));

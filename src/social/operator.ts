@@ -128,9 +128,12 @@ export function publishReel(db: Database, eventId: string, link: string, now: Da
     .transaction((): AddReelResult => {
       const show = db.query(`SELECT 1 FROM listable_event e WHERE e.id = ?3 AND ${toComeSql("e.")}`).get(...toComeBinds(now), eventId);
       if (show === null) return { ok: false, error: "not_listable" };
-      const existing = db.query("SELECT event_id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as {
-        event_id: string;
-      } | null;
+      const existing = db
+        .query(
+          `SELECT COALESCE(e.merged_into, e.id) AS event_id FROM reel r JOIN event e ON e.id = r.event_id
+           WHERE r.source = 'instagram' AND r.shortcode = ?`,
+        )
+        .get(shortcode) as { event_id: string } | null;
       if (existing !== null && existing.event_id !== eventId) return { ok: false, error: "other_show" };
       const reelId = addReel(db, eventId, shortcode, now);
       recordAction(db, { action: "reel_publish", subjectKind: "reel", subjectId: reelId, detail: { eventId, shortcode }, now });

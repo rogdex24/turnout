@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { ALERT_TIMEOUT_MS, type Alerts, createAlerts, recordingAlerts } from "../src/app-api/alerts.js";
-import { housekeeping, sweepFiles, sweepRows } from "../src/app-api/housekeeping.js";
+import { checkSources, housekeeping, sweepFiles, sweepRows } from "../src/app-api/housekeeping.js";
 import { createAppContext } from "../src/app-api/index.js";
+import { SOURCE_ADAPTERS } from "../src/ingestion/sources/registry.js";
+import type { SourceAdapter } from "../src/ingestion/sources/types.js";
+import { failRun, runSync } from "../src/ingestion/sync.js";
 import { addNotice } from "../src/social/notices.js";
+import { item } from "./adminHelpers.js";
 import { PHONES, testApp } from "./appHelpers.js";
 import { memberSession } from "./helpers/appFixture.js";
 
@@ -89,6 +93,19 @@ describe("housekeeping", () => {
     expect(await sweepFiles(t.app, t.clock())).toEqual([]);
   });
 
+  test("a store that never answers is given up, told once, and tried again on the next tick", async () => {
+    const t = await testApp();
+    t.app.config.tunables.ticker.networkTimeoutSeconds = 0.05;
+    const list = t.app.store.list;
+    t.app.store.list = () => new Promise(() => {});
+    await housekeeping(t.app);
+    expect(t.alerts.sent).toEqual([{ kind: "ticker_step housekeeping", text: "a housekeeping step failed with Error" }]);
+    t.app.store.list = list;
+    await t.app.store.put("photos/orphan.jpg", new Uint8Array([1]), "image/jpeg");
+    t.clock.advance(2 * 60 * 60 * 1000);
+    expect(await sweepFiles(t.app, t.clock())).toEqual(["photos/orphan.jpg"]);
+  });
+
   test("a step that throws does not stop the others", async () => {
     const t = await testApp();
     t.app.store.list = async () => {
@@ -99,6 +116,99 @@ describe("housekeeping", () => {
     expect(t.db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = 'old'").get()).toBeNull();
     expect(t.logs.some((entry) => entry.route === "housekeeping" && entry.error === "Error")).toBe(true);
     expect(JSON.stringify(t.logs)).not.toContain("store down");
+  });
+});
+
+describe("a source with no good sync", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  async function world() {
+    const t = await testApp();
+    const posted: string[] = [];
+    const fetch = async (_url: string, init: RequestInit) => {
+      posted.push(JSON.parse(String(init.body)).text);
+      return new Response();
+    };
+    t.app.alerts = createAlerts({ db: t.db, now: t.clock, fetch, webhookUrl: "https://hooks.example.com/alert" });
+    let events = 0;
+    const adapter = (name: string, ok: () => boolean) => ({
+      name,
+      async fetch() {
+        events += 1;
+        if (!ok()) throw new Error("a detail nobody is told");
+        return [item(`${name}-${events}`)];
+      },
+    });
+    return { t, posted, adapter };
+  }
+  const run = (t: Awaited<ReturnType<typeof testApp>>, adapters: SourceAdapter[]) => runSync({ db: t.db, now: t.clock, adapters });
+
+  test("is told by name after 13 hours, once a day, until it works again, with no message of the failure", async () => {
+    const { t, posted, adapter } = await world();
+    let up = true;
+    const adapters = [adapter("luma", () => up), adapter("district", () => true)];
+    await run(t, adapters);
+    up = false;
+    for (let hour = 1; hour <= 40; hour += 1) {
+      t.clock.advance(HOUR);
+      if (hour % 6 === 0) await run(t, adapters);
+      await housekeeping(t.app);
+      await housekeeping(t.app);
+      expect(posted).toHaveLength(hour < 14 ? 0 : hour < 38 ? 1 : 2);
+    }
+    expect(posted).toEqual([
+      "[turnout alert] source_stale luma: no good sync of luma for 14 hours; its events are getting old",
+      "[turnout alert] source_stale luma: no good sync of luma for 38 hours; its events are getting old",
+    ]);
+    up = true;
+    await run(t, adapters);
+    t.clock.advance(12 * HOUR);
+    await housekeeping(t.app);
+    expect(posted).toHaveLength(2);
+  });
+
+  test("is told as well when no run started at all, or each one was killed", async () => {
+    const { t, posted, adapter } = await world();
+    await run(t, [adapter("luma", () => true)]);
+    t.clock.advance(6 * HOUR);
+    // Its source was read, and then the run was stopped before anything was stored.
+    t.db.query("INSERT INTO sync_run (id, started_at, state) VALUES ('killed', ?, 'running')").run(t.clock().toISOString());
+    t.db.query("INSERT INTO sync_run_source (sync_run_id, source, outcome) VALUES ('killed', 'luma', 'ok')").run();
+    failRun(t.db, "killed", "stopped by SIGTERM", t.clock());
+    t.clock.advance(8 * HOUR);
+    await housekeeping(t.app);
+    expect(posted).toEqual(["[turnout alert] source_stale luma: no good sync of luma for 14 hours; its events are getting old"]);
+  });
+
+  test("is quiet on a fresh database, and for a source that is disabled, runs only when named or never worked", async () => {
+    const { t, posted, adapter } = await world();
+    t.clock.advance(100 * HOUR);
+    await housekeeping(t.app);
+    const agent = SOURCE_ADAPTERS.find((one) => one.optIn)?.name as string;
+    await run(t, [adapter("district", () => true), adapter(agent, () => true), adapter("luma", () => false)]);
+    t.db.query("UPDATE source SET is_enabled = 0 WHERE key = 'district'").run();
+    t.clock.advance(100 * HOUR);
+    await housekeeping(t.app);
+    expect(posted).toEqual([]);
+  });
+
+  test("is told again on the next tick when the webhook did not take it", async () => {
+    const { t, adapter } = await world();
+    await run(t, [adapter("luma", () => true)]);
+    t.clock.advance(14 * HOUR);
+    let status = 503;
+    const posted: number[] = [];
+    const fetch = async () => {
+      posted.push(status);
+      return new Response(null, { status });
+    };
+    const write = () => {};
+    t.app.alerts = createAlerts({ db: t.db, now: t.clock, fetch, webhookUrl: "https://hooks.example.com/alert", write });
+    await expect(checkSources(t.app, t.clock())).rejects.toThrow("503");
+    status = 200;
+    await checkSources(t.app, t.clock());
+    await checkSources(t.app, t.clock());
+    expect(posted).toEqual([503, 200]);
   });
 });
 

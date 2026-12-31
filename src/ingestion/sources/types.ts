@@ -25,5 +25,10 @@ export interface SourceAdapter {
   optIn?: boolean;
   /** Rows are never delisted for being absent from a run; they expire by date only. For sources whose output varies run to run. */
   noDelist?: boolean;
+  /**
+   * Bounds its own requests, so sync hands it no fetch with limits: BookMyShow takes a missing `fetchImpl` as "use curl", and an agent's
+   * run alone can last longer than a source gets.
+   */
+  ownLimits?: boolean;
   fetch(context: FetchContext): Promise<FetchedItem[]>;
 }

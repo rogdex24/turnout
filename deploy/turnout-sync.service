@@ -10,7 +10,8 @@ Group=turnout-production
 WorkingDirectory=/srv/turnout/current
 EnvironmentFile=/etc/turnout/production.env
 ExecStart=/usr/local/bin/bun src/cli.ts sync --db ${DB_PATH}
-TimeoutStartSec=20min
+# Seven sources with 20 minutes each at most (SOURCE_LIMITS in src/ingestion/sync.ts), and the storing. A usual run ends in about 10.
+TimeoutStartSec=150min
 
 NoNewPrivileges=true
 PrivateTmp=true

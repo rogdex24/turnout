@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { registerDeviceResponseSchema } from "@turnout/contract/app/devices";
 import { NOTICE_PUSH_TEXT, pushPayloadSchema } from "@turnout/contract/app/notices";
+import { createAlerts } from "../src/app-api/alerts.js";
 import { appResponse, createAppContext, runTickerPass } from "../src/app-api/index.js";
 import { addNotice } from "../src/social/notices.js";
 import { acquireLease, finishLease, leaseStatus, TICK_LEASE } from "../src/social/tick.js";
@@ -316,6 +317,61 @@ describe("receipts", () => {
     await pass(t);
     expect(deliveries(t)[0]).toMatchObject({ status: "device_gone", error_code: "DeviceNotRegistered" });
     expect(deviceOff(t, device)).not.toBeNull();
+  });
+
+  test("a refusal that is our fault is told once, by its code alone, whether it comes with the ticket or the receipt", async () => {
+    const t = await testApp();
+    const posted: string[] = [];
+    const fetch = async (_url: string, init: RequestInit) => {
+      posted.push(JSON.parse(String(init.body)).text);
+      return new Response();
+    };
+    const alerts = createAlerts({ db: t.db, now: t.clock, fetch, webhookUrl: "https://hooks.example.com/alert" });
+    t.app.alerts = alerts;
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    await register(t, a, TOKEN_B);
+    notice(t, a);
+    await pass(t);
+    for (const { expo_ticket_id } of deliveries(t))
+      t.push.receiptFor.set(expo_ticket_id as string, { ok: false, errorCode: "InvalidCredentials", gone: false });
+    t.clock.advance(16 * MINUTE);
+    await pass(t);
+    t.push.failTokens.set(TOKEN_A, "InvalidCredentials");
+    t.push.failTokens.set(TOKEN_B, "InvalidCredentials");
+    notice(t, a);
+    await pass(t);
+    await alerts.idle();
+    expect(posted).toEqual([
+      "[turnout alert] push_InvalidCredentials: pushes do not reach phones: the push service says InvalidCredentials",
+    ]);
+    t.clock.advance(61 * MINUTE);
+    notice(t, a);
+    await pass(t);
+    await alerts.idle();
+    expect(posted).toHaveLength(2);
+  });
+
+  test("a phone without the app, one that got too many and a receipt that never came are told to nobody", async () => {
+    const t = await testApp();
+    const a = await memberSession(t, 0);
+    await register(t, a, TOKEN_A);
+    await register(t, a, TOKEN_B);
+    t.push.failTokens.set(TOKEN_A, "DeviceNotRegistered");
+    t.push.failTokens.set(TOKEN_B, "MessageRateExceeded");
+    notice(t, a);
+    await pass(t);
+    t.push.failTokens.clear();
+    notice(t, a);
+    await pass(t);
+    t.clock.advance(49 * HOUR);
+    await pass(t);
+    expect(
+      deliveries(t)
+        .map((d) => d.error_code)
+        .sort(),
+    ).toEqual(["DeviceNotRegistered", "MessageRateExceeded", "no_receipt"]);
+    expect(t.alerts.sent).toEqual([]);
   });
 
   test("a delivery with no receipt after two days is closed as failed", async () => {

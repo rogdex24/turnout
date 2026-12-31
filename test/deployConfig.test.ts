@@ -2,8 +2,32 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SEEDED_SOURCES } from "../src/ingestion/schema.js";
+import { SOURCE_ADAPTERS } from "../src/ingestion/sources/registry.js";
+import { SOURCE_LIMITS, selectAdapters } from "../src/ingestion/sync.js";
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+
+test("the sync's unit leaves every source its whole time, one after another", () => {
+  const minutes = Number(/^TimeoutStartSec=(\d+)min$/m.exec(read("deploy/turnout-sync.service"))?.[1]);
+  const enabled = selectAdapters(SOURCE_ADAPTERS).filter(({ name }) =>
+    SEEDED_SOURCES.some((s) => s.key === name && s.terms !== "restricted"),
+  );
+  expect(enabled).toHaveLength(7);
+  expect(minutes).toBeGreaterThan((enabled.length * SOURCE_LIMITS.totalMs) / 60_000);
+});
+
+test("a stop of the backups is told: the heartbeat's address goes from the operator's machine to Litestream", () => {
+  expect(read("deploy/litestream.yml")).toMatch(/^heartbeat-url: \$\{LITESTREAM_HEARTBEAT_URL\}$/m);
+  expect(read("deploy/deploy.sh")).toContain("LITESTREAM_HEARTBEAT_URL=%s");
+});
+
+test("a request waits for an app that restarts, at every site", () => {
+  const caddy = read("deploy/Caddyfile");
+  expect(caddy.match(/reverse_proxy [^\n]*\{\n\t\tlb_try_duration 10s\n\t\}/g)).toHaveLength(
+    caddy.match(/^\treverse_proxy/gm)?.length ?? 0,
+  );
+});
 
 describe("deploy files hold the server's transport settings", () => {
   test("every Caddy site sends HSTS for a year, so the app is reached over TLS only", () => {
@@ -134,11 +158,11 @@ describe("each environment is its own user with its own data", () => {
     expect(read("deploy/litestream.yml")).toContain("- path: /data/production/production.db");
   });
 
-  test("the env template and the deploy steps name all three reviewer values: the server refuses to start on two", () => {
+  test("the env template and the deploy steps name all three reviewer values and the alert address: the server refuses to start without them", () => {
     const step = /^4\. Add the production values[\s\S]*?^5\./m.exec(read("docs/technical/deploy.md"))?.[0];
     const template = /# Add: .*/.exec(read("deploy/setup.sh"))?.[0];
     for (const text of [step, template])
-      for (const name of ["REVIEWER_PHONE", "REVIEWER_OTP", "REVIEWER_UNTIL"]) expect(text).toContain(name);
+      for (const name of ["OPERATOR_ALERT_WEBHOOK_URL", "REVIEWER_PHONE", "REVIEWER_OTP", "REVIEWER_UNTIL"]) expect(text).toContain(name);
   });
 
   test("the restore runs as root before the app and leaves the marker the app acts on", () => {

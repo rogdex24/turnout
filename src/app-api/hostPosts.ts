@@ -14,7 +14,7 @@ import type { RateRule } from "../social/model/tunables.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import type { AppContext } from "./context.js";
 import { AppError } from "./errors.js";
-import { BUSY_RETRY_SECONDS, describeFailure, isBusy, limitAddress, readBytes, retryAfter, sqliteCode } from "./http.js";
+import { BUSY_RETRY_SECONDS, describeFailure, failedAt, isBusy, limitAddress, readBytes, retryAfter, sqliteCode } from "./http.js";
 import { consumeAll, rateKey } from "./rateLimit.js";
 import { isPerson, sameOrigin, visitorIp } from "./siteStats.js";
 
@@ -95,6 +95,7 @@ export async function hostPostResponse(
   const held = { ...EMPTY };
   let error: string | undefined;
   let code: string | undefined;
+  let where: string[] | undefined;
   let response: Response;
   try {
     const isGet = request.method === "GET" || request.method === "HEAD";
@@ -106,6 +107,7 @@ export async function hostPostResponse(
     else {
       error = caught instanceof Error ? caught.name : "unknown";
       code = sqliteCode(caught);
+      where = failedAt(caught);
       response = render({ ...held, problem: PROBLEMS.failed }, isBusy(code) ? 503 : 500);
       if (response.status === 503) response.headers.set("retry-after", String(BUSY_RETRY_SECONDS));
       else await app.alerts.notify(`server_error ${route}`, `failed with ${describeFailure(error, code)}`);
@@ -125,6 +127,7 @@ export async function hostPostResponse(
     ms: Math.round(performance.now() - started),
     error,
     code,
+    where,
   });
   return response;
 }

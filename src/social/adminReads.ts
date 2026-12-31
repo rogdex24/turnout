@@ -108,16 +108,16 @@ export interface AdminReel {
   saves: number;
 }
 
-/** Every reel, newest first, with its show and how many members saved it. */
+/** Every reel, newest first, with its show (the one it was merged into, if it was) and how many members saved it. */
 export function reelList(db: Database, now: Date): AdminReel[] {
   return (
     db
       .query(
-        `SELECT r.id, r.shortcode, r.event_id AS eventId, e.title, e.starts_at AS startsAt,
-                (EXISTS (SELECT 1 FROM listable_event l WHERE l.id = r.event_id) AND ${toComeSql("e.")}) AS onFeed,
+        `SELECT r.id, r.shortcode, e.id AS eventId, e.title, e.starts_at AS startsAt,
+                (EXISTS (SELECT 1 FROM listable_event l WHERE l.id = e.id) AND ${toComeSql("e.")}) AS onFeed,
                 r.created_at AS createdAt, r.unpublished_at AS unpublishedAt,
                 (SELECT COUNT(*) FROM reel_save s WHERE s.reel_id = r.id) AS saves
-         FROM reel r JOIN event e ON e.id = r.event_id
+         FROM reel r JOIN event own ON own.id = r.event_id JOIN event e ON e.id = COALESCE(own.merged_into, own.id)
          ORDER BY r.id DESC`,
       )
       .all(...toComeBinds(now)) as (Omit<AdminReel, "onFeed"> & { onFeed: number })[]

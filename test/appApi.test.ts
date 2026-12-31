@@ -6,11 +6,12 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import type { z } from "zod";
 import type { Route } from "../src/app-api/context.js";
 import { loadAppConfig, STAGING_TEST_TOKEN_MIN_LENGTH } from "../src/app-api/env.js";
-import { ok } from "../src/app-api/http.js";
+import { failedAt, ok } from "../src/app-api/http.js";
 import { appResponse, ConfigError, createAppContext } from "../src/app-api/index.js";
 import { enforce } from "../src/app-api/rateLimit.js";
 import { appRoutes } from "../src/app-api/routes/index.js";
 import { fakeOtpSender } from "../src/app-api/vendors/otpSender.js";
+import { leaseStatus } from "../src/social/tick.js";
 import { memoryStore } from "../src/utils/objectStore.js";
 import { BASE, PHONES, REVIEWER_CODE, REVIEWER_PHONE, TEST_TOKEN, testApp } from "./appHelpers.js";
 import { memoryDb } from "./helpers.js";
@@ -98,6 +99,24 @@ describe("routing and errors", () => {
     expect(error.code).toBe("server_error");
     expect(JSON.stringify(error)).not.toContain("4242");
     expect(JSON.stringify(t.logs)).not.toContain("4242");
+  });
+
+  test("the log says where in our code it failed, and nothing of the message, also when a line of it looks like a place", async () => {
+    // A failure inside src/: the handler has no database.
+    const broken: Route = {
+      method: "GET",
+      pattern: "/broken",
+      auth: "none",
+      handler: () => new Response(String(leaseStatus(null as never))),
+    };
+    const t = await testApp({ extraRoutes: [broken] });
+    await t.call("GET", "/broken");
+    const where = t.logs.at(-1)?.where;
+    expect(where?.[0]).toMatch(/^leaseStatus src\/social\/tick\.ts:\d+:\d+$/);
+    expect(where?.some((place) => place.includes("handleRequest src/app-api/http.ts:"))).toBe(true);
+    const forged = new Error("Asha\n    at 9999 (/x/src/asha.ts:1:1)");
+    expect(JSON.stringify(failedAt(forged) ?? [])).not.toMatch(/asha|9999/i);
+    expect(failedAt("text")).toBeUndefined();
   });
 
   test("an unexpected 500 alerts the operator with the route, request id, error class and SQLite code only", async () => {
@@ -249,6 +268,7 @@ describe("production settings", () => {
       WHATSAPP_TEMPLATE_NAME: "t",
       WHATSAPP_APP_SECRET: "s",
       WHATSAPP_VERIFY_TOKEN: "v",
+      OPERATOR_ALERT_WEBHOOK_URL: "https://hooks.example.com/alert",
     };
   }
 
@@ -261,6 +281,7 @@ describe("production settings", () => {
       "GRIEVANCE_ADDRESS",
       "GRIEVANCE_EMAIL",
       "GRIEVANCE_PHONE",
+      "OPERATOR_ALERT_WEBHOOK_URL",
       "OTP_PEPPER",
       "FILE_LINK_SECRET",
       "AUTH_JWT_PRIVATE_KEY",
@@ -297,7 +318,7 @@ describe("production settings", () => {
   });
 
   test("a production start on the disk store warns and alerts that photos are not backed up; S3 and staging do not", async () => {
-    const env = { ...(await fullProductionEnv()), OPERATOR_ALERT_WEBHOOK_URL: "https://hooks.example.com/alert" };
+    const env = { ...(await fullProductionEnv()) };
     const real = { send: async () => ({ ok: true as const, wamid: "wamid.example" }) };
     const posted: string[] = [];
     const fetch = async (_url: string, init: RequestInit) => {

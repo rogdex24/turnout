@@ -1,13 +1,16 @@
 import type { Database } from "bun:sqlite";
 import { deleteUnusedSent } from "../ingestion/posts.js";
+import { staleSources } from "../ingestion/sync.js";
 import { addDays } from "../social/dates.js";
 import { purgeErasedConsent } from "../social/deletion.js";
 import { allPhotoKeys } from "../social/profiles.js";
 import { deletePastSalts } from "../social/stats.js";
+import { withTimeout } from "../utils/http.js";
 import { sweepOrphans } from "../utils/objectStore.js";
+import { DAY_MS } from "../utils/time.js";
 import { checkOtpSpend, OTP_SENDS_KEY } from "./alerts.js";
 import type { AppContext } from "./context.js";
-import { describeFailure, sqliteCode } from "./http.js";
+import { describeFailure, failedAt, sqliteCode } from "./http.js";
 import { windowFor } from "./rateLimit.js";
 
 /** The send counters stay about two months so the spend alert can add up a whole month. */
@@ -56,17 +59,29 @@ export function sweepRows(db: Database, now: Date, revokedRetentionDays: number,
 
 /**
  * Once an IST day: delete stored files no row points at. Returns the keys removed (empty when it already ran today). The day is
- * marked done only after the pass finishes, so a pass that fails (the store is down) is tried again on the next tick.
+ * marked done only after the pass finishes, so a pass that fails (the store is down, or does not answer) is tried again on the next tick.
  */
 export async function sweepFiles(app: AppContext, now: Date): Promise<string[]> {
   const day = windowFor("ist_day", now);
   const done = app.db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start = ?").get(SWEEP_MARKER_KEY, day.start);
   if (done !== null) return [];
-  const removed = await sweepOrphans(app.store, referencedFileKeys(app.db), now, SWEPT_PREFIXES);
+  const removed = await withTimeout(
+    sweepOrphans(app.store, referencedFileKeys(app.db), now, SWEPT_PREFIXES),
+    app.config.tunables.ticker.networkTimeoutSeconds * 1000,
+  );
   app.db
     .query("INSERT OR IGNORE INTO rate_bucket (bucket_key, window_start, window_seconds, count) VALUES (?, ?, ?, 1)")
     .run(SWEEP_MARKER_KEY, day.start, day.seconds);
   return removed;
+}
+
+/**
+ * Tells the operator, once a day for each, that a source has had no good sync lately. The site looks fine meanwhile: it keeps the events it
+ * has, and each day has fewer.
+ */
+export async function checkSources(app: AppContext, now: Date): Promise<void> {
+  for (const { source, hours } of staleSources(app.db, now))
+    await app.alerts.deliver(`source_stale ${source}`, `no good sync of ${source} for ${hours} hours; its events are getting old`, DAY_MS);
 }
 
 /** One round of upkeep, run by the ticker. Each step is independent: one failing does not stop the others. */
@@ -78,6 +93,7 @@ export async function housekeeping(app: AppContext): Promise<void> {
     // On its own, so no other step can keep it from running: the privacy notice promises it.
     () => deletePastSalts(app.db, now),
     () => checkOtpSpend(app.db, now, app.alerts, app.config.tunables),
+    () => checkSources(app, now),
     () => sweepFiles(app, now),
   ];
   for (const step of steps) {
@@ -85,7 +101,16 @@ export async function housekeeping(app: AppContext): Promise<void> {
       await step();
     } catch (error) {
       const name = error instanceof Error ? error.name : "unknown";
-      app.log({ at: now.toISOString(), method: "TICK", route: "housekeeping", status: 500, ms: 0, error: name, code: sqliteCode(error) });
+      app.log({
+        at: now.toISOString(),
+        method: "TICK",
+        route: "housekeeping",
+        status: 500,
+        ms: 0,
+        error: name,
+        code: sqliteCode(error),
+        where: failedAt(error),
+      });
       await app.alerts.notify("ticker_step housekeeping", `a housekeeping step failed with ${describeFailure(name, sqliteCode(error))}`);
     }
   }

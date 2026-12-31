@@ -16,6 +16,7 @@ import {
   activityToggleRequestSchema,
   clickRequestSchema,
   followsResponseSchema,
+  savedEventSchema,
   savedEventsResponseSchema,
 } from "@turnout/contract/app/activity";
 import {
@@ -54,7 +55,7 @@ import {
 } from "@turnout/contract/app/plans";
 import { instagramShortcode, reelFeedQuerySchema } from "@turnout/contract/app/reels";
 import { NEWCOMER_MIN_REVIEWS, NEWCOMER_WELCOMED_PERCENT, newcomerScore } from "@turnout/contract/app/reviews";
-import { eventDetailSchema, eventSchema, newcomerSchema, organiserDetailSchema } from "@turnout/contract/events";
+import { eventDetailSchema, eventListResponseSchema, eventSchema, newcomerSchema, organiserDetailSchema } from "@turnout/contract/events";
 import { inviteFragment, inviteName, readInvite } from "@turnout/contract/inviteLink";
 import { withReferral } from "@turnout/contract/referral";
 import { FACET_LABEL, findTag, TAG_FACETS, TAGS, tagId } from "@turnout/contract/tags";
@@ -297,7 +298,9 @@ describe("event and organiser responses", () => {
       newcomer,
     };
     expect(eventDetailSchema.safeParse(detail).success).toBe(true);
-    expect(eventDetailSchema.safeParse({ ...detail, newcomer: { ...newcomer, skill_level: "pro" } }).success).toBe(false);
+    const newer = { ...detail, newcomer: { ...newcomer, skill_level: "pro" } };
+    expect(eventDetailSchema.parse(newer).newcomer).toMatchObject({ skill_level: null, typical_size: "small" });
+    expect(eventDetailSchema.safeParse({ ...detail, newcomer: { ...newcomer, skill_level: 1, languages: null } }).success).toBe(false);
   });
 
   test("an organiser page carries the newcomer block, its series and the rating", () => {
@@ -559,10 +562,54 @@ describe("app contract: saves, follows and clicks", () => {
   });
 });
 
-test("the newcomer block of a server from before food, drinks and finding the host still parses", () => {
+test("the newcomer block parses without food, drinks and finding the host, and with an answer this app does not know", () => {
   const old = { note: null, skill_level: null, what_to_bring: null, typical_size: null, languages: [] };
   expect(newcomerSchema.parse(old)).toEqual(old);
-  expect(newcomerSchema.safeParse({ ...old, food: "pure_veg" }).success).toBe(false);
+  const newer = {
+    ...old,
+    skill_level: "expert",
+    typical_size: "huge",
+    food: "pure_veg",
+    alcohol: "bring_your_own",
+    taking_part: "watch_first",
+  };
+  expect(newcomerSchema.parse(newer)).toEqual({ ...old, food: null, alcohol: null, taking_part: null });
+});
+
+test('one event of a category this app does not know is "other", and the list still parses; a request for one is still refused', () => {
+  const event = {
+    id: "e",
+    url: "u",
+    title: "t",
+    is_all_day: false,
+    starts_at: null,
+    starts_at_local: "s",
+    ends_at: null,
+    category: "music",
+    venue: { name: "n", area: "a", lat: null, lng: null },
+    is_free: true,
+    price_min: null,
+    price_max: null,
+    currency: "INR",
+    source: { name: "luma", url: "u" },
+    ticket_url: "u",
+    image_url: null,
+    tags: [],
+    organiser: null,
+  };
+  const list = {
+    generated_at: "g",
+    timezone: "z",
+    city: "c",
+    count: 2,
+    next_cursor: null,
+    events: [event, { ...event, category: "dance" }],
+  };
+  expect(eventListResponseSchema.parse(list).events.map((one) => one.category)).toEqual(["music", "other"]);
+  expect(eventListQuerySchema.safeParse({ category: "dance" }).success).toBe(false);
+  const save = { eventId: "e", title: "t", startsAt: "s", isAllDay: false, savedAt: "s" };
+  expect(savedEventSchema.parse({ ...save, category: "dance" }).category).toBe("other");
+  expect(savedEventSchema.parse(save)).toEqual(save);
 });
 
 describe("the names on an invite", () => {

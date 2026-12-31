@@ -300,6 +300,8 @@ export async function fetchQuickbookJson(eventType: string, fetchImpl?: FetchLik
       "curl",
       "-sS",
       "--http1.1",
+      "--max-time",
+      "30",
       "-A",
       BROWSER_UA,
       "-H",

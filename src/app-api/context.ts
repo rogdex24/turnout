@@ -21,6 +21,8 @@ export interface LogEntry {
   error?: string;
   /** SQLite's error code (`SQLITE_BUSY`) when the failure came from the database. */
   code?: string;
+  /** Where in our own code it failed (`failedAt`): function names, files and lines, never the message. */
+  where?: string[];
   /** The request's id, also sent back in `X-Request-Id`. */
   requestId?: string;
   /** A ticker step's numbers (notices pushed, the push backlog). Never an id or a name. */

@@ -213,6 +213,22 @@ export function sqliteCode(error: unknown): string | undefined {
   return typeof code === "string" && /^SQLITE_[A-Z_]+$/.test(code) ? code : undefined;
 }
 
+/**
+ * The first three places of our own in an error's stack, like `passportOf src/social/reviews.ts:120:9`. The message is cut out first: it can
+ * hold a member's data, and a line of it could look like one of these.
+ */
+export function failedAt(error: unknown): string[] | undefined {
+  if (!(error instanceof Error) || error.stack === undefined) return undefined;
+  const places = error.stack
+    .replace(error.message, "")
+    .split("\n")
+    .flatMap((line) => {
+      const [, name, place] = /^\s*at (?:(.*?) \()?(?:[^()]*\/)?(src\/[^()]+:\d+:\d+)\)?$/.exec(line) ?? [];
+      return place === undefined || line.includes("node_modules") ? [] : [name ? `${name} ${place}` : place];
+    });
+  return places.length === 0 ? undefined : places.slice(0, 3);
+}
+
 /** Another connection held the database past `busy_timeout`. SQLITE_BUSY_SNAPSHOT counts too: a read-then-write transaction it overtook. */
 export const isBusy = (code: string | undefined): boolean => code !== undefined && /^SQLITE_(BUSY|LOCKED)(_|$)/.test(code);
 
@@ -243,6 +259,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
   let member: string | undefined;
   let failure: string | undefined;
   let code: string | undefined;
+  let where: string[] | undefined;
   try {
     const url = new URL(request.url);
     if (!url.pathname.startsWith(`${API_BASE}/`)) throw notFound();
@@ -271,6 +288,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
     } else {
       failure = error instanceof Error ? error.name : "unknown";
       code = sqliteCode(error);
+      where = failedAt(error);
       response = isBusy(code)
         ? errorResponse(new AppError(503, "server_error", "the server is busy, try again", retryAfter(BUSY_RETRY_SECONDS)))
         : errorResponse(new AppError(500, "server_error", "something went wrong"));
@@ -290,6 +308,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
     member,
     error: failure,
     code,
+    where,
   });
   return response;
 }

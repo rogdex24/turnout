@@ -11,10 +11,10 @@ import { eventTagWriter } from "../catalog/tag.js";
 import type { ListingRow, Occurrence } from "../catalog/types.js";
 import { resolveVenueId, venueArea } from "../catalog/venue.js";
 import { decodeEntities } from "../utils/entities.js";
-import type { FetchLike } from "../utils/http.js";
+import { type FetchLike, type FetchLimits, limitedFetch } from "../utils/http.js";
 import { DAY_MS, nextIstMidnight } from "../utils/time.js";
 import { ulid } from "../utils/ulid.js";
-import { checkSourceHealth, HEALTH_HISTORY_RUNS } from "./health.js";
+import { checkSourceHealth, HEALTH_HISTORY_RUNS, HEALTH_NEW_LEVEL_RUNS } from "./health.js";
 import { ABANDONED_RUN_HOURS } from "./schema.js";
 import { SOURCE_ADAPTERS } from "./sources/registry.js";
 import type { FetchedItem, SourceAdapter } from "./sources/types.js";
@@ -25,6 +25,13 @@ export const STORE_BATCH_ITEMS = 100;
 const MISSED_RUNS_BEFORE_DELIST = 2;
 /** The slot id of a source that has none of its own: the day of the start. */
 const DAY_SLOT = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * What one source gets in a run. The longest healthy one is District: 3 lists, up to 250 pages of events and about 40 listed ones, each
+ * with a pause of 1.1 s, which is 5.4 minutes of pauses. That leaves 3 s for each page. The others ask for far fewer: Luma's limit
+ * of 30 pages ends inside this however slow each one is. TimeoutStartSec in deploy/turnout-sync.service holds all of them one after another.
+ */
+export const SOURCE_LIMITS: FetchLimits = { requestMs: 30_000, totalMs: 20 * 60_000, maxBytes: 20 * 1024 * 1024 };
 
 export interface SyncOptions {
   /** Must already be migrated: ingestion does not own the whole schema. */
@@ -42,10 +49,14 @@ export interface SyncOptions {
   runId?: string;
   /** Directory of the database file, handed to adapters. Defaults to ./data. */
   dataDir?: string;
+  /** Defaults to SOURCE_LIMITS. Used by tests. */
+  limits?: FetchLimits;
 }
 
 export interface SyncResult {
   runId: string;
+  /** `failed` when every source that was asked threw. */
+  state: "success" | "failed";
   fetched: number;
   created: number;
   updated: number;
@@ -109,11 +120,13 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       .immediate();
     db.transaction(() => pruneOldRawPayloads(db, now)).immediate();
 
+    const state = Object.keys(sourceErrors).length > 0 && Object.keys(fetchedBySource).length === 0 ? "failed" : "success";
     db.prepare(
-      `UPDATE sync_run SET finished_at = ?, state = 'success', listings_fetched = ?,
+      `UPDATE sync_run SET finished_at = ?, state = ?, listings_fetched = ?,
        listings_created = ?, listings_updated = ?, listings_delisted = ?, error = ? WHERE id = ?`,
     ).run(
       now().toISOString(),
+      state,
       fetched,
       created,
       updated,
@@ -122,15 +135,40 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       runId,
     );
 
-    return { runId, fetched, created, updated, delisted, sourceErrors, unhealthySources };
+    return { runId, state, fetched, created, updated, delisted, sourceErrors, unhealthySources };
   } catch (error) {
-    db.prepare("UPDATE sync_run SET finished_at = ?, state = 'failed', error = ? WHERE id = ?").run(
-      now().toISOString(),
-      String(error),
-      runId,
-    );
+    failRun(db, runId, String(error), now());
     throw error;
   }
+}
+
+/** Closes a run that did not finish. Left `running`, it would keep the admin from starting another for ABANDONED_RUN_HOURS. */
+export function failRun(db: Database, runId: string, reason: string, at: Date): void {
+  db.prepare("UPDATE sync_run SET finished_at = ?, state = 'failed', error = ? WHERE id = ? AND state = 'running'").run(
+    at.toISOString(),
+    reason,
+    runId,
+  );
+}
+
+/** Two of the four syncs a day, and an hour for the second to end. */
+const STALE_AFTER_HOURS = 13;
+
+/**
+ * The sources that worked once and have not for `STALE_AFTER_HOURS`, with the hours since. It does not matter why: the site changed, it
+ * blocks us, the run was killed, or the timer is off. A source that is disabled, runs only when named, or never worked is left out.
+ */
+export function staleSources(db: Database, now: Date): { source: string; hours: number }[] {
+  // Newest first on idx_sync_run_source_health, so it reads one row and not every run there ever was.
+  const newestOk = db.query(
+    `SELECT r.finished_at AS at FROM source s JOIN sync_run_source o ON o.source = s.key JOIN sync_run r ON r.id = o.sync_run_id
+     WHERE s.key = ? AND s.is_enabled = 1 AND o.outcome = 'ok' AND r.state = 'success' ORDER BY o.rowid DESC LIMIT 1`,
+  );
+  return selectAdapters(SOURCE_ADAPTERS).flatMap(({ name }) => {
+    const row = newestOk.get(name) as { at: string } | null;
+    const hours = row === null ? 0 : (now.getTime() - Date.parse(row.at)) / 3_600_000;
+    return hours > STALE_AFTER_HOURS ? [{ source: name, hours: Math.floor(hours) }] : [];
+  });
 }
 
 /** Live registry fetch, unless a test injected a bypass. Every sync run covers every source in one pass. */
@@ -151,7 +189,7 @@ async function gatherFetchedBySource(
   for (const adapter of adapters) {
     try {
       fetchedBySource[adapter.name] = await adapter.fetch({
-        fetchImpl: options.fetchImpl,
+        fetchImpl: adapter.ownLimits ? options.fetchImpl : limitedFetch(options.fetchImpl ?? fetch, options.limits ?? SOURCE_LIMITS),
         sleepMs: options.sleepMs,
         now: options.now,
         runId,
@@ -185,6 +223,12 @@ function assessSourceHealth(
      WHERE source = ? AND outcome = 'ok'
      ORDER BY rowid DESC LIMIT ?`,
   );
+  const recentOutput = db.prepare(
+    `SELECT occurrences FROM sync_run_source
+     WHERE source = ? AND outcome IN ('ok', 'unhealthy') AND occurrences > 0
+     ORDER BY rowid DESC LIMIT ?`,
+  );
+  const counts = (rows: unknown[]) => (rows as { occurrences: number }[]).map((row) => row.occurrences);
   const record = db.prepare(
     `INSERT INTO sync_run_source (sync_run_id, source, outcome, items_fetched, occurrences, missing_venue, error)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -203,9 +247,11 @@ function assessSourceHealth(
       (sum, item) => sum + item.occurrences.filter((occurrence) => !occurrence.venueName?.trim()).length,
       0,
     );
-    const history = (recentHealthy.all(source, HEALTH_HISTORY_RUNS) as { occurrences: number }[]).map((row) => row.occurrences);
-
-    const verdict = checkSourceHealth(occurrences, history);
+    const verdict = checkSourceHealth(
+      occurrences,
+      counts(recentHealthy.all(source, HEALTH_HISTORY_RUNS)),
+      counts(recentOutput.all(source, HEALTH_NEW_LEVEL_RUNS)),
+    );
     if (!verdict.healthy && verdict.reason) {
       unhealthy[source] = verdict.reason;
       console.error(`Source ${source} looks degraded; keeping its rows but not reconciling: ${verdict.reason}`);
@@ -590,14 +636,6 @@ function resolveEvents(db: Database, now: () => Date): void {
     // Tags follow the primary listing, decided here like category and never re-derived when serving.
     writeTags(eventId, JSON.parse(primary.src_categories), primary.src_title, JSON.parse(primary.src_tags));
   }
-  // Only once every listing is linked: until then a listing of a later group can still point at an event it is leaving, and the
-  // host is never changed again.
-  for (const eventId of claimed) {
-    const host = hostless.get(eventId) as { name: string } | null;
-    const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
-    if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
-  }
-
   db.prepare(
     `UPDATE event SET state = 'delisted', updated_at = ?
      WHERE state = 'active' AND origin = 'source' AND NOT EXISTS (
@@ -607,10 +645,32 @@ function resolveEvents(db: Database, now: () => Date): void {
   // One that another group kept is active, so only an event with nothing left is marked. The survivor is never merged itself: an older
   // pointer at an event that merged in this run is moved along.
   const setMerged = db.prepare("UPDATE event SET merged_into = ?, updated_at = ? WHERE id = ? AND state = 'delisted'");
-  for (const [from, into] of absorbed) setMerged.run(into, nowIso, from);
+  // The operator's work on the event that goes. What the other one has stays; an empty field is filled. A series belongs to one host.
+  const carry = db.prepare(
+    `UPDATE event SET organiser_id = COALESCE(event.organiser_id, gone.organiser_id),
+       series_id = COALESCE(event.series_id,
+         CASE WHEN COALESCE(event.organiser_id, gone.organiser_id) = gone.organiser_id THEN gone.series_id END),
+       newcomer_note = COALESCE(event.newcomer_note, gone.newcomer_note),
+       find_us = COALESCE(event.find_us, CASE WHEN ?3 THEN gone.find_us END), updated_at = ?4
+     FROM event gone WHERE event.id = ?1 AND gone.id = ?2
+       AND (gone.organiser_id IS NOT NULL OR gone.newcomer_note IS NOT NULL OR gone.find_us IS NOT NULL)`,
+  );
+  const venueOf = db.prepare("SELECT venue_id AS id FROM event WHERE id = ?");
+  const placeOf = (id: string) => readPlace(db, (venueOf.get(id) as { id: string | null }).id);
+  for (const [from, into] of absorbed) {
+    if (setMerged.run(into, nowIso, from).changes > 0) carry.run(into, from, sameDoor(placeOf(from), placeOf(into)) ? 1 : 0, nowIso);
+  }
   if (absorbed.size > 0) {
     db.exec(`UPDATE event SET merged_into = (SELECT n.merged_into FROM event n WHERE n.id = event.merged_into)
              WHERE merged_into IN (SELECT id FROM event WHERE merged_into IS NOT NULL)`);
+  }
+
+  // Only once every listing is linked: until then a listing of a later group can still point at an event it is leaving, and the
+  // host is never changed again. And after the merges, whose events can bring the host the operator chose.
+  for (const eventId of claimed) {
+    const host = hostless.get(eventId) as { name: string } | null;
+    const organiserId = host ? resolveOrganiserId(db, host.name, nowIso) : null;
+    if (organiserId) setOrganiser.run(organiserId, nowIso, eventId);
   }
 }
 
