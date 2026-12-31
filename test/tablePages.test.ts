@@ -43,6 +43,7 @@ test("an address with no table or no card behind it is a 404 with a way to the g
     expect(await response.text()).toContain('href="/table"');
   }
   expect(get("/table/4827/1/2").status).toBe(404);
+  expect(get("/table/4827/1/2").headers.get("referrer-policy")).toBe("no-referrer");
 });
 
 test("an odd round or answer gets the card, never a 500, and is not printed back", async () => {
@@ -61,6 +62,7 @@ test("a wrong answer is the same card with one line on top, a right one is the w
     for (const tapped of [1, 2, 3, 4]) {
       const html = await read(`/table/4827/3+4?round=${round}&answer=${tapped}`);
       expect(html.includes(word)).toBe(tapped === answer);
+      expect(/<title>[^<]*, solved · Table 4827/.test(html)).toBe(tapped === answer);
       expect(html.includes("Not that one. Read the cards out again.")).toBe(tapped !== answer);
       expect(html.includes(`/table/4827/3+4?round=${round === 3 ? "end" : round + 1}"`)).toBe(tapped === answer);
     }
@@ -73,6 +75,8 @@ test("only /table is for search and for PostHog, and no page sets a cookie", asy
     const html = await read(path);
     expect([path, html.includes('content="noindex"'), html.includes("posthog")]).toEqual([path, path !== "/table", path === "/table"]);
     expect(get(path).headers.get("set-cookie")).toBeNull();
+    // The next page has PostHog, which sends the address a person came from.
+    expect([path, get(path).headers.get("referrer-policy")]).toEqual([path, path === "/table" ? null : "no-referrer"]);
   }
   expect(await read("/sitemap.xml")).toContain("<loc>http://localhost/table</loc>");
   expect(await read("/privacy")).toContain('<a href="/table">A game for your table</a>');

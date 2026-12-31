@@ -377,7 +377,7 @@ export function tableCardPage(number: string, hand: string, url: URL): Response 
   const puzzled = puzzle(table, round);
   const tapped = url.searchParams.get("answer");
   const title = puzzled.theme.day;
-  if (tapped === String(puzzled.answer + 1)) return show(title, <TableWord {...props} round={round} puzzle={puzzled} />);
+  if (tapped === String(puzzled.answer + 1)) return show(`${title}, solved`, <TableWord {...props} round={round} puzzle={puzzled} />);
   const isWrong = tapped !== null && /^[1-4]$/.test(tapped);
   return show(title, <TableCard {...props} round={round} puzzle={puzzled} isWrong={isWrong} />);
 }

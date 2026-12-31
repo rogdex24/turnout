@@ -213,6 +213,15 @@ function withPlacesLink(response: Response, db: Database): Response {
  */
 const NO_ANALYTICS = /^\/(?:i(?:\/|$)|table\/)/;
 
+/**
+ * A page tells the next one its whole address, and PostHog on that page would send it as the referrer: the table, the card and what was
+ * tapped. So no answer under /table/ is named to the page after it.
+ */
+function withoutReferrer(response: Response, path: string): Response {
+  if (path.startsWith("/table/")) response.headers.set("referrer-policy", "no-referrer");
+  return response;
+}
+
 /** Puts the PostHog snippet at the end of the head of an HTML answer. The one place it is printed, so no page can miss it. */
 function withAnalytics(response: Response, path: string, analytics: WebAnalytics | undefined): Response {
   if (!analytics || NO_ANALYTICS.test(path) || !response.headers.get("content-type")?.startsWith("text/html")) return response;
@@ -250,6 +259,7 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
     decodeURIComponent(url.pathname);
     decodeURIComponent(url.search);
     const path = normalizePath(url.pathname);
+    const finish = (response: Response) => withAnalytics(withPlacesLink(withoutReferrer(response, path), db), path, options.analytics);
     for (const [pattern, handle] of ROUTES) {
       const match = pattern.exec(path);
       if (!match) continue;
@@ -261,9 +271,9 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
         options,
         params: match.slice(1).map((part) => decodeURIComponent(part!)) as [string, ...string[]],
       });
-      if (response) return pattern === PREVIEW ? response : withAnalytics(withPlacesLink(response, db), path, options.analytics);
+      if (response) return pattern === PREVIEW ? response : finish(response);
     }
-    return withAnalytics(withPlacesLink(htmlResponse(notFoundPage(), 404), db), path, options.analytics);
+    return finish(htmlResponse(notFoundPage(), 404));
   } catch (error) {
     if (!(error instanceof PublicInputError) && !(error instanceof URIError)) throw error;
     const response = jsonResponse({ error: "invalid_input" }, 400);

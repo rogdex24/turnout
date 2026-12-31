@@ -66,6 +66,10 @@ test("four phones: start, join, a wrong answer, three rounds, four questions", a
     "href",
     /^https:\/\/wa\.me\/\?text=.*%2Ftable$/,
   );
+  // The next page has PostHog, which sends the address a person came from.
+  await page.getByRole("link", { name: "What's on this weekend" }).click();
+  await expect(page).toHaveURL(/\/this-weekend$/);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
   await Promise.all(contexts.map((context) => context.close()));
 });
 
@@ -80,17 +84,29 @@ test("three phones: one holds two cards to the end", async ({ page, browser }) =
   await Promise.all(contexts.map((context) => context.close()));
 });
 
-for (const width of [320, 390, 1280])
+// 244 is a phone of 390 px with the page zoomed to 160%.
+for (const width of [244, 320, 390, 1280])
   test(`at ${width} px nothing is cut, and on a phone the question and two answers are on the first screen`, async ({
     browser,
     baseURL,
   }) => {
     const context = await browser.newContext({ viewport: { width, height: 844 }, baseURL });
     const page = await context.newPage();
+    // Words that spill out of a button, and a table's number on two lines.
+    const cut = () =>
+      [
+        ...[...document.querySelectorAll(".button")].filter((el) => el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth),
+        ...[...document.querySelectorAll<HTMLElement>(".number")].filter(
+          (el) => el.offsetHeight > 2 * Number.parseFloat(getComputedStyle(el).fontSize),
+        ),
+      ].map((el) => el.textContent);
+    await page.goto("/table");
+    expect(await page.evaluate(cut)).toEqual([]);
     for (const table of [1000, 4827, 9999])
       for (const path of ["", "/1", "/2?round=2", "/3?round=3", "/4?round=end", "/3+4?round=2", "/1+2?round=end"]) {
         await page.goto(`/table/${table}${path}`);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        expect(await page.evaluate(cut)).toEqual([]);
         if (width >= 390 && /^\/\d\?round=[23]$|^\/1$/.test(path)) await expect(answers(page).nth(1)).toBeInViewport({ ratio: 1 });
       }
     await context.close();

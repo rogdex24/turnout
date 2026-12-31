@@ -1081,8 +1081,9 @@ their phones say. No script. Everything is still but the one moment below. The p
 - A wrong answer is the same page with one card on top, in **ink** and never red: "Not that one. Read the cards out again." It takes the focus. Nothing is counted.
 - The one moment is a right answer: the word of the round on the same paper, in capitals at 900 and as large as its line allows. One band of the light crosses the paper
   in 900 ms, and the word is there where it has passed. Reduced motion shows the word at once, with no light.
-- The end: the three words in the same type, one to a line, then the card with this phone's question.
-- A table's page: "Table" in `title` over the number at 96 px and 900, the code to scan, then four cards to take, each a tile 96 px high. The code is black on white
+- The end: the three words in the same type, one to a line, then the card with this phone's question. One line over "Play again" says that one person starts
+  the new table and the others scan it, or each phone would open a table of its own.
+- A table's page: "Table" in `title` over the number at 900 and 96 px, or 30% of the width where that is less, so it stays on one line, the code to scan, then four cards to take, each a tile 96 px high. The code is black on white
   in both themes, with four modules of quiet around it, because many cameras do not read a light code on a dark page. These two are the only colors on the site outside the tokens.
 - In print that page is one sheet: the number, the code, the address and three lines on how to play, in black on white. No header, footer or button.
 - It never speaks of winning, points, time or a count of tries.

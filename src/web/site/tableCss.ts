@@ -23,7 +23,7 @@ export function tableCss(): string {
 .hand .invite-name { font-size: min(calc(var(--spacing-8) * 3.5), calc(76vw / var(--letters) / .78)); line-height: 1; overflow-wrap: normal; }
 .game .line { margin: var(--spacing-3) 0 var(--spacing-4); font-size: min(calc(var(--spacing-8) * 2.5), calc(76vw / var(--letters) / .78)); font-weight: 900; line-height: 1; letter-spacing: -.035em; }
 .line span { display: block; }
-.number { margin: 0; font-weight: 900; font-size: calc(var(--spacing-8) * 3); line-height: 1; font-variant-numeric: tabular-nums; }
+.number { margin: 0; font-weight: 900; font-size: min(calc(var(--spacing-8) * 3), 30vw); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .number span { display: block; margin-bottom: var(--spacing-1); font: var(--weight-title) var(--font-title); }
 .sheet { display: grid; gap: var(--spacing-4); margin: var(--spacing-2) 0 var(--spacing-6); }
 .sheet p { margin: 0; }
@@ -42,7 +42,8 @@ export function tableCss(): string {
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-2); margin: 0; }
 .answers .button { min-width: 0; padding: 0 var(--spacing-2); }
 .game details { margin: var(--spacing-3) 0; }
-.typed { display: flex; gap: var(--spacing-2); }
+.typed { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.typed .button { flex: none; }
 .typed input:not([type="checkbox"]) { width: calc(var(--spacing-8) * 4); margin: 0; }
 @media (min-width: ${LAYOUT.phoneBelow}px) {
   .sheet { grid-template-columns: 1fr auto; align-items: center; }

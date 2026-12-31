@@ -275,6 +275,9 @@ export function TableEnd({ table, cards, origin }: HandProps & { origin: string 
         <a className="button primary" href={`https://wa.me/?text=${encodeURIComponent(message)}`} rel="noopener noreferrer">
           Send the game on WhatsApp
         </a>
+      </p>
+      <p>To play again, one of you starts a new table and the others scan it.</p>
+      <p className="actions">
         <a className="button secondary" href="/table/new">
           Play again
         </a>

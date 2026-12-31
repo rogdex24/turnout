@@ -1864,3 +1864,4 @@ Decision. `/table` is a game for three or four phones (`src/web/table/`, `src/we
   Our test decodes the printed code. A hand-written encoder would have been about 300 lines.
 - **The invite's paper is shared, not copied.** `tableCss.ts` starts from `inviteCss()` and takes away the stub, the bites, the lean and the turn.
 - **No PostHog under `/table/`.** Its page views and clicks would be a record of tables and of what was tapped.
+  The same address would reach PostHog as the referrer of the next page, so every answer under `/table/` has `Referrer-Policy: no-referrer`.
