@@ -27,6 +27,8 @@ export const SITEMAP_URL = "https://cdn.district.in/sitemap/event-detail-pages.x
 const MAX_DETAIL_FETCHES = 250;
 /** More event pages without a date than this, and more than one in ten, is a page we can no longer read, not events still being planned. */
 const MAX_UNDATED = 5;
+/** This many listed events' own pages that fail one after another is a site that is down or keeps us waiting, so the rest are not asked. */
+const MAX_FAILURES_IN_A_ROW = 3;
 const MAX_TICKETS = 12;
 const MAX_TICKET_NAME = 120;
 
@@ -333,17 +335,21 @@ export async function fetchAllEvents(options: FetchAllOptions = {}): Promise<Dis
       if (undated > MAX_UNDATED && undated > detailUrls.length / 10) throw new Error(count);
     }
     // A listed event is complete but for its host and its tickets, so a page that fails here costs those and not the run.
+    let failures = 0;
     for (const event of listed) {
       if (!isDistrictUrl(event.sourceUrl)) continue;
       if (sleepMs > 0) await Bun.sleep(sleepMs);
       try {
         const detail = parseEventDetailPage(await fetchText(event.sourceUrl, fetchImpl));
+        failures = 0;
         if (detail?.id === event.id) {
           event.organiserName = detail.organiserName;
           event.tickets = detail.tickets;
         }
       } catch (error) {
         console.warn(`District host and tickets not read for ${event.sourceUrl}:`, String(error));
+        failures += 1;
+        if (failures === MAX_FAILURES_IN_A_ROW) break;
       }
     }
   }

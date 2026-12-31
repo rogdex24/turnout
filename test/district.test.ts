@@ -97,6 +97,35 @@ test("asks a listed event's own page for its host, and keeps the event when that
   ]);
 });
 
+test("stops asking listed events' pages after three failures in a row, keeps the events, and goes on after fewer", async () => {
+  const records = Array.from({ length: 9 }, (_, i) =>
+    raw({ id: `e${i}-hyderabad`, sourceUrl: `https://www.district.in/events/e${i}-hyderabad` }),
+  );
+  const event = (record: DistrictRawEvent) => ({
+    "@type": "Event",
+    name: record.title,
+    url: record.sourceUrl,
+    startDate: record.startsAt,
+    location: { name: record.venueName },
+  });
+  const read = async (fails: number[]) => {
+    const asked: string[] = [];
+    const fetchImpl: FetchLike = async (url) => {
+      if (url.includes("sitemap")) return new Response("<urlset></urlset>");
+      const index = records.findIndex((record) => record.sourceUrl === url);
+      if (index < 0)
+        return new Response(jsonLd({ "@type": "ItemList", itemListElement: records.map((record) => ({ item: event(record) })) }));
+      asked.push(url);
+      return fails.includes(index) ? new Response("", { status: 503 }) : new Response(detailPage(event(records[index]!), "Clay House"));
+    };
+    return { events: await fetchAllEvents({ fetchImpl, sleepMs: 0 }), asked };
+  };
+  const down = await read([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(down.asked).toHaveLength(4);
+  expect(down.events).toHaveLength(9);
+  expect((await read([0, 1, 3, 4, 6, 7])).asked).toHaveLength(9);
+});
+
 test("only a District page is asked for a host, whatever URL a listing carries", async () => {
   const elsewhere = [
     "http://169.254.169.254/events/a-hyderabad",

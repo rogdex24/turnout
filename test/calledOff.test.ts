@@ -4,11 +4,18 @@ import { eventDetailSchema } from "@turnout/contract/events";
 import { getEvent } from "../src/admin/api.js";
 import { hiddenReasons } from "../src/admin/reasons.js";
 import { apiResponse } from "../src/admin/server.js";
+import { attachEvent, createSeries } from "../src/catalog/organiser.js";
 import { addMuteRule } from "../src/curation/mute.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { listGoneSaves, listSavedEvents, setEventSaved } from "../src/social/activity.js";
+import { reelList } from "../src/social/adminReads.js";
 import { memberEventChanges, queueEventChanges } from "../src/social/eventChanges.js";
 import { setGoingAlone } from "../src/social/goingAlone.js";
+import { publishReel } from "../src/social/operator.js";
+import { addReel, listReels, setReelSaved } from "../src/social/reels.js";
+import { recordMemberStats } from "../src/social/stats.js";
+import { hostNumbers } from "../src/social/statsReads.js";
+import { istCalendarDate } from "../src/utils/time.js";
 import { siteResponse } from "../src/web/index.js";
 import { item } from "./adminHelpers.js";
 import { seedMember } from "./helpers/socialFixture.js";
@@ -180,7 +187,9 @@ describe("an event that dedupe merges into another", () => {
     const { db, survivor, id, memberId } = await merged((db, _, member) => {
       expect(setGoingAlone(db, member, idOf(db, "b"), true, later(0.5)).ok).toBe(true);
       db.exec(`INSERT INTO organiser (id, slug, name, created_at, updated_at) VALUES ('org', 'org', 'Another host', '2026-01-01', '2026-01-01');
-               UPDATE event SET organiser_id = 'org' WHERE id = '${idOf(db, "b")}'`);
+               INSERT INTO organiser (id, slug, name, created_at, updated_at) VALUES ('its', 'its', 'Its own host', '2026-01-01', '2026-01-01');
+               UPDATE event SET organiser_id = 'org' WHERE id = '${idOf(db, "b")}';
+               UPDATE event SET organiser_id = 'its' WHERE id = '${idOf(db, "a")}'`);
     });
     expect(db.query("SELECT state, merged_into FROM event WHERE id = ?").get(id)).toEqual({ state: "delisted", merged_into: survivor });
     expect(listGoneSaves(db, memberId, later(1))).toEqual([]);
@@ -197,6 +206,85 @@ describe("an event that dedupe merges into another", () => {
     // A later move of that event reaches them too.
     await sync(db, { luma: [item("a", { ...SHOW, startsAt: MONDAY })], district: [item("b", { ...SHOW, startsAt: MONDAY })] }, 6);
     expect(queueEventChanges(db, later(7))).toBe(1);
+  });
+
+  const typed = (db: Database, id: string) =>
+    db.query("SELECT organiser_id AS host, series_id AS series, newcomer_note AS note, find_us AS line FROM event WHERE id = ?").get(id);
+  /** A host with a series, attached to an event with a note and a line. */
+  function attach(db: Database, id: string, host: string, words: { note: string | null; line: string | null } | null, series = true) {
+    const at = NOW.toISOString();
+    db.query("INSERT INTO organiser (id, slug, name, created_at, updated_at) VALUES (?1, ?1, ?1, ?2, ?2)").run(host, at);
+    const seriesId = series ? createSeries(db, { organiserId: host, title: host, ruleText: null, defaultVenueId: null }, at) : null;
+    const input = { organiserId: host, seriesId, newcomerNote: words?.note ?? null, findUs: words?.line ?? null };
+    expect(attachEvent(db, id, input, at)).toEqual({ ok: true });
+    return seriesId;
+  }
+
+  test("brings its host, series, note, line on finding the host and reel along, and the member's word to that host", async () => {
+    let series: string | null = null;
+    let reelId = "";
+    const { db, survivor, id, memberId } = await merged((world, _, member) => {
+      const late = idOf(world, "b");
+      series = attach(world, late, "ours", { note: "Ask for the host", line: "The long table" });
+      expect(setGoingAlone(world, member, late, true, later(0.5)).ok).toBe(true);
+      reelId = addReel(world, late, "REEL01", NOW);
+      expect(listReels(world, member, undefined, NOW).reels.map((reel) => reel.eventId)).toEqual([late]);
+    });
+    expect(series).not.toBeNull();
+    expect(typed(db, survivor)).toEqual({ host: "ours", series, note: "Ask for the host", line: "The long table" });
+    expect(listReels(db, memberId, undefined, later(1)).reels).toMatchObject([{ id: reelId, eventId: survivor, hostId: "ours" }]);
+    expect(setReelSaved(db, memberId, reelId, true, later(1))).toBe(true);
+    expect(reelList(db, later(1))).toMatchObject([{ id: reelId, eventId: survivor, onFeed: true }]);
+    expect(publishReel(db, survivor, "REEL01", later(1))).toEqual({ ok: true, reelId });
+    expect(publishReel(db, id, "REEL01", later(1))).toEqual({ ok: false, error: "not_listable" });
+    queueEventChanges(db, later(1.01));
+    expect(db.query("SELECT event_id, tell_host FROM going_alone").all()).toEqual([{ event_id: survivor, tell_host: 1 }]);
+    // Once only: what the operator then empties stays empty.
+    attachEvent(db, survivor, { organiserId: "ours", seriesId: null, newcomerNote: null, findUs: null }, later(2).toISOString());
+    await sync(db, { luma: [item("a", SHOW)], district: [item("b", SHOW)] }, 3);
+    expect(typed(db, survivor)).toEqual({ host: "ours", series: null, note: null, line: null });
+  });
+
+  test("changes nothing the operator typed on the event that is kept, whose host gets the views of the reel", async () => {
+    let kept: unknown;
+    let reelId = "";
+    const { db, survivor, memberId } = await merged((world, winner) => {
+      reelId = addReel(world, idOf(world, "b"), "REEL01", NOW);
+      attach(world, idOf(world, "b"), "theirs", { note: "Their note", line: "Their table" });
+      attach(world, winner, "mine", { note: "My note", line: "My table" });
+      kept = typed(world, winner);
+    });
+    expect(typed(db, survivor)).toEqual(kept);
+    expect(listReels(db, memberId, undefined, later(1)).reels).toMatchObject([{ id: reelId, eventId: survivor, hostId: "mine" }]);
+    recordMemberStats(db, memberId, { views: [{ kind: "reel_seen", id: reelId, source: "reel" }], searches: [] }, later(1));
+    const day = istCalendarDate(later(1));
+    const seen = (host: string) => hostNumbers(db, host, { from: day, to: day }, [])?.reelSeen;
+    expect([seen("mine"), seen("theirs")]).toMatchObject([
+      { people: 1, times: 1 },
+      { people: 0, times: 0 },
+    ]);
+  });
+
+  test("brings each empty field alone: a series only to its own host, a line only to the same door", async () => {
+    let theirs: string | null = null;
+    const other = await merged((world, winner) => {
+      attach(world, idOf(world, "b"), "theirs", { note: "Their note", line: null });
+      attach(world, winner, "mine", { note: null, line: "My table" }, false);
+    });
+    expect(typed(other.db, other.survivor)).toEqual({ host: "mine", series: null, note: "Their note", line: "My table" });
+    const same = await merged((world, winner) => {
+      theirs = attach(world, idOf(world, "b"), "theirs", null);
+      attachEvent(world, winner, { organiserId: "theirs", seriesId: null, newcomerNote: "Mine" }, NOW.toISOString());
+    });
+    expect(typed(same.db, same.survivor)).toEqual({ host: "theirs", series: theirs, note: "Mine", line: null });
+    // The line was for the place the event had before it moved to this one.
+    const db = memoryDb();
+    const elsewhere = { ...SHOW, venueName: "Clay Studio" };
+    await sync(db, { luma: [item("a", SHOW)], district: [item("b", elsewhere)] }, 0);
+    attach(db, idOf(db, "b"), "theirs", { note: null, line: "By the kiln" });
+    const survivor = idOf(db, "a");
+    await sync(db, { luma: [item("a", SHOW)], district: [item("b", SHOW)] }, 1);
+    expect(typed(db, survivor)).toMatchObject({ host: "theirs", line: null });
   });
 
   test("answers with the other one when the app asks by the old id, called off or not", async () => {

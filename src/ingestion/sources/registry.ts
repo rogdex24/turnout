@@ -42,7 +42,7 @@ export const SOURCE_ADAPTERS: SourceAdapter[] = [
   adapter(allEvents.SOURCE_NAME, allEvents.fetchAllEvents, one(allEvents.toOccurrence)),
   adapter(luma.SOURCE_NAME, luma.fetchAllEvents, one(luma.toOccurrence)),
   adapter(meraEvents.SOURCE_NAME, meraEvents.fetchAllEvents, one(meraEvents.toOccurrence)),
-  adapter(bookmyshow.SOURCE_NAME, bookmyshow.fetchAllEvents, bookmyshow.toOccurrences),
+  { ...adapter(bookmyshow.SOURCE_NAME, bookmyshow.fetchAllEvents, bookmyshow.toOccurrences), ownLimits: true },
   adapter(growezy.SOURCE_NAME, growezy.fetchAllEvents, growezy.toOccurrences),
   adapter(lamakaan.SOURCE_NAME, lamakaan.fetchAllEvents, one(lamakaan.toOccurrence)),
   // Opt-in: run only when named, e.g. --sources agent:grok.

@@ -19,11 +19,12 @@ const STUBS: Record<string, string> = {
   bun: `[ "$1" = install ] && exit 0; exec "${process.execPath}" "$@"`,
   install: "",
   journalctl: "",
-  curl: 'case "$*" in *:3002/*) env=staging ;; *) env=production ;; esac; [ -e "$ROOT/up-$env" ]',
+  curl: 'case "$*" in *:3002/*) env=staging ;; *) env=production ;; esac; case "$*" in *:300?/) ! grep -qx "$env" "$ROOT/pages-broken" || exit 1 ;; esac; [ -e "$ROOT/up-$env" ]',
   timeout: 'shift; exec /usr/bin/timeout 0.3 "$@"',
   systemctl: `
     echo "$*" >> "$ROOT/log"
-    [ "$1" = stop ] && rm -f "$ROOT/up-staging"
+    [ "$1" = is-enabled ] && { grep -qx production "$ROOT/timers"; exit; }
+    [ "$*" = "stop turnout@staging" ] && rm -f "$ROOT/up-staging"
     [ "$1" = restart ] || exit 0
     for unit in "$@"; do
       case "$unit" in turnout@*) "$ROOT/bin/start" "\${unit#turnout@}" ;; esac
@@ -44,12 +45,15 @@ const STUBS: Record<string, string> = {
 interface Host {
   knows: number;
   broken?: string[];
+  /** Where its pages fail though its health check is fine. */
+  pagesBroken?: string[];
+  litestream?: string;
   production?: boolean;
   /** An earlier release migrated staging to this version and failed, so staging is stopped. */
   stoppedAt?: number;
 }
 
-function host({ knows, broken = [], production = true, stoppedAt }: Host) {
+function host({ knows, broken = [], pagesBroken = [], production = true, stoppedAt, litestream }: Host) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "release-")));
   roots.push(root);
   for (const dir of ["bin", "etc/turnout", "data/staging", "data/production"]) mkdirSync(join(root, dir), { recursive: true });
@@ -69,6 +73,9 @@ function host({ knows, broken = [], production = true, stoppedAt }: Host) {
   const next = release("new", knows, broken);
   symlinkSync(old, join(root, "srv/turnout/current"));
   writeFileSync(join(root, "etc/turnout/production.env"), production ? "GRIEVANCE_NAME=Someone\n" : "GRIEVANCE_NAME=\n");
+  writeFileSync(join(root, "pages-broken"), pagesBroken.join("\n"));
+  writeFileSync(join(root, "timers"), production ? "production\n" : "");
+  if (litestream !== undefined) writeFileSync(join(root, "etc/turnout/litestream.env"), litestream);
   for (const env of production ? ["staging", "production"] : ["staging"]) {
     const db = new Database(join(root, `data/${env}/${env}.db`));
     db.exec("PRAGMA journal_mode = WAL; CREATE TABLE t (x); PRAGMA user_version = 5");
@@ -90,7 +97,8 @@ function host({ knows, broken = [], production = true, stoppedAt }: Host) {
     said: run.stderr.toString(),
     live: realpathSync(join(root, "srv/turnout/current")) === next ? "new" : "old",
     up: ["staging", "production"].filter((env) => existsSync(join(root, `up-${env}`))),
-    restarts: log.split("\n").filter((line) => /^(restart|stop) turnout/.test(line)),
+    restarts: log.split("\n").filter((line) => /^(restart|stop) turnout@/.test(line)),
+    timers: log.split("\n").filter((line) => /^(stop|start|enable) .*turnout-sync\.timer/.test(line) || line === "restart turnout@staging"),
   };
 }
 
@@ -121,6 +129,26 @@ describe.skipIf(process.platform !== "linux")("release.sh", () => {
       restarts: ["restart turnout@staging", "stop turnout@staging"],
     });
     expect(moved.said).toContain("Roll forward");
+  });
+
+  test("the timers wait from before the switch until the release is through, whatever becomes of it, and are not started where they never ran", () => {
+    const names = "turnout-sync.timer turnout-posts.timer";
+    const waited = [`stop ${names}`, "restart turnout@staging"];
+    expect(host({ knows: 6 }).timers).toEqual([...waited, `enable --now ${names}`, `start ${names}`]);
+    expect(host({ knows: 6, broken: ["staging"] }).timers).toEqual([...waited, `start ${names}`]);
+    expect(host({ knows: 6, broken: ["production"] }).timers).toEqual([...waited, `start ${names}`]);
+    expect(host({ knows: 6, production: false }).timers).toEqual(["restart turnout@staging"]);
+  });
+
+  test("a release whose pages fail does not pass, though its health check does", () => {
+    expect(host({ knows: 5, pagesBroken: ["staging"] })).toMatchObject({ code: 1, live: "old", up: ["staging", "production"] });
+    expect(host({ knows: 5, pagesBroken: ["production"] })).toMatchObject({ code: 1, live: "old" });
+  });
+
+  test("says so when production starts with no backup, or with one nobody watches", () => {
+    expect(host({ knows: 6 }).said).toContain("production is NOT backed up");
+    expect(host({ knows: 6, litestream: "LITESTREAM_HEARTBEAT_URL=\n" }).said).toContain("nobody is told when the backups stop");
+    expect(host({ knows: 6, litestream: "LITESTREAM_HEARTBEAT_URL=https://hc.example/x\n" }).said).not.toContain("WARNING");
   });
 
   test("a second one that fails leaves staging stopped, where the first had migrated it", () => {

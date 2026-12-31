@@ -52,7 +52,8 @@ export const eventSchema = z.object({
   starts_at: z.string().nullable(),
   starts_at_local: z.string(),
   ends_at: z.string().nullable(),
-  category: z.enum(CATEGORIES),
+  // One we add later is "other" to an app that does not know it. Refusing it would fail the whole list.
+  category: z.enum(CATEGORIES).catch("other"),
   venue: eventVenueSchema,
   is_free: z.boolean(),
   /** The lowest price that lets one person in, whoever they are (`ticketPrices`). Null when unknown, or when every ticket is for a couple or a group. */
@@ -75,14 +76,15 @@ export const eventSchema = z.object({
 /** What a member reads before going alone. The event's own note and `find_us` win over its host's; the rest is the host's. */
 export const newcomerSchema = z.object({
   note: z.string().nullable(),
-  skill_level: z.enum(SKILL_LEVELS).nullable(),
+  // A value this app does not know, here and below, is one the host did not give.
+  skill_level: z.enum(SKILL_LEVELS).nullable().catch(null),
   what_to_bring: z.string().nullable(),
-  typical_size: z.enum(TYPICAL_SIZES).nullable(),
+  typical_size: z.enum(TYPICAL_SIZES).nullable().catch(null),
   languages: z.array(z.string()),
   // Optional, so an older server and a copy an older app saved still parse.
-  food: z.enum(FOODS).nullable().optional(),
-  alcohol: z.enum(ALCOHOLS).nullable().optional(),
-  taking_part: z.enum(TAKING_PARTS).nullable().optional(),
+  food: z.enum(FOODS).nullable().catch(null).optional(),
+  alcohol: z.enum(ALCOHOLS).nullable().catch(null).optional(),
+  taking_part: z.enum(TAKING_PARTS).nullable().catch(null).optional(),
   /** How to find the host at the door, in one line. On an event only, never on a host's page. The event's own line wins. */
   find_us: z.string().nullable().optional(),
 });

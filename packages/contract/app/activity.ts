@@ -27,7 +27,8 @@ export const savedEventSchema = z.object({
   savedAt: z.string(),
   /** Optional so an older server still parses. */
   area: z.string().optional(),
-  category: z.enum(CATEGORIES).optional(),
+  /** One this app does not know is "other", as in `eventSchema`. */
+  category: z.enum(CATEGORIES).catch("other").optional(),
   venueName: z.string().nullable().optional(),
 });
 export type SavedEvent = z.infer<typeof savedEventSchema>;

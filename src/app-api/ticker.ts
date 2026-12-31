@@ -18,7 +18,7 @@ import { acquireLease, finishLease, HEALTH_STEP, recordStep, TICK_LEASE } from "
 import { withTimeout } from "../utils/http.js";
 import type { AppContext } from "./context.js";
 import { housekeeping } from "./housekeeping.js";
-import { describeFailure, sqliteCode } from "./http.js";
+import { describeFailure, failedAt, sqliteCode } from "./http.js";
 import type { PushMessage } from "./vendors/push.js";
 
 export interface PassResult {
@@ -35,6 +35,7 @@ function logFailure(app: AppContext, step: string, error: unknown): void {
     ms: 0,
     error: error instanceof Error ? error.name : "unknown",
     code: sqliteCode(error),
+    where: failedAt(error),
   });
 }
 
@@ -42,6 +43,15 @@ function logFailure(app: AppContext, step: string, error: unknown): void {
 async function alertFailure(app: AppContext, step: string, error: unknown): Promise<void> {
   const name = error instanceof Error ? error.name : "unknown";
   await app.alerts.notify(`ticker_step ${step}`, `the ${step} step failed with ${describeFailure(name, sqliteCode(error))}`);
+}
+
+/** Refusals that are no fault of ours: a phone without the app, a receipt that never came, one phone that got too many. */
+const EXPECTED_REFUSALS: ReadonlySet<string> = new Set(["DeviceNotRegistered", "no_receipt", "MessageRateExceeded"]);
+
+/** Tells the operator that the push service refused a push, or could not deliver one. The notice still counts as sent, so nothing else would. */
+function alertRefusal(app: AppContext, answer: { ok: true } | { ok: false; errorCode: string }): void {
+  if (answer.ok || EXPECTED_REFUSALS.has(answer.errorCode)) return;
+  void app.alerts.notify(`push_${answer.errorCode}`, `pushes do not reach phones: the push service says ${answer.errorCode}`);
 }
 
 /**
@@ -81,6 +91,7 @@ async function sendPushes(app: AppContext, now: Date, timeoutMs: number): Promis
     answers.forEach((answer, index) => {
       const owner = owners[index];
       if (owner === undefined) return;
+      alertRefusal(app, answer);
       const result: PushResult = answer.ok
         ? { deviceId: owner.deviceId, ticketId: answer.ticketId, errorCode: null, gone: false }
         : { deviceId: owner.deviceId, ticketId: null, errorCode: answer.errorCode, gone: answer.gone };
@@ -123,7 +134,9 @@ async function readReceipts(app: AppContext, now: Date, timeoutMs: number): Prom
     const found = await withTimeout(app.push.receipts(due.map((d) => d.ticketId)), timeoutMs);
     for (const item of due) {
       const outcome = found.get(item.ticketId);
-      if (outcome !== undefined) recordReceipt(app.db, item, outcome, now);
+      if (outcome === undefined) continue;
+      recordReceipt(app.db, item, outcome, now);
+      alertRefusal(app, outcome);
     }
   }
   expireReceipts(app.db, now);

@@ -2,6 +2,10 @@
 # The S3 values come from /etc/turnout/litestream.env through the litestream.service drop-in.
 # Staging is not backed up: its data is the repeatable seed.
 # Reference: https://litestream.io/reference/config/
+# Pinged every 5 minutes, and only while the database reaches the bucket. The check behind it tells the operator when the pings stop.
+# Empty, nothing is pinged.
+heartbeat-url: ${LITESTREAM_HEARTBEAT_URL}
+
 snapshot:
   # Hourly, so a restore replays at most an hour of changes after the last snapshot (litestream.io/tips).
   interval: 1h

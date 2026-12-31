@@ -8,11 +8,14 @@ import { istCalendarDate } from "../utils/time.js";
 export interface Alerts {
   /** Sends in the background and resolves at once, so a request that raises an alert is never held up by the webhook. */
   notify(kind: string, text: string): Promise<void>;
-  /** Waits for the webhook and throws when it did not take the alert (an error status, a timeout), so the caller can try again. */
-  deliver(kind: string, text: string): Promise<void>;
+  /**
+   * Waits for the webhook and throws when it did not take the alert (an error status, a timeout), so the caller can try again. `repeatMs` is
+   * how long the same kind then stays quiet, an hour when left out.
+   */
+  deliver(kind: string, text: string, repeatMs?: number): Promise<void>;
 }
 
-/** A kind of alert is sent at most once an hour, so a loop of failures is one message. */
+/** Unless the caller asks for longer, a kind of alert is sent at most once an hour, so a loop of failures is one message. */
 const REPEAT_MS = 60 * 60 * 1000;
 
 /** The `alert_sent` rows the throttle keeps, apart from the once-only markers the ticker writes. The 30-day sweep removes both. */
@@ -72,14 +75,14 @@ export function createAlerts({
     }
   }
 
-  /** True when `kind` was not sent in the hour before `at`. Reads only. */
-  function due(kind: string, at: number): boolean {
+  /** True when `kind` was not sent in the `repeatMs` before `at`. Reads only. */
+  function due(kind: string, at: number, repeatMs: number): boolean {
     try {
       const row = db.query("SELECT sent_at FROM alert_sent WHERE alert_key = ?").get(throttleKey(kind)) as { sent_at: string } | null;
-      return row === null || at - Date.parse(row.sent_at) >= REPEAT_MS;
+      return row === null || at - Date.parse(row.sent_at) >= repeatMs;
     } catch {
       const last = fallback.get(kind);
-      return last === undefined || at - last >= REPEAT_MS;
+      return last === undefined || at - last >= repeatMs;
     }
   }
 
@@ -103,9 +106,9 @@ export function createAlerts({
     }
   }
 
-  async function deliver(kind: string, text: string): Promise<void> {
+  async function deliver(kind: string, text: string, repeatMs = REPEAT_MS): Promise<void> {
     const at = now().getTime();
-    if (!due(kind, at)) return;
+    if (!due(kind, at, repeatMs)) return;
     const message = `[turnout alert] ${kind}: ${text}`;
     if (webhookUrl !== null) await post(webhookUrl, message);
     else write(message);

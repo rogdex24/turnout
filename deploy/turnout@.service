@@ -13,6 +13,8 @@ Type=simple
 User=turnout-%i
 Group=turnout-%i
 WorkingDirectory=/srv/turnout/current
+# React renders the pages with its production build.
+Environment=NODE_ENV=production
 EnvironmentFile=/etc/turnout/%i.env
 # Production restores its database from the Litestream replica when the file is missing. The "+" runs
 # it as root, so the backup credentials in litestream.env stay unreadable to the app's user.

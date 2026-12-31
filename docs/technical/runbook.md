@@ -1,14 +1,54 @@
 # Runbook
 
-Short steps for the operator. Written 2026-10-27 with the M2 server work. Sections for the host
-(restore drill, uptime monitor) are added when the host slot exists (plan task S21). This file holds
+Short steps for the operator. Written 2026-10-27 with the M2 server work. The restore drill
+is in `docs/technical/deploy.md`. This file holds
 no secret and no personal data. Names of settings are in `.env.example`.
 
 ## Where alerts come from
 
 The server sends an alert to `OPERATOR_ALERT_WEBHOOK_URL` (a chat webhook that takes
-`{"text": "..."}`), or to the process log when none is set. Each kind of alert is sent at most once
-an hour, so a loop of failures is one message. Read the log with the host's service manager.
+`{"text": "..."}`). Production does not start without it. Elsewhere an alert goes to the process log when none is set. Each kind of alert is
+sent at most once an hour, and `source_stale` once a day, so a loop of failures is one message. No alert holds a member's data or the text of an error.
+
+Two things cannot be told by the server, because it is what has stopped. An outside monitor asks for `https://<domain>/` and
+`https://<domain>/api/app/v1/health` and watches the certificate's end date. Another check waits for Litestream's pings
+(`LITESTREAM_HEARTBEAT_URL`). The owner sets both up (`docs/technical/release-gate.md`, items 11 and 11a).
+
+## What breaks, who is told, how fast, what to do
+
+"Alert" is a message on the webhook.
+
+| What breaks | Who is told | How fast | What to do |
+|---|---|---|---|
+| The host, Caddy, the domain or the app is down | The outside monitor | Its own interval, 5 minutes or less | `systemctl status caddy turnout@production`, then `journalctl -u turnout@production -n 100`. systemd starts the app again by itself after a crash |
+| The certificate is not renewed | The outside monitor | Days before it ends, as set there | `journalctl -u caddy`. Ports 80 and 443 have to be open and the DNS has to point here |
+| The database cannot be written, or the ticker stopped (`/health` is 503) | The outside monitor, and an alert `ticker_step ...` while the process can still send one | At once for the database, 5 minutes for the ticker | `df -h /data`. Then `systemctl restart turnout@production` |
+| A page of the site throws | Alert `server_error site` (a request with a malformed address is a 400 and alerts nobody) | At once | The log line with `"method":"SITE"` says where in the code (`where`). If a release did it, see Roll back below |
+| A route of the app throws | Alert `server_error <route>` with a request id | At once | Find the request id in the log. `where` says where in the code |
+| A source has had no good sync: its site changed, it blocks us, runs are stopped, or the timer is off | Alert `source_stale <source>` | 13 hours after the last good one, then once a day | "A source is stale" below |
+| Pushes are refused | Alert `push_<code>` | With the send, or about 15 minutes later with the receipt | `InvalidCredentials`: the FCM key in EAS is missing or of another project. `send_failed`: Expo did not take a part, look at its status page. The admin's Failed notices page has the rest |
+| The push service cannot be reached | Alert `ticker_step push` | At once | Nothing at first: the notices are tried again until they are too old |
+| The backups stop | The check behind `LITESTREAM_HEARTBEAT_URL` | Its own grace time, about 15 minutes after the last ping | `journalctl -u litestream`. The usual causes are a key that ended, a full or unpaid bucket. Until it works the disk has the only copy |
+| Production starts with no backup, or one that nobody watches | A WARNING in the output of `deploy.sh` | At the release | Run `deploy/deploy.sh setup` with the `LITESTREAM_*` values |
+| Files on S3 cannot be reached at night | Alert `ticker_step housekeeping` | About 20 seconds into the sweep | It tries again on each tick. Look at the bucket and its key |
+| Sign-in codes cost more, or reach the day's cap | Alerts `otp_spend_<level>`, `otp_daily_cap` | Within 30 seconds, at once | The sections on sign-in codes below |
+| Views or clicks are not counted | Alert `site_stats <route>` | At once | "Numbers and searches" below |
+| Hosts' posts or ads are not read | Nobody. The admin's To review page says so | When someone looks | "Hosts' Instagram posts are not read" below |
+| The webhook itself does not work | Nobody. The alert goes to the log, and `source_stale` and the spend alerts are tried again on each tick | | Send a test message to it every now and then |
+
+## A source is stale
+
+People still see the source's old events, and each day has fewer.
+
+1. Open the source on the admin's Sources page. `failed` has the error. `unhealthy` means that it gave less than half of what it usually does.
+   No new runs at all means that the timer is off or that runs are stopped: `systemctl list-timers` and `journalctl -u turnout-sync`.
+2. `failed`: open the site in a browser. If it works there and not from the host, it blocks us. If its pages look different, the parser
+   in `src/ingestion/sources/` needs a change.
+3. `unhealthy`: count the events on the site. When it really has fewer now, there is nothing to do: after 28 runs that agree, a week, the new
+   size counts and dropped events leave the site again. When it has as many as before, our parser is broken. Fix it inside that week,
+   because after it the events that we no longer read are taken off the site.
+4. To stop a source for good, set its `is_enabled` to 0. That takes its events off the site and ends the alert. A source that is turned on
+   again is told as stale once, until its first good sync.
 
 ## Sign-in codes: daily cap reached
 

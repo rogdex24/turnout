@@ -5,7 +5,7 @@ import { recordSearch, recordSiteView } from "../social/stats.js";
 import { BUSY_TIMEOUT_MS } from "../utils/openDb.js";
 import type { AppContext } from "./context.js";
 import { AppError } from "./errors.js";
-import { clientIp, describeFailure, errorResponse, limitAddress, parseBody, sqliteCode } from "./http.js";
+import { clientIp, describeFailure, errorResponse, failedAt, limitAddress, parseBody, sqliteCode } from "./http.js";
 import { consumeAll, enforceAll, rateKey } from "./rateLimit.js";
 
 /** The site's map posts what was typed in its search box here. Served beside the site, on the app API's writable handle. */
@@ -47,9 +47,21 @@ export const visitorIp = (app: AppContext, request: Request, peerIp: string | nu
 function reportFailure(app: AppContext, method: string, route: string, error: unknown): void {
   const name = error instanceof Error ? error.name : "unknown";
   const code = sqliteCode(error);
-  app.log({ at: app.now().toISOString(), method, route, status: 500, ms: 0, error: name, code });
+  app.log({ at: app.now().toISOString(), method, route, status: 500, ms: 0, error: name, code, where: failedAt(error) });
   // The alert writes to the same database before its first await.
   briefly(app, () => void app.alerts.notify(`site_stats ${route}`, `counting failed with ${describeFailure(name, code)}`));
+}
+
+/** What a visitor gets when a page of the site throws, or anything else outside the app API. Bun would answer the same and tell nobody. */
+export function siteFailure(app: AppContext, error: unknown): Response {
+  const name = error instanceof Error ? error.name : "unknown";
+  const code = sqliteCode(error);
+  app.log({ at: app.now().toISOString(), method: "SITE", route: "site", status: 500, ms: 0, error: name, code, where: failedAt(error) });
+  briefly(app, () => void app.alerts.notify("server_error site", `a page failed with ${describeFailure(name, code)}`));
+  return new Response("Something went wrong!", {
+    status: 500,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 /**

@@ -9,11 +9,17 @@
  * belongs to sync.ts.
  */
 
-/** Runs kept for the rolling comparison. Seven smooths a weekday/weekend swing. */
+/** Runs kept for the rolling comparison. At four syncs a day that is under two days, so the median follows a slow change and not a sudden one. */
 export const HEALTH_HISTORY_RUNS = 7;
 
 /** A source producing less than this share of its recent median has degraded. */
 export const HEALTH_MIN_RATIO = 0.5;
+
+/**
+ * Runs that agree before a sudden drop counts as the source's new size: a week, at four syncs a day. The operator is told once a day all that
+ * time (`staleSources` in sync.ts), so a person can find out first that it is our parser.
+ */
+export const HEALTH_NEW_LEVEL_RUNS = 28;
 
 /** Below this, normal week-to-week movement swamps the signal. */
 export const HEALTH_MIN_MEDIAN = 4;
@@ -38,8 +44,11 @@ export function median(values: number[]): number {
  * median down to meet them. A source with no history passes: the first run has
  * nothing to compare against, and refusing to reconcile it would be worse than
  * trusting it.
+ *
+ * `recent` holds the last HEALTH_NEW_LEVEL_RUNS runs that gave anything, healthy or not. When there are that many and they all agree with
+ * this one, the source is smaller now. Without it a source that lost half its events at once would never delist again.
  */
-export function checkSourceHealth(occurrences: number, history: number[]): SourceHealth {
+export function checkSourceHealth(occurrences: number, history: number[], recent: number[] = []): SourceHealth {
   const healthy: SourceHealth = { healthy: true, reason: null };
   if (history.length === 0) return healthy;
 
@@ -51,6 +60,8 @@ export function checkSourceHealth(occurrences: number, history: number[]): Sourc
   }
   const floor = expected * HEALTH_MIN_RATIO;
   if (occurrences < floor) {
+    const level = [occurrences, ...recent];
+    if (recent.length >= HEALTH_NEW_LEVEL_RUNS && Math.min(...level) >= Math.max(...level) * HEALTH_MIN_RATIO) return healthy;
     return { healthy: false, reason: `produced ${occurrences} occurrences, below ${floor} (half the median of ${expected})` };
   }
   return healthy;

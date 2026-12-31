@@ -50,7 +50,7 @@ PRs need approval to run, and nothing runs `pull_request_target` with PR code.
 | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TEMPLATE_NAME` | Host environment | The repo, EAS, CI | The system user token comes from the Meta business portfolio (S28) |
 | `BAN_PEPPER`, `FILE_LINK_SECRET`, the ES256 key pair that signs access tokens | Host environment | The repo, EAS, CI | Server only |
 | `STAGING_TEST_TOKEN` | Staging host environment only | The production route table | Guards `POST /__test/otp` and `POST /__test/clock` |
-| `OPERATOR_ALERT_WEBHOOK_URL`, `GRIEVANCE_*` | Host environment | The repo | Production refuses to start without `GRIEVANCE_*` |
+| `OPERATOR_ALERT_WEBHOOK_URL`, `GRIEVANCE_*` | Host environment | The repo | Production refuses to start without either |
 | `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL` | Host environment, and Play Console app access | The repo | For Google's review; values are given by the user on Wed 11-11 |
 | `APP_LINKS_ANDROID_PACKAGE`, `APP_LINKS_ANDROID_SHA256`, `APP_LINKS_IOS_APP_IDS` | Host environment | n/a | Feed `/.well-known/assetlinks.json`. The package is `com.turnout.app`; the SHA-256 is the Play App Signing one, not secret, set after the first Play upload (needs owner). The iOS ids stay empty until the Apple account exists |
 | `APP_LINKS_HOST` | EAS environment variable (plain text), production build only | n/a | The `go.<domain>` host the Android intent filter claims. Unset means no filter, and links work only through the `turnout://` scheme (needs owner: pick the domain and point `go.<domain>` DNS at the server) |

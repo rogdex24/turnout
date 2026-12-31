@@ -43,6 +43,7 @@ export function agentSource(harness: Harness, options: AgentSourceOptions = {}):
     name: `agent:${harness.name}`,
     optIn: true,
     noDelist: true,
+    ownLimits: true,
     async fetch({ fetchImpl, sleepMs, now, runId, dataDir }): Promise<FetchedItem[]> {
       const clock = now?.() ?? new Date();
       const runDir = path.resolve(dataDir ?? "data", "agent-runs", `${runId ?? randomUUID()}-${harness.name}`);

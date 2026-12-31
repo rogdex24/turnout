@@ -21,7 +21,7 @@ the repository, in EAS, or in CI, except the items `docs/technical/plans/mobile-
 
 | `TURNOUT_ENV` | Sender | Secrets and keys | Test routes | Notes |
 |---|---|---|---|---|
-| `production` | WhatsApp and Expo push only. `OTP_SENDER=fake` and `PUSH_SENDER=fake` are refused | All required; startup fails with the list of missing names | None. `/__test/*` is not in the route table | Needs the `GRIEVANCE_*` block |
+| `production` | WhatsApp and Expo push only. `OTP_SENDER=fake` and `PUSH_SENDER=fake` are refused | All required; startup fails with the list of missing names | None. `/__test/*` is not in the route table | Needs the `GRIEVANCE_*` block and `OPERATOR_ALERT_WEBHOOK_URL` |
 | `staging` | Fake by default; never messages anyone | A missing secret is replaced by a random one for that run (sessions end at a restart) and the log says which | `POST /__test/otp` and `POST /__test/clock`, only with `STAGING_TEST_TOKEN` | Sign-in only for numbers in `TEST_PHONE_ALLOWLIST` |
 | `development` | Fake unless `OTP_SENDER=whatsapp` | Same as staging | Same as staging | Must be set on purpose: `serve` refuses to start when `TURNOUT_ENV` is unset |
 | `test` | Injected by the test | Fixed per test | In tests | In-memory object store |
@@ -89,8 +89,8 @@ wrong.
   as the app: the app leaves a fingerprint of its value in the database, and the admin answers 503 on
   ban, lift, reinstate and report close if its value differs or is missing.
 - Sign-in codes: `OTP_SENDER`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
-  `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `OTP_DAILY_CAP`,
-  `OPERATOR_ALERT_WEBHOOK_URL`. Steps are in `docs/technical/meta-setup.md`.
+  `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `OTP_DAILY_CAP`
+  and `OPERATOR_ALERT_WEBHOOK_URL`, which production needs: every alert goes there (`docs/technical/runbook.md`). Steps are in `docs/technical/meta-setup.md`.
 - Review account for the Play app access form: `REVIEWER_PHONE`, `REVIEWER_OTP` and `REVIEWER_UNTIL` (production only, all
   three or none; the login is refused after `REVIEWER_UNTIL`, a date such as `2027-01-31`, so set it just past the review).
 - Staging only: `STAGING_TEST_TOKEN` (at least 32 characters), `TEST_PHONE_ALLOWLIST`, `FAKE_UNDELIVERABLE_PHONES`.
@@ -165,11 +165,11 @@ Files in `deploy/`:
   host and never overwrites an env file that exists.
 - `deploy.sh` runs on an operator machine. `deploy/deploy.sh setup <ref>` runs `setup.sh` and
   uploads the Litestream values; `deploy/deploy.sh <ref>` ships a release. It reads
-  `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY`, `TURNOUT_DOMAIN` and the
-  `LITESTREAM_S3_*` values from the environment and sends secrets over stdin, not on a command line.
+  `DEPLOY_SSH_HOST`, `DEPLOY_SSH_USER`, `DEPLOY_SSH_KEY`, `TURNOUT_DOMAIN`, the
+  `LITESTREAM_S3_*` values and `LITESTREAM_HEARTBEAT_URL` from the environment and sends secrets over stdin, not on a command line.
 - `release.sh` runs on the host: installs dependencies, installs the units and configs from the
-  release, switches `current`, restarts staging, and checks its `/api/app/v1/health`. Only then it
-  restarts production and checks that. A failed check switches back to the previous release, but
+  release, stops the two timers, switches `current`, restarts staging, and checks its `/api/app/v1/health` and `/`. Only then it
+  restarts production and checks that. The timers start again at the end, also after a failure, and catch up on a run they missed. A failed check switches back to the previous release, but
   never once production's database has been migrated, because the older build refuses to open it.
   Then the way is a newer release (`docs/technical/runbook.md`, The host).
 - `prestart.sh` runs as root before each app start (`ExecStartPre=+`), so `litestream.env` stays
@@ -177,9 +177,11 @@ Files in `deploy/`:
   restores the database from the bucket when the file is missing and leaves `<db>.restored` next to
   it; the app acts on that marker once at start (see the recovery drill). Litestream starts after the
   production app, so the restore never races replication.
-- `litestream.yml` backs up the production database only, with a snapshot every hour kept 7 days. Staging is
+- `litestream.yml` backs up the production database only, with a snapshot every hour kept 7 days. While the database reaches the bucket it
+  pings `LITESTREAM_HEARTBEAT_URL` every 5 minutes, a check on another service that tells the operator when the pings stop. Staging is
   the repeatable seed. Photos and tickets are backed up only once they are on S3 (see File storage).
-- `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST).
+- `turnout-sync.timer` syncs the event sources four times a day (00:00, 06:00, 12:00, 18:00 IST). A source gets at most 20 minutes and the
+  whole run 150 (`SOURCE_LIMITS` in `src/ingestion/sync.ts`). A run that is stopped is recorded as failed.
 - `turnout-posts.timer` reads the hosts' new Instagram posts once a day at 05:00 IST (`read-posts`), then searches the ads that name
   Hyderabad, each search about once a week.
 
@@ -192,7 +194,7 @@ Order:
    in `/srv/turnout/current`, then put the printed lists in `TEST_PHONE_ALLOWLIST` and
    `FAKE_UNDELIVERABLE_PHONES` in `staging.env` and restart `turnout@staging`. Check
    `https://staging.<domain>/api/app/v1/health`.
-4. Add the production values to `/etc/turnout/production.env`: `GRIEVANCE_*`, `SUPPORT_EMAIL`,
+4. Add the production values to `/etc/turnout/production.env`: `OPERATOR_ALERT_WEBHOOK_URL`, `GRIEVANCE_*`, `SUPPORT_EMAIL`,
    `WHATSAPP_*`, `REVIEWER_PHONE`, `REVIEWER_OTP`, `REVIEWER_UNTIL`, and later `APP_LINKS_ANDROID_*`,
    `PLAY_STORE_URL` and `TREG_TOKEN`. Run `deploy/deploy.sh <ref>` again; production, the admin, Litestream and the
    two timers start.

@@ -35,6 +35,19 @@ test("normal week-to-week movement is not flagged", () => {
   expect(checkSourceHealth(90, [40, 41, 39]).healthy).toBe(true);
 });
 
+/** 28 runs that agree are a week of syncs. */
+const WEEK = Array.from({ length: 28 }, (_, i) => 150 + (i % 5));
+const BEFORE = [320, 322, 318, 320, 321, 319, 320];
+
+test("a sudden drop is the new size only after a week of runs that agree, and never at zero", () => {
+  expect(checkSourceHealth(150, BEFORE, WEEK).healthy).toBe(true);
+  expect(checkSourceHealth(150, BEFORE, WEEK.slice(1)).healthy).toBe(false);
+  // A run before the drop, one that gave far more, and one that gave far less than this one.
+  expect(checkSourceHealth(150, BEFORE, [...WEEK.slice(1), 320]).healthy).toBe(false);
+  expect(checkSourceHealth(70, BEFORE, WEEK).healthy).toBe(false);
+  expect(checkSourceHealth(0, BEFORE, WEEK).healthy).toBe(false);
+});
+
 /** Before the first of `items` starts: a source that drops an event that has started never delists it, healthy or not. */
 const now = () => new Date("2026-10-01T00:00:00Z");
 
@@ -92,6 +105,24 @@ test("a source whose parser silently returns nothing keeps its events", async ()
         .get() as { c: number }
     ).c,
   ).toBe(5);
+  db.close();
+});
+
+test("a source that lost most of its events at once delists them after a week, and a broken day in between does not count", async () => {
+  const db = memoryDb();
+  const outcome = async (count: number) => {
+    const { unhealthySources, delisted } = await runSync({ db, fetchedBySource: { district: items(count, "d") }, now });
+    return { healthy: !("district" in unhealthySources), delisted };
+  };
+  for (let run = 0; run < 7; run += 1) await outcome(20);
+  for (let run = 0; run < 28; run += 1) {
+    expect(await outcome(8)).toEqual({ healthy: false, delisted: 0 });
+    if (run === 10) expect(await outcome(0)).toEqual({ healthy: false, delisted: 0 });
+  }
+  expect(await outcome(8)).toEqual({ healthy: true, delisted: 0 });
+  expect(await outcome(8)).toEqual({ healthy: true, delisted: 12 });
+  for (let run = 0; run < 7; run += 1) expect((await outcome(8)).healthy).toBe(true);
+  expect((await outcome(3)).healthy).toBe(false);
   db.close();
 });
 

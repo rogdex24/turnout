@@ -1816,3 +1816,36 @@ such queries and faults. Each is fixed. Measured on the dev box with 25,000 even
 - **`test/queryPlans.test.ts` reads SQLite's plan** and not a clock, so it cannot fail on a busy machine.
 
 Left as it is: the ticker's check for changed events (44 ms of a pass) reads every plan ever made, and `/map` spends most of its time drawing its list.
+
+## 2026-12-31: what the reliability audit changed
+
+Decision. The audit looked for things that break with nobody told, and things that take others down with them. The table of what breaks, who is
+told and how fast is in `docs/technical/runbook.md`.
+
+- **Production does not start without `OPERATOR_ALERT_WEBHOOK_URL`.** Every alert depends on that one setting, and without it they went to a log.
+- **A source that keeps us waiting costs its own source.** `limitedFetch` in `src/utils/http.ts` gives a request 30 seconds with its body, a source 20 minutes and
+  an answer 20 MB. Before, one page that never answered took 5 minutes, and four of them ended the run for all sources. The 20 minutes come from
+  District, the longest: at its limit of 250 pages it pauses for 5.4 minutes, which leaves 3 seconds for each page. A deadline of 8 minutes was turned
+  down because it would cut that run when the site is slow and healthy. District stops asking listed events' own pages after 3 failures in a row. The unit's limit is
+  150 minutes, which holds seven sources at their worst. BookMyShow and the agent bound themselves (`ownLimits`), because a missing fetch means
+  curl to the first, and the second can run for 15 minutes before it asks for a page.
+- **One alert for a stale source, not one for each way to fail.** `staleSources` asks when each source last had a good sync that was stored. So it covers
+  a site that changed, a block, a run that was killed and a timer that is off. 13 hours is two missed runs. An alert from the unit was turned down: it
+  would not see a timer that is off, nor a run in which one source failed.
+- **A run in which every source failed is a failed run** and exits 1, and a run stopped by systemd is closed as failed, so it blocks nothing.
+- **A source that lost half its events at once can delist again after 28 runs that agree**, a week. Seven were turned down: that is under
+  two days, and a parser that lost half its events with a steady output would then take the rest off the site.
+- **A page that throws is an alert**, and a release checks `/` as well as the health check. The answer's text is what Bun gave before.
+- **The log says where, never what.** `where` has up to three of our own stack lines. The message stays out, because it can hold a member's data.
+- **A merge brings the operator's work along** when the event that stays has nothing there: the host, the series when both end with one host, the note, and the
+  line on finding the host when it is the same door. What the event that stays has is never changed. So when the two had different hosts, the series and
+  the host of the one that goes are not carried. A reel leads to the event that stays, through `merged_into`. A member's "tell the host" goes along when the host does.
+- **An answer with a category this app does not know is "other"** in the contract's responses, and an unknown answer of a host is none. Requests are
+  as strict as before. This only helps builds that have it, so it is in before the first one.
+- **The timers wait while a release runs**, because a sync opens `current` and migrates production's database.
+- **Caddy waits 10 seconds for an app that restarts** (`lb_try_duration`, https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#lb_try_duration).
+  A connection that failed is always tried again, a POST too. Litestream's `heartbeat-url` is at https://litestream.io/reference/config/#heartbeat-monitoring.
+  Neither program is on the machine this was written on, so neither file has been run.
+- **The server runs with `NODE_ENV=production`**, for React's production build. With 400 events here, `/` takes 3.7 ms instead of 5.3 and `/map` 5.3 ms instead of 8.6 (median). The pages are the same to the byte.
+
+Left as it is: nobody is told when the reader of hosts' posts fails, because the admin's page says so and posts can be pasted by hand.

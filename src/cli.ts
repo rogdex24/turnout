@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { HOST_POST_PATH } from "@turnout/contract/hostPost";
@@ -17,6 +18,7 @@ import {
   RESTORE_MARKER_SUFFIX,
   SEARCH_LOG_PATH,
   searchLogResponse,
+  siteFailure,
   startTicker,
 } from "./app-api/index.js";
 import { addMuteRule, countMuted, isMuteField, listMuteRules, MUTE_FIELDS, removeMuteRule } from "./curation/mute.js";
@@ -25,7 +27,7 @@ import { nominatimGeocoder } from "./ingestion/geocode/nominatim.js";
 import { runGeocode } from "./ingestion/geocode/runGeocode.js";
 import { readDueAccounts } from "./ingestion/instagram.js";
 import { importPlaces } from "./ingestion/placesImport.js";
-import { runSync } from "./ingestion/sync.js";
+import { failRun, runSync } from "./ingestion/sync.js";
 import { migrate } from "./migrate.js";
 import { openDb } from "./utils/openDb.js";
 import { istCalendarDate, startOfDayIst } from "./utils/time.js";
@@ -280,6 +282,8 @@ async function main(): Promise<void> {
       // Bun closes after 10 s by default; 255 s is its maximum (CI run 41083720068 lost a settings PATCH this way).
       idleTimeout: 255,
       fetch: (request, bunServer) => {
+        // A Host header that is missing or malformed gives no address. That is the caller's mistake, so nobody is alerted.
+        if (!URL.canParse(request.url)) return new Response("Bad request", { status: 400 });
         const { pathname } = new URL(request.url);
         const peerIp = bunServer.requestIP(request)?.address ?? null;
         if (pathname.startsWith(APP_PREFIX)) return appResponse(app, request, peerIp);
@@ -300,6 +304,7 @@ async function main(): Promise<void> {
           onView: (kind, id) => countSiteView(app, request, peerIp, kind, id),
         });
       },
+      error: (error) => siteFailure(app, error),
     });
     process.once("SIGTERM", () => {
       stopTicker?.();
@@ -321,13 +326,22 @@ async function main(): Promise<void> {
         .filter(Boolean)
     : undefined;
 
-  const runId = readFlag(rest, "--run-id");
-  if (runId !== undefined && !isUuid(runId)) {
+  const runId = readFlag(rest, "--run-id") ?? randomUUID();
+  if (!isUuid(runId)) {
     console.error("--run-id must be a uuid");
     process.exitCode = 1;
     db.close();
     return;
   }
+
+  // systemd stops a run that takes too long, and a restart of the admin stops the ones it started.
+  process.once("SIGTERM", () => {
+    try {
+      failRun(db, runId, "stopped by SIGTERM", new Date());
+    } finally {
+      process.exit(143);
+    }
+  });
 
   try {
     const result = await runSync({ db, sources, runId, dataDir: path.dirname(path.resolve(dbPath)) });
@@ -337,6 +351,7 @@ async function main(): Promise<void> {
     if (Object.keys(result.sourceErrors).length) {
       console.error("Source errors:", result.sourceErrors);
     }
+    if (result.state === "failed") process.exitCode = 1;
     const today = startOfDayIst(istCalendarDate(new Date()));
     const row = db.prepare("SELECT COUNT(*) AS count FROM event WHERE state = 'active' AND starts_at >= ?").get(today) as {
       count: number;

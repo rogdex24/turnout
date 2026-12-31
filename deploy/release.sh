@@ -43,6 +43,17 @@ moved() {
 staging_was_up=0
 if curl -sf --max-time 5 http://127.0.0.1:3002/api/app/v1/health >/dev/null; then staging_was_up=1; fi
 
+# The sync and the reader of posts run from current and migrate production's database when they start. So they wait until this release is
+# through, whatever becomes of it. A run missed meanwhile starts then (Persistent=true).
+paused=()
+for timer in turnout-sync.timer turnout-posts.timer; do
+  if systemctl is-enabled --quiet "$timer"; then paused+=("$timer"); fi
+done
+if [ "${#paused[@]}" -gt 0 ]; then
+  trap 'systemctl start "${paused[@]}" || echo "Could not start ${paused[*]} again: start them by hand." >&2' EXIT
+  systemctl stop "${paused[@]}"
+fi
+
 previous="$(readlink -f /srv/turnout/current 2>/dev/null || true)"
 ln -sfn "$dir" /srv/turnout/current.new && mv -T /srv/turnout/current.new /srv/turnout/current
 
@@ -52,9 +63,9 @@ if grep -q '^GRIEVANCE_NAME=.' /etc/turnout/production.env; then
   units+=(turnout@production turnout-admin)
 fi
 
-# healthy <unit> <port>
+# healthy <unit> <port>: the app answers, and so does a page of the site, which the app's own check does not look at.
 healthy() {
-  timeout 90 bash -c "until curl -sf http://127.0.0.1:$2/api/app/v1/health >/dev/null; do sleep 1; done" || {
+  timeout 90 bash -c "until curl -sf http://127.0.0.1:$2/api/app/v1/health >/dev/null && curl -sf http://127.0.0.1:$2/ >/dev/null; do sleep 1; done" || {
     echo "Health check failed for $1" >&2
     journalctl -u "$1" -n 30 --no-pager >&2
     return 1
@@ -94,7 +105,14 @@ healthy turnout@staging 3002 || fail turnout@staging
 if [[ " ${units[*]} " == *" turnout@production "* ]]; then
   systemctl restart turnout@production turnout-admin
   healthy turnout@production 3000 || fail "${units[@]}"
-  [ -e /etc/turnout/litestream.env ] && systemctl enable --now litestream >/dev/null && systemctl restart litestream
+  if [ -e /etc/turnout/litestream.env ]; then
+    systemctl enable --now litestream >/dev/null
+    systemctl restart litestream
+    grep -q '^LITESTREAM_HEARTBEAT_URL=.' /etc/turnout/litestream.env ||
+      echo "WARNING: nobody is told when the backups stop: LITESTREAM_HEARTBEAT_URL is empty in /etc/turnout/litestream.env." >&2
+  else
+    echo "WARNING: production is NOT backed up: /etc/turnout/litestream.env is missing. Run deploy/deploy.sh setup." >&2
+  fi
   systemctl enable --now turnout-sync.timer turnout-posts.timer >/dev/null
 fi
 

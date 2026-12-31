@@ -275,7 +275,8 @@ export async function loadAppConfig(env: Env, options: { requireEnv?: boolean } 
     }
   }
 
-  const alertWebhookUrl = clean(env.OPERATOR_ALERT_WEBHOOK_URL) ?? null;
+  // Without it every alert goes to a log that nobody reads.
+  const alertWebhookUrl = need("OPERATOR_ALERT_WEBHOOK_URL") || null;
   if (alertWebhookUrl !== null && !/^https:\/\//.test(alertWebhookUrl)) problems.push("OPERATOR_ALERT_WEBHOOK_URL must be an https URL");
 
   const stagingTestToken = clean(env.STAGING_TEST_TOKEN) ?? null;

@@ -18,7 +18,8 @@ interface ReelQueryRow {
 
 /**
  * The feed: reels whose event is listed and still to come, newest reel first, one page after the cursor (a reel id). An event that
- * drops out of the listing takes its reels with it, so the feed never leads to an event the app cannot open.
+ * drops out of the listing takes its reels with it, so the feed never leads to an event the app cannot open. The reels of one that was
+ * merged into another lead to that one.
  */
 export function listReels(
   db: Database,
@@ -31,7 +32,7 @@ export function listReels(
     .query(
       `SELECT r.id, r.shortcode, e.id AS event_id, e.title AS event_title, e.starts_at, e.time_kind, e.organiser_id,
               EXISTS (SELECT 1 FROM reel_save s WHERE s.reel_id = r.id AND s.member_id = ?3) AS saved
-       FROM reel r JOIN listable_event e ON e.id = r.event_id
+       FROM reel r JOIN event own ON own.id = r.event_id JOIN listable_event e ON e.id = COALESCE(own.merged_into, own.id)
        WHERE r.unpublished_at IS NULL AND ${toComeSql("e.")} AND (?4 IS NULL OR r.id < ?4)
        ORDER BY r.id DESC LIMIT ?5`,
     )
@@ -61,7 +62,8 @@ export function setReelSaved(db: Database, memberId: string, reelId: string, sav
   const found = saved
     ? db
         .query(
-          `SELECT 1 FROM reel r JOIN listable_event e ON e.id = r.event_id WHERE r.id = ?3 AND r.unpublished_at IS NULL AND ${toComeSql("e.")}`,
+          `SELECT 1 FROM reel r JOIN event own ON own.id = r.event_id JOIN listable_event e ON e.id = COALESCE(own.merged_into, own.id)
+           WHERE r.id = ?3 AND r.unpublished_at IS NULL AND ${toComeSql("e.")}`,
         )
         .get(...toComeBinds(now), reelId)
     : db.query("SELECT 1 FROM reel WHERE id = ?").get(reelId);

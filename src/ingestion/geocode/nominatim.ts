@@ -41,7 +41,10 @@ export function nominatimGeocoder(options: NominatimOptions = {}): Geocoder {
         viewbox: `${minLng},${maxLat},${maxLng},${minLat}`,
         bounded: "1",
       })}`;
-      const response = await fetchImpl(url, { headers: { "user-agent": USER_AGENT, accept: "application/json" } });
+      const response = await fetchImpl(url, {
+        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        signal: AbortSignal.timeout(20_000),
+      });
       if (!response.ok) throw new Error(`Nominatim ${response.status}`);
       const results = (await response.json()) as Array<{ lat: string; lon: string; place_id?: number }>;
       const first = results[0];

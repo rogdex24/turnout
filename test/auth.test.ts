@@ -926,9 +926,11 @@ describe("secrets stay out of logs", () => {
     for (const entry of t.logs)
       expect(Object.keys(entry).sort()).toEqual(
         Object.keys(entry)
-          .filter((k) => ["at", "requestId", "method", "route", "status", "ms", "member", "error", "code"].includes(k))
+          .filter((k) => ["at", "requestId", "method", "route", "status", "ms", "member", "error", "code", "where"].includes(k))
           .sort(),
       );
+    // Where a failure happened is a place in our code and nothing else.
+    for (const place of t.logs.flatMap((entry) => entry.where ?? [])) expect(place).toMatch(/^([\w.<> ]+ )?src\/[\w./-]+:\d+:\d+$/);
   });
 });
 
