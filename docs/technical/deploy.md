@@ -246,7 +246,8 @@ missing" in the runbook, not this drill.
 
 Rehearsed on 2026-12-31 in a throwaway Ubuntu 24.04 container with systemd, the real Caddy and Litestream and a local S3 store: setup, two
 releases, the drill above (each restore under a second, with a change made 3 seconds before the loss), a killed app (a visitor waited 3 seconds),
-staging kept off production's ports, and a real sync of the sources. Still to see on the real host: the certificate from Let's Encrypt, the DNS,
+a power cut in the middle of a write (up again in 2 seconds, nothing lost), a broken release (staging failed, it switched back, production
+was never touched), staging kept off production's ports, and a real sync of the sources. Still to see on the real host: the certificate from Let's Encrypt, the DNS,
 the real bucket and the outside monitors.
 
 Acceptance: a fresh VM following this file serves the site and app API over HTTPS; a killed process
