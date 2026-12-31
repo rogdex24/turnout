@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const read = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -14,6 +16,12 @@ describe("deploy files hold the server's transport settings", () => {
     expect(caddy.match(/import common/g)).toHaveLength(sites.length);
   });
 
+  test("every Caddy site says its types are what they say, and lets no other site frame it", () => {
+    const common = read("deploy/Caddyfile").split("{$TURNOUT_DOMAIN}")[0] ?? "";
+    expect(common).toContain("header X-Content-Type-Options nosniff");
+    expect(common).toContain(`header Content-Security-Policy "frame-ancestors 'none'"`);
+  });
+
   test("the app is behind the proxy: the server env files name the header the proxy writes", () => {
     expect(read("deploy/setup.sh")).toContain("TRUST_PROXY_HEADER=x-forwarded-for");
   });
@@ -22,6 +30,24 @@ describe("deploy files hold the server's transport settings", () => {
     const rules = read("deploy/setup.sh").match(/^ufw allow .*$/gm) ?? [];
     expect(rules.map((rule) => rule.replace(/\s*>.*$/, ""))).toEqual(["ufw allow OpenSSH", "ufw allow 80/tcp", "ufw allow 443/tcp"]);
   });
+});
+
+test("only the two EAS workflows hold the Expo token, behind an approval, and none of them runs a package it fetched beside it", () => {
+  const dir = new URL("../.github/workflows/", import.meta.url);
+  const holders = readdirSync(dir).filter((file) => readFileSync(new URL(file, dir), "utf8").includes("secrets.EXPO_TOKEN"));
+  expect(holders.sort()).toEqual(["eas-build.yml", "eas-update.yml"]);
+  for (const file of holders) {
+    const text = readFileSync(new URL(file, dir), "utf8");
+    expect(text).toContain("    environment: expo\n");
+    expect(text).not.toMatch(/run: (?:bunx|npx)/);
+    const install = text.split("      - ").find((step) => step.includes("npm install"));
+    expect(install).toContain("--ignore-scripts --before=");
+    expect(install).not.toContain("secrets.");
+  }
+});
+
+test("a newer push takes the place of a preview update that waits for its approval", () => {
+  expect(read(".github/workflows/eas-update.yml")).toContain("  group: eas-update\n  cancel-in-progress: true\n");
 });
 
 describe("each environment is its own user with its own data", () => {
@@ -64,6 +90,36 @@ describe("each environment is its own user with its own data", () => {
       const text = unit(name);
       expect(directive(text, "User")).not.toContain("turnout");
       expect(directive(text, "ReadWritePaths")).not.toContain("/data");
+    }
+  });
+
+  test("staging's user cannot reach production's ports on loopback, in IPv4 and IPv6, and a second run adds no second rule", () => {
+    const setup = read("deploy/setup.sh");
+    const loop = /^for rules in before[\s\S]*?^done$/m.exec(setup)?.[0];
+    if (loop === undefined) throw new Error("setup.sh has no loop over the firewall's rules");
+    // The users exist before the rule names one.
+    expect(setup.indexOf("useradd --system --no-create-home")).toBeLessThan(setup.indexOf(loop));
+    const dir = mkdtempSync(join(tmpdir(), "ufw-"));
+    try {
+      const chains = [
+        ["before.rules", "ufw-before-output"],
+        ["before6.rules", "ufw6-before-output"],
+      ] as const;
+      for (const [file, chain] of chains) writeFileSync(join(dir, file), `*filter\n-A ${chain} -o lo -j ACCEPT\nCOMMIT\n`);
+      const run = () => Bun.spawnSync(["bash", "-euo", "pipefail", "-c", loop.replaceAll("/etc/ufw", dir)]).exitCode;
+      expect([run(), run()]).toEqual([0, 0]);
+      for (const [file, chain] of chains)
+        expect(readFileSync(join(dir, file), "utf8").split("\n")).toEqual([
+          "*filter",
+          `-A ${chain} -o lo -p tcp -m multiport --dports 3000,3001 -m owner --uid-owner turnout-staging -j REJECT`,
+          `-A ${chain} -o lo -j ACCEPT`,
+          "COMMIT",
+          "",
+        ]);
+      writeFileSync(join(dir, "before.rules"), "*filter\nCOMMIT\n");
+      expect(run()).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true });
     }
   });
 

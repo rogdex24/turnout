@@ -23,7 +23,18 @@ import type { AppContext } from "./context.js";
 import type { AppConfig } from "./env.js";
 import { AppError } from "./errors.js";
 import { retryAfter } from "./http.js";
-import { addUse, blockPhone, consumeAll, isPhoneBlocked, type LimitEntry, markOnce, rateKey, usedNow, windowFor } from "./rateLimit.js";
+import {
+  addUse,
+  blockPhone,
+  consumeAll,
+  isMarked,
+  isPhoneBlocked,
+  type LimitEntry,
+  markOnce,
+  rateKey,
+  usedNow,
+  windowFor,
+} from "./rateLimit.js";
 import { startSession, tokenPair } from "./sessions.js";
 
 /** The answer for every refusal that must not tell the caller why (a banned number, a recent "I did not ask for this"). */
@@ -90,9 +101,10 @@ export async function requestDeleteCode(app: AppContext, e164: string, ip: strin
 
 /**
  * Makes a challenge and sends its code. One number has one code in flight: the same request again inside the cooldown is a retry
- * whose answer was lost, and gets the challenge already made with nothing sent or counted; a request for the other purpose waits.
+ * whose answer was lost, and gets the challenge already made with nothing sent or counted; a request for the other purpose waits, and
+ * so does one from another address, because whoever holds the challenge's id can use up its tries.
  * Nothing is counted unless every limit has room. The earlier code stays good until the new one is out, so a failed send leaves
- * the person with the code they have. The daily send cap counts delivered codes only; failed attempts have their own wider cap.
+ * the person with the code they have. The daily send cap counts delivered codes and those on their way; failed attempts have their own wider cap.
  */
 async function issueCode(
   app: AppContext,
@@ -107,11 +119,13 @@ async function issueCode(
   const hash = phoneHash(config, e164);
   const reviewer = !silent && isReviewer(config, e164, now);
 
+  const askerKey = (challengeId: string) => rateKey(config.otpPepper, "otp:asker", `${challengeId}|${ip}`);
+
   const open = latestOpenChallenge(db, hash);
   if (open !== null) {
     const waitMs = new Date(open.created_at).getTime() + otp.resendCooldownSeconds * 1000 - now.getTime();
     if (waitMs > 0) {
-      if (open.purpose === purpose) return { challengeId: open.id, expiresAt: open.expires_at };
+      if (open.purpose === purpose && isMarked(db, askerKey(open.id), now)) return { challengeId: open.id, expiresAt: open.expires_at };
       throw new AppError(429, "rate_limited", "too many tries, wait a little and try again", retryAfter(Math.ceil(waitMs / 1000)));
     }
   }
@@ -121,15 +135,16 @@ async function issueCode(
   const entries: LimitEntry[] = [];
   // The store-review number skips the per phone limits and the caps (a reviewer must always get in) but not the address limits.
   if (!reviewer) {
-    entries.push({ name: "phone", key: rateKey(config.otpPepper, "otp:phone:short", e164), rule: rate.otpPerPhoneShort });
-    entries.push({ name: "phone", key: rateKey(config.otpPepper, "otp:phone:day", e164), rule: rate.otpPerPhoneDay });
+    entries.push({ name: "phone", key: rateKey(config.otpPepper, "otp:phone:short", `${e164}|${ip}`), rule: rate.otpPerPhoneShort });
+    entries.push({ name: "phone", key: rateKey(config.otpPepper, "otp:phone:day", `${e164}|${ip}`), rule: rate.otpPerPhoneDay });
+    entries.push({ name: "phone", key: rateKey(config.otpPepper, "otp:phone:all", e164), rule: rate.otpPerPhoneAllDay });
   }
   entries.push({ name: "ip", key: rateKey(config.otpPepper, "otp:ip:minute", ip), rule: rate.otpPerIpMinute });
   entries.push({ name: "ip", key: rateKey(config.otpPepper, "otp:ip:day", ip), rule: rate.otpPerIpDay });
   if (!reviewer)
     entries.push({ name: "attempts", key: OTP_ATTEMPTS_KEY, rule: { limit: otp.dailyCap * otp.attemptCapFactor, window: "ist_day" } });
 
-  const capUsed = !reviewer && usedNow(db, OTP_SENDS_KEY, sendRule, now) >= sendRule.limit;
+  const capUsed = !reviewer && usedNow(db, OTP_SENDS_KEY, sendRule, now) + app.codesInFlight >= sendRule.limit;
   const day = windowFor("ist_day", now);
   const limited = capUsed
     ? { ok: false as const, name: "cap", retryAfterSeconds: Math.max(1, day.start + day.seconds - Math.floor(now.getTime() / 1000)) }
@@ -162,21 +177,31 @@ async function issueCode(
   };
   const answer = { challengeId: id, expiresAt: expiresAt.toISOString() };
 
+  const insert = db.transaction(() => {
+    insertChallenge(db, challenge);
+    // One second over the cooldown: the marks count whole seconds.
+    markOnce(db, askerKey(id), now, otp.resendCooldownSeconds + 1);
+  });
+
   if (reviewer || silent) {
     // Nothing is sent. The reviewer's new code replaces the old one at once; a silent challenge leaves every other row alone.
     db.transaction(() => {
       if (reviewer) voidOpenChallenges(db, hash, now);
-      insertChallenge(db, challenge);
+      insert();
     })();
     return answer;
   }
 
-  insertChallenge(db, challenge);
+  insert();
   let result: Awaited<ReturnType<typeof app.sender.send>>;
+  app.codesInFlight += 1;
   try {
     result = await app.sender.send({ phone: e164, code });
   } catch {
     result = { ok: false, errorCode: null };
+  } finally {
+    // Nothing waits between here and `addUse` below, so the code is always counted in one place or the other.
+    app.codesInFlight -= 1;
   }
   if (!result.ok) {
     recordSendFailed(db, id, result.errorCode, now);

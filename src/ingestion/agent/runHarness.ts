@@ -16,9 +16,11 @@ export async function runHarness(harness: Harness, prompt: string, runDir: strin
   fs.mkdirSync(runDir, { recursive: true });
   fs.writeFileSync(path.join(runDir, "prompt.md"), prompt);
 
+  // The agent reads pages that strangers write, so it gets none of our keys. It finds its own login under HOME.
+  const { PATH, HOME, LANG } = process.env;
   const child = Bun.spawn(harness.argv(prompt), {
     cwd: runDir,
-    env: { ...process.env, ...harness.env },
+    env: { PATH, HOME, LANG, ...harness.env },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",

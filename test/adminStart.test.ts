@@ -44,6 +44,9 @@ test("the panel binds to loopback by default and serves the page shell and API",
     const base = `http://127.0.0.1:${port}`;
     const page = await fetch(`${base}/runs`);
     expect(page.status).toBe(200);
+    // No other site can put the panel in a frame under a button of its own.
+    expect(page.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
     const html = await page.text();
     expect(html).toContain("<title>hydsocial admin</title>");
     const script = html.match(/src="([^"]+\.js)"/)?.[1];

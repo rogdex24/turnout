@@ -5,6 +5,7 @@ import path from "node:path";
 import { getRun } from "../src/admin/api.js";
 import { agentSource } from "../src/ingestion/agent/agentSource.js";
 import type { Harness } from "../src/ingestion/agent/harness.js";
+import { runHarness } from "../src/ingestion/agent/runHarness.js";
 import { dateOnPage, normalizeText, normalizeUrl } from "../src/ingestion/agent/verify.js";
 import { runSync } from "../src/ingestion/sync.js";
 import { memoryDb } from "./helpers.js";
@@ -221,6 +222,20 @@ describe("agent source", () => {
       }
       expect(rows(db).map((r) => r.status)).toEqual(["active"]);
     });
+  }
+});
+
+test("the agent gets the few settings it needs and none of our secrets", async () => {
+  process.env.AGENT_TEST_SECRET = "not for the agent";
+  try {
+    const harness: Harness = { name: "env", argv: () => ["env"], timeoutMs: 20_000, env: { GROK_MEMORY: "0" } };
+    const { stdout } = await runHarness(harness, "", path.join(tmp, "env"));
+    const names = stdout.split("\n").flatMap((line) => line.split("=", 1).filter(Boolean));
+    expect(names).toContain("PATH");
+    expect(names).toContain("GROK_MEMORY");
+    expect(names.filter((name) => !["PATH", "HOME", "LANG", "GROK_MEMORY"].includes(name))).toEqual([]);
+  } finally {
+    delete process.env.AGENT_TEST_SECRET;
   }
 });
 

@@ -3,7 +3,7 @@ import { recordMemberStats } from "../../social/stats.js";
 import { authed } from "../auth.js";
 import type { Route } from "../context.js";
 import { parseBody, parseQuery } from "../http.js";
-import { enforce, markOnce, rateKey } from "../rateLimit.js";
+import { consumeAll, enforce, markOnce, rateKey } from "../rateLimit.js";
 
 /** A full batch (100 views and 20 searches in an Indian script) is about 21 KB, over the usual JSON limit. */
 const MAX_STATS_BYTES = 32 * 1024;
@@ -29,7 +29,15 @@ export const statsRoutes: Route[] = [
       app.db
         .transaction(() => {
           const key = rateKey(app.config.otpPepper, "stats-batch", `${row.id}:${batch.id}`);
-          if (markOnce(app.db, key, now, BATCH_KNOWN_SECONDS)) recordMemberStats(app.db, row.id, batch, now, tunables);
+          if (!markOnce(app.db, key, now, BATCH_KNOWN_SECONDS)) return;
+          const day = {
+            name: "searches",
+            key: rateKey(app.config.otpPepper, "searches", row.id),
+            rule: tunables.rate.searchesPerMemberDay,
+          };
+          // What is over the day's limit is dropped and not told, like a view over its own.
+          const searches = batch.searches.filter(() => consumeAll(app.db, [day], now).ok);
+          recordMemberStats(app.db, row.id, { views: batch.views, searches }, now, tunables);
         })
         .immediate();
       return new Response(null, { status: 204 });

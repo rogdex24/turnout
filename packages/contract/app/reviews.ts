@@ -75,7 +75,7 @@ export type PublicReview = z.infer<typeof publicReviewSchema>;
 export const myReviewSchema = z.object({ ...reviewFields, state: z.enum(REVIEW_STATES), updatedAt: z.string() });
 export type MyReview = z.infer<typeof myReviewSchema>;
 
-/** Visible reviews only. `averageRating` is null when there are none. */
+/** Visible reviews only, and for a host or a series only the newest of each member. `averageRating` is null when there are none. */
 export const reviewRollupSchema = z.object({
   count: z.number().int(),
   averageRating: z.number().nullable(),
@@ -86,7 +86,7 @@ export const reviewRollupSchema = z.object({
 export type ReviewRollup = z.infer<typeof reviewRollupSchema>;
 
 /**
- * The newcomer score needs this many visible reviews before it shows. Below three, one member's evening decides the whole claim;
+ * The newcomer score needs visible reviews by this many members before it shows. Below three, one member's evening decides the whole claim;
  * three is the smallest count where a single outlier cannot carry it on its own.
  */
 export const NEWCOMER_MIN_REVIEWS = 3;

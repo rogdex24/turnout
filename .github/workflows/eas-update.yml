@@ -5,7 +5,7 @@ name: eas-update
 # never reach the token.
 #
 # It does nothing until the owner has set up the Expo account (docs/technical/plans/mobile-accounts.md): the repository variable
-# EAS_PROJECT_ID, the repository secret EXPO_TOKEN, and the EAS environment variables for `preview`.
+# EAS_PROJECT_ID, the environment `expo` with the secret EXPO_TOKEN, and the EAS environment variables for `preview`.
 
 on:
   push:
@@ -19,9 +19,11 @@ on:
 permissions:
   contents: read
 
+# A run that waits for the owner's approval holds this group. A newer push takes its place, so the owner is asked about the newest
+# main only and a forgotten request blocks nothing. A push can also stop a publish that is under way; the newer run then publishes.
 concurrency:
   group: eas-update
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   BUN_VERSION: "1.5.0"
@@ -32,6 +34,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.EAS_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # EXPO_TOKEN is a secret of this environment, which waits for the owner's approval (docs/technical/plans/mobile-accounts.md).
+    environment: expo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +44,10 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # In its own step, with no token near it. `--before` holds eas-cli and everything under it to versions at least 14 days old, as
+      # bunfig.toml does for our own packages (bunx does not), and `--ignore-scripts` runs none of their install scripts.
+      - name: Install the EAS CLI
+        run: npm install --global --ignore-scripts --before="$(date -u -d '14 days ago' +%FT%TZ)" "eas-cli@${EAS_CLI_VERSION}"
       - name: Publish to the preview channel
         working-directory: apps/mobile
         env:
@@ -49,4 +57,4 @@ jobs:
           EXPO_PUBLIC_STORYBOOK: "0"
           EXPO_PUBLIC_ALLOW_CAPTURE: "0"
           MESSAGE: ${{ github.sha }}
-        run: bunx "eas-cli@${EAS_CLI_VERSION}" update --channel preview --environment preview --message "$MESSAGE" --non-interactive
+        run: eas update --channel preview --environment preview --message "$MESSAGE" --non-interactive

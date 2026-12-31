@@ -231,6 +231,50 @@ describe("reading reviews", () => {
     expect(() => eventsApiList(t.db, new URL("http://x/api/events?newcomer_friendly=yes"), t.clock)).toThrow("invalid newcomer_friendly");
   });
 
+  test("one member who reviews every evening of a host counts once for the host and the series, with the newest review", async () => {
+    const { t, mine, theirs } = await world();
+    const at = t.clock().toISOString();
+    const organiserId = createOrganiser(t.db, "board-club", { name: "Board Club" }, at) as string;
+    const seriesId = createSeries(
+      t.db,
+      { organiserId, title: "Game night", ruleText: "Every Monday, 6:30 pm", defaultVenueId: null },
+      at,
+    ) as string;
+    const evenings = ["ev-past", "ev-earlier", "ev-first"];
+    seedShow(t.db, { id: "ev-earlier", startsAt: "2026-10-19T13:00:00.000Z" });
+    seedShow(t.db, { id: "ev-first", startsAt: "2026-10-15T13:00:00.000Z" });
+    for (const id of [...evenings, "ev-later"]) attachEvent(t.db, id, { organiserId, seriesId, newcomerNote: null }, at);
+    for (const [index, id] of evenings.entries()) {
+      await mine.attend(id);
+      t.clock.advance(1000);
+      expect((await mine.review(id, { ...GOOD, rating: 5 - index })).status).toBe(200);
+    }
+    for (const [scope, id] of [
+      ["organiser", organiserId],
+      ["series", seriesId],
+    ] as const)
+      expect(reviewRollup(t.db, scope, id)).toEqual({
+        count: 1,
+        averageRating: 3,
+        newcomerFriendly: { yes: 1, somewhat: 0, no: 0 },
+        welcomed: 1,
+      });
+    expect(reviewRollup(t.db, "event", "ev-past")).toMatchObject({ count: 1, averageRating: 5 });
+    const welcoming = async () => {
+      const response = eventsApiList(t.db, new URL("http://x/api/events?newcomer_friendly=1"), t.clock);
+      return ((await response.json()) as { events: { id: string }[] }).events.map((event) => event.id);
+    };
+    expect(await welcoming()).toEqual([]);
+    // Two more people make three, which is the bar.
+    await theirs.attend("ev-past");
+    await theirs.review("ev-past");
+    expect(await welcoming()).toEqual([]);
+    const third = await memberSession(t, 2, { name: "Meera" });
+    await t.call("PUT", "/events/ev-past/attendance", { token: third.token });
+    await t.call("PUT", "/events/ev-past/review", { token: third.token, body: GOOD });
+    expect(await welcoming()).toEqual(["ev-later"]);
+  });
+
   test("hidden and removed reviews are left out of lists, rollups and the event page", async () => {
     const { t, mine, theirs } = await world();
     await mine.attend("ev-past");

@@ -147,7 +147,10 @@ Layout on the host:
 Users. `turnout` owns the code and installs its dependencies, and runs nothing. Production runs as
 `turnout-production` and staging as `turnout-staging`. Each unit can write only its own
 `/data/<env>` (`ReadWritePaths`, with `ProtectSystem=strict`), so a bug or a compromise in staging
-cannot read or change production's members, and neither app can change the code. The admin, the
+cannot open production's database or files, and neither app can change the code. Files are not the only way in: the admin takes any
+request that comes from this host, and production trusts `X-Forwarded-For` from it. So `setup.sh` puts a rule in ufw's `before.rules`
+and `before6.rules` that refuses staging's user any connection to ports 3000 and 3001 on this host. The rule has not run on a real
+host yet, and the drill below checks it. Until it does, do not count on staging and production being apart. The admin, the
 sync and the reader of posts run as `turnout-production` with `/data/production` writable; the last two cannot see the files
 (`InaccessiblePaths`). The admin keeps write access to the files because erasing an account deletes
 its photo and ticket files.
@@ -157,7 +160,7 @@ Files in `deploy/`:
 - `setup.sh` prepares a fresh Ubuntu 24.04 host as root and is safe to run again: Bun 1.5.0 and
   Litestream 0.5.17 checked against their release checksums, Caddy from its apt repository, the
   `turnout`, `turnout-production` and `turnout-staging` users with their `/data/<env>` directories,
-  the firewall (SSH, 80 and 443 only), and the env files. It generates every secret
+  the firewall (SSH, 80 and 443 only, and staging's user kept off production's ports), and the env files. It generates every secret
   (`OTP_PEPPER`, `BAN_PEPPER`, `FILE_LINK_SECRET`, the ES256 key pair, `STAGING_TEST_TOKEN`) on the
   host and never overwrites an env file that exists.
 - `deploy.sh` runs on an operator machine. `deploy/deploy.sh setup <ref>` runs `setup.sh` and
@@ -195,7 +198,11 @@ Order:
    two timers start.
 5. Register the WhatsApp webhook (`docs/technical/meta-setup.md`) and send a code to a team phone.
 6. The drill, recorded in `docs/technical/runbook.md`: kill the app process and see it restart; run the
-   recovery drill below; check that one ticker lease holder exists.
+   recovery drill below; check that one ticker lease holder exists; check that staging cannot reach production. Each of these has to
+   fail to connect (`curl` exits 7 and prints `000`):
+   `for port in 3000 3001; do sudo -u turnout-staging curl -s -o /dev/null -m 5 -w '%{http_code}\n' http://127.0.0.1:$port/; done`
+   and `sudo -u turnout-staging curl -s -o /dev/null -m 5 -w '%{http_code}\n' 'http://[::1]:3000/'`. As `turnout-production` the first
+   two answer, which shows that the ports were open. On a host that was set up before 2026-12-31, run `deploy/deploy.sh setup <ref>` again first.
 
 ## Recovery drill
 

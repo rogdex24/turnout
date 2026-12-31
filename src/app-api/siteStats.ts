@@ -1,11 +1,12 @@
 import { searchLogSchema } from "@turnout/contract/app/stats";
 import { isbot } from "isbot";
+import type { RateRule } from "../social/model/tunables.js";
 import { recordSearch, recordSiteView } from "../social/stats.js";
 import { BUSY_TIMEOUT_MS } from "../utils/openDb.js";
 import type { AppContext } from "./context.js";
 import { AppError } from "./errors.js";
-import { clientIp, describeFailure, errorResponse, parseBody, sqliteCode } from "./http.js";
-import { consumeAll, enforce, rateKey } from "./rateLimit.js";
+import { clientIp, describeFailure, errorResponse, limitAddress, parseBody, sqliteCode } from "./http.js";
+import { consumeAll, enforceAll, rateKey } from "./rateLimit.js";
 
 /** The site's map posts what was typed in its search box here. Served beside the site, on the app API's writable handle. */
 export const SEARCH_LOG_PATH = "/api/search-log";
@@ -49,14 +50,6 @@ function reportFailure(app: AppContext, method: string, route: string, error: un
   app.log({ at: app.now().toISOString(), method, route, status: 500, ms: 0, error: name, code });
   // The alert writes to the same database before its first await.
   briefly(app, () => void app.alerts.notify(`site_stats ${route}`, `counting failed with ${describeFailure(name, code)}`));
-}
-
-/** The address the daily limit counts by. One IPv6 customer has a whole /64 to pick addresses from, so that is one. */
-export function limitAddress(ip: string): string {
-  if (!ip.includes(":") || ip.includes(".")) return ip;
-  const [head, tail] = ip.split("::").map((side) => side.split(":").filter(Boolean)) as [string[], string[]?];
-  const groups = tail === undefined ? head : [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail];
-  return groups.slice(0, 4).join(":");
 }
 
 /**
@@ -106,8 +99,11 @@ export async function searchLogResponse(app: AppContext, request: Request, peerI
     if (request.method !== "POST") throw new AppError(405, "method_not_allowed", "method not allowed", { allow: "POST" });
     if (!sameOrigin(request)) throw new AppError(403, "forbidden", "only the site sends searches");
     if (isPerson(request)) {
-      const limit = app.config.tunables.rate.searchLogPerIpMinute;
-      briefly(app, () => enforce(app.db, app.config.otpPepper, "search-log:ip", visitorIp(app, request, peerIp), limit, app.now()));
+      const { searchLogPerIpMinute, searchLogPerIpDay } = app.config.tunables.rate;
+      const address = limitAddress(visitorIp(app, request, peerIp));
+      const entry = (name: string, rule: RateRule) => ({ name, key: rateKey(app.config.otpPepper, name, address), rule });
+      const limits = [entry("search-log:ip", searchLogPerIpMinute), entry("search-log:ip:day", searchLogPerIpDay)];
+      briefly(app, () => enforceAll(app.db, limits, app.now()));
       const search = await parseBody(request, searchLogSchema, MAX_SEARCH_LOG_BYTES);
       briefly(app, () => recordSearch(app.db, search, "map", null, app.now()));
     }

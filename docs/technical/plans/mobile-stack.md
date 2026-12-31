@@ -79,7 +79,7 @@ Versions that did not qualify, kept so nobody bumps to them by hand before the a
 | CI | GitHub Actions, standard runners, one required check `ci-gate` | n/a | n/a | https://docs.github.com/en/actions/reference/limits | installed (`ci.yml`, `mobile-canary.yml`, `eas-update.yml`, `eas-build.yml`); not yet run on a runner |
 | Unauthorized access | One 404 for not found, not yours and not yet | n/a | n/a | `docs/technical/plans/mobile-app-brief.md` | planned (server) |
 | Device matrix | `android-small`, `android-large`, `ios-small`, `ios-large` | n/a | n/a | `docs/technical/plans/mobile-visual-testing.md` | planned |
-| Builds | `eas-cli` | 26.0.0 (run with `bunx`, not a dependency) | 2026-10-26 | https://docs.expo.dev/build/introduction/ | pinned in `eas-update.yml` and `eas-build.yml`; the 14-day age rule is waived for it |
+| Builds | `eas-cli` | 26.0.0 (installed with `npm install --global` in the workflow, not a dependency) | 2026-10-26 | https://docs.expo.dev/build/introduction/ | pinned in `eas-update.yml` and `eas-build.yml`; `--before` holds it and its own packages to the 14-day age rule |
 | Dependency updates | Renovate GitHub app | n/a | n/a | https://docs.renovatebot.com | planned (F23) |
 | Secrets scanning | gitleaks | v8.30.1 | 2026-03-21 | https://github.com/gitleaks/gitleaks/releases/tag/v8.30.1 | planned (public-repo-audit stream) |
 | Release | Play internal, closed, then production | n/a | n/a | `docs/technical/plans/mobile-play-release.md` | planned |
