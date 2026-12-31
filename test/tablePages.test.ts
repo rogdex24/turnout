@@ -133,7 +133,7 @@ test("the code is the page's own full address, dark on white with four modules o
   ] as const) {
     const svg = /<svg class="qr"[\s\S]*?<\/svg>/.exec(await read("/table/4827", headers))![0];
     expect(svg).toContain('viewBox="0 0 37 37"');
-    expect(svg).toContain('d="M0 0h37v37H0z" fill="#fff"');
+    expect(svg).toContain('d="M0 0h37v37H0z" fill="white"');
     const dots = new Set(Array.from(svg.matchAll(/M(\d+) (\d+)h1v1h-1z/g), ([, x, y]) => `${Number(x) - 4},${Number(y) - 4}`));
     expect(decode((x, y) => dots.has(`${x},${y}`))).toBe(address);
   }
