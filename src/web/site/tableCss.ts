@@ -53,20 +53,20 @@ export function tableCss(): string {
 }
 @media (prefers-reduced-motion: no-preference) {
   .word .invite-light { animation-delay: 250ms; }
-  .word .invite-name { -webkit-mask: linear-gradient(90deg, #000 46%, transparent 54%) 0 0 / 280% 100%; mask: linear-gradient(90deg, #000 46%, transparent 54%) 0 0 / 280% 100%; animation: word-lit 900ms ease-out 250ms backwards; }
+  .word .invite-name { -webkit-mask: linear-gradient(90deg, black 46%, transparent 54%) 0 0 / 280% 100%; mask: linear-gradient(90deg, black 46%, transparent 54%) 0 0 / 280% 100%; animation: word-lit 900ms ease-out 250ms backwards; }
 }
 /* The soft edge stands where the light does, so the word is read as the light has passed it. */
 @keyframes word-lit { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } }
 @media print {
   @page { margin: 16mm; }
-  body.site { background: #fff; color: #000; }
+  body.site { background: white; color: black; }
   .site-head, .foot, .screen { display: none; }
   .page { max-width: none; padding: 0; }
   .sheet { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 8mm; margin: 0; text-align: center; }
   .sheet .qr { grid-column: auto; grid-row: auto; width: 90mm; }
   .sheet .number { font-size: 40mm; }
   .sheet .number span { font-size: 10mm; line-height: 1.2; }
-  .sheet .meta { color: #000; font-size: 5mm; line-height: 1.4; }
+  .sheet .meta { color: black; font-size: 5mm; line-height: 1.4; }
   .how { display: grid; gap: 4mm; max-width: 150mm; margin: 0; padding-left: 8mm; text-align: left; font-size: 6mm; line-height: 1.4; }
 }
 `;
