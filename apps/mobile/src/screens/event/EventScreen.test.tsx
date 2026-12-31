@@ -510,9 +510,11 @@ describe("EventScreen", () => {
     await fireEvent.press(await screen.findByLabelText(copy.share));
     await fireEvent.press(screen.getByTestId("share-ask"));
     await fireEvent.changeText(screen.getByTestId("share-name"), "Priya");
-    await fireEvent.press(screen.getByTestId("share-send"));
     const from = meFixture().profile.firstName;
     expect(from).toBeTruthy();
+    // The sender's name can come after the sheet has opened.
+    await waitFor(() => expect(screen.getByTestId("share-message").props.value).toContain(`from=${from}`));
+    await fireEvent.press(screen.getByTestId("share-send"));
     expect(share.mock.calls[0]?.[0]).toEqual({
       message: expect.stringContaining(`Your invite: https://go.example.com/i/monsoon-theory#to=Priya&from=${from}`),
     });

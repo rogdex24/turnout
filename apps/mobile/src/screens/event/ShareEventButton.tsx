@@ -26,7 +26,7 @@ export function ShareEventButton({ event }: { event: ApiEvent }) {
   const { prefs } = useDeps();
   const firstName = useMe().data?.profile.firstName;
   /** The messages as they were when Share was pressed, while the sheet is open: fresher facts do not change them under the person. */
-  const [open, setOpen] = useState<Pick<ShareSheetProps, "drafts" | "link" | "from" | "firstLanguage"> | null>(null);
+  const [open, setOpen] = useState<Pick<ShareSheetProps, "drafts" | "link" | "firstLanguage"> | null>(null);
   const still = useReducedMotion();
   const held = useSharedValue(0);
   const lift = useAnimatedStyle(() => ({
@@ -44,7 +44,7 @@ export function ShareEventButton({ event }: { event: ApiEvent }) {
     const url = eventShareUrl(event.id, appLinkHost(), event.url);
     const link = copy.shareMessage(event.title, formatEventWhen(event.starts_at_local), url);
     const drafts = shareDrafts(event, url, Date.now(), copy.send.plan);
-    if (drafts) setOpen({ drafts, link, from: inviteName(firstName ?? ""), firstLanguage: askLanguage(prefs) });
+    if (drafts) setOpen({ drafts, link, firstLanguage: askLanguage(prefs) });
     else void send("link", link, false, null);
   };
   return (
@@ -63,6 +63,8 @@ export function ShareEventButton({ event }: { event: ApiEvent }) {
       {open ? (
         <ShareSheet
           {...open}
+          // Not kept with the rest: after a link opened the app, the name can come while the sheet is already open.
+          from={inviteName(firstName ?? "")}
           onLanguage={(language) => keepAskLanguage(prefs, language)}
           onSend={send}
           onSee={(url) => void openInApp(url)}
