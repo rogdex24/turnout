@@ -82,12 +82,13 @@ describe("code request", () => {
 
   test("a foreign number is one member however it is written, under the same limits and the same ban list", async () => {
     const t = await testApp();
-    await t.signIn("+61491570006");
+    const ip = "198.51.100.30";
+    await t.signIn("+61491570006", ip);
     t.clock.advance(60_000);
-    await t.signIn("+61491570006");
+    await t.signIn("+61491570006", ip);
     expect(t.db.query("SELECT COUNT(*) AS n FROM member").get()).toEqual({ n: 1 });
     t.clock.advance(60_000);
-    const ask = () => t.call("POST", "/auth/otp", { body: { phone: "+61 (0)491 570 006", purpose: "sign_in" } });
+    const ask = () => t.call("POST", "/auth/otp", { body: { phone: "+61 (0)491 570 006", purpose: "sign_in" }, ip });
     expect((await ask()).status).toBe(200);
     t.clock.advance(60_000);
     expect((await ask()).status).toBe(429);
@@ -123,27 +124,97 @@ describe("code request", () => {
     expect(await errorOf(response)).toEqual({ status: 400, code: "invalid_code" });
   });
 
-  test("per phone: the 4th request in 15 minutes is a 429 with Retry-After, and it resets", async () => {
+  test("per phone and address: the 4th request in 15 minutes is a 429 with Retry-After, and it resets", async () => {
     const t = await testApp();
+    const ask = () => t.call("POST", "/auth/otp", { body: { phone: PHONES[2], purpose: "sign_in" }, ip: "198.51.100.31" });
     for (let i = 0; i < 3; i++) {
-      expect((await t.call("POST", "/auth/otp", { body: { phone: PHONES[2], purpose: "sign_in" } })).status).toBe(200);
+      expect((await ask()).status).toBe(200);
       t.clock.advance(31 * 1000);
     }
-    const refused = await t.call("POST", "/auth/otp", { body: { phone: PHONES[2], purpose: "sign_in" } });
+    const refused = await ask();
     expect(await errorOf(refused.clone())).toEqual({ status: 429, code: "rate_limited" });
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
     expect(t.sender.sent).toHaveLength(3);
     t.clock.advance(15 * 60 * 1000);
-    expect((await t.call("POST", "/auth/otp", { body: { phone: PHONES[2], purpose: "sign_in" } })).status).toBe(200);
+    expect((await ask()).status).toBe(200);
   });
 
-  test("per phone: the 11th request in an IST day is a 429", async () => {
+  test("per phone: the 11th request in an IST day from one address is a 429, and so is the 21st from all of them", async () => {
     const t = await testApp();
-    for (let i = 0; i < 10; i++) {
-      expect((await t.call("POST", "/auth/otp", { body: { phone: PHONES[3], purpose: "sign_in" } })).status).toBe(200);
-      t.clock.advance(16 * 60 * 1000);
+    const ask = (ip: string) => t.call("POST", "/auth/otp", { body: { phone: PHONES[3], purpose: "sign_in" }, ip });
+    for (const ip of ["198.51.100.32", "198.51.100.33"]) {
+      for (let i = 0; i < 10; i++) {
+        expect((await ask(ip)).status).toBe(200);
+        t.clock.advance(16 * 60 * 1000);
+      }
+      expect((await ask(ip)).status).toBe(429);
     }
-    expect((await t.call("POST", "/auth/otp", { body: { phone: PHONES[3], purpose: "sign_in" } })).status).toBe(429);
+    expect((await ask("198.51.100.34")).status).toBe(429);
+  });
+
+  test("a stranger who asks for codes to somebody's number neither gets that person's challenge nor uses up their tries", async () => {
+    const t = await testApp();
+    const phone = PHONES[4] as string;
+    const ask = (ip: string) => t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" }, ip });
+    const [stranger, owner, ownersNextNetwork] = ["203.0.113.40", "203.0.113.41", "203.0.113.42"] as const;
+    const { challengeId } = (await (await ask(owner)).json()) as { challengeId: string };
+    const refused = await ask(stranger);
+    expect(await errorOf(refused.clone())).toEqual({ status: 429, code: "rate_limited" });
+    expect(Number(refused.headers.get("retry-after"))).toBeLessThanOrEqual(30);
+    // The owner's own retry, to the last moment of the cooldown, still gets the code that was sent.
+    t.clock.advance(29_900);
+    expect(((await (await ask(owner)).json()) as { challengeId: string }).challengeId).toBe(challengeId);
+    t.clock.advance(100);
+    for (let i = 0; i < 3; i++) {
+      expect((await ask(stranger)).status).toBe(200);
+      t.clock.advance(31_000);
+    }
+    expect((await ask(stranger)).status).toBe(429);
+    // Neither the stranger's requests nor a change of network keep the owner out.
+    await t.signIn(phone, owner);
+    t.clock.advance(31_000);
+    await t.signIn(phone, ownersNextNetwork);
+  });
+
+  test("one address cannot use up the day's codes for everyone, and one IPv6 customer is one address", async () => {
+    const t = await testApp({ env: { TEST_PHONE_ALLOWLIST: MANY.join(",") } });
+    const { rate, otp } = t.app.config.tunables;
+    expect(rate.otpPerIpDay.limit * 3).toBeLessThanOrEqual(otp.dailyCap);
+    let sent = 0;
+    for (const [i, phone] of MANY.entries()) {
+      t.clock.advance(5_000);
+      const response = await t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" }, ip: `2001:db8:0:1::${i + 1}` });
+      if (response.status === 200) sent += 1;
+      else expect(response.status).toBe(429);
+    }
+    expect(sent).toBe(rate.otpPerIpDay.limit);
+    expect((await t.call("POST", "/auth/otp", { body: { phone: MANY[78], purpose: "sign_in" }, ip: "2001:db8:0:2::1" })).status).toBe(200);
+  });
+
+  test("codes still being sent count against the daily cap, so a burst cannot pass it", async () => {
+    const t = await testApp({ env: { OTP_DAILY_CAP: "3" } });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const send = t.sender.send;
+    t.sender.send = async (message) => {
+      await held;
+      return send(message);
+    };
+    const asks = PHONES.slice(0, 8).map((phone) => t.call("POST", "/auth/otp", { body: { phone, purpose: "sign_in" } }));
+    await Bun.sleep(20);
+    release();
+    const statuses = (await Promise.all(asks)).map((response) => response.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(3);
+    expect(statuses.filter((status) => status === 503)).toHaveLength(5);
+    expect(t.sender.sent).toHaveLength(3);
+    // A send that fails gives its place back.
+    const u = await testApp({ env: { OTP_DAILY_CAP: "1" } });
+    u.sender.failWith = "130472";
+    expect((await u.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" } })).status).toBe(503);
+    u.sender.failWith = null;
+    expect((await u.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" } })).status).toBe(200);
   });
 
   test("per address: past the minute and the day limits a request is a 429, whatever the number", async () => {
@@ -350,10 +421,11 @@ describe("issuance safety", () => {
   test("an identical retry inside the cooldown gets the same challenge, sends nothing and counts nothing", async () => {
     const t = await testApp();
     const phone = PHONES[0] as string;
-    const first = (await (await ask(t, phone)).json()) as { challengeId: string; expiresAt: string };
+    const ip = "198.51.100.35";
+    const first = (await (await ask(t, phone, ip)).json()) as { challengeId: string; expiresAt: string };
     const buckets = JSON.stringify(t.db.query("SELECT * FROM rate_bucket ORDER BY bucket_key").all());
     t.clock.advance(5000);
-    const retry = await ask(t, phone);
+    const retry = await ask(t, phone, ip);
     expect(retry.status).toBe(200);
     expect(await retry.json()).toEqual(first);
     expect(t.sender.sent).toHaveLength(1);
@@ -368,7 +440,7 @@ describe("issuance safety", () => {
     const t = await testApp();
     const phone = PHONES[0] as string;
     const { accessToken } = await t.signIn(phone);
-    const deleteCode = async () => t.call("POST", "/me/delete-code", { token: accessToken });
+    const deleteCode = async () => t.call("POST", "/me/delete-code", { token: accessToken, ip: "198.51.100.36" });
     const first = (await (await deleteCode()).json()) as { challengeId: string };
     expect(((await (await deleteCode()).json()) as { challengeId: string }).challengeId).toBe(first.challengeId);
     const signIn = await ask(t, phone);
@@ -386,12 +458,13 @@ describe("issuance safety", () => {
 
   test("a refused, blocked or banned number gets the same answer as any other, and no message", async () => {
     const t = await testApp();
-    await t.signIn(PHONES[1] as string);
+    const ip = "198.51.100.37";
+    await t.signIn(PHONES[1] as string, ip);
     t.db
       .query("UPDATE member SET state = 'banned' WHERE id = (SELECT member_id FROM member_private WHERE phone = ?)")
       .run(PHONES[1] as string);
     const sent = t.sender.sent.length;
-    const response = await ask(t, PHONES[1] as string);
+    const response = await ask(t, PHONES[1] as string, ip);
     expect(response.status).toBe(200);
     const { challengeId } = (await response.json()) as { challengeId: string };
     expect(t.sender.sent).toHaveLength(sent);
@@ -402,9 +475,9 @@ describe("issuance safety", () => {
     expect(await errorOf(verified)).toEqual({ status: 400, code: "invalid_code" });
     // Its limits are counted like anyone's (the sign-in above was the first of three), so probing them tells nothing either.
     cooldown(t);
-    expect((await ask(t, PHONES[1] as string)).status).toBe(200);
+    expect((await ask(t, PHONES[1] as string, ip)).status).toBe(200);
     cooldown(t);
-    expect((await ask(t, PHONES[1] as string)).status).toBe(429);
+    expect((await ask(t, PHONES[1] as string, ip)).status).toBe(429);
 
     blockPhone(t.db, t.app.config.otpPepper, PHONES[2] as string, t.clock(), 24);
     expect((await ask(t, PHONES[2] as string)).status).toBe(200);

@@ -4,6 +4,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import { androidIntentFilters, resolveLinkHost } from "./config/appLinks.ts";
 import { FONT_FAMILIES } from "./config/fonts.ts";
 import { withNoDataExtraction } from "./config/noDataExtraction.ts";
+import { withNoMessagingAutoInit } from "./config/noMessagingAutoInit.ts";
 import { assertReleaseEnv, parseVariant, resolveApiUrls, resolveMapsKey, VARIANT_CONFIG } from "./config/variants.ts";
 
 /**
@@ -139,6 +140,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "expo-notifications",
         { icon: "./assets/notification.png", color: colors.light.signal, defaultChannel: "plans", enableRemoteNotifications: false },
       ],
+      withNoMessagingAutoInit,
       // Only while the app is open. Every text the plugin would add for more than that (always, motion, full accuracy) is turned off.
       [
         "expo-location",

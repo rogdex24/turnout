@@ -4,6 +4,8 @@
 (common) {
 	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	header X-Content-Type-Options nosniff
+	header Content-Security-Policy "frame-ancestors 'none'"
 	request_body {
 		max_size 12MB
 	}

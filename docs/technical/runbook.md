@@ -19,7 +19,9 @@ The cap protects the WhatsApp prepaid balance.
    abuse; a spread over many numbers is real demand.
 2. If it is real demand and the balance allows it, raise `OTP_DAILY_CAP` in the host environment and
    restart. Raise it by small steps.
-3. If it is abuse, leave the cap in place. The per-number and per-address limits still apply.
+3. If it is abuse, one address stops at 60 codes a day, so it takes several to use up the cap. While it runs, raise
+   `OTP_DAILY_CAP` as far as the balance and Meta's messaging limit allow and restart, so that real people get in. Every restart keeps
+   the day's counts. Put it back when the flood is over. Leave the cap in place when the balance or a quality warning from Meta says stop.
 4. The count resets at midnight IST.
 
 ## Sign-in codes: spend alert
@@ -37,6 +39,15 @@ a month for everything. To stop spend at once, set `OTP_DAILY_CAP` to a small nu
 3. Check the webhook is registered and the signature secret matches `WHATSAPP_APP_SECRET`. A wrong
    secret shows as 401 answers in the log and statuses stuck at `sent`.
 4. Members blocked after "I didn't request a code" get no code for 24 hours by design.
+
+One number gets at most 3 codes in 15 minutes and 10 a day from one address, and 20 a day from all addresses together. Someone who
+says they never get a code, and who did not ask 20 times, may be somebody's target: the count starts again at midnight IST.
+
+## Suspend or ban
+
+A suspension ends the person's sessions, but the access token they hold still works for up to 15 minutes, for one thing only: deleting
+their own account. After that the same number can sign in as a new member with nothing of the suspension on it, and can review inside
+the window again. So use Ban when the person must stay out. A ban keeps a scrambled form of the number, and the sign-in refuses it.
 
 ## Rotate the access token signing key
 
@@ -99,6 +110,14 @@ A search that fails does not make the service fail. The admin's To review page s
 - "asked too often": the free calls of the day are used up, about 30. The searches that are left run the next morning.
 - "a form we do not know": Treg changed its answers. `answerSchema` and `adSchema` in `src/ingestion/ads.ts` need a change.
 - To stop the searches and keep reading the accounts, empty `SEARCHES` in `src/ingestion/ads.ts` and release. Removing `TREG_TOKEN` stops both.
+
+## The event agent (`sync --sources agent:grok`)
+
+It is on no timer and `setup.sh` does not install it. Do not run it on the production host, or on your own account's machine as it is. The agent reads pages
+that strangers write, every tool call is approved without asking, and it can write a file anywhere its user can. A page could make it
+change your shell's start file or your SSH keys. It gets only `PATH`, `HOME` and `LANG` from us, and none of our keys, but the MCP
+servers of its own setup stay within its reach. Before a real run, put it in a container or under `systemd-run`, with only the run's
+folder (`agent-runs/`) and the database's folder writable and a grok setup with no MCP servers.
 
 ## Photos and files
 

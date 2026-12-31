@@ -4,7 +4,7 @@ name: eas-build
 # someone starts it on main, never for pull requests. Android only until an Apple Developer account exists (docs/technical/plans/mobile-visual-testing.md).
 #
 # It does nothing until the owner has set up the Expo account (docs/technical/plans/mobile-accounts.md): the repository variable
-# EAS_PROJECT_ID, the repository secret EXPO_TOKEN, and the EAS environment variables for each profile.
+# EAS_PROJECT_ID, the environment `expo` with the secret EXPO_TOKEN, and the EAS environment variables for each profile.
 
 on:
   workflow_dispatch:
@@ -31,6 +31,8 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.EAS_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # EXPO_TOKEN is a secret of this environment, which waits for the owner's approval (docs/technical/plans/mobile-accounts.md).
+    environment: expo
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,6 +41,10 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
+      # In its own step, with no token near it. `--before` holds eas-cli and everything under it to versions at least 14 days old, as
+      # bunfig.toml does for our own packages (bunx does not), and `--ignore-scripts` runs none of their install scripts.
+      - name: Install the EAS CLI
+        run: npm install --global --ignore-scripts --before="$(date -u -d '14 days ago' +%FT%TZ)" "eas-cli@${EAS_CLI_VERSION}"
       # --no-wait returns once the build is queued on EAS, so this job spends no more than a minute or two of runner time.
       - name: Queue the build
         working-directory: apps/mobile
@@ -46,4 +52,4 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
           PROFILE: ${{ inputs.profile }}
-        run: bunx "eas-cli@${EAS_CLI_VERSION}" build --platform android --profile "$PROFILE" --non-interactive --no-wait
+        run: eas build --platform android --profile "$PROFILE" --non-interactive --no-wait

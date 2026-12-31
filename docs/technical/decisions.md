@@ -198,7 +198,7 @@ Deviations from the plan and choices made while scaffolding:
   release publishes no checksum file.
 - `eas-cli` 26.0.0 is newer than 14 days and is run with `bunx` in `eas-update.yml` and
   `eas-build.yml`, not installed as a dependency. Both workflows are skipped while the repository
-  variable `EAS_PROJECT_ID` is empty.
+  variable `EAS_PROJECT_ID` is empty. (Changed on 2026-12-31: `bunx` fetched everything under it fresh, beside the token.)
 - The `mobile` paths filter in `ci.yml` is wider than `apps/mobile/**`: it also matches `packages/**`,
   `src/**`, `e2e/**` and `data/**` (the e2e server serves the real API), `scripts/visual-*.ts`, the
   LFS config, `package.json`, the lockfile and `ci.yml`.
@@ -461,6 +461,9 @@ Deletion, location and auth
     access token: `/auth/otp/verify` still answers a suspended member 403, so once the token has
     expired they cannot sign in to delete. Put that remaining gap in front of whoever reviews the
     DPDP erasure duty; see `docs/technical/plans/mobile-accounts.md`.
+    Together with item 23 this undoes a suspension: whoever deletes the account in those 15 minutes can sign in again with the same
+    number as a new, active member. Known and kept (2026-12-31), because the published text says that a scrambled number is kept only
+    after a ban. When the person must stay out, ban (`docs/technical/runbook.md`, Suspend or ban).
 
 Admin
 
@@ -1118,9 +1121,10 @@ What it costs and what limits it:
 - Meta prices an authentication message by the number's country, and its rate cards charge more for most countries than for India
   (https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing). `priceInr` in `tunables.ts` and the spend alerts
   still assume the Indian price, so they read low when codes go abroad.
-- The limits did not change and hold for every country: 3 codes in 15 minutes and 10 a day per number, 30 a minute and 300 a day per
+- The limits hold for every country. That day they were 3 codes in 15 minutes and 10 a day per number, 30 a minute and 300 a day per
   address, and 200 delivered codes a day for everyone. That last cap is the ceiling on spend, and also the way to do harm: someone
-  with many addresses can use it up with foreign numbers and pause sign-in for the day.
+  who uses it up pauses sign-in for the day. This entry said that takes many addresses. It did not, because one address had 300 a
+  day. Since 2026-12-31 one address has 60, so it takes at least four (see that entry).
 - There is no money to earn from us by pumping codes, as there is with SMS, because no carrier is paid per WhatsApp message.
 - Each number has one accepted spelling (a Mexican number with the old 1, or a Brazilian one without its ninth digit, is refused), so a
   ban or a limit cannot be walked around by writing it another way.
@@ -1746,3 +1750,37 @@ app's order and words. The design is in `DESIGN.md`, Event page.
 - **The end time is still only in Getting home.** The page never had it elsewhere.
 
 Left out: sign-in, saving, a map in the page, and any script.
+
+## 2026-12-31: what the security audit changed
+
+Decision. An audit of the whole stack before the first deploy found 18 things. Each is fixed or written down here.
+
+- **One address cannot use up the day's sign-in codes.** `otpPerIpDay` is 60, under a third of the cap of 200, and one IPv6 /64 is one address
+  (`limitAddress`). The price is a carrier's shared address with more than 60 new sign-ins in a day: the 61st waits until midnight. Several
+  addresses together can still end sign-in for the day. Keeping some codes for members only was turned down, because the answers would then
+  tell a stranger which numbers are members.
+- **The cap counts codes that are still being sent**, in memory (`codesInFlight`), because one process serves the app. A burst could pass it five times over.
+- **A stranger who knows a number cannot use up its owner's tries.** The limits of 3 and 10 are per number and address, with 20 a day for the number
+  from everywhere. Only the address that asked gets the challenge back inside the 30 seconds; another one waits them out and then gets its own. Still
+  open: a stranger with two addresses can use up the 20, and a new code sent to a number cancels the one before it, whoever asked. Members who are signed in feel neither.
+- **A host's rating counts people.** The rollups of a host and of a series, and the newcomer bar, take each member's newest visible review.
+- **Searches stop at 500 a member a day.** Their rows and log lines name nobody, so the operator could not have found who fills the disk.
+  The map's search log needs no sign-in, so there one address stops at 2,000 a day. Many addresses together can still add rows.
+- **Deleted rows are overwritten** (`secure_delete` in `openDb`). SQLite leaves the old bytes in the file, and each backup would have copied them. It was
+  done before the first deploy, so no `VACUUM` is needed for older rows. A rare copy can stay in an index page (`docs/technical/data-map.md`, Backups).
+- **`search_log.opened_event_id` stays**, because the Searches page needs it. The notice (version 2027-01-01) no longer says that a day's code can never
+  lead back to a person. It names OpenFreeMap, and the deletion list has the counts, the searches and the operator's records.
+- **The Expo token waits behind an approval.** A waiting run holds its concurrency group
+  (https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency), so a newer push cancels a preview update that still
+  waits. eas-cli is installed in a step of its own without the token. `npm install --before` holds the whole tree to versions 14 days old
+  (https://docs.npmjs.com/cli/v11/using-npm/config#before), which `bunx` does not do, whatever `bunfig.toml` says. With
+  `--ignore-scripts`, `eas --version` and the help of `update` and `build` ran on 2026-12-31. A dev dependency would be locked as well, but puts about
+  90 packages into the workspace. A GitHub environment holds the secret until a reviewer approves
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+- **Staging's user is kept off production's ports** by an owner match in ufw's own rule files. A password for the admin would have closed 3001 only.
+- **No script policy on the website yet**, only `nosniff` and `frame-ancestors 'none'`. A policy needs hashes for our own scripts and a trial with real map
+  tiles and PostHog. No open hole was found that it would close.
+- **Android does not register with Google's push service on the first start** (`firebase_messaging_auto_init_enabled` is false,
+  https://firebase.google.com/docs/cloud-messaging/android/get-started#prevent-auto-initialization). Checked in the config plugin's output only. A phone still has to show
+  that a push token comes after a yes.
+- **The event agent gets no keys of ours.** It is not confined to its folder yet (`docs/technical/runbook.md`, The event agent).

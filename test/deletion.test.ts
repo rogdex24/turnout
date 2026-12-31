@@ -24,7 +24,8 @@ async function storeFiles(t: TestApp, memberId: string, n: number): Promise<stri
 }
 
 async function deleteCode(t: TestApp, who: Session): Promise<{ challengeId: string; code: string; expiresAt: string }> {
-  const response = await t.call("POST", "/me/delete-code", { token: who.token });
+  // One phone asks from one address: only the address that asked gets an open challenge back.
+  const response = await t.call("POST", "/me/delete-code", { token: who.token, ip: "10.9.0.1" });
   expect(response.status).toBe(200);
   const body = (await response.json()) as { challengeId: string; expiresAt: string };
   return { ...body, code: t.sender.lastCode(who.phone) as string };
@@ -130,7 +131,7 @@ describe("POST /me/delete-code and DELETE /me", () => {
     const who = await memberSession(t, 0);
     const statuses: number[] = [];
     for (let i = 0; i < 8; i++) {
-      statuses.push((await t.call("POST", "/me/delete-code", { token: who.token })).status);
+      statuses.push((await t.call("POST", "/me/delete-code", { token: who.token, ip: "10.9.0.1" })).status);
       t.clock.advance(31 * 1000);
     }
     expect(statuses).toContain(429);

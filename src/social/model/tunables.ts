@@ -143,6 +143,7 @@ export interface Tunables {
   rate: {
     otpPerPhoneShort: RateRule;
     otpPerPhoneDay: RateRule;
+    otpPerPhoneAllDay: RateRule;
     otpPerIpMinute: RateRule;
     otpPerIpDay: RateRule;
     verifyPerIpMinute: RateRule;
@@ -161,10 +162,12 @@ export interface Tunables {
     photoUploadPerMemberDay: RateRule;
     /** Batches of views and searches (`POST /stats`). */
     statsPerMemberMinute: RateRule;
+    searchesPerMemberDay: RateRule;
     /** `PUT` and `DELETE /me/location` together. */
     locationPerMemberHour: RateRule;
     /** Searches typed on the site's map (`POST /api/search-log`). */
     searchLogPerIpMinute: RateRule;
+    searchLogPerIpDay: RateRule;
     /** Views of one page of the site, or taps on one `/go/` link, that count from one address. Past it both still work. */
     siteCountPerIpTargetDay: RateRule;
     /** Booking taps in the app that count from one member. Past it the app gets its usual answer. */
@@ -265,14 +268,17 @@ export const DEFAULT_TUNABLES: Tunables = {
   fileLinkMinutes: 5,
   photoMaxPixels: 40_000_000,
   rate: {
+    // Counted for one number from one address, so a stranger's requests use up none of the owner's. The third holds all addresses together.
     otpPerPhoneShort: { limit: 3, window: { seconds: 15 * 60 } },
     otpPerPhoneDay: { limit: 10, window: "ist_day" },
-    // One venue's Wi-Fi or a carrier's NAT puts many people behind one address, so these are wide; the per number limits do the work.
+    otpPerPhoneAllDay: { limit: 20, window: "ist_day" },
+    // One venue's Wi-Fi or a carrier's NAT puts many people behind one address, so the minute is wide. The day is at most a third of
+    // `otp.dailyCap`, so one address cannot end sign-in for everyone.
     otpPerIpMinute: { limit: 30, window: { seconds: 60 } },
-    otpPerIpDay: { limit: 300, window: "ist_day" },
+    otpPerIpDay: { limit: 60, window: "ist_day" },
     // Twice the request limits: someone who mistypes once sends two verifies for one code, and must not be refused for it.
     verifyPerIpMinute: { limit: 60, window: { seconds: 60 } },
-    verifyPerIpDay: { limit: 600, window: "ist_day" },
+    verifyPerIpDay: { limit: 120, window: "ist_day" },
     // An app refreshes about once in 15 minutes while open, so this lets hundreds of phones share one carrier address.
     refreshPerIpMinute: { limit: 60, window: { seconds: 60 } },
     ticketAttemptPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
@@ -286,10 +292,14 @@ export const DEFAULT_TUNABLES: Tunables = {
     photoUploadPerMemberDay: { limit: 10, window: "ist_day" },
     // The app sends a batch at most every 5 seconds, so this only stops a loop.
     statsPerMemberMinute: { limit: 60, window: { seconds: 60 } },
+    // One search is sent again as the person types on, and each time counts. Its rows name nobody, so a loop has to stop here.
+    searchesPerMemberDay: { limit: 500, window: "ist_day" },
     // The app sends one an hour.
     locationPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
     // Wide for the same reason as the sign-in limits: many people share one address.
     searchLogPerIpMinute: { limit: 120, window: { seconds: 60 } },
+    // A year of rows is kept, so an address that stays under the minute's limit has to stop as well.
+    searchLogPerIpDay: { limit: 2000, window: "ist_day" },
     // Hosts are shown these numbers, so one address cannot make up a crowd. A shared address passes it only on a very popular event.
     siteCountPerIpTargetDay: { limit: 100, window: "ist_day" },
     clickPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },

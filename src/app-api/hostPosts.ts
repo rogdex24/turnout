@@ -14,9 +14,9 @@ import type { RateRule } from "../social/model/tunables.js";
 import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import type { AppContext } from "./context.js";
 import { AppError } from "./errors.js";
-import { BUSY_RETRY_SECONDS, describeFailure, isBusy, readBytes, retryAfter, sqliteCode } from "./http.js";
+import { BUSY_RETRY_SECONDS, describeFailure, isBusy, limitAddress, readBytes, retryAfter, sqliteCode } from "./http.js";
 import { consumeAll, rateKey } from "./rateLimit.js";
-import { isPerson, limitAddress, sameOrigin, visitorIp } from "./siteStats.js";
+import { isPerson, sameOrigin, visitorIp } from "./siteStats.js";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const CODE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

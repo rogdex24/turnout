@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ExpoConfig } from "expo/config";
 import appConfig, { LOCATION_PURPOSE } from "../app.config";
 import { DATA_EXTRACTION_RULES, RULES_RESOURCE, withNoDataExtraction } from "./noDataExtraction";
+import { withNoMessagingAutoInit } from "./noMessagingAutoInit";
 import type { Variant } from "./variants";
 
 const API = "https://api.turnout.example";
@@ -132,6 +133,21 @@ test("Android also excludes everything from a device-to-device transfer, in ever
     const block = written.split(`<${section}>`)[1]?.split(`</${section}>`)[0] ?? "";
     for (const domain of ["root", "file", "database", "sharedpref", "external"]) expect(block).toContain(`domain="${domain}"`);
   }
+});
+
+test("Android does not register with Google's push service on its own, in every variant", async () => {
+  for (const variant of VARIANTS) expect(configFor(variant).plugins).toContain(withNoMessagingAutoInit);
+
+  const config = withNoMessagingAutoInit({ name: "t", slug: "t" }) as ExpoConfig & {
+    mods: { android: { manifest: (c: object) => Promise<{ modResults: unknown }> } };
+  };
+  const manifest = { manifest: { $: {}, application: [{ $: { "android:name": ".MainApplication" } }] } };
+  const { modResults } = await config.mods.android.manifest({ modResults: manifest, modRequest: { platform: "android" } });
+  expect(modResults).toMatchObject({
+    manifest: {
+      application: [{ "meta-data": [{ $: { "android:name": "firebase_messaging_auto_init_enabled", "android:value": "false" } }] }],
+    },
+  });
 });
 
 test("predictive back stays off while react-native-screens 4 sends the gesture past the stack (expo/expo#39092)", () => {

@@ -93,6 +93,7 @@ export async function createAppContext(options: AppContextOptions): Promise<AppC
     log: options.log ?? (config.env === "test" ? () => {} : defaultLog),
     extraRoutes: options.extraRoutes,
     adjustClock: adjust,
+    codesInFlight: 0,
   };
   if (config.env === "production" && options.store === undefined && config.objectStore === "disk") {
     // Litestream backs up the database only, so a lost disk takes every photo and ticket file with it.

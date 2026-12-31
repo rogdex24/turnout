@@ -74,7 +74,12 @@ export function addUse(db: Database, key: string, rule: RateRule, now: Date): vo
 
 /** Counts one use of a limit and throws 429 with `Retry-After` when it is used up. */
 export function enforce(db: Database, pepper: string, scope: string, subject: string, rule: RateRule, now: Date): void {
-  const result = consumeAll(db, [{ name: scope, key: rateKey(pepper, scope, subject), rule }], now);
+  enforceAll(db, [{ name: scope, key: rateKey(pepper, scope, subject), rule }], now);
+}
+
+/** The same for several limits at once: a use counts against all of them or none. */
+export function enforceAll(db: Database, entries: readonly LimitEntry[], now: Date): void {
+  const result = consumeAll(db, entries, now);
   if (!result.ok) throw new AppError(429, "rate_limited", "too many requests, try again later", retryAfter(result.retryAfterSeconds));
 }
 
@@ -86,25 +91,23 @@ export function blockPhone(db: Database, pepper: string, phone: string, now: Dat
   ).run(rateKey(pepper, "notrequested", phone), epoch, hours * 3600);
 }
 
+/** Whether `key` was recorded (`markOnce`, `blockPhone`) and its time is not up. */
+export function isMarked(db: Database, key: string, now: Date): boolean {
+  const epoch = Math.floor(now.getTime() / 1000);
+  return db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start + window_seconds > ?").get(key, epoch) !== null;
+}
+
 /** Records `key` for `seconds` and says whether it is new. A key still inside its window is a repeat, and false. */
 export function markOnce(db: Database, key: string, now: Date, seconds: number): boolean {
-  const epoch = Math.floor(now.getTime() / 1000);
-  if (db.query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start + window_seconds > ?").get(key, epoch) !== null)
-    return false;
+  if (isMarked(db, key, now)) return false;
   db.query(
     "INSERT INTO rate_bucket (bucket_key, window_start, window_seconds, count) VALUES (?, ?, ?, 1) ON CONFLICT (bucket_key, window_start) DO NOTHING",
-  ).run(key, epoch, seconds);
+  ).run(key, Math.floor(now.getTime() / 1000), seconds);
   return true;
 }
 
-export function isPhoneBlocked(db: Database, pepper: string, phone: string, now: Date): boolean {
-  const epoch = Math.floor(now.getTime() / 1000);
-  return (
-    db
-      .query("SELECT 1 FROM rate_bucket WHERE bucket_key = ? AND window_start + window_seconds > ?")
-      .get(rateKey(pepper, "notrequested", phone), epoch) !== null
-  );
-}
+export const isPhoneBlocked = (db: Database, pepper: string, phone: string, now: Date): boolean =>
+  isMarked(db, rateKey(pepper, "notrequested", phone), now);
 
 /** Every limit and "I didn't request this code" block starts again. Only the staging test route calls it. */
 export function clearLimits(db: Database): void {

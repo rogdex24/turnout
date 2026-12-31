@@ -170,6 +170,25 @@ describe("POST /stats, views", () => {
     expect(totals(t, "event", "ev-1")).toEqual({ people: 3, opens: 41 });
   });
 
+  test("one member's searches stop at a day's limit, the batch is answered as usual, and its views still count", async () => {
+    const { t, me, send } = await world();
+    const { limit } = t.app.config.tunables.rate.searchesPerMemberDay;
+    const batch = () => ({ searches: Array.from({ length: 20 }, () => search({ id: crypto.randomUUID() })) });
+    for (let i = 0; i < limit / 20; i++) {
+      expect((await send(batch())).status).toBe(204);
+      t.clock.advance(1500);
+    }
+    expect((await send({ ...batch(), views: [eventView] })).status).toBe(204);
+    expect(searches(t)).toHaveLength(limit);
+    expect(totals(t, "event", "ev-1")).toEqual({ people: 1, opens: 1 });
+    // Another member and another day have their own.
+    await send(batch(), (await memberSession(t, 1)).token);
+    expect(searches(t)).toHaveLength(limit + 20);
+    t.clock.advance(24 * HOUR);
+    await send(batch(), (await t.signIn(me.phone)).accessToken);
+    expect(searches(t)).toHaveLength(limit + 40);
+  });
+
   test("a batch that arrives after midnight in India counts on the new day, and brings back no old salt", async () => {
     const { t, me } = await world();
     t.clock.set(new Date("2026-10-27T18:29:50Z"));
@@ -496,9 +515,24 @@ describe("POST /api/search-log", () => {
     expect([get.status, get.headers.get("allow")]).toEqual([405, "POST"]);
     expect(searches(t)).toEqual([]);
     const statuses: number[] = [];
-    for (let i = 0; i < 120; i++) statuses.push((await post(t, search())).status);
+    // One IPv6 customer has a whole /64, so its addresses are one.
+    for (let i = 0; i < 121; i++) statuses.push((await post(t, search(), { "x-forwarded-for": `2001:db8:0:1::${i + 1}` })).status);
     expect(statuses.at(0)).toBe(204);
     expect(statuses.at(-1)).toBe(429);
     expect((await post(t, search(), { "x-forwarded-for": "203.0.113.8" })).status).toBe(204);
+  });
+
+  test("one address that stays under the minute's limit stops at 2,000 searches a day, and starts again the next day", async () => {
+    const { t } = await world();
+    const statuses: number[] = [];
+    for (let i = 0; i < 2100; i++) {
+      if (i % 100 === 0) t.clock.advance(60_000);
+      statuses.push((await post(t, search({ id: crypto.randomUUID() }))).status);
+    }
+    expect(statuses.indexOf(429)).toBe(2000);
+    expect(searches(t)).toHaveLength(2000);
+    expect((await post(t, search(), { "x-forwarded-for": "203.0.113.8" })).status).toBe(204);
+    t.clock.advance(24 * HOUR);
+    expect((await post(t, search())).status).toBe(204);
   });
 });

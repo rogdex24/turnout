@@ -42,7 +42,7 @@ PRs need approval to run, and nothing runs `pull_request_target` with PR code.
 | Secret or key | Lives in | Not in | Notes |
 |---|---|---|---|
 | `GOOGLE_MAPS_ANDROID_API_KEY` | EAS sensitive variable, set for the development, preview and production environments; and git-ignored `apps/mobile/.env.local` for local runs | The repo, CI logs, the `.e2e` build | Restricted key, see the table below. The `.e2e` variant gets no key and shows the "map unavailable" card |
-| `EXPO_TOKEN` | GitHub Actions secret | Any other workflow | Used only by `eas-update.yml` and `eas-build.yml` |
+| `EXPO_TOKEN` | Secret of the GitHub environment `expo`, which needs the owner's approval for each run | The repository's own secrets, any other workflow | Used only by `eas-update.yml` and `eas-build.yml` |
 | `google-services.json` | EAS file variable | The repo (git-ignored) | Opened in M3 with the Firebase project `turnout-push` |
 | FCM V1 service account key | EAS credentials for the Android app | The repo, the host | Uploaded to EAS in M3 |
 | Android upload keystore, development and preview keystores | EAS credentials | The repo | Their SHA-1 values go to the Maps key restriction; the values themselves are not secret |
@@ -121,7 +121,7 @@ owner can do, and what stays off until it is done. Status values are as above.
 |---|---|---|---|
 | Expo organisation and project | Create the `turnout` organisation and an EAS project for `apps/mobile`. Run `eas init` once, from `apps/mobile`, as the `owner` login | `eas-update.yml` and `eas-build.yml` | needs owner |
 | `EAS_PROJECT_ID` | Add the project id as a GitHub repository variable (not a secret). `app.config.ts` reads it into `extra.eas.projectId`, and both EAS workflows are skipped while it is empty | The same two workflows | needs owner |
-| `EXPO_TOKEN` | Create an access token in the Expo account (a robot token for the organisation) and add it as a GitHub repository secret. Only `eas-update.yml` and `eas-build.yml` read it. No pull request job has it | The same two workflows | needs owner |
+| `EXPO_TOKEN` | Create an access token in the Expo account (a robot token for the organisation). First create the GitHub environment `expo` (Settings, Environments) with the owner as required reviewer and `main` as its only deployment branch, then add the token as a secret of that environment, not of the repository: a repository secret is readable without the approval. Each run of the two workflows then waits for the owner. A newer push to `main` cancels an `eas-update.yml` run that still waits and asks again for the newer code. Required reviewers need a public repository on the Free plan. Only `eas-update.yml` and `eas-build.yml` read it. No pull request job has it | The same two workflows | needs owner |
 | EAS environment variables | In the EAS project, set `EXPO_PUBLIC_API_URL` (plain text) and `GOOGLE_MAPS_ANDROID_API_KEY` (sensitive) for the `preview` and `production` environments, and `EXPO_PUBLIC_API_URL` for `development` | `preview` and `production` builds. The config throws without both | needs owner |
 | API host | Decide the API host name. It is the value of `EXPO_PUBLIC_API_URL`. The plan leaves it open until the host slot is found (S21) | The variable above | needs owner |
 | Maps key and SHA-1s | Create the restricted key as in "Maps key restriction", then add the SHA-1 rows after the first EAS build | A working map on the `dev`, `preview` and production builds | needs owner |

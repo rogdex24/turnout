@@ -63,19 +63,27 @@ export type RollupScope = "event" | "organiser" | "series";
 const SCOPE_COLUMN: Record<RollupScope, string> = { event: "e.id", organiser: "e.organiser_id", series: "e.series_id" };
 
 /**
- * Average rating, count and newcomer-friendly answers over the visible reviews in a scope. A host's and a series' rollups are the
- * same query over their events ("4.6 from 38 members who went").
+ * The visible reviews in a scope, one per member: their newest. "I went" is the member's own word, so one person who reviews every
+ * evening of a host is still one voice.
+ */
+const newestPerMember = (scope: RollupScope): string => `SELECT r.*, ${SCOPE_COLUMN[scope]} AS scope_id,
+    ROW_NUMBER() OVER (PARTITION BY ${SCOPE_COLUMN[scope]}, r.member_id ORDER BY r.id DESC) AS nth
+  FROM review r JOIN event e ON e.id = r.event_id
+  WHERE r.state = 'visible' AND ${SCOPE_COLUMN[scope]} IS NOT NULL`;
+
+/**
+ * Average rating, count and newcomer-friendly answers over the visible reviews in a scope, one per member. A host's and a series'
+ * rollups are the same query over their events ("4.6 from 38 members who went").
  */
 export function reviewRollup(db: Database, scope: RollupScope, id: string): ReviewRollup {
   const row = db
     .query(
-      `SELECT COUNT(*) AS count, AVG(r.rating) AS average,
-              COALESCE(SUM(r.newcomer_friendly = 'yes'), 0) AS yes,
-              COALESCE(SUM(r.newcomer_friendly = 'somewhat'), 0) AS somewhat,
-              COALESCE(SUM(r.newcomer_friendly = 'no'), 0) AS no,
-              COALESCE(SUM(r.was_welcomed), 0) AS welcomed
-       FROM review r JOIN event e ON e.id = r.event_id
-       WHERE ${SCOPE_COLUMN[scope]} = ? AND r.state = 'visible'`,
+      `SELECT COUNT(*) AS count, AVG(rating) AS average,
+              COALESCE(SUM(newcomer_friendly = 'yes'), 0) AS yes,
+              COALESCE(SUM(newcomer_friendly = 'somewhat'), 0) AS somewhat,
+              COALESCE(SUM(newcomer_friendly = 'no'), 0) AS no,
+              COALESCE(SUM(was_welcomed), 0) AS welcomed
+       FROM (${newestPerMember(scope)} AND ${SCOPE_COLUMN[scope]} = ?) WHERE nth = 1`,
     )
     .get(id) as { count: number; average: number | null; yes: number; somewhat: number; no: number; welcomed: number };
   return {
@@ -90,7 +98,6 @@ export function reviewRollup(db: Database, scope: RollupScope, id: string): Revi
  * The ids of hosts whose visible reviews meet the newcomer bar, as a subquery for `organiser_id IN (...)`. The same rule as
  * `newcomerScore` in the contract, in integer arithmetic so the two agree at the boundary.
  */
-export const WELCOMING_HOSTS_SQL = `SELECT e.organiser_id FROM review r JOIN event e ON e.id = r.event_id
-  WHERE r.state = 'visible' AND e.organiser_id IS NOT NULL
-  GROUP BY e.organiser_id
-  HAVING COUNT(*) >= ${NEWCOMER_MIN_REVIEWS} AND SUM(r.was_welcomed) * 100 >= COUNT(*) * ${NEWCOMER_WELCOMED_PERCENT}`;
+export const WELCOMING_HOSTS_SQL = `SELECT scope_id FROM (${newestPerMember("organiser")}) WHERE nth = 1
+  GROUP BY scope_id
+  HAVING COUNT(*) >= ${NEWCOMER_MIN_REVIEWS} AND SUM(was_welcomed) * 100 >= COUNT(*) * ${NEWCOMER_WELCOMED_PERCENT}`;

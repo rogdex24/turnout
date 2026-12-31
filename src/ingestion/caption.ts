@@ -139,7 +139,10 @@ const IN_HYDERABAD = /(?:\bin|,|\/)\s*hyderabad\b/i;
 const OTHER_CITY =
   /\b(?:mumbai|bombay|pune|(?:new )?delhi|gurgaon|gurugram|noida|bengaluru|bangalore|chennai|kolkata|ahmedabad|jaipur|lucknow|chandigarh|indore|kochi|vizag|visakhapatnam|vijayawada)\b/i;
 
-/** The caption as the rules read it, and where each of its characters stands in the caption as pasted. */
+/** As long as the longest caption we take. One character can be 18 in plain form, and some rules take the square of the length. */
+const LONGEST_TEXT = 10_000;
+
+/** The caption as the rules read it, up to `LONGEST_TEXT`, and where each of its characters stands in the caption as pasted. */
 function normalized(caption: string): { text: string; at: number[] } {
   let text = "";
   const at: number[] = [];
@@ -150,6 +153,7 @@ function normalized(caption: string): { text: string; at: number[] } {
     text += plain;
     for (let i = 0; i < plain.length; i += 1) at.push(index);
     index += char.length;
+    if (text.length >= LONGEST_TEXT) break;
   }
   at.push(index);
   return { text, at };
@@ -611,12 +615,19 @@ function spokenIn(
 function looseIn(line: string, marked: boolean, posted: string, latest: string): string | null {
   if (REPEATS.test(line) || (!marked && readClocks(line, 0)?.length === 0)) return null;
   const text = blank(line, WEEKDAY_RANGE);
+  /** Read once per sentence: one sentence can hold thousands of loose days. */
+  const ruledOut = new Map<string, boolean>();
+  /** The weekday of a printed date, a day off, a sale, and what has been. */
+  const isRuledOut = (sentence: string): boolean => {
+    const held = ruledOut.get(sentence);
+    if (held !== undefined) return held;
+    const is = sentence.search(DATE) >= 0 || /\b(?:except|closed)\b/i.test(sentence) || PAST.test(sentence) || SALE_OPENS.test(sentence);
+    ruledOut.set(sentence, is);
+    return is;
+  };
   const days = [...text.matchAll(LOOSE)].flatMap((match): string[] => {
     const [whole, next, weekday, newYear, day, month] = match;
-    const sentence = sentenceAt(text, match.index, match.index + whole.length);
-    // The weekday of a printed date, a day off, a sale, and what has been.
-    if (sentence.search(DATE) >= 0 || /\b(?:except|closed)\b/i.test(sentence) || PAST.test(sentence) || SALE_OPENS.test(sentence))
-      return [];
+    if (isRuledOut(sentenceAt(text, match.index, match.index + whole.length))) return [];
     if (NOT_THE_DAY.test(text.slice(0, match.index))) return [];
     if (newYear !== undefined || day !== undefined) {
       const named = nextDay(Number(month ?? 12), Number(day ?? 31), posted);

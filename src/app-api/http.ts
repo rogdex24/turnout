@@ -142,6 +142,14 @@ export function clientIp(request: Request, header: string | null, peerIp: string
   return peerIp ?? "unknown";
 }
 
+/** The address the limits count by. One IPv6 customer has a whole /64 to pick addresses from, so that is one. */
+export function limitAddress(ip: string): string {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.split("::").map((side) => side.split(":").filter(Boolean)) as [string[], string[]?];
+  const groups = tail === undefined ? head : [...head, ...Array<string>(8 - head.length - tail.length).fill("0"), ...tail];
+  return groups.slice(0, 4).join(":");
+}
+
 /**
  * Routes whose log line names no member, because they write a row that must not lead back to one and has a time on it: a search holds
  * its hour, and a booking click keeps the exact time after the account it belonged to is erased.
@@ -247,7 +255,7 @@ export async function handleRequest(app: AppContext, router: Router, request: Re
       request,
       url,
       params: found.params,
-      ip: clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies),
+      ip: limitAddress(clientIp(request, app.config.trustProxyHeader, peerIp, app.config.trustedProxies)),
       member: null,
       allowSuspended: found.route.allowSuspended === true,
       now,

@@ -507,6 +507,25 @@ test("a line padded by a stranger does not hold up the page", () => {
   expect(performance.now() - from).toBeLessThan(2000);
 });
 
+test("a line full of loose days is read in one pass over its sentence", () => {
+  for (const words of ["1/1,", "1/1-", "1/1&"]) {
+    for (const length of [2200, 10_000]) {
+      const from = performance.now();
+      read(`next sunday 5 pm ${words.repeat(length)}`.slice(0, length));
+      // About 20 ms and 60 ms. Before, 0.6 s and 13 s, because every loose day tested the whole sentence again.
+      expect(performance.now() - from).toBeLessThan(length === 2200 ? 200 : 1000);
+    }
+  }
+});
+
+test("a caption that grows when it is made plain is read up to the longest one we take", () => {
+  // One character that is 18 letters in plain form, so these 1,000 are more than the 10,000 letters of the longest caption.
+  const facts = read(`Fern Show\n${"\ufdfa".repeat(1000)}\n₹499 per person`);
+  expect(facts.title?.value).toBe("Fern Show");
+  expect(facts.price).toBeNull();
+  expect(read(`Fern Show\n${"x".repeat(9900)}\n₹499 per person`).price?.value).toBe(499);
+});
+
 test("a line full of dates and times is read in one pass over its times", () => {
   for (const words of ["5 pm 3 jan 5 ", "1/"]) {
     const from = performance.now();

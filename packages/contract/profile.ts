@@ -23,7 +23,16 @@ export function isGroupPrefAllowed(gender: Gender, groupPref: GroupPref): boolea
 
 export const FIRST_NAME_MAX = 40;
 
-export const firstNameSchema = z.string().trim().min(1).max(FIRST_NAME_MAX);
+/**
+ * One line. The name goes into the message we send a host and beside public reviews, so it holds no line break, no control character
+ * and nothing that turns the direction of the text. The joiners that Indian scripts need are allowed.
+ */
+export const firstNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(FIRST_NAME_MAX)
+  .refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(name), "use one line of plain letters");
 
 /**
  * PATCH /me/profile. The guide asks for a first name only; gender and group type are kept for the parked go-together flow. The

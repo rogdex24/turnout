@@ -91,6 +91,14 @@ describe("women-only rule", () => {
 
   test("the profile patch trims the name and rejects unknown keys", () => {
     expect(profilePatchSchema.parse({ firstName: "  Asha ", gender: "woman", groupPref: "open" }).firstName).toBe("Asha");
+    // A name is one line: a second one would be a line of its own in the message to a host.
+    for (const firstName of ["Asha\n2. Ravi", "Asha\r", "Asha\u2028Ravi", "Asha\u2029Ravi", "Asha\u202eRavi", "Asha\tRavi"].map(
+      (name) => `${name}.`,
+    ))
+      expect(profilePatchSchema.safeParse({ firstName }).success).toBe(false);
+    // The joiners that Indian scripts need, an accent and a space stay.
+    for (const firstName of ["\u0c06\u0c37\u0c4d\u200c\u0c30", "\u0915\u094d\u200d\u0937", "Zo\u00eb", "Asha Rao"])
+      expect(profilePatchSchema.safeParse({ firstName }).success).toBe(true);
     expect(profilePatchSchema.safeParse({ firstName: "", gender: "woman", groupPref: "open" }).success).toBe(false);
     expect(profilePatchSchema.safeParse({ firstName: "Asha", gender: "woman", groupPref: "open", lat: 17.4 }).success).toBe(false);
   });
@@ -357,7 +365,7 @@ describe("app contract: errors, config and the notice", () => {
   });
 
   test("the notice has a date version, readable text, and none of the banned wording", () => {
-    expect(NOTICE_VERSION).toBe("2026-12-31");
+    expect(NOTICE_VERSION).toBe("2027-01-01");
     expect(NOTICE_TEXT).toBe(NOTICE_PARAGRAPHS.join("\n\n"));
     for (const word of [/\bverified\b/i, /ID.?check/i, /\bKYC\b/i, /—/]) expect(NOTICE_TEXT).not.toMatch(word);
   });

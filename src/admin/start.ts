@@ -100,6 +100,9 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
       if (!inner.headers.get("content-type")?.includes("text/html")) return inner;
       const headers = new Headers(inner.headers);
       headers.delete("content-length");
+      // Another site could lay this page unseen under its own button, and the click would pass as the operator's.
+      headers.set("content-security-policy", "frame-ancestors 'none'");
+      headers.set("x-frame-options", "DENY");
       return new Response(request.method === "HEAD" ? null : withThemeBoot(await inner.text()), { status: inner.status, headers });
     },
   });

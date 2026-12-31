@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { migrate } from "../src/migrate.js";
+import { eraseMember } from "../src/social/deletion.js";
 import { adjustableClock, fixedClock } from "../src/utils/clock.js";
 import { openDb } from "../src/utils/openDb.js";
+import { seedMember } from "./helpers/socialFixture.js";
 
 function pragma(db: ReturnType<typeof openDb>, name: string): unknown {
   const row = db.query(`PRAGMA ${name}`).get() as Record<string, unknown>;
@@ -20,6 +23,29 @@ describe("openDb", () => {
       expect(pragma(db, "foreign_keys")).toBe(1);
       // NORMAL (1): with WAL, commits stay atomic and the file never corrupts; only a power loss can drop the last commits.
       expect(pragma(db, "synchronous")).toBe(1);
+      db.close();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an erased member's phone number and name leave the file, not only the rows", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "opendb-"));
+    try {
+      const file = path.join(dir, "c.sqlite");
+      const db = openDb(file);
+      migrate(db);
+      const now = new Date("2026-10-27T06:00:00Z");
+      const id = seedMember(db, now, { phoneIndex: 0, name: "Quillonia" });
+      const { phone } = db.query("SELECT phone FROM member_private WHERE member_id = ?").get(id) as { phone: string };
+      const inFile = () => {
+        db.query("PRAGMA wal_checkpoint(TRUNCATE)").all();
+        const bytes = fs.readFileSync(file);
+        return [phone, "Quillonia"].map((words) => bytes.includes(words));
+      };
+      expect(inFile()).toEqual([true, true]);
+      eraseMember(db, id, { kind: "self" }, now);
+      expect(inFile()).toEqual([false, false]);
       db.close();
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

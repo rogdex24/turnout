@@ -421,7 +421,7 @@ describe("staging test routes", () => {
 
   test("/__test/limits empties the rate limits, so a re-run of the device flows can ask for codes again", async () => {
     const t = await testApp();
-    const ask = () => t.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" } });
+    const ask = () => t.call("POST", "/auth/otp", { body: { phone: PHONES[0], purpose: "sign_in" }, ip: "10.9.0.1" });
     for (let i = 0; i < 3; i++) {
       expect((await ask()).status).toBe(200);
       t.clock.advance(31 * 1000);

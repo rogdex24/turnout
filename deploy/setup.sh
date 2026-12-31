@@ -73,7 +73,17 @@ install -d -o root -g root -m 0700 /etc/turnout
 ufw allow OpenSSH >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
+
+# Staging is public and runs new code first, and the admin takes any request from this host. So staging's user cannot open a
+# connection to production's ports, 3000 and the admin's 3001. The rule has to stand above ufw's own one that accepts all of loopback.
+for rules in before.rules:ufw-before-output before6.rules:ufw6-before-output; do
+  file="/etc/ufw/${rules%%:*}" chain="${rules##*:}"
+  reject="-A $chain -o lo -p tcp -m multiport --dports 3000,3001 -m owner --uid-owner turnout-staging -j REJECT"
+  grep -qxF -e "$reject" "$file" || sed -i "/^-A $chain -o lo -j ACCEPT\$/i $reject" "$file"
+  grep -qxF -e "$reject" "$file" || { echo "Could not add staging's rule to $file: it has no line that accepts loopback" >&2; exit 1; }
+done
 ufw --force enable >/dev/null
+ufw reload >/dev/null
 
 # Generate the secrets on the host, once. Values are never copied between environments.
 secret() { head -c 32 /dev/urandom | base64 | tr -d '/+=' ; }

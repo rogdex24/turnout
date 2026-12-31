@@ -42,6 +42,8 @@ export interface AppContext {
   extraRoutes?: Route[];
   /** Only on staging: the clock the test route moves. */
   adjustClock?: AdjustableClock;
+  /** Sign-in codes handed to the sender and not answered yet. One process serves the app, so the daily cap can count them here. */
+  codesInFlight: number;
   /** Set by `startTicker` in the process that runs one; health holds a stalled ticker against it. */
   tickerStartedAt?: Date;
 }
@@ -57,7 +59,7 @@ export interface RequestContext {
   url: URL;
   /** Named parts of the path (`:id`), and `rest` for a `*` pattern. */
   params: Record<string, string>;
-  /** The caller's address as the limits see it (`unknown` when there is none). */
+  /** The caller's address as the limits see it: `limitAddress`, and `unknown` when there is none. */
   ip: string;
   /** Set on a route with `auth: "member"`, as the request came in. A handler reads it through `authed`, which checks it again. */
   member: AuthedMember | null;

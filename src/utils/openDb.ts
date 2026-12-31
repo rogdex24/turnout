@@ -25,5 +25,7 @@ export function openDb(path: string, { readonly = false, create = true }: OpenDb
   // the last commits but never corrupts the file, the same window Litestream's one-second replication already accepts.
   db.exec("PRAGMA synchronous = NORMAL");
   db.exec("PRAGMA foreign_keys = ON");
+  // SQLite only marks deleted rows as free space. This writes zeros over them, so an erased phone number is not in the next backup.
+  if (!readonly) db.exec("PRAGMA secure_delete = ON");
   return db;
 }
