@@ -12,6 +12,7 @@ import { authed, requireMember } from "../auth.js";
 import type { Route } from "../context.js";
 import { AppError, notFound } from "../errors.js";
 import { ok, parseBody, parseEmptyBody, parseQuery } from "../http.js";
+import { enforce } from "../rateLimit.js";
 
 const outsideWindow = (message: string) => new AppError(409, "outside_window", message);
 
@@ -31,7 +32,10 @@ export const reviewRoutes: Route[] = [
     handler: async (context) => {
       parseQuery(context.url, attendRequestSchema);
       await parseEmptyBody(context.request, attendRequestSchema);
-      const result = markAttended(context.app.db, authed(context).member.id, context.params.eventId as string, context.now);
+      const { app, now } = context;
+      const memberId = authed(context).member.id;
+      enforce(app.db, app.config.otpPepper, "attend", memberId, app.config.tunables.rate.attendPerMemberDay, now);
+      const result = markAttended(app.db, memberId, context.params.eventId as string, now);
       if (!result.ok) throw result.error === "not_found" ? notFound() : outsideWindow("the event has not started yet");
       return new Response(null, { status: 204 });
     },

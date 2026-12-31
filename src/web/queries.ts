@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { hostApp } from "@turnout/contract/hostLink";
 import { AREAS } from "../catalog/area.js";
 import { isCategory } from "../catalog/category.js";
-import { LIVE_LISTING_SQL, MANUAL_SOURCE, mergedInto } from "../catalog/listability.js";
+import { LIVE_LISTING_SQL, MANUAL_SOURCE, mergedInto, toComeBinds, toComeSql } from "../catalog/listability.js";
 import { findUsFreshSince } from "../catalog/organiser.js";
 import { readPlace, sameDoor } from "../catalog/place.js";
 import { WELCOMING_HOSTS_SQL } from "../catalog/reviews.js";
@@ -137,18 +137,21 @@ export function stillToCome(filters: ListingFilters, now: Date): ListingFilters 
   return { ...filters, from: from && from > istCalendarDate(now) ? from : null, fromIso: fromIso && fromIso < at ? at : fromIso };
 }
 
-/** The date range a listing covers, from explicit bounds or the default window, which runs from the first day when that is still to come. */
-function listingWindow(filters: ListingFilters, now: NowFn, defaultDays: number): { fromIso: string; toIso: string } {
+/** The date range a listing covers, for `IN_WINDOW`: explicit bounds or the default window, which runs from the first day when that is still to come. */
+function listingWindow(filters: ListingFilters, now: NowFn, defaultDays: number): [at: string, day: string, toIso: string] {
   const start = now();
   const fromIso = filters.fromIso ?? (filters.from ? dayFrom(filters.from, start) : start.toISOString());
   const days = Math.max(defaultDays, 0) * 24 * 60 * 60 * 1000;
-  return {
+  return [
     fromIso,
-    toIso:
-      filters.toIso ??
-      (filters.to ? endOfDayIst(filters.to) : new Date(Math.max(start.getTime(), Date.parse(fromIso)) + days).toISOString()),
-  };
+    // An evening has a first hour, so what has no time is not in it.
+    filters.fromIso ?? startOfDayIst(istCalendarDate(new Date(fromIso))),
+    filters.toIso ?? (filters.to ? endOfDayIst(filters.to) : new Date(Math.max(start.getTime(), Date.parse(fromIso)) + days).toISOString()),
+  ];
 }
+
+/** Takes `listingWindow` as ?1 to ?3, so it goes first and every other value is a plain `?`. */
+const IN_WINDOW = `${toComeSql()} AND starts_at < ?3`;
 
 function queryEvents(
   db: Database,
@@ -158,10 +161,8 @@ function queryEvents(
   defaultDays: number,
   after: EventCursor | null,
 ): EventCard[] {
-  const { fromIso, toIso } = listingWindow(filters, now, defaultDays);
-
-  const clauses = ["(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?))", "starts_at < ?"];
-  const params: (string | number)[] = [fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso];
+  const clauses = [IN_WINDOW];
+  const params: (string | number)[] = listingWindow(filters, now, defaultDays);
 
   if (filters.area) {
     clauses.push("area = ?");
@@ -278,16 +279,16 @@ export function cursorForEvent(row: EventCard, filters: ListingFilters): EventCu
 }
 
 export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, defaultDays: number): FacetCounts {
-  const { fromIso, toIso } = listingWindow(filters, now, defaultDays);
   // A venue is the page, not a filter on it, so its form counts its own events.
-  const inWindow = `(starts_at >= ? OR (time_kind = 'date-only' AND starts_at >= ?)) AND starts_at < ?${filters.venueId ? " AND venue_id = ?" : ""}`;
-  const windowParams = [fromIso, filters.fromIso ? fromIso : startOfDayIst(istCalendarDate(new Date(fromIso))), toIso];
+  const inWindow = `${IN_WINDOW}${filters.venueId ? " AND venue_id = ?" : ""}`;
+  const windowParams: string[] = listingWindow(filters, now, defaultDays);
   if (filters.venueId) windowParams.push(filters.venueId);
   const countBy = (column: "category" | "source" | "area" | "tag_id"): Map<string, number> => {
     // Tags are many per event, so they are counted through event_tag; the other facets are one column of the event.
-    const from = column === "tag_id" ? "listable_event JOIN event_tag ON event_tag.event_id = listable_event.id" : "listable_event";
+    // CROSS JOIN reads the window's events first, and the plus keeps SQLite from walking a whole index to have the rows in groups.
+    const from = column === "tag_id" ? "listable_event CROSS JOIN event_tag ON event_tag.event_id = listable_event.id" : "listable_event";
     const rows = db
-      .prepare(`SELECT ${column} AS value, COUNT(*) AS n FROM ${from} WHERE ${inWindow} GROUP BY ${column}`)
+      .prepare(`SELECT ${column} AS value, COUNT(*) AS n FROM ${from} WHERE ${inWindow} GROUP BY +${column}`)
       .all(...windowParams) as {
       value: string | null;
       n: number;
@@ -308,8 +309,7 @@ export function facetCounts(db: Database, filters: ListingFilters, now: NowFn, d
 export function loadEligibleEvent(db: Database, publicId: string, now: NowFn): EventCard | null {
   const byId = db.prepare(`${EVENT_SELECT} WHERE id = ?`).get(publicId) as EventCard | null;
   if (byId) return byId;
-  const nowIso = now().toISOString();
-  const today = startOfDayIst(istCalendarDate(now()));
+  const [nowIso, today] = toComeBinds(now());
   const dates = db.prepare(`${EVENT_SELECT} WHERE slug = ? ORDER BY starts_at, id`).all(publicId) as EventCard[];
   const ahead = dates.filter((date) => date.startsAt >= (date.timeKind === "date-only" ? today : nowIso));
   const meant = ahead.length > 0 ? ahead : dates.slice(-1);
@@ -399,14 +399,15 @@ const runOf = (row: EventCard): string => row.seriesId ?? `${row.source}\u0000${
  * same area or of the same kind, both first. "Other" is no area and no kind to share.
  */
 export function loadMoreEvents(db: Database, event: EventCard, now: Date): MoreEvents {
+  const [at, today] = toComeBinds(now);
   const next = (where: string, order: string, params: Record<string, string | null>, skip?: string): EventCard[] => {
     const rows = db
       .prepare(
         `${EVENT_SELECT}
-         WHERE id <> $id AND starts_at >= $today AND (starts_at >= $now OR time_kind = 'date-only') AND ${where}
+         WHERE id <> $id AND ${toComeSql("", "$now", "$today")} AND ${where}
          ORDER BY ${order}starts_at, id`,
       )
-      .all({ id: event.id, today: startOfDayIst(istCalendarDate(now)), now: now.toISOString(), ...params }) as EventCard[];
+      .all({ id: event.id, now: at, today, ...params }) as EventCard[];
     const runs = new Map<string, EventCard>();
     for (const row of rows) if (runOf(row) !== skip && !runs.has(runOf(row))) runs.set(runOf(row), row);
     return [...runs.values()].slice(0, 3);
@@ -471,8 +472,7 @@ export function collapseRuns<T extends { source: string; sourceEventId: string; 
   rows: T[],
   now: Date,
 ): Array<{ row: T; moreDates: number }> {
-  const today = startOfDayIst(istCalendarDate(now));
-  const nowIso = now.toISOString();
+  const [nowIso, today] = toComeBinds(now);
   const toCome = (row: T) => row.startsAt >= (row.timeKind === "date-only" ? today : nowIso);
   const entries = new Map<string, { row: T; moreDates: number }>();
 

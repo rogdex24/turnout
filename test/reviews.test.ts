@@ -69,6 +69,18 @@ describe("attendance", () => {
   });
 });
 
+test("I went has a daily limit for each member, and the next day starts fresh", async () => {
+  const { t, me, mine, theirs } = await world();
+  const { limit } = t.app.config.tunables.rate.attendPerMemberDay;
+  for (let i = 0; i < limit; i++) expect((await mine.attend("ev-past")).status).toBe(204);
+  const refused = await mine.attend("ev-past");
+  expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([429, "rate_limited"]);
+  expect((await theirs.attend("ev-past")).status).toBe(204);
+  t.clock.advance(DAY);
+  const { accessToken } = await t.signIn(me.phone);
+  expect((await t.call("PUT", "/events/ev-past/attendance", { token: accessToken })).status).toBe(204);
+});
+
 describe("writing a review", () => {
   test("needs attendance", async () => {
     const { mine } = await world();

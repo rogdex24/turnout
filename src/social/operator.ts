@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { instagramShortcode, instagramShortcodeSchema } from "@turnout/contract/app/reels";
-import { HAS_LIVE_LISTING_SQL } from "../catalog/listability.js";
+import { HAS_LIVE_LISTING_SQL, toComeBinds, toComeSql } from "../catalog/listability.js";
 import { ulid } from "../utils/ulid.js";
 import { banReason, removeBan } from "./bans.js";
 import { eraseMember } from "./deletion.js";
@@ -9,7 +9,7 @@ import { getMember } from "./members.js";
 import { type EventTimes, eventEndsAt } from "./model/review.js";
 import { DEFAULT_TUNABLES, type Tunables } from "./model/tunables.js";
 import { addNotice } from "./notices.js";
-import { addReel, TO_COME, toComeBinds } from "./reels.js";
+import { addReel } from "./reels.js";
 import { type HostReplyResult, type ModerationState, setHostReply, setReviewState } from "./reviews.js";
 import { type RsvpGuest, takeRsvpGuests } from "./rsvp.js";
 import { revokeAllSessions } from "./sessions.js";
@@ -126,7 +126,7 @@ export function publishReel(db: Database, eventId: string, link: string, now: Da
   if (shortcode === null) return { ok: false, error: "bad_link" };
   return db
     .transaction((): AddReelResult => {
-      const show = db.query(`SELECT 1 FROM listable_event e WHERE e.id = ?3 AND ${TO_COME}`).get(...toComeBinds(now), eventId);
+      const show = db.query(`SELECT 1 FROM listable_event e WHERE e.id = ?3 AND ${toComeSql("e.")}`).get(...toComeBinds(now), eventId);
       if (show === null) return { ok: false, error: "not_listable" };
       const existing = db.query("SELECT event_id FROM reel WHERE source = 'instagram' AND shortcode = ?").get(shortcode) as {
         event_id: string;

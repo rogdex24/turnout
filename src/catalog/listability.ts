@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { istCalendarDate, startOfDayIst } from "../utils/time.js";
 import { isPlaceholderVenueName, normalizeVenueKey } from "./venue.js";
 
 /** Catalog facts shared by primary selection, the public view, sync and admin reasons. */
@@ -16,6 +17,17 @@ export const LIVE_LISTING_SQL = "l.state = 'active' AND s.is_enabled = 1";
 export const HAS_LIVE_LISTING_SQL = `EXISTS (
     SELECT 1 FROM listing l JOIN source s ON s.id = l.source_id
     WHERE l.event_id = event.id AND ${LIVE_LISTING_SQL})`;
+
+/**
+ * The one rule for an event still to come from a moment on. A date-only event is stored at midnight in India and stays in until its day
+ * ends. `event` is the name before the columns, with its dot, and `at` and `day` are what holds `toComeBinds`. Past events stay listed,
+ * so the first bound matters: SQLite cannot look the OR up in an index, and without it a query reads every event since launch.
+ */
+export const toComeSql = (event = "", at = "?1", day = "?2"): string =>
+  `(${event}starts_at >= MIN(${at}, ${day}) AND (${event}starts_at >= ${at} OR (${event}time_kind = 'date-only' AND ${event}starts_at >= ${day})))`;
+
+/** `at` and `day` of `toComeSql`: the moment, and the start of its day in India. */
+export const toComeBinds = (from: Date): [string, string] => [from.toISOString(), startOfDayIst(istCalendarDate(from))];
 
 /**
  * The event that dedupe merged this one into, or null. The app keeps an event's id for weeks, links to it are shared, and the plans for

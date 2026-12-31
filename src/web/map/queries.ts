@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { HOST_APP_NAMES, hostApp } from "@turnout/contract/hostLink";
 import { ticketPrices } from "@turnout/contract/price";
+import { toComeBinds, toComeSql } from "../../catalog/listability.js";
 import { isPlacedVenue } from "../../catalog/venue.js";
-import { endOfDayIst, istCalendarDate, startOfDayIst } from "../../utils/time.js";
+import { endOfDayIst, startOfDayIst } from "../../utils/time.js";
 import { readTickets } from "../price.js";
 import { collapseRuns, dayFrom, linkName } from "../queries.js";
 import { publicSourceUrl } from "../source-url.js";
@@ -64,11 +65,10 @@ export function loadMap(db: Database, fromIso: string, toIso: string, now: NowFn
               (SELECT group_concat(t.tag_id) FROM event_tag t WHERE t.event_id = e.id) AS tagIds,
               v.id AS venueId, v.name AS venueName, v.area, v.lat, v.lng, v.geocode_state AS state
        FROM listable_event e LEFT JOIN venue v ON v.id = e.venue_id LEFT JOIN organiser o ON o.id = e.organiser_id
-       WHERE (e.starts_at >= ? OR (e.time_kind = 'date-only' AND e.starts_at >= ?)) AND e.starts_at < ?
+       WHERE ${toComeSql("e.")} AND e.starts_at < ?3
        ORDER BY e.starts_at`,
     )
-    // A date-only event today is still on today, so it stays in until the day ends.
-    .all(fromIso, startOfDayIst(istCalendarDate(new Date(fromIso))), toIso) as Row[];
+    .all(...toComeBinds(new Date(fromIso)), toIso) as Row[];
 
   const trust = monthTrust(db, fromIso);
   const venues = new Map<string, MapFeature>();
