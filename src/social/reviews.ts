@@ -231,10 +231,11 @@ export function writeReview(
  * The ticker's pass: a `review_request` notice the morning after a listed event, to each active member who said they went, saved it
  * or tapped to book it, and has not reviewed it yet, while the review window is open. The dedupe key makes it once per member per
  * event, however often it runs.
+ * shortcut: still scans event_save, whose event index is partial; add a full index on event_id when saves grow large.
  */
 export function queueReviewRequests(db: Database, now: Date, t: Tunables): number {
   const oldestEnd = new Date(now.getTime() - (t.review.windowDays + 2) * 86_400_000).toISOString();
-  // In each branch of the union, or it is built from every row ever written on every pass.
+  // In each branch of the union, or every row ever written goes into it and through the joins on every pass.
   const recent = "SELECT id FROM event WHERE starts_at <= ?1 AND (starts_at >= ?2 OR ends_at >= ?2)";
   const rows = db
     .query(

@@ -73,6 +73,7 @@ test("the passport reads the member's rows once, not once for each of them", () 
 test("the review requests take only the plans for events not long over", () => {
   const db = memoryDb();
   const [due] = plansOf(db, () => queueReviewRequests(db, NOW, DEFAULT_TUNABLES));
+  // Not event_save: its only index on event_id is partial (reminded_at IS NULL), so it is still scanned (queueReviewRequests).
   for (const table of ["attendance", "outbound_click"])
     expect(due?.plan).toContainEqual(expect.stringMatching(new RegExp(`^SEARCH ${table} .*\\(event_id=\\?`)));
 });
