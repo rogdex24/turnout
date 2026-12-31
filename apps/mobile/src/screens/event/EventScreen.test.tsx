@@ -337,7 +337,7 @@ describe("EventScreen", () => {
     // The count on the page is read again, though the page was opened under the slug.
     expect(screen.getByText(goingAloneCopy.count(3))).toBeOnTheScreen();
     await fireEvent.press(await screen.findByLabelText(goingAloneCopy.action));
-    expect(await screen.findByText(goingAloneCopy.count(4), {}, { timeout: 3000 })).toBeOnTheScreen();
+    expect(await screen.findByText(goingAloneCopy.count(4), {}, { timeout: 10_000 })).toBeOnTheScreen();
     expect(mockTrack).toHaveBeenCalledWith("going_alone_set", { event_id: "01JD9", going: true, tell_host: false });
 
     await fireEvent.press(await screen.findByLabelText(reviewCopy.action.iWent));

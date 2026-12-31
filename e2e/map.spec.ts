@@ -166,6 +166,28 @@ test("a search is reported once with its results, and again when an event is ope
   expect(sent[2]?.id).not.toBe(sent[0]?.id);
 });
 
+test("opening an event does not take the focus back from someone who has gone on to the search box", async ({ page }) => {
+  await openMap(page, "/map?q=jazz");
+  const row = page.locator('#panel [data-event="e1"]').first();
+  await expect(row).toBeVisible();
+  // A busy phone: the next frame comes late, after the person has moved on.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (run) => {
+      setTimeout(() => frame(run), 400);
+      return 0;
+    };
+  });
+  await row.click();
+  await expect(page.getByRole("link", { name: "All events" })).toBeVisible();
+  const box = page.getByRole("searchbox", { name: "Search events" });
+  await box.fill("zebra");
+  await page.waitForTimeout(700);
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/q=zebra/);
+});
+
 test.describe("when the basemap fails", () => {
   test.use({ basemap: "fail" });
 

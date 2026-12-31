@@ -215,8 +215,8 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
   }, [session.location.kind]);
 
   // Focus follows an activated row or link into the tree it opened (DESIGN.md, Focus). The request stays until the target
-  // exists (the URL update and the render it causes can land in separate commits) and is checked once more a frame later,
-  // in case the list was rebuilt around the focused element.
+  // exists (the URL update and the render it causes can land in separate commits). A frame later it is given back if it was
+  // lost, because the list was rebuilt around the focused element, and never taken from what the person has moved on to.
   useLayoutEffect(() => {
     const target = focusTarget.current;
     if (!target) return;
@@ -228,11 +228,10 @@ export function MapApp({ data: loaded, windows, preview }: Omit<MapBoot, "search
     };
     const el = find();
     if (!el) return;
+    focusTarget.current = null;
     el.focus({ preventScroll: true });
     requestAnimationFrame(() => {
-      const again = find();
-      if (again && document.activeElement !== again) again.focus({ preventScroll: true });
-      if (focusTarget.current === target) focusTarget.current = null;
+      if (document.activeElement === document.body) find()?.focus({ preventScroll: true });
     });
   });
 
