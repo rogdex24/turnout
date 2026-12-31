@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type Column, DataTable } from "@/components/data-table";
 import { ErrorAlert, PageHeader } from "@/components/page";
+import { PostKit } from "@/components/post-kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ const nameOf = (edition: Edition) =>
     edition.items.filter((item) => item.leftOut === null).length,
   );
 
-interface Pick {
+interface PickDraft {
   eventId: string;
   line: string;
   title: string;
@@ -109,7 +110,7 @@ function PickRow({
   onMove,
   onRemove,
 }: {
-  item: Pick;
+  item: PickDraft;
   number: number;
   last: boolean;
   leftOut: string | null;
@@ -145,9 +146,11 @@ function PickRow({
 
 function Editor({
   edition,
+  site,
+  colors,
   act,
   onChanged,
-}: {
+}: Pick<EditionsResponse, "site" | "colors"> & {
   edition: Edition;
   /** Whether it holds anything that is not saved. */
   onChanged: (changed: boolean) => void;
@@ -157,7 +160,7 @@ function Editor({
   const [intro, setIntro] = useState(edition.intro ?? "");
   const [firstDay, setFirstDay] = useState(edition.firstDay);
   const [lastDay, setLastDay] = useState(edition.lastDay);
-  const [items, setItems] = useState<Pick[]>(() =>
+  const [items, setItems] = useState<PickDraft[]>(() =>
     edition.items.map(({ eventId, line, title, startsAt, venueName }) => ({ eventId, line, title, startsAt, venueName })),
   );
   const [confirming, setConfirming] = useState(false);
@@ -292,6 +295,11 @@ function Editor({
               : ""}
         </span>
       </div>
+      {changed ? (
+        <p className="mt-8 text-sm text-muted-foreground">Save it to see the texts and slides to post.</p>
+      ) : (
+        shown.length > 0 && <PostKit edition={edition} site={site} colors={colors} />
+      )}
     </section>
   );
 }
@@ -414,7 +422,9 @@ export function PicksPage() {
         rowKey={(entry) => entry.id}
         empty="No editions yet. Make one for this weekend with New edition."
       />
-      {edition && <Editor key={edition.id} edition={edition} act={act} onChanged={setUnsaved} />}
+      {data && edition && (
+        <Editor key={edition.id} edition={edition} site={data.site} colors={data.colors} act={act} onChanged={setUnsaved} />
+      )}
     </>
   );
 }

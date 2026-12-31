@@ -1,7 +1,7 @@
 import { HOST_POST_LIMITS, HOST_POST_PATH, type HostPostField, type HostPostRead, type HostPostView } from "@turnout/contract/hostPost";
 import type { ReactNode } from "react";
+import { rupees } from "../../catalog/price.js";
 import { formatIst, formatIstDate, startOfDayIst } from "../../utils/time.js";
-import { rupees } from "../price.js";
 import type { EventCard } from "../types.js";
 import { Header } from "./Header.js";
 import { Card } from "./Listing.js";

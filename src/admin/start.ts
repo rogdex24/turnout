@@ -2,6 +2,7 @@ import path from "node:path";
 import { excludedMembers } from "../social/stats.js";
 import { markSvg } from "../utils/brandMark.js";
 import { openDb } from "../utils/openDb.js";
+import { siteFromEnv } from "./editions.js";
 import { adminFilesFromEnv } from "./files.js";
 import { createRunStarter } from "./runs.js";
 import { type AdminContext, apiResponse, guard, resolveBind } from "./server.js";
@@ -56,6 +57,7 @@ export function startAdmin({ dbPath, port, env }: AdminOptions) {
     files: adminFilesFromEnv(env),
     banPepper: env.BAN_PEPPER?.trim() || null,
     excludedMembers: excludedMembers(env),
+    site: siteFromEnv(env),
     tregToken: env.TREG_TOKEN?.trim() || null,
     agentRunsDir: path.join(dataDir, "agent-runs"),
     startRun: createRunStarter({ db: read, dbPath: path.resolve(dbPath), logDir: path.join(dataDir, "admin-runs") }),

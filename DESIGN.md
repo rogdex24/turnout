@@ -1132,6 +1132,20 @@ listing rows and the event page) draws it through the one `CategoryIcon` compone
 - **Accessibility.** The icon is decorative (`aria-hidden`); the word beside it, or the tile's accessible name,
   carries the meaning. One icon per category, never stacked or animated.
 
+### The picks as slides
+
+What the admin's Picks page draws for Instagram (`src/admin/ui/lib/slide.ts`): a cover, one slide for each pick and an end, 1080 by 1350. Type and one light, never a
+photo or a poster. The colors are the app's stage, `on-photo`, `stage-muted`, `light-hot` and `light-mid`, in every theme.
+
+- From the top: the mark with the name and "2 of 5", the title, a dashed tear line, then the day and time, the place, the price and the line. The tear line is
+  at 700 px on every slide, so a swipe changes only the words.
+- The title is the site's Inter at 900, as large as its box allows from 176 down to 44 px, in whole words, and stands on the tear line. Telugu, Hindi and
+  Urdu take the computer's own font, a line height of 1.4 and no tightening. No text is under 36 px.
+- The words stay between 135 and 1215 px from the top, in the middle square, and 84 px from each side. The profile grid shows 3:4, which takes 34 px from each side.
+- The light stands under the foot, so only its rim shows and no word stands on its bright part. The engraved lines of the invite cross it, and they are one
+  wave that goes on over all the slides, so no two have the same lines. That is the one made thing.
+- The cover names the first five picks and counts the rest, because many people see nothing else.
+
 ## Do's and Don'ts
 
 - Do keep one orange. **signal** means a link, the selected venue or your location, nothing else. "Act here" is **primary**, in ink.
@@ -1866,6 +1880,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-31 the picks as slides for Instagram: type on the dark stage, one light at the foot (Components, The picks as slides).
 - 2026-12-31 a game for the table: a card in the hand on the invite's paper, a word that the light uncovers, and one sheet to print (Components, A game for the table).
 - 2026-12-30 the event page on the site: the picture, three facts and one button that says what happens, then what to expect, getting home and what else is on (Components, Event page).
 - 2026-12-30 the listing opens on events: quick choices and Filters in one row, days, a card with a picture, the picks band and what an empty page says (Components, Listing). `display` is now the site's too.
