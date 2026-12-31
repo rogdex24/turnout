@@ -1,10 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { RawEvent } from "../src/ingestion/sources/communitie.js";
 import type { SourceAdapter } from "../src/ingestion/sources/types.js";
 import { runSync, STORE_BATCH_ITEMS, selectAdapters } from "../src/ingestion/sync.js";
+import { migrate } from "../src/migrate.js";
+import { openDb as openFile } from "../src/utils/openDb.js";
 import { communitieItems, memoryDb } from "./helpers.js";
 
 const fixturesDir = path.join(import.meta.dir, "fixtures");
@@ -53,6 +56,36 @@ test("a first sync creates one listing per occurrence and skips unapproved event
   // The fixture lists one session twice, so five listings are four events.
   expect(db.prepare("SELECT COUNT(*) AS n FROM event WHERE state = 'active'").get()).toEqual({ n: 4 });
   db.close();
+});
+
+test("a page view written while the sync reads does not fail it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-lock-"));
+  try {
+    const file = path.join(dir, "a.sqlite");
+    const db = openFile(file);
+    migrate(db);
+    // The server's connection. It writes each time the sync reads the clock, which it does between its reads and its writes too.
+    const server = openFile(file);
+    server.exec("PRAGMA busy_timeout = 0; CREATE TABLE page_view (n INTEGER)");
+    const outcomes = { written: 0, refused: 0 };
+    const now = () => {
+      try {
+        server.exec("INSERT INTO page_view VALUES (1)");
+        outcomes.written++;
+      } catch {
+        outcomes.refused++; // the sync holds the write lock
+      }
+      return new Date("2026-07-01T06:00:00.000Z");
+    };
+    await runSync({ db, now, fetchedBySource: communitieItems(loadFixture("events-page-1.json")) });
+    expect(db.query("SELECT state, error FROM sync_run").all()).toEqual([{ state: "success", error: null }]);
+    expect(outcomes).toEqual({ written: expect.any(Number), refused: expect.any(Number) });
+    expect(Math.min(outcomes.written, outcomes.refused)).toBeGreaterThan(0);
+    server.close();
+    db.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("re-running with the same payload is idempotent: no new rows, no false updates counted as creates", async () => {

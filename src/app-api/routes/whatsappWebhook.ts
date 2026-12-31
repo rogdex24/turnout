@@ -113,10 +113,12 @@ export const whatsappWebhookRoutes: Route[] = [
       // body is read for what it says and never stored or logged.
       const updates = readWebhook(body);
       // Everything is stored in one transaction. If that fails the answer is a 500, and Meta sends the update again.
-      app.db.transaction(() => {
-        for (const update of updates.statuses) applyDeliveryStatus(app.db, update.wamid, update.status, update.errorCode, now);
-        for (const reply of updates.replies) handleNotRequested(app, reply, now);
-      })();
+      app.db
+        .transaction(() => {
+          for (const update of updates.statuses) applyDeliveryStatus(app.db, update.wamid, update.status, update.errorCode, now);
+          for (const reply of updates.replies) handleNotRequested(app, reply, now);
+        })
+        .immediate();
       if (updates.statuses.some((update) => update.errorCode === "131042")) {
         await app.alerts.notify(
           "whatsapp_131042",

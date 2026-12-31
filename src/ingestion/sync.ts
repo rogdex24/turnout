@@ -98,12 +98,16 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     // dedupe in one last transaction once every batch is stored; a failed run
     // never reaches it.
     const { created, updated } = storeListings(db, fetchedBySource, runId, now);
-    const delisted = db.transaction(() => {
-      const delistedCount = reconcileStale(db, runId, now, succeededSources);
-      resolveEvents(db, now);
-      return delistedCount;
-    })();
-    db.transaction(() => pruneOldRawPayloads(db, now))();
+    // Each transaction takes the write lock before it reads. SQLite fails one at once that read first and then found that another process
+    // had written since; the busy timeout does not cover that.
+    const delisted = db
+      .transaction(() => {
+        const delistedCount = reconcileStale(db, runId, now, succeededSources);
+        resolveEvents(db, now);
+        return delistedCount;
+      })
+      .immediate();
+    db.transaction(() => pruneOldRawPayloads(db, now)).immediate();
 
     db.prepare(
       `UPDATE sync_run SET finished_at = ?, state = 'success', listings_fetched = ?,
@@ -400,7 +404,7 @@ function storeListings(
   for (let start = 0; start < all.length; start += STORE_BATCH_ITEMS) {
     db.transaction(() => {
       for (const [source, item] of all.slice(start, start + STORE_BATCH_ITEMS)) storeItem(source, item);
-    })();
+    }).immediate();
   }
 
   return { created, updated };
