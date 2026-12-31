@@ -163,6 +163,8 @@ export interface Tunables {
     /** Batches of views and searches (`POST /stats`). */
     statsPerMemberMinute: RateRule;
     searchesPerMemberDay: RateRule;
+    /** "I went" on an event. */
+    attendPerMemberDay: RateRule;
     /** `PUT` and `DELETE /me/location` together. */
     locationPerMemberHour: RateRule;
     /** Searches typed on the site's map (`POST /api/search-log`). */
@@ -294,6 +296,8 @@ export const DEFAULT_TUNABLES: Tunables = {
     statsPerMemberMinute: { limit: 60, window: { seconds: 60 } },
     // One search is sent again as the person types on, and each time counts. Its rows name nobody, so a loop has to stop here.
     searchesPerMemberDay: { limit: 500, window: "ist_day" },
+    // Far more than a new member's evenings gone by. Past events stay listed, so without it a loop adds rows for as long as it runs.
+    attendPerMemberDay: { limit: 200, window: "ist_day" },
     // The app sends one an hour.
     locationPerMemberHour: { limit: 60, window: { seconds: 60 * 60 } },
     // Wide for the same reason as the sign-in limits: many people share one address.
