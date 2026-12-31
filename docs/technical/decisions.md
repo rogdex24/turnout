@@ -1849,3 +1849,19 @@ told and how fast is in `docs/technical/runbook.md`.
 - **The server runs with `NODE_ENV=production`**, for React's production build. With 400 events here, `/` takes 3.7 ms instead of 5.3 and `/map` 5.3 ms instead of 8.6 (median). The pages are the same to the byte.
 
 Left as it is: nobody is told when the reader of hosts' posts fails, because the admin's page says so and posts can be pasted by hand.
+
+## 2026-12-31: a game for the table keeps its state in the address
+
+Decision. `/table` is a game for three or four phones (`src/web/table/`, `src/web/site/Table.tsx`; what it is for is in `docs/product/guide.md`).
+
+- **A number is the whole state.** The table number and the round seed a small generator, so four phones get the same puzzle with no row, no socket and no script.
+  A right answer is checked on the server, and anyone who edits the address only skips ahead.
+- **Tries that keep the rules, instead of a puzzle built by rule.** `draft` draws eight true facts and throws them away unless the four cards leave one
+  answer, no three do, and paper is enough. A round takes 0.1 to 0.2 ms at the median and 1.5 ms at the 99th percentile on the machine this was written on.
+- **The test reads the words.** It parses each printed fact and checks it against all 576 ways to seat four people, with a solver of its own, so a mistake in the module cannot hide in its test.
+- **The hint names where to start and not what is found.** It is the first line of one shortest way through, so it always helps and never gives a fact away.
+- **`toqr` 0.1.1 draws the code.** MIT, no dependency of its own, published in February 2026, and already installed through Expo. Its level has to be passed: left out, it was not M.
+  Our test decodes the printed code. A hand-written encoder would have been about 300 lines.
+- **The invite's paper is shared, not copied.** `tableCss.ts` starts from `inviteCss()` and takes away the stub, the bites, the lean and the turn.
+- **No PostHog under `/table/`.** Its page views and clicks would be a record of tables and of what was tapped.
+  The same address would reach PostHog as the referrer of the next page, so every answer under `/table/` has `Referrer-Policy: no-referrer`.

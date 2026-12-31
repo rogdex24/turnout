@@ -113,7 +113,8 @@ export async function hostPostResponse(
       else await app.alerts.notify(`server_error ${route}`, `failed with ${describeFailure(error, code)}`);
     }
   }
-  response.headers.set("referrer-policy", "same-origin");
+  // The private page has its code in its address, and the next page may carry PostHog, which reads where a visitor came from.
+  response.headers.set("referrer-policy", "strict-origin");
   if (!isForm || request.method === "POST" || response.status !== 200) {
     response.headers.set("cache-control", "no-store");
     response.headers.set("x-robots-tag", "noindex");

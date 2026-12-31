@@ -37,7 +37,9 @@ import { ListYourEvent, SentEvent } from "./site/ListYourEvent.js";
 import { editionName, editionSummary, NoPicks, PicksBand, PicksPage } from "./site/Picks.js";
 import { PlacePage, PlacesPage } from "./site/Places.js";
 import type { GrievanceBlock } from "./site/Privacy.js";
+import { CARDS, NoTable, TableCard, TableEnd, TablePage, TableStart, TableWord } from "./site/Table.js";
 import { publicSourceUrl } from "./source-url.js";
+import { isTable, puzzle, type Round } from "./table/puzzle.js";
 import type { EventCard, ListingFilters, NewcomerDetails, NowFn, OnView } from "./types.js";
 import { listingHref, quickDates, quickDatesOf } from "./viewLinks.js";
 
@@ -322,6 +324,62 @@ export function picksIndex(db: Database, now: NowFn): Response {
   const [current] = currentEditions(db, now);
   if (current) return new Response(null, { status: 302, headers: { location: `/picks/${current.edition.slug}` } });
   return htmlResponse(renderDocument({ title: "Picks", children: <NoPicks /> }));
+}
+
+const toTable = (table: number): Response =>
+  new Response(null, { status: 303, headers: { location: `/table/${table}`, "cache-control": "no-store" } });
+
+/** The number in an address, or null. Only the four digits themselves are a table: no sign, space or fraction. */
+const readTable = (value: string): number | null => (/^\d{4}$/.test(value) && isTable(Number(value)) ? Number(value) : null);
+
+const noTable = (): Response => htmlResponse(renderDocument({ title: "No such table", noindex: true, children: <NoTable /> }), 404);
+
+/** /table, and with `?number=` the way to that table. */
+export function tableStartPage(url: URL): Response {
+  const typed = url.searchParams.get("number");
+  const table = readTable(typed?.trim() ?? "");
+  if (table !== null) return toTable(table);
+  const html = renderDocument({
+    title: "A game for your table",
+    canonical: "/table",
+    share: {
+      description: "Three or four people, one table, 15 minutes. Everyone holds a part of the answer.",
+      url: `${url.origin}/table`,
+      image: null,
+    },
+    children: <TableStart isWrong={typed !== null} />,
+  });
+  return htmlResponse(html);
+}
+
+/** /table/new: a table nobody chose, so two groups in one cafe hardly ever get the same one. */
+export const newTable = (): Response => toTable(1000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 9000));
+
+export function tablePage(number: string, url: URL): Response {
+  const table = readTable(number);
+  if (table === null) return noTable();
+  const address = `${url.origin}/table/${table}`;
+  const children = <TablePage table={table} address={address} host={url.host} />;
+  return htmlResponse(renderDocument({ title: `Table ${table}`, noindex: true, children }));
+}
+
+/** A card, or two for one person. The round and what was tapped are in the address and nowhere else, and neither is ever printed back. */
+export function tableCardPage(number: string, hand: string, url: URL): Response {
+  const table = readTable(number);
+  const cards = CARDS.get(hand);
+  if (table === null || !cards) return noTable();
+  const asked = url.searchParams.get("round");
+  const props = { table, cards, path: `/table/${table}/${hand}` };
+  const show = (title: string, children: ReactNode) =>
+    htmlResponse(renderDocument({ title: `${title} · Table ${table}`, noindex: true, children }));
+  if (asked === "end") return show("The end", <TableEnd {...props} origin={url.origin} />);
+  const round = (["1", "2", "3"].includes(asked ?? "") ? Number(asked) : 1) as Round;
+  const puzzled = puzzle(table, round);
+  const tapped = url.searchParams.get("answer");
+  const title = puzzled.theme.day;
+  if (tapped === String(puzzled.answer + 1)) return show(`${title}, solved`, <TableWord {...props} round={round} puzzle={puzzled} />);
+  const isWrong = tapped !== null && /^[1-4]$/.test(tapped);
+  return show(title, <TableCard {...props} round={round} puzzle={puzzled} isWrong={isWrong} />);
 }
 
 /** /list-your-event, and the private page of what a host sent, with the cards of what came of it. */

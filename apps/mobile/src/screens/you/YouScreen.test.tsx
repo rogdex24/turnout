@@ -4,6 +4,7 @@ import { NOTICE_VERSION } from "@turnout/contract/app/notice";
 import { pressed } from "@turnout/design-tokens";
 import { AppState, type AppStateStatus, Linking } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { openInApp } from "@/api/browser";
 import { queryKeys } from "@/api/keys";
 import { nativeLocation } from "@/api/locationNative";
 import { PREF_KEYS } from "@/api/prefs";
@@ -19,6 +20,8 @@ const mockSetConsent = jest.fn();
 jest.mock("@/analytics", () => ({
   telemetry: () => ({ start: () => undefined, setConsent: mockSetConsent, track: () => undefined, setArea: () => undefined }),
 }));
+
+jest.mock("@/api/browser", () => ({ openInApp: jest.fn(async () => true), openMap: jest.fn(), closeInApp: jest.fn() }));
 
 afterEach(() => {
   clearTestClients();
@@ -61,6 +64,12 @@ describe("YouScreen", () => {
     }
     await fireEvent.press(screen.getByTestId("you-sign-out"));
     expect(app.onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the table game on the website, over the app", async () => {
+    await open(meFixture());
+    await fireEvent.press(screen.getByRole("button", { name: `${you.game.title}, ${you.game.sub}` }));
+    expect(jest.mocked(openInApp).mock.calls).toEqual([[expect.stringMatching(/^https?:\/\/[^/]+\/table$/)]]);
   });
 
   it("has a row for the passport from the first evening, and none before or while it loads", async () => {

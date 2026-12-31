@@ -32,6 +32,7 @@ import {
   listingPage,
   listYourEventPage,
   matchProgrammaticRoute,
+  newTable,
   notFoundPage,
   organiserPage,
   picksIndex,
@@ -39,6 +40,9 @@ import {
   placePage,
   placesPage,
   programmaticListingPage,
+  tableCardPage,
+  tablePage,
+  tableStartPage,
   venuePage,
 } from "./pages.js";
 import { type GrievanceBlock, privacyPage } from "./privacy.js";
@@ -172,6 +176,10 @@ const ROUTES: Array<[RegExp, RouteHandler]> = [
   [/^\/picks\/([^/]+)$/, ({ db, url, now, params }) => picksPage(db, params[0], url.origin, now)],
   [/^\/places$/, ({ db, url }) => placesPage(db, url.origin)],
   [/^\/places\/([^/]+)$/, ({ db, url, now, params }) => placePage(db, params[0], url.origin, now)],
+  [/^\/table$/, ({ url }) => tableStartPage(url)],
+  [/^\/table\/new$/, () => newTable()],
+  [/^\/table\/([^/]+)$/, ({ url, params }) => tablePage(params[0], url)],
+  [/^\/table\/([^/]+)\/([^/]+)$/, ({ url, params }) => tableCardPage(params[0], params[1] ?? "", url)],
   [/^\/$/, ({ db, url, now }) => listingPage(db, url, now)],
 
   // Programmatic listing pages (spec 11). Its own matcher decides, so this
@@ -199,12 +207,24 @@ function withPlacesLink(response: Response, db: Database): Response {
   return new HTMLRewriter().on("#places-link", { element: (link) => void link.remove() }).transform(response);
 }
 
-/** An invite, and any answer under its path. PostHog reads the whole address in the browser, and there the names are in it. */
-const INVITE = /^\/i(?:\/|$)/;
+/**
+ * An invite and a table's own pages, and any answer under their paths. PostHog reads the whole address in the browser: on an invite the
+ * names are in it, and at a table its number and what was tapped, of which we promise to keep nothing.
+ */
+const NO_ANALYTICS = /^\/(?:i(?:\/|$)|table\/)/;
+
+/**
+ * A page tells the next one its whole address, and PostHog on that page would send it as the referrer: the table, the card and what was
+ * tapped. So no answer under /table/ is named to the page after it.
+ */
+function withoutReferrer(response: Response, path: string): Response {
+  if (path.startsWith("/table/")) response.headers.set("referrer-policy", "no-referrer");
+  return response;
+}
 
 /** Puts the PostHog snippet at the end of the head of an HTML answer. The one place it is printed, so no page can miss it. */
 function withAnalytics(response: Response, path: string, analytics: WebAnalytics | undefined): Response {
-  if (!analytics || INVITE.test(path) || !response.headers.get("content-type")?.startsWith("text/html")) return response;
+  if (!analytics || NO_ANALYTICS.test(path) || !response.headers.get("content-type")?.startsWith("text/html")) return response;
   const script = `<script>${analyticsJs(analytics)}</script>`;
   return new HTMLRewriter().on("head", { element: (head) => void head.append(script, { html: true }) }).transform(response);
 }
@@ -239,6 +259,7 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
     decodeURIComponent(url.pathname);
     decodeURIComponent(url.search);
     const path = normalizePath(url.pathname);
+    const finish = (response: Response) => withAnalytics(withPlacesLink(withoutReferrer(response, path), db), path, options.analytics);
     for (const [pattern, handle] of ROUTES) {
       const match = pattern.exec(path);
       if (!match) continue;
@@ -250,9 +271,9 @@ export function siteResponse(db: Database, request: Request, now: NowFn = () => 
         options,
         params: match.slice(1).map((part) => decodeURIComponent(part!)) as [string, ...string[]],
       });
-      if (response) return pattern === PREVIEW ? response : withAnalytics(withPlacesLink(response, db), path, options.analytics);
+      if (response) return pattern === PREVIEW ? response : finish(response);
     }
-    return withAnalytics(withPlacesLink(htmlResponse(notFoundPage(), 404), db), path, options.analytics);
+    return finish(htmlResponse(notFoundPage(), 404));
   } catch (error) {
     if (!(error instanceof PublicInputError) && !(error instanceof URIError)) throw error;
     const response = jsonResponse({ error: "invalid_input" }, 400);

@@ -1070,6 +1070,24 @@ label in `control` and **ink**, its hint in `meta`, and the input under both: `b
   event that is not over), it is not listed now, or we did not add it. While it waits it shows its own address, to copy, and what was sent as a facts list in one column.
 - The footer of every page has "List your event, free". A host's page ends with "Is this you?" and the `link` "Send your next date".
 
+**A game for the table** (`/table`, `/table/<number>` and `/table/<number>/<card>`): three or four people solve a small puzzle by reading out what
+their phones say. No script. Everything is still but the one moment below. The page is for a hand and a noisy cafe: short lines, large facts, one thing to do.
+- The card in the hand is the one made thing. It is the paper of the invite (Mobile app, The invite on the web): its edge, its engraved lines and
+  the light at its foot, in the dark stage colors in both themes, without the stub, the bites, the lean or the shadow, and as wide as the column. On it stand
+  "Your two facts" in `label` and each fact in `heading`, with a thin line between them.
+- A round, from the top: the day in `heading`, "Round 1 of 3 · Table 4827 · Card 2" in `meta`, the scene in one sentence, who and what is there as a tight facts list,
+  the card, one `meta` line on how to read it, the question in `title`, and four answers as secondary buttons, two to a row. At 390 by 844 the facts, the
+  question and two answers are on the first screen. The answers are all alike, because none is the page's own choice. "Stuck?" is a `<details>` with one hint.
+- A wrong answer is the same page with one card on top, in **ink** and never red: "Not that one. Read the cards out again." It takes the focus. Nothing is counted.
+- The one moment is a right answer: the word of the round on the same paper, in capitals at 900 and as large as its line allows. One band of the light crosses the paper
+  in 900 ms, and the word is there where it has passed. Reduced motion shows the word at once, with no light.
+- The end: the three words in the same type, one to a line, then the card with this phone's question. One line over "Play again" says that one person starts
+  the new table and the others scan it, or each phone would open a table of its own.
+- A table's page: "Table" in `title` over the number at 900 and 96 px, or 30% of the width where that is less, so it stays on one line, the code to scan, then four cards to take, each a tile 96 px high. The code is black on white
+  in both themes, with four modules of quiet around it, because many cameras do not read a light code on a dark page. These two are the only colors on the site outside the tokens.
+- In print that page is one sheet: the number, the code, the address and three lines on how to play, in black on white. No header, footer or button.
+- It never speaks of winning, points, time or a count of tries.
+
 **Go fallback page** (`/e/<id>/go`): the event page's own chrome and width, with no script. Top to bottom: the "Back to the
 event" link, the title in `heading`, one sentence in body ("Go with a group is in the Turnout app."), and one status. Once the
 app is public: a `button` primary "Get it on Google Play" linking out (no App Store badge, there is no iOS app). Before that: a
@@ -1126,7 +1144,7 @@ listing rows and the event page) draws it through the one `CategoryIcon` compone
 - Don't show a rating, review count or star row without real data. No "0 stars", no "New".
 - Don't use stock photos or AI-generated images as event covers. A placeholder must look
   like a placeholder.
-- Don't use more than three font weights (400, 500, 600) on one screen. The exceptions are the name in the brand lockup at 700 and the name on an invite at 900.
+- Don't use more than three font weights (400, 500, 600) on one screen. The exceptions are the name in the brand lockup at 700, and at 900 the name on an invite, a word of the table game and the number of a table.
 - Don't add shadows heavier than e3 or radii outside the scale.
 - Don't open a new page when a marker is tapped; open the card or sheet.
 - Don't let the page scroll sideways at any width.
@@ -1848,6 +1866,7 @@ Sources: nextdoor.company computed styles (2026-10-10); OpenFreeMap style JSON
 Material 3 BottomSheetDefaults; DESIGN.md format (github.com/google-labs-code/design.md).
 
 Changelog:
+- 2026-12-31 a game for the table: a card in the hand on the invite's paper, a word that the light uncovers, and one sheet to print (Components, A game for the table).
 - 2026-12-30 the event page on the site: the picture, three facts and one button that says what happens, then what to expect, getting home and what else is on (Components, Event page).
 - 2026-12-30 the listing opens on events: quick choices and Filters in one row, days, a card with a picture, the picks band and what an empty page says (Components, Listing). `display` is now the site's too.
 - 2026-12-30 the site wears the app's look: its neutrals, one orange (`signal`), its mark and one name (Colors, Brand lockup).

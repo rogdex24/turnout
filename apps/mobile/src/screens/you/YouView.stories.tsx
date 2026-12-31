@@ -17,6 +17,7 @@ const base: YouViewProps = {
   evenings: 3,
   onOpen: noop,
   onLocation: noop,
+  onGame: noop,
   onUsageData: noop,
   onSignOut: noop,
 };

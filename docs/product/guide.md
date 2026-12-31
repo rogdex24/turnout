@@ -33,6 +33,7 @@ Built today (from the aggregator phase), reused as is or with small changes:
 | Places | Somewhere to go alone on any day: a photo, what is there, what to do on your own, how to get there and what is on near it. One row on Home, a screen, and `/places` | Built; the operator checks and publishes each one (Places, below) |
 | List your event | A host pastes their post at `/list-your-event`, sees what we read, and sends it with no account. A private page says what became of it | Built (site only; Events from hosts' posts, below) |
 | Ask someone along by name | In Share, a first name turns the link into an invite that opens on the site with that name on it | Built (Asking someone along, below) |
+| A game for the table | Three or four people at one table read out what their phones say and solve a small puzzle, at `/table` | Built (site only, with a row on the You tab; A game for the table, below) |
 | The passport | A private stamp for every evening they said they went to, and a way to remove each one | Built (app only; The passport, below) |
 | Reels | Instagram clips from the host, on the event and in a reel feed; save a reel | Built for events; extend to hosts (a host's reel stays useful after the date) |
 | Sources and sync | Eight sources, one of them Lamakaan's own programme, dedupe, categories, areas, geocoded venues | Built; BookMyShow off before launch; Communitie needs a partnership |
@@ -122,6 +123,19 @@ Share on an event has "Ask someone along". With a friend's first name typed in, 
 - It is no ticket and says so. It has no number and no code. How to get in is on the event page below it.
 - Anyone can write any two names of up to 24 letters. It reaches only the people it is sent to. If it is abused, send `/i/` to `/e/` (`src/web/index.ts`); links already sent then open the event.
 - Nothing we found shows that a name brings more people out, so we never say so. Once there are 100 "Ask someone along" messages from people who share usage data, take it out if fewer than 10 had a name.
+
+## A game for the table
+
+A link that gets three or four people at one table talking for about 15 minutes. It cannot be played by one person, so whoever starts it asks others to open our site.
+
+- "Start a table" on `/table` gives a random number from 1000 to 9999. The first phone shows that number and a code, and the others scan or type it. Each takes a card, 1 to 4. With three people one takes two cards.
+- There are three rounds: Thursday, Friday and Saturday. Four regulars sit in four seats, and each has one drink, then one plate, then one way to come. A card has two facts. All four cards together answer the question and any three do not, so nobody can stay quiet.
+- A right answer gives a word. The three words make a line, and then each phone has a question of its own to talk about. Anyone can pass.
+- **For a host.** Give each table its own number and print `/table/<number>`: one sheet with the number, the code and how to play. The same number is always the same puzzle, so give a table a new one for the next evening. We checked every number, so none is broken.
+- **For the first evening we run ourselves.** Print a sheet for each table. Only people at the tables play, and nobody is sent to talk to other guests. Ask at the end whether they would play again and what was unclear, because we have not yet watched anybody play it.
+- Nothing is asked and nothing is kept: no name, no list of tables, no count of tries. The number, the round and the answer are in the address of the page. PostHog sees `/table` like the other pages and nothing under it, so we know how many open the game and not how it goes.
+- Not built: phones that follow each other, a timer, points, prizes, payment, other languages, a screen in the app.
+- After an answer is out, changing the names, the things or the rules in `src/web/table/` changes the puzzle behind a number. Four phones that load during a release could then differ. They start the round again.
 
 ## Staying for a holiday break
 

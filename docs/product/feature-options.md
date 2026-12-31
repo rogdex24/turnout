@@ -79,6 +79,12 @@ Kept, in the order we build them:
    - Evidence: [an Indian seller of invitations](https://livinginvites.in/) offers a link with each guest's own name and a reply over WhatsApp. It shows that the format is sold. [WhatsApp's own help](https://faq.whatsapp.com/5913398998672934) says a `wa.me/?text=` link shows a list of contacts to choose from. Nothing shows that a name brings more people to an evening out.
    - Risk: [text put on a page through its address can be used to deceive](https://owasp.org/www-community/attacks/Content_Spoofing). So a name is letters only, and the page says that the sender typed it.
    - Left out: a drawn picture for the preview, telling the sender it was opened, a No button, several names, contacts, themes and a word filter.
+13. **A game for the table.** Built 2026-12-31 ([`guide.md`](guide.md), A game for the table), from issue 126. Three or four phones, one puzzle that nobody can solve without the others.
+   - Evidence for a task that needs talk: in a study of Pokemon Go raids, [75% of the 510 players asked](https://faculty.washington.edu/aragon/pubs/PoGoRaids_CHI2019.pdf) had played with people they did not know, and some still reported no social contact. A shared job puts people side by side and does not make them speak. So here each phone holds a part that only its reader can say.
+   - Evidence for the questions at the end: pairs given [questions that slowly become more personal](https://ggia.berkeley.edu/practice/36_questions_for_increasing_closeness) felt closer than pairs given small talk. The source warns that it may not hold in every culture. Ours stay light, so we cannot borrow that result.
+   - What we do not claim: that it makes friends, brings people out or spreads. We found no measured rate of lasting friendships for any product of this kind, and nobody has played this one yet.
+   - No prize, winner or stake. Telangana's gaming law is strict about money risked on a result, even in a game of skill.
+   - Left out: accounts, phones that follow each other, a record of tables, timers, points, venues, a daily puzzle and a screen in the app. The hunt with a cafe and printed cards from the issue stays an evening to run by hand.
 
 Dropped, with the reason:
 
