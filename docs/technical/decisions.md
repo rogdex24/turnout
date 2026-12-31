@@ -1784,3 +1784,35 @@ Decision. An audit of the whole stack before the first deploy found 18 things. E
   https://firebase.google.com/docs/cloud-messaging/android/get-started#prevent-auto-initialization). Checked in the config plugin's output only. A phone still has to show
   that a push token comes after a yes.
 - **The event agent gets no keys of ours.** It is not confined to its folder yet (`docs/technical/runbook.md`, The event agent).
+
+## 2026-12-31: what the speed audit changed
+
+Decision. Past events, attendance, reviews and clicks are kept for good, so what reads them all gets slower every week. The audit found seven
+such queries and faults. Each is fixed. Measured on the dev box with 25,000 events (about 4,100 listed and to come), 7,500 reviews and one member with
+2,000 stamps, one request at a time, median:
+
+| | Before | After |
+|---|---|---|
+| `/` | 163 ms | 27 ms |
+| `/c/comedy` | 134 ms | 17 ms |
+| `/map` | 93 ms | 69 ms |
+| `/api/map` | 46 ms | 23 ms |
+| `/api/events` | 24 ms | 1 ms |
+| `/e/<id>` | 14 ms | 2 ms |
+| an address that is not there | 9 ms | 2 ms |
+| `/sitemap.xml` | 169 ms | 36 ms |
+| the passport | 2.9 s | 9 ms |
+| an idle pass of the ticker | 194 ms | 95 ms |
+
+- **One rule for "still to come"**, `toComeSql` in `src/catalog/listability.ts`. It was written out in seven places, and `/tools/list_venues` had left out
+  an event with only a date on its own day. It starts with a plain lower bound, because SQLite cannot look an OR up in an index. Saved events
+  and reels used `>` where the lists used `>=`. They now use `>=` too, which differs only in the very millisecond an event starts.
+- **A sync takes the write lock before it reads.** Before, one page view written at the wrong moment failed the whole run with
+  `SQLITE_BUSY_SNAPSHOT`, and the site stayed as it was for six hours. The two notice passes and the WhatsApp webhook do the same.
+- **"I went" stops at 200 a member a day** (`attendPerMemberDay`). Past events stay listed, so nothing else ended a loop.
+- **A host's rating starts from the host's events**, on two new indexes of `event` that hold every state. A bound on active events was turned
+  down: it would drop the reviews of events that were delisted or merged.
+- **The JSON API has no indentation.** The phone unpacks and parses about 30% less for Home.
+- **`test/queryPlans.test.ts` reads SQLite's plan** and not a clock, so it cannot fail on a busy machine.
+
+Left as it is: the ticker's check for changed events (44 ms of a pass) reads every plan ever made, and `/map` spends most of its time drawing its list.
